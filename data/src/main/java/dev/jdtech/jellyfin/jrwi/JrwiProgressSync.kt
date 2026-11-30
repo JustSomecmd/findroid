@@ -416,18 +416,7 @@ class JrwiProgressSync(
                 if (e.code != NOT_FOUND) throw e
             }
         }
-        val started =
-            store
-                .allLast()
-                .filter { (_, progress) ->
-                    val length = progress.duration
-                    !progress.finished &&
-                        progress.position >= CONTINUE_MIN_SECONDS &&
-                        (length == null || progress.position < length)
-                }
-                .entries
-                .sortedByDescending { it.value.updatedAt.orEmpty() }
-                .take(limit)
+        val started = startedHere().take(limit)
         return coroutineScope {
             started
                 .map { (itemId, progress) ->
@@ -448,6 +437,22 @@ class JrwiProgressSync(
                 .filterNotNull()
         }
     }
+
+    /**
+     * The episodes started on this phone and not finished, by their last save here, the one played
+     * most recently first: started is 10 seconds or more in, as the web app has it.
+     */
+    fun startedHere(): List<Map.Entry<Long, JrwiProgress>> =
+        store
+            .allLast()
+            .filter { (_, progress) ->
+                val length = progress.duration
+                !progress.finished &&
+                    progress.position >= CONTINUE_MIN_SECONDS &&
+                    (length == null || progress.position < length)
+            }
+            .entries
+            .sortedByDescending { it.value.updatedAt.orEmpty() }
 
     /** The name of a show, or null when the archiver can't be reached. */
     suspend fun showNameOrNull(showId: String): String? =

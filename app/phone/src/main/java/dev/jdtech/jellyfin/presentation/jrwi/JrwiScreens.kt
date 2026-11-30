@@ -323,7 +323,9 @@ fun JrwiHomeScreen(
         onPauseOrDispose {}
     }
     val scope = rememberCoroutineScope()
-    val onServer = sides.serverSideShown(serverFirst = true)
+    // Offline: Continue watching from what's on the phone, without the feed or the server side
+    val offline = state.offline
+    val onServer = !offline && sides.serverSideShown(serverFirst = true)
     val adminUrl = jrwiUrl(JRWI_ADMIN_PATH)
     // The archiver, from the header's pill, as TubeArchivist's servers from its Home
     var serverSheet by rememberSaveable { mutableStateOf(false) }
@@ -335,6 +337,7 @@ fun JrwiHomeScreen(
                 address = baseUrl,
                 version = state.version,
                 error = state.error,
+                offline = offline,
                 onSettings = {
                     serverSheet = false
                     onSetUp()
@@ -377,7 +380,7 @@ fun JrwiHomeScreen(
                                 // On the archive's numbers, the archiver's admin page, as from
                                 // JRWI's Downloads
                                 endActions =
-                                    if (state.configured) {
+                                    if (state.configured && !offline) {
                                         {
                                             AnimatedVisibility(
                                                 visible = onServer,
@@ -391,7 +394,7 @@ fun JrwiHomeScreen(
                                         null
                                     },
                                 actions =
-                                    if (state.configured) {
+                                    if (state.configured && !offline) {
                                         {
                                             TaSideSwitch(
                                                 onServer = onServer,
@@ -421,6 +424,18 @@ fun JrwiHomeScreen(
         ) { innerPadding ->
             if (!state.configured) {
                 JrwiSetUpPrompt(onSetUp, Modifier.padding(innerPadding))
+                return@JrwiScaffold
+            }
+            if (offline) {
+                JrwiHomeList(
+                    state = state,
+                    onItemClick = onItemClick,
+                    onPicture = { pictures = it },
+                    onOpen = { openUrl(context, it) },
+                    onLoadDetails = viewModel::loadFeedDetails,
+                    onLoadMore = viewModel::loadMoreFeed,
+                    modifier = Modifier.padding(innerPadding),
+                )
                 return@JrwiScaffold
             }
             TaSidePager(
@@ -471,6 +486,7 @@ private fun JrwiServerSheet(
     address: String?,
     version: String?,
     error: String?,
+    offline: Boolean,
     onSettings: () -> Unit,
     onOpenWebApp: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -498,12 +514,16 @@ private fun JrwiServerSheet(
                 name = address,
                 lines = listOfNotNull(version?.let { "jrwi-archiver $it" }),
                 status =
-                    error
-                        ?: stringResource(
-                            if (version != null) CoreR.string.ta_connected
-                            else CoreR.string.ta_checking
-                        ),
-                isError = error != null,
+                    when {
+                        offline -> stringResource(CoreR.string.offline_mode)
+                        error != null -> error
+                        else ->
+                            stringResource(
+                                if (version != null) CoreR.string.ta_connected
+                                else CoreR.string.ta_checking
+                            )
+                    },
+                isError = !offline && error != null,
                 buttonText = stringResource(CoreR.string.title_settings),
                 onButtonClick = onSettings,
             )
@@ -539,7 +559,8 @@ internal const val JRWI_ADMIN_PATH = "/admin"
 
 /**
  * Continue watching, then the archive's feed: every post on its own, newest first, loaded a page at
- * a time as it's scrolled, as the web app's Home.
+ * a time as it's scrolled, as the web app's Home. Offline, Continue watching alone, or a note that
+ * nothing on the phone has been started.
  */
 @Composable
 private fun JrwiHomeList(
@@ -549,13 +570,23 @@ private fun JrwiHomeList(
     onOpen: (String?) -> Unit,
     onLoadDetails: (Long) -> Unit,
     onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val showNames = remember(state.shows) { state.shows.associate { it.id to it.name } }
     LazyColumn(
         contentPadding = PaddingValues(MaterialTheme.spacings.medium),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
+        if (state.offline && state.continueWatching.isEmpty()) {
+            item(key = "offline") {
+                Text(
+                    text = stringResource(CoreR.string.jrwi_offline_home),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         state.error?.let { error ->
             item { Text(text = error, color = MaterialTheme.colorScheme.error) }
         }

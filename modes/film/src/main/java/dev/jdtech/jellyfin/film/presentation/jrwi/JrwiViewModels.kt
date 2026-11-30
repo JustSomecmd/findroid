@@ -190,6 +190,8 @@ data class JrwiShowsState(
     val version: String? = null,
     val loading: Boolean = false,
     val error: String? = null,
+    /** Offline mode: only what's on the phone, and nothing asked of the archiver. */
+    val offline: Boolean = false,
 )
 
 /**
@@ -205,6 +207,9 @@ data class JrwiFeedPost(
     val moreComments: Boolean = false,
 )
 
+// As many as the archiver's Continue watching gives
+private const val OFFLINE_CONTINUE_COUNT = 12
+
 /** The JRWI tab: the shows, like the channels on the Channels tab, and what's new. */
 @HiltViewModel
 class JrwiShowsViewModel
@@ -213,8 +218,12 @@ constructor(
     private val jrwiApi: JrwiApi,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
+    appPreferences: AppPreferences,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(JrwiShowsState(configured = jrwiApi.isConfigured))
+    // Read once: switching it starts the app again
+    private val offline = appPreferences.getValue(appPreferences.offlineMode)
+    private val _state =
+        MutableStateFlow(JrwiShowsState(configured = jrwiApi.isConfigured, offline = offline))
     val state = _state.asStateFlow()
 
     private var job: Job? = null
@@ -241,7 +250,7 @@ constructor(
             }
         }
         // Progress made without a connection, now that the archiver may be back
-        viewModelScope.launch { jrwiProgress.sendPending() }
+        if (!offline) viewModelScope.launch { jrwiProgress.sendPending() }
     }
 
     /**
@@ -252,6 +261,10 @@ constructor(
         val configured = jrwiApi.isConfigured
         _state.update { it.copy(configured = configured) }
         if (!configured) return
+        if (offline) {
+            loadContinueOnPhone()
+            return
+        }
         loadContinue()
         loadFeed(force)
         if (!force && (_state.value.shows.isNotEmpty() || job?.isActive == true)) return
@@ -306,6 +319,38 @@ constructor(
                 // The row is left as it was
                 Timber.d(e, "Continue watching could not be loaded")
             }
+        }
+    }
+
+    /**
+     * Offline: Continue watching with the episodes started on this phone that it has downloaded,
+     * from the copies kept with them. Each opens on a version that's on the phone: the one played
+     * last when it is.
+     */
+    private fun loadContinueOnPhone() {
+        if (continueJob?.isActive == true) return
+        continueJob = viewModelScope.launch {
+            val entries =
+                withContext(Dispatchers.IO) {
+                    val videos = jrwiDownloads.savedVideos().associateBy { it.item.id }
+                    jrwiProgress
+                        .startedHere()
+                        .mapNotNull { (itemId, progress) ->
+                            val audio = jrwiDownloads.get(itemId)?.takeIf { it.done }
+                            val video = videos[itemId]
+                            val item =
+                                audio?.let { jrwiDownloads.savedItem(itemId) }
+                                    ?: video?.item
+                                    ?: return@mapNotNull null
+                            val onPhone =
+                                listOfNotNull(audio?.audioPostId, video?.item?.video?.postId)
+                            val postId =
+                                progress.postId?.takeIf { it in onPhone } ?: onPhone.firstOrNull()
+                            JrwiContinue(item, progress.copy(postId = postId))
+                        }
+                        .take(OFFLINE_CONTINUE_COUNT)
+                }
+            _state.update { it.copy(continueWatching = entries, loading = false, error = null) }
         }
     }
 

@@ -251,6 +251,10 @@ val jrwiDownloadsTab =
 /** JRWI mode's tabs, left to right, which are also its main pages. */
 private val JRWI_TABS = listOf(JrwiRoute, JrwiShowsRoute, JrwiDownloadsRoute)
 
+// Offline mode's tabs: Home and Downloads, in JRWI mode and out of it
+private val JRWI_OFFLINE_TABS = listOf(JrwiRoute, JrwiDownloadsRoute)
+private val OFFLINE_TABS = listOf(HomeRoute, DownloadsRoute)
+
 @Composable
 fun NavigationRoot(
     hasServers: Boolean,
@@ -268,8 +272,8 @@ fun NavigationRoot(
 
     val jrwiNavViewModel: JrwiNavViewModel = hiltViewModel()
     val jrwiBaseUrl by jrwiNavViewModel.baseUrl.collectAsStateWithLifecycle()
-    // The archiver is only reached online
-    val jrwiShown = jrwiBaseUrl != null && !LocalOfflineMode.current
+    // JRWI mode whenever the archiver is set up; offline it has only what's on the phone
+    val jrwiShown = jrwiBaseUrl != null
 
     val setupStartRoute: NavKey =
         when {
@@ -392,8 +396,12 @@ private fun MainNavigation(
     // JRWI mode while one of its tabs is open; TubeArchivist's (or Jellyfin's) otherwise, which the
     // app starts in
     val jrwiMode = jrwiShown && topLevelRoute in JRWI_TABS
+    // Offline, each mode has its Home and Downloads, with what's on the phone
+    val jrwiTabs = if (isOfflineMode) JRWI_OFFLINE_TABS else JRWI_TABS
+    val otherTabs = if (isOfflineMode) OFFLINE_TABS else tabRoutesFor(tubeArchivistMode)
     val navigationItems =
         when {
+            isOfflineMode && jrwiMode -> listOf(jrwiHomeTab, jrwiDownloadsTab)
             isOfflineMode -> listOf(homeTab, downloadsTab)
             jrwiMode -> listOf(jrwiHomeTab, jrwiShowsTab, jrwiDownloadsTab)
             tubeArchivistMode -> listOf(taHomeTab, taChannelsTab, downloadsTab)
@@ -404,13 +412,13 @@ private fun MainNavigation(
     // Jellyfin's Playlists
     val lastTabs = remember { LastModeTabs() }
     LaunchedEffect(topLevelRoute) {
-        if (topLevelRoute in JRWI_TABS) lastTabs.jrwi = topLevelRoute
-        else if (topLevelRoute in tabRoutesFor(tubeArchivistMode)) lastTabs.other = topLevelRoute
+        if (topLevelRoute in jrwiTabs) lastTabs.jrwi = topLevelRoute
+        else if (topLevelRoute in otherTabs) lastTabs.other = topLevelRoute
     }
     // Out of JRWI mode once the archiver is gone, as when it's removed in Settings
     LaunchedEffect(jrwiShown) {
         if (!jrwiShown && navigationState.topLevelRoute in JRWI_TABS) {
-            navigator.navigate(tabRoutesFor(tubeArchivistMode).first())
+            navigator.navigate(otherTabs.first())
         }
     }
 
@@ -495,8 +503,8 @@ private fun MainNavigation(
     // Downloads to Downloads. From a tab with no match, the last one that had one is taken as open.
     // Home and Downloads stay on their server side when they're on it.
     val switchMode: (Boolean) -> Unit = { toJrwi ->
-        val from = if (toJrwi) tabRoutesFor(tubeArchivistMode) else JRWI_TABS
-        val to = if (toJrwi) JRWI_TABS else tabRoutesFor(tubeArchivistMode)
+        val from = if (toJrwi) otherTabs else jrwiTabs
+        val to = if (toJrwi) jrwiTabs else otherTabs
         val open =
             topLevelRoute.takeIf { it in from } ?: if (toJrwi) lastTabs.other else lastTabs.jrwi
         val route = to.getOrNull(from.indexOf(open)) ?: to.first()
@@ -510,7 +518,7 @@ private fun MainNavigation(
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             // The switch between the modes comes first, at the far left (or the top of the rail)
-            if (jrwiShown && !isOfflineMode) {
+            if (jrwiShown) {
                 item(
                     selected = false,
                     onClick = { switchMode(!jrwiMode) },
@@ -621,7 +629,7 @@ private fun MainNavigation(
                                 label = "mode switch",
                                 modifier = Modifier.fillMaxSize(),
                             ) { mode ->
-                                val mainPages = if (mode) JRWI_TABS else taMainPages()
+                                val mainPages = if (mode) jrwiTabs else taMainPages()
                                 TaMainPager(
                                     navigationState = navigationState,
                                     navigator = navigator,
@@ -630,6 +638,7 @@ private fun MainNavigation(
                                     swipeTarget = swipeTarget,
                                     turns = mainPagerTurns,
                                     hideJrwiDownloads = jrwiShown,
+                                    serverSides = !isOfflineMode,
                                 )
                             }
                             CompositionLocalProvider(LocalTaMainPagerShown provides true) {
@@ -813,6 +822,8 @@ private fun TaMainPager(
     swipeTarget: MutableState<NavKey?>,
     turns: MainPagerTurns,
     hideJrwiDownloads: Boolean,
+    /** Home's and Downloads' server sides can be turned to; not offline. */
+    serverSides: Boolean = true,
 ) {
     val topLevelRoute = navigationState.topLevelRoute
     // Read in the effects below, which keep running as the JRWI tab comes and goes
@@ -832,14 +843,17 @@ private fun TaMainPager(
     val jrwiDownloadSides = rememberSidePagerState(onServer = startOnServer == JrwiDownloadsRoute)
     val swiper = rememberPageSwiper(pages)
     swiper.innerPages = { page ->
-        when (currentPages.getOrNull(page)) {
-            TaHomeRoute -> homeSides
-            TaChannelsRoute -> channelTabs
-            DownloadsRoute -> downloadSides
-            JrwiRoute -> jrwiHomeSides
-            JrwiDownloadsRoute -> jrwiDownloadSides
-            else -> null
-        }
+        if (!serverSides) {
+            null
+        } else
+            when (currentPages.getOrNull(page)) {
+                TaHomeRoute -> homeSides
+                TaChannelsRoute -> channelTabs
+                DownloadsRoute -> downloadSides
+                JrwiRoute -> jrwiHomeSides
+                JrwiDownloadsRoute -> jrwiDownloadSides
+                else -> null
+            }
     }
     // A swipe opens the tab it comes to rest on
     swiper.onSettled = { page ->
@@ -852,6 +866,7 @@ private fun TaMainPager(
     val tabSides = LocalTabSides.current
     val sideScope = rememberCoroutineScope()
     LaunchedEffect(tabSides) {
+        if (!serverSides) return@LaunchedEffect
         launch {
             tabSides.requestsFor(TaHomeRoute).collect {
                 homeSides.showSide(sideScope, server = it, serverFirst = true)

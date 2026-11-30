@@ -34,6 +34,7 @@ import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.OfflineModeButton
 
 @Composable
 fun HomeHeader(
@@ -143,7 +144,10 @@ fun HomeHeader(
 
             endActions?.invoke(this)
 
-            if (!isOfflineMode) {
+            // In search's place, a reminder that only what's on the phone is shown
+            if (isOfflineMode) {
+                OfflineModeButton(shape = pill)
+            } else {
                 Surface(
                     onClick = onSearchClick,
                     modifier = Modifier.fillMaxHeight().aspectRatio(1f),

@@ -53,6 +53,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaSideTitle
 import dev.jdtech.jellyfin.presentation.tube.onServerSide
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
 import dev.jdtech.jellyfin.presentation.tube.switchSide
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -75,7 +76,9 @@ fun JrwiDownloadsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val adminUrl = jrwiUrl(JRWI_ADMIN_PATH)
+    // Offline, the downloads alone, as the archiver isn't asked
+    val offline = LocalOfflineMode.current
+    val adminUrl = jrwiUrl(JRWI_ADMIN_PATH).takeIf { !offline }
     JrwiTheme {
         JrwiScaffold(
             modifier = Modifier.fillMaxSize().recalculateWindowInsetsUnlessPaged(),
@@ -84,11 +87,15 @@ fun JrwiDownloadsScreen(
                     // As tall as Home's header, so the bar stays put between the tabs
                     TopAppBar(
                         title = {
-                            TaSideTitle(
-                                title = stringResource(CoreR.string.title_download),
-                                onServer = sides.onServerSide,
-                                onToggle = { sides.switchSide(scope) },
-                            )
+                            if (offline) {
+                                Text(stringResource(CoreR.string.title_download))
+                            } else {
+                                TaSideTitle(
+                                    title = stringResource(CoreR.string.title_download),
+                                    onServer = sides.onServerSide,
+                                    onToggle = { sides.switchSide(scope) },
+                                )
+                            }
                         },
                         // The archiver's admin page, which this page follows
                         actions = {
@@ -110,6 +117,10 @@ fun JrwiDownloadsScreen(
             },
             contentWindowInsets = WindowInsets(0),
         ) { innerPadding ->
+            if (offline) {
+                Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) { phone() }
+                return@JrwiScaffold
+            }
             TaSidePager(
                 state = sides,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
