@@ -178,6 +178,7 @@ constructor(
                     else taApi.removeFromCustomPlaylist(playlist.id, video.youtubeId)
                 _customPlaylists.value =
                     _customPlaylists.value?.map { if (it.id == updated.id) updated else it }
+                MediaChanges.playlistChanged(playlist.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

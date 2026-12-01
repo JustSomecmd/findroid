@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -57,9 +60,10 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -121,6 +125,7 @@ fun TaHomeScreen(
     }
     ObserveAsEvents(viewModel.openPlaylist) { playlistId -> onPlaylistClick(playlistId) }
     val watchLaterBusy by viewModel.watchLaterBusy.collectAsStateWithLifecycle()
+    val watchLaterUnwatched by viewModel.watchLaterUnwatched.collectAsStateWithLifecycle()
     val offerWatchLater by viewModel.offerWatchLater.collectAsStateWithLifecycle()
     val latest by viewModel.latest.collectAsStateWithLifecycle()
     val featured by viewModel.featured.collectAsStateWithLifecycle()
@@ -232,6 +237,7 @@ fun TaHomeScreen(
                                         ) {
                                             TaWatchLaterButton(
                                                 busy = watchLaterBusy,
+                                                unwatched = watchLaterUnwatched,
                                                 onClick = { viewModel.openWatchLater() },
                                             )
                                         }
@@ -288,6 +294,7 @@ fun TaHomeScreen(
                                     if (continueWatching.isEmpty()) {
                                         TaWatchLaterButton(
                                             busy = watchLaterBusy,
+                                            unwatched = watchLaterUnwatched,
                                             onClick = { viewModel.openWatchLater() },
                                         )
                                     }
@@ -401,23 +408,36 @@ private fun TaSectionTitleRow(text: String, trailing: @Composable () -> Unit) {
 }
 
 /**
- * A small square with a clock that opens the Watch Later playlist, the same height as the title
+ * A small button with a clock that opens the Watch Later playlist, the same height as the title
  * beside it, with a gap under it so it doesn't touch the thumbnails. A spinner takes the clock's
- * place while the playlist is being looked up or made.
+ * place while the playlist is being looked up or made. With [unwatched] videos left in it, their
+ * number sits next to the clock, in the accent, and the button widens to hold it.
  */
 @Composable
-private fun TaWatchLaterButton(busy: Boolean, onClick: () -> Unit) {
-    val label = stringResource(CoreR.string.ta_watch_later)
+private fun TaWatchLaterButton(busy: Boolean, unwatched: Int?, onClick: () -> Unit) {
+    val count = unwatched?.takeIf { it > 0 }
+    val label =
+        if (count != null) {
+            pluralStringResource(CoreR.plurals.ta_watch_later_unwatched, count, count)
+        } else {
+            stringResource(CoreR.string.ta_watch_later)
+        }
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier =
-            Modifier.padding(bottom = MaterialTheme.spacings.small).size(40.dp).semantics {
-                contentDescription = label
-            },
+            Modifier.padding(bottom = MaterialTheme.spacings.small)
+                .height(40.dp)
+                .widthIn(min = 40.dp)
+                .animateContentSize()
+                .clearAndSetSemantics { contentDescription = label },
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = if (count != null) 10.dp else 0.dp),
+        ) {
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
@@ -425,6 +445,14 @@ private fun TaWatchLaterButton(busy: Boolean, onClick: () -> Unit) {
                     painter = painterResource(CoreR.drawable.ic_clock),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
+                )
+            }
+            if (count != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (count > 99) "99+" else count.toString(),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 @HiltViewModel
 class TaPlaylistViewModel
@@ -70,6 +71,7 @@ constructor(
     val phoneStatus = _phoneStatus.asStateFlow()
 
     private var statusJob: Job? = null
+    private var reloadJob: Job? = null
 
     init {
         // Watched in the player or on a video's page
@@ -186,6 +188,99 @@ constructor(
         _error.value = null
         checkPhoneStatus()
         return true
+    }
+
+    /**
+     * Reads the playlist and the videos shown so far again, on coming back to the page, so a video
+     * taken out of it or added to it meanwhile, such as on the video's page, shows that. In place:
+     * the list keeps where it was scrolled to. Not the first time, which [load] does, nor in
+     * offline mode. A saved copy shown as TubeArchivist couldn't be reached is tried again.
+     */
+    fun reload() {
+        val playlistId = playlistId ?: return
+        if (_playlist.value == null || appPreferences.getValue(appPreferences.offlineMode)) return
+        if (reloadJob?.isActive == true) return
+        reloadJob = viewModelScope.launch {
+            val playlist =
+                try {
+                    taApi.getPlaylist(playlistId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not read playlist $playlistId again")
+                    return@launch
+                }
+            if (this@TaPlaylistViewModel.playlistId != playlistId) return@launch
+            _playlist.value = playlist
+            _error.value = null
+            if (_offline.value) {
+                // Back in touch: the list from TubeArchivist again, from the top
+                _offline.value = false
+                _videos.value = TaListState()
+                loadMore()
+                checkPhoneStatus()
+                return@launch
+            }
+            _videos.reloadInPlace(
+                key = { it.youtubeId },
+                isCurrent = { this@TaPlaylistViewModel.playlistId == playlistId },
+            ) { page ->
+                taApi.getVideos(page = page, playlist = playlistId)
+            }
+            cache.savePlaylist(playlist, _videos.value.items)
+            checkPhoneStatus()
+        }
+    }
+
+    /**
+     * Takes [video] out of the playlist, one of TubeArchivist's own, as a swipe did: off the list
+     * at once, and back where it was if TubeArchivist refuses.
+     */
+    fun remove(video: TaVideo) {
+        val playlistId = playlistId ?: return
+        val before = _playlist.value ?: return
+        if (!before.isCustom || _offline.value) return
+        val index = _videos.value.items.indexOfFirst { it.youtubeId == video.youtubeId }
+        if (index < 0) return
+        _videos.update { state ->
+            state.copy(
+                items = state.items.filterNot { it.youtubeId == video.youtubeId },
+                total = state.total?.minus(1),
+            )
+        }
+        _playlist.value =
+            before.copy(entries = before.entries.filterNot { it.youtubeId == video.youtubeId })
+        viewModelScope.launch {
+            try {
+                val after = taApi.removeFromCustomPlaylist(playlistId, video.youtubeId)
+                if (this@TaPlaylistViewModel.playlistId == playlistId) _playlist.value = after
+                cache.savePlaylist(after, _videos.value.items)
+                MediaChanges.playlistChanged(playlistId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (this@TaPlaylistViewModel.playlistId != playlistId) return@launch
+                _videos.update { state ->
+                    if (state.items.any { it.youtubeId == video.youtubeId }) {
+                        state
+                    } else {
+                        state.copy(
+                            items =
+                                state.items.toMutableList().apply {
+                                    add(index.coerceAtMost(size), video)
+                                },
+                            total = state.total?.plus(1),
+                        )
+                    }
+                }
+                _playlist.update { current ->
+                    current
+                        ?.takeIf { p -> p.entries.none { it.youtubeId == video.youtubeId } }
+                        ?.let { before } ?: current
+                }
+                _messages.send(e.errorText())
+            }
+        }
     }
 
     fun loadMore() {

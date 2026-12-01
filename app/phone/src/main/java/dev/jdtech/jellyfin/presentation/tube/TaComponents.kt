@@ -8,11 +8,18 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,17 +58,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -891,6 +907,109 @@ fun TaButtonTile(
         trailing()
     }
 }
+
+/**
+ * Something a swipe from left to right takes off the screen, then [onRemove]. Under it as it goes,
+ * in the error colour, a bin and [label]. A swipe the other way isn't taken, so it still goes to
+ * what's around it, such as a page's server side; nor is one up or down, which scrolls the list.
+ * Let go short of 40% of the way across, without a fling, it slides back.
+ */
+@Composable
+fun SwipeToRemove(
+    label: String,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        Box(modifier = modifier) { content() }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    val removeNow by rememberUpdatedState(onRemove)
+    var offset by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableIntStateOf(0) }
+    val flingPx = with(LocalDensity.current) { SWIPE_FLING_DP.dp.toPx() }
+    Box(modifier = modifier.onSizeChanged { width = it.width }) {
+        if (offset > 0f) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier.matchParentSize()
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 24.dp),
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_trash),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Spacer(Modifier.width(MaterialTheme.spacings.small))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+        Box(
+            modifier =
+                Modifier.graphicsLayer {
+                        translationX = offset
+                        alpha = 1f - 0.4f * (offset / width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    }
+                    .pointerInput(Unit) {
+                        val tracker = VelocityTracker()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            tracker.resetTracking()
+                            tracker.addPosition(down.uptimeMillis, down.position)
+                            var rightwards = false
+                            // Only rightwards: the change is left alone otherwise, for others
+                            val start =
+                                awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                                    if (over > 0f) {
+                                        rightwards = true
+                                        change.consume()
+                                    }
+                                }
+                            if (start == null || !rightwards) return@awaitEachGesture
+                            offset = (offset + start.positionChange().x).coerceAtLeast(0f)
+                            tracker.addPosition(start.uptimeMillis, start.position)
+                            val lifted =
+                                horizontalDrag(start.id) { change ->
+                                    offset = (offset + change.positionChange().x).coerceAtLeast(0f)
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    change.consume()
+                                }
+                            val velocity = tracker.calculateVelocity().x
+                            val gone = lifted && (offset > width * 0.4f || velocity > flingPx)
+                            scope.launch {
+                                if (gone) {
+                                    animate(offset, width.toFloat(), animationSpec = tween(180)) {
+                                        value,
+                                        _ ->
+                                        offset = value
+                                    }
+                                    removeNow()
+                                } else {
+                                    animate(offset, 0f, animationSpec = spring()) { value, _ ->
+                                        offset = value
+                                    }
+                                }
+                            }
+                        }
+                    }
+        ) {
+            content()
+        }
+    }
+}
+
+// A fling at least this fast takes it off, however far it went
+private const val SWIPE_FLING_DP = 800
 
 /** A label and its value on a server page, such as "Size" and "1.2 GB". */
 @Composable

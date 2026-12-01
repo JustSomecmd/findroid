@@ -69,6 +69,10 @@ constructor(
     /** The playlist behind Home's Watch Later button, once looked up. */
     private val _watchLater = MutableStateFlow<TaWatchLater>(TaWatchLater.Unknown)
 
+    private val _watchLaterUnwatched = MutableStateFlow<Int?>(null)
+    /** How many of Watch Later's videos aren't watched yet, for the tally on its button. */
+    val watchLaterUnwatched = _watchLaterUnwatched.asStateFlow()
+
     private val _watchLaterBusy = MutableStateFlow(false)
     /** True while Watch Later is being looked up or made after a tap. */
     val watchLaterBusy = _watchLaterBusy.asStateFlow()
@@ -93,10 +97,19 @@ constructor(
         ) { id, player ->
             _latest.update { it.withPlayer(id, player) }
         }
+        // Videos put in or taken out of Watch Later
         viewModelScope.launch {
-            MediaChanges.changes.collectLatest {
+            MediaChanges.playlists.collectLatest { playlistId ->
+                val found = _watchLater.value as? TaWatchLater.Found
+                if (found?.playlistId == playlistId) countWatchLater()
+            }
+        }
+        viewModelScope.launch {
+            MediaChanges.changes.collectLatest { change ->
                 delay(CHANGE_SETTLE_MS)
                 if (lastLoad > 0) loadContinueWatching()
+                // Watched, which may have been in Watch Later
+                if (change is MediaChanges.Watched) countWatchLater()
             }
         }
     }
@@ -166,7 +179,10 @@ constructor(
         }
     }
 
-    /** Looks up Watch Later ahead of time, so the button opens it straight away. */
+    /**
+     * Looks up Watch Later ahead of time, so the button opens it straight away, and counts what's
+     * left to watch in it.
+     */
     private fun loadWatchLater() {
         viewModelScope.launch {
             _watchLater.value =
@@ -178,6 +194,29 @@ constructor(
                     Timber.w(e, "Couldn't look up Watch Later")
                     savedWatchLater() ?: TaWatchLater.Unknown
                 }
+            countWatchLater()
+        }
+    }
+
+    /**
+     * Counts Watch Later's videos that aren't watched yet: TubeArchivist's videos in the playlist
+     * with `watch=unwatched`, those partly watched included. Videos in it that aren't downloaded
+     * aren't counted, as TubeArchivist doesn't list them. Kept as it was when TubeArchivist can't
+     * be reached.
+     */
+    private suspend fun countWatchLater() {
+        val found = _watchLater.value as? TaWatchLater.Found
+        if (found == null) {
+            if (_watchLater.value == TaWatchLater.Missing) _watchLaterUnwatched.value = null
+            return
+        }
+        try {
+            val page = taApi.getVideos(playlist = found.playlistId, watch = "unwatched")
+            _watchLaterUnwatched.value = page.paginate?.totalHits ?: page.data.size
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Couldn't count Watch Later")
         }
     }
 

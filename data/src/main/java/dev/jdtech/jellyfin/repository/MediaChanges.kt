@@ -37,4 +37,20 @@ object MediaChanges {
     fun watched(itemId: UUID? = null, videoId: String? = null) {
         _changes.tryEmit(Watched(itemId = itemId, videoId = videoId))
     }
+
+    private val _playlists =
+        MutableSharedFlow<String>(
+            extraBufferCapacity = 16,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+    /**
+     * The TubeArchivist playlists, by ID, that a video was put in or taken out of. Apart from
+     * [changes], which the pages that only care about watching and downloads load again for.
+     */
+    val playlists: SharedFlow<String> = _playlists.asSharedFlow()
+
+    fun playlistChanged(playlistId: String) {
+        _playlists.tryEmit(playlistId)
+    }
 }

@@ -405,6 +405,7 @@
     <string name="ta_subscribe_youtube_playlist">Subscribe to a YouTube playlist</string>
     <string name="ta_add_playlist">Add a playlist</string>
     <string name="ta_watch_later">Watch Later</string>
+    <string name="ta_playlist_swipe_remove">Remove from playlist</string>
     <string name="ta_watch_later_missing_title">No Watch Later playlist</string>
     <string name="ta_watch_later_missing_text">TubeArchivist doesn\'t have a playlist called Watch Later yet. Do you want to make it now?</string>
     <string name="ta_playlist_downloading">Adding %1$d of %2$d…</string>

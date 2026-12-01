@@ -147,7 +147,11 @@ data class TaPlaylist(
     @SerialName("playlist_active") val active: Boolean? = null,
     /** top or bottom: where new videos are added */
     @SerialName("playlist_sort_order") val sortOrder: String? = null,
-)
+) {
+    /** One of TubeArchivist's own, which videos can be put in and taken out of. */
+    val isCustom: Boolean
+        get() = type == "custom"
+}
 
 /** The name of the playlist that Home's Watch Later button opens, and makes if it's missing. */
 const val TA_WATCH_LATER = "Watch Later"

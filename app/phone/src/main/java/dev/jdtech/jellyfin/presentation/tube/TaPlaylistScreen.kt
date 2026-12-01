@@ -85,9 +85,11 @@ fun TaPlaylistScreen(
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val phoneStatus by viewModel.phoneStatus.collectAsStateWithLifecycle()
 
-    // Downloads may have finished or been deleted while away
+    // Downloads may have finished or been deleted while away, and videos taken out of the
+    // playlist or put in it, such as on a video's page
     LifecycleResumeEffect(Unit) {
         viewModel.checkPhoneStatus()
+        viewModel.reload()
         onPauseOrDispose {}
     }
     var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
@@ -274,8 +276,20 @@ fun TaPlaylistScreen(
                                 }
                             }
                         }
+                        // TubeArchivist's own playlists: a swipe to the right takes a video out
+                        val canRemove = playlist?.isCustom == true && !offline
                         items(videos.items, key = { it.youtubeId }) { video ->
-                            TaVideoCard(video = video, onClick = { onVideoClick(video.youtubeId) })
+                            SwipeToRemove(
+                                label = stringResource(CoreR.string.ta_playlist_swipe_remove),
+                                onRemove = { viewModel.remove(video) },
+                                enabled = canRemove,
+                                modifier = Modifier.animateItem(),
+                            ) {
+                                TaVideoCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video.youtubeId) },
+                                )
+                            }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                             TaListFooter(
