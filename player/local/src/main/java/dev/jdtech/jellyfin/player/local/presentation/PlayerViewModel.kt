@@ -311,16 +311,6 @@ constructor(
     // JRWI: the archiver's item of what's playing, whose video and audio share one position, and
     // the media ID of its audio while the audio is what's playing
     private var jrwiItem: JrwiItem? = null
-
-    /**
-     * The JRWI show's next episode, queued after the episode playing as the media ID it's paired
-     * with; null at the show's end, or before an episode without a video.
-     */
-    private var jrwiNext: Pair<String, PlayerItem?>? = null
-    private var jrwiNextJob: Job? = null
-
-    /** Where the show's next episode starts, the archive's place, by its media ID. */
-    private var jrwiStartAt: Pair<String, Long>? = null
         set(value) {
             field = value
             _uiState.update {
@@ -335,6 +325,16 @@ constructor(
             audio != null && jrwiAudioMediaId == jrwiAudioMediaId(audio.postId).toString()
         return item.transcriptPost(audio = playsAudio)
     }
+
+    /**
+     * The JRWI show's next episode, queued after the episode playing as the media ID it's paired
+     * with; null at the show's end, or before an episode without a video.
+     */
+    private var jrwiNext: Pair<String, PlayerItem?>? = null
+    private var jrwiNextJob: Job? = null
+
+    /** Where the show's next episode starts, the archive's place, by its media ID. */
+    private var jrwiStartAt: Pair<String, Long>? = null
 
     private var jrwiAudioMediaId: String? = null
     private var jrwiLastReport = 0L
