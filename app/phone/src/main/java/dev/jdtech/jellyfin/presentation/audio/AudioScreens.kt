@@ -3,7 +3,11 @@ package dev.jdtech.jellyfin.presentation.audio
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,6 +100,7 @@ import dev.jdtech.jellyfin.audio.AudioEpisode
 import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.audio.AudioSegment
 import dev.jdtech.jellyfin.audio.AudioState
+import dev.jdtech.jellyfin.audio.AudioUpNext
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.local.R as PlayerR
@@ -705,6 +710,28 @@ fun AudioPlayerScreen(
                             controls(false)
                         }
                 }
+                // Over the bottom of the page, as the video player's card is over the video's
+                AnimatedVisibility(
+                    visible = state.upNext != null,
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
+                    modifier =
+                        Modifier.align(Alignment.BottomCenter)
+                            .padding(MaterialTheme.spacings.medium)
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth(),
+                ) {
+                    // Kept while it slides away
+                    var shown by remember { mutableStateOf(state.upNext) }
+                    state.upNext?.let { shown = it }
+                    shown?.let { next ->
+                        UpNextCard(
+                            upNext = next,
+                            onPlay = player::skipToNext,
+                            onCancel = player::cancelUpNext,
+                        )
+                    }
+                }
             }
         }
         if (speedOpen) {
@@ -732,6 +759,74 @@ fun AudioPlayerScreen(
                 },
                 onDismiss = { sleepOpen = false },
             )
+        }
+    }
+}
+
+/**
+ * The show's next episode in this one's last seconds, as the video player's Up next card: its
+ * picture, when it starts, Play now and Cancel.
+ */
+@Composable
+private fun UpNextCard(upNext: AudioUpNext, onPlay: () -> Unit, onCancel: () -> Unit) {
+    val look = LocalPlayerLook.current
+    Surface(
+        shape = look.pictureShape,
+        color = look.sheet,
+        contentColor = look.text,
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(12.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier.width(112.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(look.pictureShape)
+                        .background(look.picture)
+            ) {
+                JrwiImage(path = upNext.picture, modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(PlayerR.string.player_up_next_in, upNext.secondsLeft),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = look.muted,
+                )
+                Text(
+                    text = upNext.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+                ) {
+                    Button(
+                        onClick = onPlay,
+                        shape = look.buttonShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = look.button,
+                                contentColor = look.onButton,
+                            ),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    ) {
+                        Text(stringResource(PlayerR.string.player_up_next_play))
+                    }
+                    TextButton(
+                        onClick = onCancel,
+                        colors = ButtonDefaults.textButtonColors(contentColor = look.text),
+                    ) {
+                        Text(stringResource(PlayerR.string.player_up_next_cancel))
+                    }
+                }
+            }
         }
     }
 }

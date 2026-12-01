@@ -26,6 +26,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
+import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSegmentType
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
@@ -100,6 +101,7 @@ constructor(
     private val jrwiDownloads: JrwiDownloads,
     private val jrwiDownloader: JrwiDownloader,
     private val downloadRemover: DownloadRemover,
+    private val showNext: JrwiShowNext,
 ) : ViewModel(), Player.Listener {
     val player: Player
 
@@ -309,6 +311,16 @@ constructor(
     // JRWI: the archiver's item of what's playing, whose video and audio share one position, and
     // the media ID of its audio while the audio is what's playing
     private var jrwiItem: JrwiItem? = null
+
+    /**
+     * The JRWI show's next episode, queued after the episode playing as the media ID it's paired
+     * with; null at the show's end, or before an episode without a video.
+     */
+    private var jrwiNext: Pair<String, PlayerItem?>? = null
+    private var jrwiNextJob: Job? = null
+
+    /** Where the show's next episode starts, the archive's place, by its media ID. */
+    private var jrwiStartAt: Pair<String, Long>? = null
         set(value) {
             field = value
             _uiState.update {
@@ -620,7 +632,76 @@ constructor(
                 ?: jrwiDownloads.savedVideoForEpisode(itemId.toString())?.item
                 ?: return
         // Kept without audio too, for the title to open the post
-        if (player.currentMediaItem?.mediaId == itemId.toString()) jrwiItem = item
+        if (player.currentMediaItem?.mediaId == itemId.toString()) {
+            jrwiItem = item
+            queueJrwiNext(item, itemId.toString())
+        }
+    }
+
+    /**
+     * Queues the JRWI show's next episode after [item], playing as [mediaId], in place of what
+     * Jellyfin would play next: as its show's page lists them, its archived video, or
+     * TubeArchivist's copy when it's on YouTube, from where it was left. Nothing after it at the
+     * show's end, or before an episode without a video, as the audio player stops before one
+     * without audio. A TubeArchivist playlist's own order comes first.
+     */
+    private fun queueJrwiNext(item: JrwiItem, mediaId: String) {
+        if (taPlaylistId != null || playlistManager.currentTaVideoId != null) return
+        jrwiNextJob?.cancel()
+        jrwiNextJob = viewModelScope.launch {
+            val next = showNext.after(item, video = true)
+            val playerItem =
+                next
+                    ?.let { showNext.videoEpisodeId(it) }
+                    ?.let { episodeId ->
+                        try {
+                            playlistManager.episodePlayerItem(episodeId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "Could not load the show's next episode $episodeId")
+                            null
+                        }
+                    }
+            val startMs =
+                if (next == null || playerItem == null) null
+                else
+                    jrwiProgress
+                        .progress(next, audio = false)
+                        ?.takeIf { !it.finished && it.position > 0 }
+                        ?.let { (it.position * 1000).toLong() }
+            if (player.currentMediaItem?.mediaId != mediaId) return@launch
+            jrwiNext = mediaId to playerItem
+            jrwiStartAt =
+                if (playerItem != null && startMs != null) playerItem.itemId.toString() to startMs
+                else null
+            applyJrwiNext()
+            updateUpNext()
+        }
+    }
+
+    /**
+     * Puts the JRWI show's next episode right after the episode playing, in place of what was
+     * queued after it, once it's known. Also after the next item Jellyfin gives is queued as the
+     * episode starts, which can come in after it.
+     */
+    private fun applyJrwiNext() {
+        val (mediaId, next) = jrwiNext ?: return
+        if (player.currentMediaItem?.mediaId != mediaId) return
+        val index = player.currentMediaItemIndex
+        val nextId = next?.itemId?.toString()
+        val queued =
+            (index + 1 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        if (queued == listOfNotNull(nextId)) return
+        if (queued.isNotEmpty()) player.removeMediaItems(index + 1, player.mediaItemCount)
+        val at = items.indexOfFirst { it.itemId.toString() == mediaId }
+        if (at >= 0) {
+            while (items.size > at + 1) items.removeAt(at + 1)
+        }
+        if (next != null) {
+            items.add(if (at >= 0) at + 1 else items.size, next)
+            player.addMediaItem(index + 1, next.toMediaItem())
+        }
     }
 
     /**
@@ -635,7 +716,10 @@ constructor(
             // Over the copy kept with a download of TubeArchivist's video too, which can be from
             // before the episode had a transcript
             val kept = jrwiItem
-            if (isCurrent() && (kept == null || kept.id == item.id)) jrwiItem = item
+            if (isCurrent() && (kept == null || kept.id == item.id)) {
+                jrwiItem = item
+                queueJrwiNext(item, itemId.toString())
+            }
             return
         }
         val post = jrwiProgress.youtubePost(videoId) ?: return
@@ -977,6 +1061,11 @@ constructor(
         savedTaMs = null
         savedJellyfinMs = null
         uploadOfItemId = null
+        // A JRWI show's next episode carries on from where it was left
+        jrwiStartAt
+            ?.takeIf { it.first == mediaItem?.mediaId }
+            ?.let { (_, positionMs) -> player.seekTo(positionMs) }
+        jrwiStartAt = null
         // Watched before, it's being watched again: the mark comes off at its first save
         items
             .firstOrNull { it.itemId.toString() == mediaItem?.mediaId }
@@ -1058,6 +1147,8 @@ constructor(
                                 nextItem.toMediaItem(),
                             )
                         }
+                        // A JRWI show's next episode, when it was found before this came in
+                        applyJrwiNext()
 
                         Timber.tag("PlayerItems").d(items.map { it.indexNumber }.toString())
                     }

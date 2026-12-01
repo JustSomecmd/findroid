@@ -31,6 +31,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
+import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
@@ -56,6 +57,7 @@ import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,8 +134,10 @@ data class AudioState(
     val error: String? = null,
     /** A segment playing now, which a button skips. */
     val segment: AudioSegment? = null,
-    /** The playlist has a video after this one. */
+    /** The playlist has a video after this one, or the JRWI show an episode with audio. */
     val hasNext: Boolean = false,
+    /** The show's next episode, in the last seconds of this one when it's going to play on. */
+    val upNext: AudioUpNext? = null,
     /** The archiver's item of a JRWI episode whose video's sound this is, whose page it has. */
     val linkedJrwiId: Long? = null,
     /**
@@ -154,6 +158,9 @@ data class AudioState(
     val video: AudioEpisode.Video?
         get() = episode as? AudioEpisode.Video
 }
+
+/** The episode that plays next, as the video player's Up next card shows it. */
+data class AudioUpNext(val title: String, val picture: String?, val secondsLeft: Int)
 
 /** A sleep timer: pausing at a time, or at the end of the episode. */
 data class AudioSleep(val endsAtMs: Long? = null, val atEnd: Boolean = false)
@@ -196,6 +203,7 @@ constructor(
     private val taOfflineStore: TaOfflineStore,
     private val taPlaylistCache: TaPlaylistCache,
     private val taPlaylistSessions: TaPlaylistSessions,
+    private val showNext: JrwiShowNext,
     // Online or offline as it is at the time, so asked for each time
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
@@ -235,6 +243,13 @@ constructor(
 
     private var loadJob: Job? = null
     private var tickJob: Job? = null
+
+    /** The episode after the JRWI episode loaded, by its ID, once looked up; null at the end. */
+    private var nextJrwi: Pair<Long, JrwiItem?>? = null
+    private var nextJob: Job? = null
+
+    /** The JRWI episode whose Up next was cancelled, so it stops at its end. */
+    private var upNextCancelledFor: Long? = null
 
     /**
      * Where this player last told the archive, TubeArchivist and Jellyfin the episode [key] was,
@@ -437,7 +452,9 @@ constructor(
                     } else if (_state.value.sleep?.atEnd == true) {
                         cancelSleep()
                     } else if (
-                        jrwi != null && appPreferences.getValue(appPreferences.playerAutoplay)
+                        jrwi != null &&
+                            appPreferences.getValue(appPreferences.playerAutoplay) &&
+                            upNextCancelledFor != jrwi.id
                     ) {
                         // The show's next episode follows, as a video's next one does
                         playNextJrwi(jrwi)
@@ -575,6 +592,7 @@ constructor(
                         .build()
                 )
                 .build()
+        upNextCancelledFor = null
         _state.update {
             it.copy(
                 episode = AudioEpisode.Jrwi(item),
@@ -589,77 +607,72 @@ constructor(
                 transcriptPostId = item.transcriptPost(audio = true),
             )
         }
+        lookUpNextJrwi(item)
         start(mediaItem, startMs)
     }
 
     /**
-     * Plays the audio of the episode after [item] in its show, once [item] has ended, unless
-     * something else was started meanwhile. It stops at the show's end, and before an episode
-     * without audio.
+     * Plays the audio of the episode after [item] in its show, once [item] has ended, or [now],
+     * from Up next or the next button, unless something else was started meanwhile. It stops at the
+     * show's end, and before an episode without audio.
      */
-    private fun playNextJrwi(item: JrwiItem) {
+    private fun playNextJrwi(item: JrwiItem, now: Boolean = false) {
         loadJob?.cancel()
         loadJob = scope.launch {
-            val audio = nextJrwi(item)?.audio ?: return@launch
+            val known = nextJrwi?.takeIf { it.first == item.id }
+            val next = if (known != null) known.second else showNext.after(item, video = false)
+            val audio = next?.audio ?: return@launch
             val state = _state.value
-            if (state.jrwiItem?.id != item.id || !state.ended) return@launch
+            if (state.jrwiItem?.id != item.id || (!now && !state.ended)) return@launch
             loadJrwi(audio.postId, fromStart = false, startAt = null)
         }
     }
 
     /**
-     * The episode after [item] as its show's page lists it: in its own tab, oldest first, so in
-     * Episodes by season and number. Without a connection, the next of the show's downloads.
+     * Looks up the episode after [item] as it starts, for Up next, the next button and autoplay.
      */
-    private suspend fun nextJrwi(item: JrwiItem): JrwiItem? =
-        try {
-            nextOnArchiver(item)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not find the episode after ${item.id}, looking in the downloads")
-            withContext(Dispatchers.IO) { nextDownloaded(item) }
+    private fun lookUpNextJrwi(item: JrwiItem) {
+        nextJob?.cancel()
+        nextJrwi = null
+        nextJob = scope.launch {
+            val next = showNext.after(item, video = false)
+            if (_state.value.jrwiItem?.id != item.id) return@launch
+            nextJrwi = item.id to next
+            _state.update { it.copy(hasNext = next?.audio != null) }
+            publish()
         }
-
-    /** The item after [item] in its show's tab, a page at a time until it's found. */
-    private suspend fun nextOnArchiver(item: JrwiItem): JrwiItem? {
-        var found = false
-        for (page in 1..NEXT_MAX_PAGES) {
-            val result =
-                jrwiApi.getShowItems(
-                    showId = item.show,
-                    tab = item.tab,
-                    page = page,
-                    order = "asc",
-                    pageSize = NEXT_PAGE_SIZE,
-                )
-            for (entry in result.items) {
-                if (found) return entry
-                if (entry.id == item.id) found = true
-            }
-            if (!result.hasMore) break
-        }
-        return null
     }
 
-    /** The episode after [item] among the show's downloaded audio, in the show's order. */
-    private fun nextDownloaded(item: JrwiItem): JrwiItem? {
-        val order =
-            if (item.tab == "episodes") {
-                compareBy<JrwiItem>(
-                    { it.season ?: 1 },
-                    { it.episode ?: Int.MAX_VALUE },
-                    { it.date.orEmpty() },
-                    { it.id },
-                )
-            } else {
-                compareBy<JrwiItem>({ it.date.orEmpty() }, { it.id })
-            }
-        return jrwiDownloads.downloads.value
-            .filter { it.done }
-            .mapNotNull { jrwiDownloads.savedItem(it.itemId) }
-            .filter { it.show == item.show && it.tab == item.tab && order.compare(it, item) > 0 }
-            .minWithOrNull(order)
+    /** The show's next episode isn't played on its own at the end of this one. */
+    fun cancelUpNext() {
+        upNextCancelledFor = _state.value.jrwiItem?.id ?: return
+        publish()
+    }
+
+    /**
+     * Up next's card: the show's next episode, in this one's last seconds at the speed it plays.
+     */
+    private fun upNextCard(player: ExoPlayer, state: AudioState): AudioUpNext? {
+        val item = state.jrwiItem ?: return null
+        val next =
+            nextJrwi?.takeIf { it.first == item.id }?.second?.takeIf { it.audio != null }
+                ?: return null
+        if (
+            upNextCancelledFor == item.id ||
+                state.sleep?.atEnd == true ||
+                !appPreferences.getValue(appPreferences.playerAutoplay)
+        ) {
+            return null
+        }
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return null
+        val speed = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
+        val remaining = duration - player.currentPosition
+        if (remaining < 0 || remaining > UP_NEXT_MS * speed) return null
+        return AudioUpNext(
+            title = next.title,
+            picture = jrwiDownloads.thumbnailUri(next.id) ?: next.thumbnail,
+            secondsLeft = ceil(remaining / speed / 1000.0).toInt(),
+        )
     }
 
     /**
@@ -1059,8 +1072,12 @@ constructor(
         _state.update { it.copy(segment = null) }
     }
 
-    /** Goes on to the playlist's next video now. */
+    /** Goes on to the playlist's next video, or the JRWI show's next episode, now. */
     fun skipToNext() {
+        _state.value.jrwiItem?.let {
+            playNextJrwi(it, now = true)
+            return
+        }
         if (_state.value.video == null) return
         save(Save.LEAVE)
         playNext(fromEnd = false)
@@ -1420,6 +1437,7 @@ constructor(
                     ended = player.playbackState == Player.STATE_ENDED,
                     positionMs = player.currentPosition,
                     durationMs = max(0L, player.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0L),
+                    upNext = upNextCard(player, it),
                 )
         }
     }
@@ -1587,6 +1605,8 @@ constructor(
         // How often a save goes to the archiver while an episode on the phone plays unseen
         private const val SEND_EVERY_MS = 120_000L
         private const val TICK_MS = 250L
+        /** Up next shows in the last 10 seconds, as in the video player. */
+        private const val UP_NEXT_MS = 10_000L
 
         /**
          * The phone's audio chip plays the sound where it can while the processor sleeps, for long
@@ -1613,8 +1633,6 @@ constructor(
         // A saved place further than this from the player's is taken over
         private const val RESYNC_MS = 3_000L
         // Looking for the next episode: pages of a show's tab, oldest first
-        private const val NEXT_PAGE_SIZE = 200
-        private const val NEXT_MAX_PAGES = 10
         private const val FADE_STEP_MS = 100L
         // Jellyfin counts time in ticks of 100 nanoseconds
         private const val TICKS_PER_MS = 10_000L

@@ -156,6 +156,10 @@ internal constructor(
         return null
     }
 
+    /** A Jellyfin episode as a player item, from its start, such as a JRWI show's next episode. */
+    suspend fun episodePlayerItem(itemId: UUID): PlayerItem =
+        repository.getEpisode(itemId).toPlayerItem(null, 0L)
+
     /** Quality used for streamed items. Changing it applies to items loaded from then on. */
     var quality: StreamQuality =
         StreamQuality.fromKey(appPreferences.getValue(appPreferences.playerStreamQuality))

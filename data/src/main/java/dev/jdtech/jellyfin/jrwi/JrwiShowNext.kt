@@ -1,0 +1,127 @@
+package dev.jdtech.jellyfin.jrwi
+
+import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
+import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+
+/**
+ * The episode after a JRWI episode, as its show's page lists them, for the audio player and the
+ * video player alike: the next item in the episode's own tab, oldest first, so in Episodes by
+ * season and number, across seasons. Without a connection, the next of the show's episodes on the
+ * phone.
+ */
+class JrwiShowNext(
+    private val jrwiApi: JrwiApi,
+    private val jrwiProgress: JrwiProgressSync,
+    private val downloads: JrwiDownloads,
+    private val taApi: TaApi,
+    private val taJellyfinLookup: TaJellyfinLookup,
+    private val taOfflineStore: TaOfflineStore,
+) {
+    /**
+     * The item after [item], or null at the show's end. Without a connection, among the downloaded
+     * videos with [video], else the downloaded audio.
+     */
+    suspend fun after(item: JrwiItem, video: Boolean): JrwiItem? =
+        try {
+            onArchiver(item)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not find the episode after ${item.id}, looking in the downloads")
+            withContext(Dispatchers.IO) { downloaded(item, video) }
+        }
+
+    /** The item after [item] in its show's tab, a page at a time until it's found. */
+    private suspend fun onArchiver(item: JrwiItem): JrwiItem? {
+        var found = false
+        for (page in 1..MAX_PAGES) {
+            val result =
+                jrwiApi.getShowItems(
+                    showId = item.show,
+                    tab = item.tab,
+                    page = page,
+                    order = "asc",
+                    pageSize = PAGE_SIZE,
+                )
+            for (entry in result.items) {
+                if (found) return entry
+                if (entry.id == item.id) found = true
+            }
+            if (!result.hasMore) break
+        }
+        return null
+    }
+
+    /** The episode after [item] among the show's downloads, in the show's order. */
+    private fun downloaded(item: JrwiItem, video: Boolean): JrwiItem? {
+        val order =
+            if (item.tab == "episodes") {
+                compareBy<JrwiItem>(
+                    { it.season ?: 1 },
+                    { it.episode ?: Int.MAX_VALUE },
+                    { it.date.orEmpty() },
+                    { it.id },
+                )
+            } else {
+                compareBy<JrwiItem>({ it.date.orEmpty() }, { it.id })
+            }
+        val onPhone =
+            if (video) {
+                downloads.savedVideos().map { it.item }
+            } else {
+                downloads.downloads.value
+                    .filter { it.done }
+                    .mapNotNull { downloads.savedItem(it.itemId) }
+            }
+        return onPhone
+            .filter { it.show == item.show && it.tab == item.tab && order.compare(it, item) > 0 }
+            .minWithOrNull(order)
+    }
+
+    /**
+     * Jellyfin's copy of [item]'s video, for the video player: its archived video, or
+     * TubeArchivist's copy when it's on YouTube (only there, or handed over), as its page plays
+     * them. A download's first, which also plays without a connection. Null when Jellyfin doesn't
+     * have it, or the item has no video.
+     */
+    suspend fun videoEpisodeId(item: JrwiItem): UUID? {
+        val video = item.video ?: return null
+        val youtubeId = video.youtubeId?.takeIf { video.isYoutube }
+        val kept = withContext(Dispatchers.IO) { downloads.savedVideo(item.id) }
+        if (youtubeId == null) {
+            return jrwiProgress.episodeId(item)
+                ?: kept?.takeIf { it.youtubeId == null }?.episodeId?.toUuid()
+        }
+        val downloaded =
+            withContext(Dispatchers.IO) { taOfflineStore.savedItemId(youtubeId) }
+                ?: kept?.takeIf { it.youtubeId == youtubeId }?.episodeId?.toUuid()
+        if (downloaded != null) return downloaded
+        return try {
+            val found = taApi.getVideo(youtubeId)
+            taJellyfinLookup.findEpisodeId(
+                videoId = youtubeId,
+                title = found.title,
+                channelId = found.channel?.id,
+                channelName = found.channel?.name,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not find TubeArchivist video $youtubeId in Jellyfin")
+            null
+        }
+    }
+
+    private fun String.toUuid(): UUID? = runCatching { UUID.fromString(this) }.getOrNull()
+
+    private companion object {
+        const val PAGE_SIZE = 200
+        const val MAX_PAGES = 10
+    }
+}

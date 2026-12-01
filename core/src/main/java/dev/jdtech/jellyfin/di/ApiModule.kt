@@ -16,6 +16,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiJellyfinLookup
 import dev.jdtech.jellyfin.jrwi.JrwiOnPhone
 import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
+import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -136,6 +137,18 @@ object ApiModule {
     @Provides
     fun provideJrwiDownloads(@ApplicationContext application: Context): JrwiDownloads =
         JrwiDownloads(application)
+
+    @Singleton
+    @Provides
+    fun provideJrwiShowNext(
+        jrwiApi: JrwiApi,
+        jrwiProgress: JrwiProgressSync,
+        downloads: JrwiDownloads,
+        taApi: TaApi,
+        taJellyfinLookup: TaJellyfinLookup,
+        taOfflineStore: TaOfflineStore,
+    ): JrwiShowNext =
+        JrwiShowNext(jrwiApi, jrwiProgress, downloads, taApi, taJellyfinLookup, taOfflineStore)
 
     @Singleton
     @Provides
