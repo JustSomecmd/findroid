@@ -5,6 +5,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorApiException
+import dev.jdtech.jellyfin.coordinator.CoordinatorEventType
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorPushState
 import java.security.MessageDigest
@@ -133,7 +134,7 @@ constructor(
             return@withLock
         }
         try {
-            coordinatorApi.registerPush(endpoint, p256dh, auth)
+            coordinatorApi.registerPush(endpoint, p256dh, auth, PUSHED_TYPES)
             prefs.edit().putString(KEY_SENT_TO, target).remove(KEY_ERROR).apply()
         } catch (e: CancellationException) {
             throw e
@@ -259,5 +260,10 @@ constructor(
         const val KEY_AUTH = "auth"
         const val KEY_SENT_TO = "sent_to"
         const val KEY_ERROR = "error"
+
+        // Only what the phone shows while closed: the coordinator's default also pushes every
+        // download, which the phone doesn't tell of, and push servers limit messages a day
+        val PUSHED_TYPES =
+            listOf(CoordinatorEventType.TA_BLOCKED, CoordinatorEventType.JELLYFIN_ITEM_ADDED)
     }
 }
