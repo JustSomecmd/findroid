@@ -48,7 +48,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.okhttp)
     implementation(libs.timber)
-    implementation(libs.unifiedpush.connector)
+    // api, so the app sees PushService as the push service's parent (lint checks the manifest)
+    api(libs.unifiedpush.connector)
     implementation(libs.slf4j.api)
     implementation(libs.slf4j.android)
 }
