@@ -722,6 +722,17 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                 }
                             },
                         ),
+                        PreferenceCategory(
+                            nameStringResource = R.string.settings_category_coordinator,
+                            descriptionStringRes = R.string.settings_category_coordinator_summary,
+                            iconDrawableId = R.drawable.ic_share_2,
+                            supportedDeviceTypes = listOf(DeviceType.PHONE),
+                            onClick = {
+                                viewModelScope.launch {
+                                    eventsChannel.send(SettingsEvent.NavigateToCoordinator)
+                                }
+                            },
+                        ),
                         PreferenceSwitch(
                             nameStringResource = R.string.settings_tubearchivist_bot_notifications,
                             descriptionStringRes =

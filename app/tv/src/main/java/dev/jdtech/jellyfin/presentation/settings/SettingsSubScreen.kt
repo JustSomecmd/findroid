@@ -68,6 +68,7 @@ fun SettingsSubScreen(
             is SettingsEvent.NavigateToStorage -> Unit
             is SettingsEvent.NavigateToTubeArchivist -> Unit
             is SettingsEvent.NavigateToJrwi -> Unit
+            is SettingsEvent.NavigateToCoordinator -> Unit
             is SettingsEvent.NavigateToUsers -> navigateToUsers()
             is SettingsEvent.NavigateToServers -> navigateToServers()
             is SettingsEvent.NavigateToAbout -> Unit

@@ -60,6 +60,7 @@ fun SettingsScreen(
     navigateToStorage: () -> Unit,
     navigateToTubeArchivist: () -> Unit,
     navigateToJrwi: () -> Unit,
+    navigateToCoordinator: () -> Unit,
     navigateToServers: () -> Unit,
     navigateToUsers: () -> Unit,
     navigateToAbout: () -> Unit,
@@ -81,6 +82,7 @@ fun SettingsScreen(
             is SettingsEvent.NavigateToStorage -> navigateToStorage()
             is SettingsEvent.NavigateToTubeArchivist -> navigateToTubeArchivist()
             is SettingsEvent.NavigateToJrwi -> navigateToJrwi()
+            is SettingsEvent.NavigateToCoordinator -> navigateToCoordinator()
             is SettingsEvent.NavigateToUsers -> navigateToUsers()
             is SettingsEvent.NavigateToServers -> navigateToServers()
             is SettingsEvent.NavigateToAbout -> navigateToAbout()

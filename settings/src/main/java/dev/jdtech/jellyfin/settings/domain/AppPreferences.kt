@@ -29,6 +29,10 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val jrwiUrl = Preference<String?>("pref_jrwi_url", null)
     val jrwiToken = Preference<String?>("pref_jrwi_token", null)
 
+    // The media coordinator, which keeps what Tubedroid and Winchivist share
+    val coordinatorUrl = Preference<String?>("pref_coordinator_url", null)
+    val coordinatorToken = Preference<String?>("pref_coordinator_token", null)
+
     // Language
     val preferredAudioLanguage = Preference<String?>("pref_audio_language", null)
     val preferredSubtitleLanguage = Preference<String?>("pref_subtitle_language", null)

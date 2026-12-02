@@ -116,8 +116,10 @@ class JrwiProgressSync(
                 postId,
                 progress.position,
                 progress.duration,
-                progress.finished,
+                finishedToSend(progress.finished, progress.position, progress.duration),
                 updatedAt = progress.updatedAt,
+                device = DEVICE_NAME,
+                player = progress.player,
             )
         store.clearPending(itemId, progress)
         _changes.tryEmit(JrwiProgressChange(itemId, saved))
@@ -215,17 +217,20 @@ class JrwiProgressSync(
         videoSeconds: Double,
         finished: Boolean,
         durationSeconds: Double?,
+        player: String? = null,
     ) {
         val video = item.video ?: return
-        save(
-            item,
-            video.postId,
-            if (finished) 0.0 else videoSeconds,
-            video.duration ?: durationSeconds,
-            finished,
-        )
+        val saved =
+            save(
+                item,
+                video.postId,
+                if (finished) 0.0 else videoSeconds,
+                video.duration ?: durationSeconds,
+                finished,
+                player = player,
+            )
         // Watched through the archived video, its YouTube upload in TubeArchivist is too
-        if (finished && !video.isYoutube) markUpload(item, true)
+        if ((finished || saved.finished) && !video.isYoutube) markUpload(item, true)
     }
 
     /**
@@ -239,15 +244,20 @@ class JrwiProgressSync(
         finished: Boolean,
         handOff: Boolean,
         durationSeconds: Double?,
+        player: String? = null,
     ) {
         val audio = item.audio ?: return
-        save(
-            item,
-            audio.postId,
-            if (finished) 0.0 else audioSeconds,
-            audio.duration ?: durationSeconds,
-            finished,
-        )
+        val saved =
+            save(
+                item,
+                audio.postId,
+                if (finished) 0.0 else audioSeconds,
+                audio.duration ?: durationSeconds,
+                finished,
+                player = player,
+            )
+        // Watched as the archive decided, from where the audio is (v0.22)
+        @Suppress("NAME_SHADOWING") val finished = finished || saved.finished
         if (!handOff && !finished) return
         val video = item.video ?: return
         val videoSeconds = item.videoSeconds(audioSeconds)
@@ -275,7 +285,12 @@ class JrwiProgressSync(
      * regular saves while an episode on the phone plays with nothing showing it, so the phone's
      * radio can rest between the saves that go to the archiver.
      */
-    fun audioKept(item: JrwiItem, audioSeconds: Double, durationSeconds: Double?) {
+    fun audioKept(
+        item: JrwiItem,
+        audioSeconds: Double,
+        durationSeconds: Double?,
+        player: String? = null,
+    ) {
         val audio = item.audio ?: return
         val made =
             JrwiProgress(
@@ -284,6 +299,8 @@ class JrwiProgressSync(
                 audio.duration ?: durationSeconds,
                 false,
                 JrwiProgressStore.now(),
+                device = DEVICE_NAME,
+                player = player,
             )
         store.remember(item.id, made)
         store.setPending(item.id, made)
@@ -295,8 +312,8 @@ class JrwiProgressSync(
         val video = item.video
         val audio = item.audio
         when {
-            video != null -> save(item, video.postId, 0.0, video.duration, watched)
-            audio != null -> save(item, audio.postId, 0.0, audio.duration, watched)
+            video != null -> save(item, video.postId, 0.0, video.duration, watched, outright = true)
+            audio != null -> save(item, audio.postId, 0.0, audio.duration, watched, outright = true)
         }
         if (video == null) return
         if (video.isYoutube) {
@@ -373,7 +390,12 @@ class JrwiProgressSync(
 
     /**
      * Saves progress on the archiver and on the phone, and tells the lists showing [item]. Without
-     * a connection, it waits on the phone to be sent later.
+     * a connection, it waits on the phone to be sent later. Returns what the archive holds after
+     * it, or what's kept on the phone.
+     *
+     * [finished] true is the end of the episode, or a watched button with [outright]; false is
+     * played this far, which the archive marks watched or not by its own rule (v0.22), or with
+     * [outright] marks not watched. [player] says which player saved it (v0.33).
      */
     private suspend fun save(
         item: JrwiItem,
@@ -381,12 +403,30 @@ class JrwiProgressSync(
         position: Double,
         duration: Double?,
         finished: Boolean,
-    ) {
-        val made = JrwiProgress(postId, position, duration, finished, JrwiProgressStore.now())
+        outright: Boolean = false,
+        player: String? = null,
+    ): JrwiProgress {
+        val made =
+            JrwiProgress(
+                postId,
+                position,
+                duration,
+                finished,
+                JrwiProgressStore.now(),
+                device = DEVICE_NAME,
+                player = player,
+            )
         store.remember(item.id, made)
         val saved =
             try {
-                jrwiApi.setProgress(postId, position, duration, finished)
+                jrwiApi.setProgress(
+                    postId,
+                    position,
+                    duration,
+                    if (outright) finished else finishedToSend(finished, position, duration),
+                    device = DEVICE_NAME,
+                    player = player,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: JrwiApiException) {
@@ -400,6 +440,23 @@ class JrwiProgressSync(
         // Saved now, so an older one still waiting has nothing more to say
         if (saved !== made) store.clearPending(item.id)
         _changes.tryEmit(JrwiProgressChange(item.id, saved))
+        return saved
+    }
+
+    /**
+     * What a save says of watched: true at the end; otherwise nothing, for the archive to decide
+     * from the position by its own rule (v0.22, `watched_left`), which the web app and Winchivist
+     * leave to it too. An archiver older than 0.11.0, or one whose features can't be read, is told
+     * watched past [OLD_WATCHED_PART], as before.
+     */
+    private suspend fun finishedToSend(
+        finished: Boolean,
+        position: Double,
+        duration: Double?,
+    ): Boolean? {
+        if (finished) return true
+        if (jrwiApi.has(JrwiFeature.WATCHED) == true) return null
+        return duration != null && duration > 0 && position >= duration * OLD_WATCHED_PART
     }
 
     /**
@@ -473,6 +530,10 @@ class JrwiProgressSync(
         const val TICKS = 10_000_000.0
         const val NOT_FOUND = 404
         const val CONTINUE_LIMIT = 12
+        // How far through an episode counted as watched for archivers that don't decide it
+        const val OLD_WATCHED_PART = 0.9
+        // This phone, as the archive names the device a save came from (v0.33)
+        val DEVICE_NAME: String = (android.os.Build.MODEL ?: "Android").take(64)
         // As the web app: started means 10 seconds or more in
         const val CONTINUE_MIN_SECONDS = 10.0
     }

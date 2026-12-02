@@ -37,8 +37,14 @@ class JrwiShowNext(
             withContext(Dispatchers.IO) { downloaded(item, video) }
         }
 
-    /** The item after [item] in its show's tab, a page at a time until it's found. */
+    /**
+     * The item after [item] in its show's tab: asked of the archiver in one request where it has
+     * `next` (v0.33), else found a page at a time.
+     */
     private suspend fun onArchiver(item: JrwiItem): JrwiItem? {
+        if (jrwiApi.has(JrwiFeature.NEXT) == true) {
+            return jrwiApi.getNext(item.id, show = item.show, tab = item.tab)
+        }
         var found = false
         for (page in 1..MAX_PAGES) {
             val result =

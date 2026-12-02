@@ -94,6 +94,8 @@ data class CollectionRoute(val collectionId: String, val collectionName: String)
 
 @Serializable data object JrwiSettingsRoute : NavKey
 
+@Serializable data object CoordinatorSettingsRoute : NavKey
+
 /** Searches the archive's posts, from JRWI Home's search button. */
 @Serializable data object JrwiSearchRoute : NavKey
 

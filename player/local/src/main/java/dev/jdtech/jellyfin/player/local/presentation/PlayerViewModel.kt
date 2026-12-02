@@ -338,6 +338,9 @@ constructor(
 
     private var jrwiAudioMediaId: String? = null
     private var jrwiLastReport = 0L
+
+    // This player, as the archive's saves name it (v0.33): new each time a player opens
+    private val jrwiPlayerId = UUID.randomUUID().toString()
     private val sponsorBlockMode = appPreferences.getValue(appPreferences.tubeArchivistSponsorBlock)
 
     /** Whether the player needs to check for skippable segments while playing. */
@@ -772,8 +775,18 @@ constructor(
         handOff: Boolean,
     ) {
         try {
-            if (audio) jrwiProgress.audioPlayed(item, seconds, finished, handOff, lengthSeconds)
-            else jrwiProgress.videoPlayed(item, seconds, finished, lengthSeconds)
+            if (audio) {
+                jrwiProgress.audioPlayed(
+                    item,
+                    seconds,
+                    finished,
+                    handOff,
+                    lengthSeconds,
+                    player = jrwiPlayerId,
+                )
+            } else {
+                jrwiProgress.videoPlayed(item, seconds, finished, lengthSeconds, jrwiPlayerId)
+            }
             if (jrwiItem?.id == item.id) {
                 savedJrwiMs = if (finished) null else (seconds * 1000).toLong()
             }
@@ -826,8 +839,9 @@ constructor(
         GlobalScope.launch {
             delay(200L)
             if (finalJrwiItem != null) {
-                // Most of the way through counts as watched, as in Jellyfin
-                val finished = duration > 0 && position >= duration * WATCHED_PART
+                // Closed before the end: the archive decides from the place whether that's
+                // watched, by its own rule (v0.22)
+                val finished = false
                 saveJrwiProgress(
                     finalJrwiItem,
                     jrwiAudio,
@@ -1576,10 +1590,8 @@ constructor(
         val position = player.currentPosition
         val duration = player.duration
         reportTaProgress(force = true)
-        reportJrwiProgress(
-            force = true,
-            finished = duration > 0 && position >= duration * WATCHED_PART,
-        )
+        // Left before the end: the archive decides from the place whether that's watched
+        reportJrwiProgress(force = true)
         if (mediaId != null && duration > 0 && !isJrwiAudio(mediaId)) {
             viewModelScope.launch {
                 try {

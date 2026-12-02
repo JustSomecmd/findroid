@@ -216,6 +216,9 @@ constructor(
 
     private var exo: ExoPlayer? = null
 
+    // This player, as the archive's saves name it (v0.33): new each time the player is built
+    private var jrwiPlayerId = UUID.randomUUID().toString()
+
     /** The session for the notification and Bluetooth controls, while something is loaded. */
     var session: MediaSession? = null
         private set
@@ -1314,6 +1317,7 @@ constructor(
         offloading = true
         player.addListener(listener)
         exo = player
+        jrwiPlayerId = UUID.randomUUID().toString()
         session =
             MediaSession.Builder(context, player)
                 // The video player has a session of its own
@@ -1462,6 +1466,9 @@ constructor(
         val position = player.currentPosition
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
         val finished = kind == Save.END || (duration != null && position >= duration * WATCHED_PART)
+        // A JRWI episode counts as watched at its end; before that the archive decides from the
+        // place, by its own rule (v0.22)
+        val jrwiFinished = kind == Save.END
         val linked = linkedJrwi
         val now = SystemClock.elapsedRealtime()
         lastSaveMs = now
@@ -1475,7 +1482,12 @@ constructor(
                 _state.subscriptionCount.value == 0 &&
                 now - lastSentMs < SEND_EVERY_MS
         ) {
-            jrwiProgress.audioKept(episode.item, position / 1000.0, duration?.div(1000.0))
+            jrwiProgress.audioKept(
+                episode.item,
+                position / 1000.0,
+                duration?.div(1000.0),
+                jrwiPlayerId,
+            )
             return null
         }
         lastSentMs = now
@@ -1486,9 +1498,15 @@ constructor(
                 when (episode) {
                     is AudioEpisode.Jrwi ->
                         if (
-                            saveJrwi(episode.item, position, duration, finished, kind != Save.TICK)
+                            saveJrwi(
+                                episode.item,
+                                position,
+                                duration,
+                                jrwiFinished,
+                                kind != Save.TICK,
+                            )
                         ) {
-                            places.jrwiMs = if (finished) null else position
+                            places.jrwiMs = if (jrwiFinished) null else position
                         }
                     is AudioEpisode.Video -> {
                         watchedAgain.beforeSave(
@@ -1497,7 +1515,7 @@ constructor(
                             position,
                             duration,
                         )
-                        saveVideo(episode, linked, position, duration, finished, kind, places)
+                        saveVideo(episode, linked, position, duration, jrwiFinished, kind, places)
                     }
                 }
             }
@@ -1519,6 +1537,7 @@ constructor(
                 finished,
                 handOff,
                 durationMs?.div(1000.0),
+                jrwiPlayerId,
             )
             true
         } catch (e: CancellationException) {
@@ -1576,7 +1595,13 @@ constructor(
         }
         if (linked != null) {
             try {
-                jrwiProgress.videoPlayed(linked, seconds, finished, durationMs?.div(1000.0))
+                jrwiProgress.videoPlayed(
+                    linked,
+                    seconds,
+                    finished,
+                    durationMs?.div(1000.0),
+                    jrwiPlayerId,
+                )
                 places.jrwiMs = if (finished) null else positionMs
             } catch (e: CancellationException) {
                 throw e

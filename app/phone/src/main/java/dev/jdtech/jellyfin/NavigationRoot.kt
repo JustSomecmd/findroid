@@ -106,6 +106,7 @@ import dev.jdtech.jellyfin.presentation.audio.AudioPlayerScreen
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
+import dev.jdtech.jellyfin.presentation.coordinator.CoordinatorSettingsScreen
 import dev.jdtech.jellyfin.presentation.film.CollectionScreen
 import dev.jdtech.jellyfin.presentation.film.DownloadStorageScreen
 import dev.jdtech.jellyfin.presentation.film.DownloadsScreen
@@ -1387,6 +1388,8 @@ private fun EntryProviderScope<NavKey>.mainEntries(
             navigateToStorage = dropUnlessResumed { navigator.navigate(DownloadStorageRoute) },
             navigateToTubeArchivist = dropUnlessResumed { navigator.navigate(TaSettingsRoute) },
             navigateToJrwi = dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
+            navigateToCoordinator =
+                dropUnlessResumed { navigator.navigate(CoordinatorSettingsRoute) },
             navigateToServers = dropUnlessResumed { navigator.navigate(ServersRoute) },
             navigateToUsers = dropUnlessResumed { navigator.navigate(UsersRoute) },
             navigateToAbout = dropUnlessResumed { navigator.navigate(AboutRoute) },
@@ -1618,6 +1621,9 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
     }
     entry<JrwiSettingsRoute> {
         JrwiSettingsScreen(navigateBack = dropUnlessResumed { navigator.goBack() })
+    }
+    entry<CoordinatorSettingsRoute> {
+        CoordinatorSettingsScreen(navigateBack = dropUnlessResumed { navigator.goBack() })
     }
     entry<TaVideoRoute> { key ->
         TaVideoScreen(

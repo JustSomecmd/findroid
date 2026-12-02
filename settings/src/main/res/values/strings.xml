@@ -149,6 +149,8 @@
     <string name="settings_category_tubearchivist_summary">Server, API token, SponsorBlock and TubeArchivist\'s own settings</string>
     <string name="settings_category_jrwi">JRWI archiver</string>
     <string name="settings_category_jrwi_summary">The archiver of jrwishow.com\'s members\' area, for the JRWI tab</string>
+    <string name="settings_category_coordinator">Media coordinator</string>
+    <string name="settings_category_coordinator_summary">The server that keeps what Tubedroid and Winchivist share</string>
     <string name="pref_new_item_notifications">Notify about new episodes and movies</string>
     <string name="pref_new_item_notifications_summary">Checks the server every 15 minutes and sends a notification naming the show or movie</string>
     <string name="pref_cast_movies">Cast &amp; crew on movie pages</string>

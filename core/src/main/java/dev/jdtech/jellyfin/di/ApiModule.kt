@@ -7,6 +7,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.api.JellyfinApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorConfig
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiConfig
@@ -99,6 +101,19 @@ object ApiModule {
 
                 override val token: String?
                     get() = appPreferences.getValue(appPreferences.jrwiToken)
+            }
+        )
+
+    @Singleton
+    @Provides
+    fun provideCoordinatorApi(appPreferences: AppPreferences): CoordinatorApi =
+        CoordinatorApi(
+            object : CoordinatorConfig {
+                override val url: String?
+                    get() = appPreferences.getValue(appPreferences.coordinatorUrl)
+
+                override val token: String?
+                    get() = appPreferences.getValue(appPreferences.coordinatorToken)
             }
         )
 
