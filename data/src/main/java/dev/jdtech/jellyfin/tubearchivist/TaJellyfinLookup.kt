@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.tubearchivist
 
 import dev.jdtech.jellyfin.api.JellyfinApi
+import dev.jdtech.jellyfin.links.ServerLinks
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +48,10 @@ fun BaseItemDto.tubeArchivistId(): String? {
 
 /**
  * Finds the Jellyfin copies of TubeArchivist videos and channels, so they can be played and
- * downloaded through Jellyfin, and the other way around. Results are kept for the session.
+ * downloaded through Jellyfin, and the other way around. Asks the media coordinator's link table
+ * first, where it has one; searches Jellyfin itself otherwise. Results are kept for the session.
  */
-class TaJellyfinLookup(private val jellyfinApi: JellyfinApi) {
+class TaJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: ServerLinks) {
     private val episodeIds = ConcurrentHashMap<String, UUID>()
     private val seriesIds = ConcurrentHashMap<String, UUID>()
     private val videoIds = ConcurrentHashMap<UUID, String>()
@@ -63,6 +65,11 @@ class TaJellyfinLookup(private val jellyfinApi: JellyfinApi) {
     ): UUID? =
         withContext(Dispatchers.IO) {
             episodeIds[videoId]?.let {
+                return@withContext it
+            }
+            links.youtube(videoId)?.jellyfinFromTa?.let {
+                episodeIds[videoId] = it
+                videoIds[it] = videoId
                 return@withContext it
             }
             val userId = jellyfinApi.userId ?: return@withContext null
@@ -183,12 +190,37 @@ class TaJellyfinLookup(private val jellyfinApi: JellyfinApi) {
             items.mapNotNull { it.tubeArchivistId() }
         }
 
+    /**
+     * Asks the coordinator for the Jellyfin copies of many videos at once, so [findEpisodeId] has
+     * them without a request each. Does nothing without a coordinator that has links.
+     */
+    suspend fun prefetch(videoIds: Collection<String>) {
+        val missing = videoIds.filter { !episodeIds.containsKey(it) }
+        if (missing.isEmpty()) return
+        links.youtube(missing).forEach { (videoId, link) ->
+            link.jellyfinFromTa?.let {
+                episodeIds[videoId] = it
+                this.videoIds[it] = videoId
+            }
+        }
+    }
+
     /** The TubeArchivist video ID of a Jellyfin item, or null if it isn't from TubeArchivist. */
     suspend fun videoIdForItem(itemId: UUID): String? =
         withContext(Dispatchers.IO) {
             videoIds[itemId]?.let {
                 return@withContext it
             }
+            links
+                .jellyfin(itemId)
+                ?.takeIf { link -> link.jellyfinFromTa == itemId }
+                ?.link
+                ?.youtubeId
+                ?.let {
+                    videoIds[itemId] = it
+                    episodeIds[it] = itemId
+                    return@withContext it
+                }
             val userId = jellyfinApi.userId ?: return@withContext null
             val item = jellyfinApi.libraryApi.getItem(itemId, userId).content
             val videoId = item.tubeArchivistId() ?: return@withContext null

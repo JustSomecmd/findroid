@@ -105,6 +105,8 @@ constructor(
             var already = 0
             var failed = 0
             try {
+                // The coordinator's links for the whole playlist in one go, where it has them
+                lookup.prefetch(entries.map { it.youtubeId })
                 entries.forEachIndexed { index, entry ->
                     try {
                         val episodeId =

@@ -1,6 +1,8 @@
 package dev.jdtech.jellyfin.jrwi
 
 import dev.jdtech.jellyfin.api.JellyfinApi
+import dev.jdtech.jellyfin.links.ServerLinks
+import dev.jdtech.jellyfin.links.jellyfinUuid
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +34,10 @@ fun BaseItemDto.jrwiPostId(): Long? {
 
 /**
  * Finds the Jellyfin episodes of the archiver's videos, so they play and download through Jellyfin,
- * and the other way around. Results are kept for the session.
+ * and the other way around. Asks the media coordinator's link table first, where it has one;
+ * searches Jellyfin itself otherwise. Results are kept for the session.
  */
-class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi) {
+class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: ServerLinks) {
     private val episodeIds = ConcurrentHashMap<Long, UUID>()
     private val postIds = ConcurrentHashMap<UUID, Long>()
 
@@ -46,6 +49,11 @@ class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi) {
     suspend fun findEpisodeId(postId: Long, showName: String): UUID? =
         withContext(Dispatchers.IO) {
             episodeIds[postId]?.let {
+                return@withContext it
+            }
+            links.post(postId)?.jellyfinForPost(postId)?.let {
+                episodeIds[postId] = it
+                postIds[it] = postId
                 return@withContext it
             }
             val userId = jellyfinApi.userId ?: return@withContext null
@@ -94,6 +102,17 @@ class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi) {
             postIds[itemId]?.let {
                 return@withContext it
             }
+            links
+                .jellyfin(itemId)
+                ?.link
+                ?.jellyfin
+                ?.firstOrNull { it.source == "jrwi" && jellyfinUuid(it.id) == itemId }
+                ?.jrwiPost
+                ?.let {
+                    postIds[itemId] = it
+                    episodeIds[it] = itemId
+                    return@withContext it
+                }
             val userId = jellyfinApi.userId ?: return@withContext null
             val item = jellyfinApi.libraryApi.getItem(itemId, userId).content
             val postId = item.jrwiPostId() ?: return@withContext null

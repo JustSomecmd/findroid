@@ -20,6 +20,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
+import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
@@ -90,8 +91,8 @@ object ApiModule {
 
     @Singleton
     @Provides
-    fun provideTaJellyfinLookup(jellyfinApi: JellyfinApi): TaJellyfinLookup =
-        TaJellyfinLookup(jellyfinApi)
+    fun provideTaJellyfinLookup(jellyfinApi: JellyfinApi, links: ServerLinks): TaJellyfinLookup =
+        TaJellyfinLookup(jellyfinApi, links)
 
     @Singleton
     @Provides
@@ -154,8 +155,16 @@ object ApiModule {
 
     @Singleton
     @Provides
-    fun provideJrwiJellyfinLookup(jellyfinApi: JellyfinApi): JrwiJellyfinLookup =
-        JrwiJellyfinLookup(jellyfinApi)
+    fun provideJrwiJellyfinLookup(
+        jellyfinApi: JellyfinApi,
+        links: ServerLinks,
+    ): JrwiJellyfinLookup = JrwiJellyfinLookup(jellyfinApi, links)
+
+    // The coordinator's link table, asked before the app's own lookups (phase 2)
+    @Singleton
+    @Provides
+    fun provideServerLinks(coordinatorApi: CoordinatorApi): ServerLinks =
+        ServerLinks(coordinatorApi)
 
     @Singleton
     @Provides
@@ -168,6 +177,7 @@ object ApiModule {
         @ApplicationContext application: Context,
         jrwiApi: JrwiApi,
         lookup: JrwiJellyfinLookup,
+        links: ServerLinks,
         taApi: TaApi,
         store: JrwiProgressStore,
         // Online or offline, as it is at the time
@@ -176,6 +186,7 @@ object ApiModule {
         JrwiProgressSync(
             jrwiApi,
             lookup,
+            links,
             taApi,
             store,
             sendLater = { JrwiProgressWorker.enqueue(application) },

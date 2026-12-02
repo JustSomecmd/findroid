@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.jrwi
 
+import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
@@ -30,6 +31,7 @@ data class JrwiProgressChange(val itemId: Long, val progress: JrwiProgress)
 class JrwiProgressSync(
     private val jrwiApi: JrwiApi,
     private val lookup: JrwiJellyfinLookup,
+    private val links: ServerLinks,
     private val taApi: TaApi,
     private val store: JrwiProgressStore,
     private val sendLater: () -> Unit,
@@ -131,6 +133,7 @@ class JrwiProgressSync(
      */
     suspend fun itemForYoutube(youtubeId: String): JrwiItem? {
         if (!jrwiApi.isConfigured) return null
+        if (notTheArchives(youtubeId)) return null
         return try {
             // Older archivers ignore the filter and list their newest items, which this skips
             val items = jrwiApi.search(youtubeId = youtubeId, pageSize = 5).items
@@ -159,6 +162,7 @@ class JrwiProgressSync(
      */
     suspend fun youtubePost(youtubeId: String): JrwiItem? {
         if (!jrwiApi.isConfigured) return null
+        if (notTheArchives(youtubeId)) return null
         return try {
             // Older archivers ignore the filter, which this skips
             jrwiApi.getPosts(youtubeId = youtubeId, pageSize = 5).items.firstOrNull {
@@ -179,6 +183,15 @@ class JrwiProgressSync(
      */
     suspend fun itemIdForYoutube(youtubeId: String): Long? =
         youtubePost(youtubeId)?.let { it.itemId ?: it.id }
+
+    /**
+     * Whether the coordinator, having read the archive whole, says this YouTube video isn't one of
+     * its episodes, so most TubeArchivist videos don't need asking the archiver about each play.
+     */
+    private suspend fun notTheArchives(youtubeId: String): Boolean {
+        val link = links.youtube(youtubeId) ?: return false
+        return link.jrwiKnown && link.link.jrwi == null
+    }
 
     /** Jellyfin's copy of the item's archived video, or null when Jellyfin doesn't have it. */
     suspend fun episodeId(item: JrwiItem): UUID? {
