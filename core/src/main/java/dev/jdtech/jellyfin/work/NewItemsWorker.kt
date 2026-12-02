@@ -14,8 +14,11 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.jdtech.jellyfin.api.JellyfinApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import java.io.File
 import java.io.IOException
@@ -48,10 +51,19 @@ constructor(
     @Assisted workerParams: WorkerParameters,
     private val database: ServerDatabaseDao,
     private val appPreferences: AppPreferences,
+    private val coordinatorPush: CoordinatorPush,
+    private val coordinatorApi: CoordinatorApi,
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         if (appPreferences.getValue(appPreferences.offlineMode)) return Result.success()
+        // The coordinator pushes new items as they come
+        if (
+            coordinatorPush.isActive &&
+                coordinatorApi.has(CoordinatorFeature.JELLYFIN_EVENTS, fresh = true)
+        ) {
+            return Result.success()
+        }
         val serverId =
             appPreferences.getValue(appPreferences.currentServer) ?: return Result.success()
         val address = database.getServerCurrentAddress(serverId) ?: return Result.success()

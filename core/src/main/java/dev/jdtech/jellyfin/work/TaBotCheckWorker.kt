@@ -13,7 +13,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaTaskResult
@@ -41,10 +44,19 @@ constructor(
     @Assisted workerParams: WorkerParameters,
     private val taApi: TaApi,
     private val appPreferences: AppPreferences,
+    private val coordinatorPush: CoordinatorPush,
+    private val coordinatorApi: CoordinatorApi,
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         if (!appPreferences.getValue(appPreferences.tubeArchivistBotNotifications)) {
+            return Result.success()
+        }
+        // The coordinator watches TubeArchivist's tasks and pushes a stop as it happens
+        if (
+            coordinatorPush.isActive &&
+                coordinatorApi.has(CoordinatorFeature.TA_BLOCKED, fresh = true)
+        ) {
             return Result.success()
         }
         val base = taApi.baseUrl ?: return Result.success()

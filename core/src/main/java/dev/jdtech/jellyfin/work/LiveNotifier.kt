@@ -1,17 +1,22 @@
 package dev.jdtech.jellyfin.work
 
 import android.content.Context
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorEvent
 import dev.jdtech.jellyfin.coordinator.CoordinatorEventType
+import dev.jdtech.jellyfin.coordinator.CoordinatorPushMessage
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
+import dev.jdtech.jellyfin.push.PushTestNotice
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -19,12 +24,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Notifications from the media coordinator's events while the app is in the foreground, so they
- * come as they happen rather than at the next check every 15 minutes: YouTube's bot detection
- * stopping a TubeArchivist task (`ta_blocked`), and new episodes and movies in Jellyfin
- * (`jellyfin_item_added`). Each shares its list of what was told with its check, so nothing is told
- * twice, and each follows its switch in Settings. While the app is closed the checks go on as
- * before, until the coordinator can push to the phone.
+ * Notifications from the media coordinator's events, as they happen rather than at the next check
+ * every 15 minutes: YouTube's bot detection stopping a TubeArchivist task (`ta_blocked`), and new
+ * episodes and movies in Jellyfin (`jellyfin_item_added`). The events come from the stream while
+ * the app is in the foreground ([run]) and from UnifiedPush while it isn't ([pushed]); an event
+ * that comes both ways is told once. Each shares its list of what was told with its check, so
+ * nothing is told twice, and each follows its switch in Settings.
  *
  * Events from more than a day ago, which come when the app opens after a while, are only
  * remembered.
@@ -34,36 +39,73 @@ class LiveNotifier(
     private val streams: ServerStreams,
     private val appPreferences: AppPreferences,
     private val taApi: TaApi,
+    private val coordinatorApi: CoordinatorApi,
 ) {
     private val lock = Mutex()
     private val waiting = mutableListOf<Pair<String, NewItem>>()
+    // The events handled lately, by ID, as the stream and a push can bring the same one
+    private val handled = ArrayDeque<Long>()
+    // Outlives the stream's collection, so items gathered as the app closes are still told
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var telling: Job? = null
 
-    /** Follows the coordinator until cancelled, as the app leaves the foreground. */
-    suspend fun run(): Unit = coroutineScope {
-        var telling: Job? = null
+    /** Follows the coordinator's stream until cancelled, as the app leaves the foreground. */
+    suspend fun run() {
         streams.coordinator.collect { update ->
             val event = (update as? CoordinatorUpdate.Event)?.event ?: return@collect
-            val waits =
-                withContext(Dispatchers.IO) {
-                    when (event.type) {
-                        CoordinatorEventType.TA_BLOCKED -> {
-                            botStopped(event)
-                            false
-                        }
-                        CoordinatorEventType.JELLYFIN_ITEM_ADDED -> itemAdded(event)
-                        else -> false
-                    }
+            withContext(Dispatchers.IO) { handle(event) }
+        }
+    }
+
+    /** A push message's decrypted content, from the push service. */
+    fun pushed(content: ByteArray) {
+        when (val message = coordinatorApi.readPushMessage(content)) {
+            is CoordinatorPushMessage.Test -> scope.launch { PushTestNotice.show(context) }
+            is CoordinatorPushMessage.Event -> scope.launch { handle(whole(message.event)) }
+            null -> Unit
+        }
+    }
+
+    // A pushed event cut to fit in a message, read whole from the coordinator when it can be
+    private suspend fun whole(event: CoordinatorEvent): CoordinatorEvent {
+        if (!event.cut) return event
+        return try {
+            coordinatorApi.getEvents(after = event.id - 1, limit = 1).events.firstOrNull {
+                it.id == event.id
+            } ?: event
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            event
+        }
+    }
+
+    private suspend fun handle(event: CoordinatorEvent) {
+        val waits = lock.withLock {
+            if (event.id in handled) return
+            handled.addLast(event.id)
+            if (handled.size > HANDLED_KEPT) handled.removeFirst()
+            when (event.type) {
+                CoordinatorEventType.TA_BLOCKED -> {
+                    botStopped(event)
+                    false
                 }
-            // A season or a batch of downloads comes as many events: told as one
-            if (waits && telling?.isActive != true) {
-                telling = launch {
-                    // Until nothing is left, so one that came while telling isn't left waiting
-                    do {
-                        delay(GATHER_MS)
-                        withContext(Dispatchers.IO) { tellWaiting() }
-                    } while (lock.withLock { waiting.isNotEmpty() })
-                }
+                CoordinatorEventType.JELLYFIN_ITEM_ADDED -> itemAdded(event)
+                else -> false
             }
+        }
+        // A season or a batch of downloads comes as many events: told as one
+        if (waits) startTelling()
+    }
+
+    private suspend fun startTelling() = lock.withLock {
+        if (telling?.isActive == true) return@withLock
+        telling = scope.launch {
+            // Until nothing is left, so one that came while telling isn't left waiting
+            do {
+                delay(GATHER_MS)
+                tellWaiting()
+            } while (lock.withLock { waiting.isNotEmpty() })
         }
     }
 
@@ -83,7 +125,7 @@ class LiveNotifier(
     }
 
     /** True when the item waits to be told. */
-    private suspend fun itemAdded(event: CoordinatorEvent): Boolean {
+    private fun itemAdded(event: CoordinatorEvent): Boolean {
         val item = event.jellyfinItem ?: return false
         val episode =
             when (item.type) {
@@ -98,17 +140,16 @@ class LiveNotifier(
         if (!appPreferences.getValue(appPreferences.newItemNotifications)) return false
         if (appPreferences.getValue(appPreferences.offlineMode)) return false
         if (isOld(event.at)) return false
-        lock.withLock {
-            waiting +=
-                id to
-                    NewItem(
-                        episode = episode,
-                        name = item.name.orEmpty(),
-                        seriesName = item.series,
-                        seasonNumber = item.season,
-                        episodeNumber = item.episode,
-                    )
-        }
+        // Called under the lock
+        waiting +=
+            id to
+                NewItem(
+                    episode = episode,
+                    name = item.name.orEmpty(),
+                    seriesName = item.series,
+                    seasonNumber = item.season,
+                    episodeNumber = item.episode,
+                )
         return true
     }
 
@@ -133,6 +174,7 @@ class LiveNotifier(
         // Gathering events that come together into one notification
         const val GATHER_MS = 10_000L
         const val OLD_MS = 24L * 60 * 60 * 1000
+        const val HANDLED_KEPT = 500
 
         /**
          * Jellyfin's item ID as the Kotlin SDK writes it, with dashes, the way the check keeps

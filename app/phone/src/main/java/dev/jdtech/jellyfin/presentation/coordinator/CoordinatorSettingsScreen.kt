@@ -1,5 +1,9 @@
 package dev.jdtech.jellyfin.presentation.coordinator
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -35,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -48,14 +54,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsState
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsViewModel
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 
 /**
- * The media coordinator's address and this phone's device token. In this version the app only
- * checks the connection; what the coordinator shares comes with later versions, each part used only
- * when the coordinator says it has it.
+ * The media coordinator's address and this phone's device token, and UnifiedPush for its events
+ * while the app is closed. Each part is used only when the coordinator says it has it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,9 +75,14 @@ fun CoordinatorSettingsScreen(
     var showToken by rememberSaveable { mutableStateOf(false) }
 
     ObserveAsEvents(viewModel.messages) { message ->
-        if (message == CoordinatorSettingsViewModel.SAVED) {
-            Toast.makeText(context, CoreR.string.coordinator_saved, Toast.LENGTH_SHORT).show()
-        }
+        val text =
+            when (message) {
+                CoordinatorSettingsViewModel.SAVED -> CoreR.string.coordinator_saved
+                CoordinatorSettingsViewModel.NO_DISTRIBUTOR -> CoreR.string.coordinator_push_none
+                CoordinatorSettingsViewModel.TEST_SENT -> CoreR.string.coordinator_push_test_sent
+                else -> null
+            }
+        text?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -194,6 +205,15 @@ fun CoordinatorSettingsScreen(
                 }
             }
 
+            if (state.connected && state.ping != null) {
+                PushSection(
+                    state = state,
+                    onEnable = { context.findActivity()?.let(viewModel::enablePush) },
+                    onDisable = viewModel::disablePush,
+                    onTest = viewModel::testPush,
+                )
+            }
+
             Spacer(Modifier.height(MaterialTheme.spacings.medium))
             Text(
                 text = stringResource(CoreR.string.coordinator_what),
@@ -208,3 +228,92 @@ fun CoordinatorSettingsScreen(
         }
     }
 }
+
+/** UnifiedPush: the coordinator's events while the app is closed, by way of the ntfy app. */
+@Composable
+private fun PushSection(
+    state: CoordinatorSettingsState,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+    onTest: () -> Unit,
+) {
+    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+    Text(
+        text = stringResource(CoreR.string.coordinator_push),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    if (!state.pushOffered) {
+        Text(
+            text = stringResource(CoreR.string.coordinator_push_not_offered),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val push = state.push
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+    ) {
+        Text(
+            text = stringResource(CoreR.string.coordinator_push_summary),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = push.enabled,
+            onCheckedChange = { on -> if (on) onEnable() else onDisable() },
+        )
+    }
+    if (push.enabled) {
+        val status =
+            when {
+                push.registered ->
+                    stringResource(
+                        CoreR.string.coordinator_push_on,
+                        push.endpoint?.let { Uri.parse(it).host } ?: "?",
+                    )
+                push.endpoint == null -> stringResource(CoreR.string.coordinator_push_waiting)
+                else -> stringResource(CoreR.string.coordinator_push_not_handed)
+            }
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodyMedium,
+            color =
+                if (push.registered) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        push.error?.let {
+            Text(
+                text = stringResource(CoreR.string.coordinator_push_error, it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (push.registered) {
+            OutlinedButton(onClick = onTest, enabled = !state.pushBusy) {
+                if (state.pushBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(stringResource(CoreR.string.coordinator_push_test))
+                }
+            }
+        }
+        state.pushError?.let {
+            Text(
+                text = stringResource(CoreR.string.coordinator_push_test_failed, it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }

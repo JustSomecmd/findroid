@@ -149,7 +149,8 @@ object ApiModule {
         streams: ServerStreams,
         appPreferences: AppPreferences,
         taApi: TaApi,
-    ): LiveNotifier = LiveNotifier(application, streams, appPreferences, taApi)
+        coordinatorApi: CoordinatorApi,
+    ): LiveNotifier = LiveNotifier(application, streams, appPreferences, taApi, coordinatorApi)
 
     @Singleton
     @Provides

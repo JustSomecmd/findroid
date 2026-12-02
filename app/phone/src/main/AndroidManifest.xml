@@ -47,6 +47,15 @@
 
         </activity>
 
+        <!-- The media coordinator's events by UnifiedPush, from the distributor (the ntfy app) -->
+        <service
+            android:name="dev.jdtech.jellyfin.push.CoordinatorPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Keeps playback going with the screen off when background playback is on -->
         <service
             android:name=".PlaybackService"

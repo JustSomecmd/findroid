@@ -30,6 +30,7 @@ import coil3.svg.SvgDecoder
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.HiltAndroidApp
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
+import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.work.JrwiDownloadWorker
@@ -56,6 +57,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var jrwiDownloads: JrwiDownloads
 
     @Inject lateinit var liveNotifier: LiveNotifier
+
+    @Inject lateinit var coordinatorPush: CoordinatorPush
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -84,9 +87,16 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
 
         val workManager = WorkManager.getInstance(applicationContext)
 
-        // Notifications from the media coordinator as they happen, while the app is in front
+        // Notifications from the media coordinator as they happen, while the app is in front;
+        // while it isn't, they come by UnifiedPush
         ProcessLifecycleOwner.get().lifecycleScope.launch {
+            var pushChecked = false
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Once a run, when opened (not when started for a push message)
+                if (!pushChecked) {
+                    pushChecked = true
+                    coordinatorPush.start()
+                }
                 liveNotifier.run()
             }
         }
