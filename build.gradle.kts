@@ -16,6 +16,9 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // The JRWI archiver's and TubeArchivist's clients, shared with Winchivist
+        // (JustSomecmd/media-clients-kotlin)
+        maven("https://jitpack.io") { content { includeGroup("com.github.JustSomecmd") } }
     }
 }
 

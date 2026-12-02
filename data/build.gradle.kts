@@ -34,8 +34,8 @@ room3 { schemaDirectory("$projectDir/schemas") }
 dependencies {
     implementation(projects.settings)
     // The TubeArchivist and JRWI archiver APIs, the same as in Winchivist
-    api(projects.tubearchivist)
-    api(projects.jrwi)
+    // The JRWI archiver's and TubeArchivist's clients, shared with Winchivist
+    api(libs.media.clients)
     implementation(libs.androidx.paging)
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)

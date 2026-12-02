@@ -20,12 +20,6 @@ include(":modes:film")
 
 include(":settings")
 
-// TubeArchivist's API and models, the same as in Winchivist
-include(":tubearchivist")
-
-// The JRWI archiver's API and models, the same as in Winchivist
-include(":jrwi")
-
 pluginManagement {
     repositories {
         gradlePluginPortal()
