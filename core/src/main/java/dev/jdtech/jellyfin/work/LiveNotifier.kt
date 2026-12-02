@@ -39,7 +39,7 @@ class LiveNotifier(
     private val waiting = mutableListOf<Pair<String, NewItem>>()
 
     /** Follows the coordinator until cancelled, as the app leaves the foreground. */
-    suspend fun run() = coroutineScope {
+    suspend fun run(): Unit = coroutineScope {
         var telling: Job? = null
         streams.coordinator.collect { update ->
             val event = (update as? CoordinatorUpdate.Event)?.event ?: return@collect

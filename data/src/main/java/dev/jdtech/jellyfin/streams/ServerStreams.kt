@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -52,15 +53,16 @@ class ServerStreams(
     /** Whether the archiver's stream is held now. */
     val archiverLive: StateFlow<Boolean> = _archiverLive.asStateFlow()
 
+    private val coordinatorFollowed: Flow<CoordinatorUpdate> = flow { followCoordinator() }
+    private val archiverFollowed: Flow<JrwiUpdate> = flow { followArchiver() }
+
     /** The coordinator's events, from the stream or from asking while it can't be held. */
-    val coordinator: SharedFlow<CoordinatorUpdate> = flow {
-        followCoordinator()
-    }.shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER_MS))
+    val coordinator: SharedFlow<CoordinatorUpdate> =
+        coordinatorFollowed.shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER_MS))
 
     /** The archiver's events, progress saves and status. */
-    val archiver: SharedFlow<JrwiUpdate> = flow {
-        followArchiver()
-    }.shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER_MS))
+    val archiver: SharedFlow<JrwiUpdate> =
+        archiverFollowed.shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER_MS))
 
     private suspend fun FlowCollector<CoordinatorUpdate>.followCoordinator() {
         try {
