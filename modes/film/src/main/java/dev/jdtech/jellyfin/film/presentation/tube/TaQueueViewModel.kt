@@ -3,6 +3,8 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
+import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
 import dev.jdtech.jellyfin.tubearchivist.TaNotification
@@ -10,13 +12,13 @@ import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** The video TubeArchivist is downloading right now. */
@@ -37,7 +39,9 @@ enum class TaQueueFilter(val apiValue: String) {
 
 /** TubeArchivist's download queue: what it will download next, and what was set aside. */
 @HiltViewModel
-class TaQueueViewModel @Inject constructor(private val taApi: TaApi) : ViewModel() {
+class TaQueueViewModel
+@Inject
+constructor(private val taApi: TaApi, private val streams: ServerStreams) : ViewModel() {
     private val _filter = MutableStateFlow(TaQueueFilter.PENDING)
     val filter = _filter.asStateFlow()
 
@@ -58,6 +62,10 @@ class TaQueueViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
     val messages = _messages.receiveAsFlow()
 
     private var pollJob: Job? = null
+    private var streamJob: Job? = null
+
+    // Wakes the tasks' check when the coordinator says a video moved on
+    private val wake = Channel<Unit>(Channel.CONFLATED)
     private var refreshJob: Job? = null
 
     fun selectFilter(filter: TaQueueFilter) {
@@ -115,6 +123,17 @@ class TaQueueViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
     fun startWatchingTasks() {
         if (pollJob?.isActive == true) return
         refresh()
+        // The coordinator's video events, while it has them: a video found, downloaded or given
+        // up on changes the queue, so it's read again at once, and the server's tasks too
+        streamJob = viewModelScope.launch {
+            streams.coordinator.collect { update ->
+                val type = (update as? CoordinatorUpdate.Event)?.event?.type ?: return@collect
+                if (type.startsWith("video_")) {
+                    refresh()
+                    wake.trySend(Unit)
+                }
+            }
+        }
         pollJob = viewModelScope.launch {
             while (isActive) {
                 val before = lastNotifications
@@ -152,7 +171,15 @@ class TaQueueViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
                 // A task moved on, finished or started, such as the next video downloading, so the
                 // queue may have changed too
                 if (now != before) refresh()
-                delay(if (now.isEmpty()) IDLE_POLL_MS else ACTIVE_POLL_MS)
+                // While nothing runs and the coordinator's stream is held, its events say when
+                // something changes, so the server is asked less often
+                val wait =
+                    when {
+                        now.isNotEmpty() -> ACTIVE_POLL_MS
+                        streams.coordinatorLive.value -> STREAM_IDLE_POLL_MS
+                        else -> IDLE_POLL_MS
+                    }
+                withTimeoutOrNull(wait) { wake.receive() }
             }
         }
     }
@@ -160,6 +187,8 @@ class TaQueueViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
     fun stopWatchingTasks() {
         pollJob?.cancel()
         pollJob = null
+        streamJob?.cancel()
+        streamJob = null
     }
 
     /**
@@ -307,5 +336,7 @@ class TaQueueViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
         private const val DOWNLOAD_GROUP = "download:run"
         private const val ACTIVE_POLL_MS = 1_000L
         private const val IDLE_POLL_MS = 4_000L
+        // Idle with the coordinator's stream held, which tells of videos found and downloaded
+        private const val STREAM_IDLE_POLL_MS = 30_000L
     }
 }

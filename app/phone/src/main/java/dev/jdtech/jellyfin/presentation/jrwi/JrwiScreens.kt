@@ -3222,10 +3222,11 @@ internal fun JrwiServerContent(
 }
 
 /**
- * Reads the archiver's status while a page shows it: every few seconds while a check or work in the
- * background runs, to follow it, and once a minute while the archiver waits, to see a check start.
- * A check started from the page is followed from then on. [onShown] runs each time the page shows.
- * With [details], the page's problems, events and podcast feed too, once a check has finished.
+ * Follows the archiver's status while a page shows it: from its stream where it has one (v0.34),
+ * and otherwise by asking every few seconds while a check or work in the background runs, to follow
+ * it, and once a minute while the archiver waits, to see a check start. A check started from the
+ * page is followed from then on. [onShown] runs each time the page shows. With [details], the
+ * page's problems, events and podcast feed too, once a check has finished.
  */
 @Composable
 internal fun FollowArchiver(
@@ -3238,6 +3239,9 @@ internal fun FollowArchiver(
     LaunchedEffect(lifecycle, viewModel, details) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             shown()
+            // The archiver's stream while it has one, which says when anything changes; this
+            // returns without it, or once it's been lost a while, to ask as before
+            viewModel.followStream(details)
             viewModel.refresh(details = details)
             // Every few seconds too while the archiver times transcripts, which reports how far
             // it has got every few seconds

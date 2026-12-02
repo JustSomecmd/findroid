@@ -22,6 +22,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaConfig
@@ -31,6 +32,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
 import dev.jdtech.jellyfin.work.JrwiProgressWorker
+import dev.jdtech.jellyfin.work.LiveNotifier
 import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.runBlocking
@@ -116,6 +118,38 @@ object ApiModule {
                     get() = appPreferences.getValue(appPreferences.coordinatorToken)
             }
         )
+
+    @Singleton
+    @Provides
+    fun provideServerStreams(
+        @ApplicationContext application: Context,
+        coordinatorApi: CoordinatorApi,
+        jrwiApi: JrwiApi,
+        appPreferences: AppPreferences,
+    ): ServerStreams {
+        // The last coordinator event handled, per address, to carry on from
+        val prefs = application.getSharedPreferences("server_streams", Context.MODE_PRIVATE)
+        return ServerStreams(
+            coordinatorApi = coordinatorApi,
+            jrwiApi = jrwiApi,
+            online = { !appPreferences.getValue(appPreferences.offlineMode) },
+            lastCoordinatorEvent = { address ->
+                prefs.getLong("coordinator:$address", -1L).takeIf { it >= 0 }
+            },
+            saveCoordinatorEvent = { address, id ->
+                prefs.edit().putLong("coordinator:$address", id).apply()
+            },
+        )
+    }
+
+    @Singleton
+    @Provides
+    fun provideLiveNotifier(
+        @ApplicationContext application: Context,
+        streams: ServerStreams,
+        appPreferences: AppPreferences,
+        taApi: TaApi,
+    ): LiveNotifier = LiveNotifier(application, streams, appPreferences, taApi)
 
     @Singleton
     @Provides

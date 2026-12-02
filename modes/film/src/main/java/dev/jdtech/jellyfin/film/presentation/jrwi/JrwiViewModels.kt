@@ -16,6 +16,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownload
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiEvent
+import dev.jdtech.jellyfin.jrwi.JrwiEventType
 import dev.jdtech.jellyfin.jrwi.JrwiFeature
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiPage
@@ -30,6 +31,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
+import dev.jdtech.jellyfin.jrwi.JrwiUpdate
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.models.isDownloaded
@@ -37,6 +39,7 @@ import dev.jdtech.jellyfin.models.isDownloading
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
@@ -53,6 +56,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -66,8 +70,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -75,6 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** A page of the archiver's list in the shape the TubeArchivist lists are paged with. */
@@ -1618,7 +1625,9 @@ data class JrwiServerState(
  * couldn't save, what happened lately and the podcast feed.
  */
 @HiltViewModel
-class JrwiServerViewModel @Inject constructor(private val jrwiApi: JrwiApi) : ViewModel() {
+class JrwiServerViewModel
+@Inject
+constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : ViewModel() {
     private val _state = MutableStateFlow(JrwiServerState())
     val state = _state.asStateFlow()
 
@@ -1665,6 +1674,51 @@ class JrwiServerViewModel @Inject constructor(private val jrwiApi: JrwiApi) : Vi
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(error = e.errorText()) }
+        }
+    }
+
+    /**
+     * Follows the archiver's stream while the page shows (v0.34): its status as a check or the
+     * background moves, and with [details] the events that change the problems and what happened
+     * lately, rather than asking every few seconds. Returns without it (an archiver with no
+     * stream), or once it has been lost for a minute, for the page to ask as before.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun followStream(details: Boolean) {
+        if (jrwiApi.has(JrwiFeature.STREAM) != true) return
+        coroutineScope {
+            val following = launch { streams.archiver.collect { follow(it, details) } }
+            val held =
+                withTimeoutOrNull(STREAM_START_WAIT_MILLIS) { streams.archiverLive.first { it } }
+            if (held != null) {
+                // Until it's been lost a while
+                streams.archiverLive
+                    .mapLatest { live ->
+                        if (!live) delay(STREAM_LOST_MILLIS)
+                        !live
+                    }
+                    .first { it }
+            }
+            following.cancel()
+        }
+    }
+
+    private suspend fun follow(update: JrwiUpdate, details: Boolean) {
+        when (update) {
+            // Connected (again): what was missed is read
+            is JrwiUpdate.Ready -> refresh(details = details)
+            is JrwiUpdate.Status -> {
+                _state.update { it.copy(status = update.status, error = null) }
+                // A check finished: the details follow it
+                if (details && update.status.lastCheckFinished != detailsCheck) {
+                    refresh(details = true)
+                }
+            }
+            is JrwiUpdate.Event ->
+                if (details && update.event.type in DETAIL_EVENTS) {
+                    refresh(force = true, details = true)
+                }
+            else -> Unit
         }
     }
 
@@ -1794,6 +1848,18 @@ class JrwiServerViewModel @Inject constructor(private val jrwiApi: JrwiApi) : Vi
         const val EVENT_DAYS = 7L
         const val MAX_EVENTS = 30
         const val PODCAST_READ_WAIT_MILLIS = 3_000L
+        // Waited for the archiver's stream to be held before asking as before
+        const val STREAM_START_WAIT_MILLIS = 15_000L
+        // Lost this long, the page asks as before
+        const val STREAM_LOST_MILLIS = 60_000L
+        // Events that change the problems, what happened lately or the podcast feed
+        val DETAIL_EVENTS =
+            setOf(
+                JrwiEventType.NEW_ITEM,
+                JrwiEventType.CHECK_FAILED,
+                JrwiEventType.LOGIN_FAILED,
+                JrwiEventType.VIDEO_HANDED_OVER,
+            )
     }
 }
 

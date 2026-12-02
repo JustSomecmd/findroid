@@ -107,7 +107,7 @@ constructor(
 
         val added = newest.filter { it.id.toString() !in known }
         if (added.isNotEmpty() && appPreferences.getValue(appPreferences.newItemNotifications)) {
-            showNotification(added)
+            NewItemNotice.show(context, appPreferences, added.map { it.toNewItem() })
         }
 
         // Once a week the whole library is read again, so deleted items are let go of and items
@@ -161,103 +161,18 @@ constructor(
             null
         }
 
-    private fun showNotification(added: List<BaseItemDto>) {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        notificationManager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                context.getString(CoreR.string.new_items_channel),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            )
+    private fun BaseItemDto.toNewItem() =
+        NewItem(
+            episode = type == BaseItemKind.EPISODE,
+            name = name.orEmpty(),
+            seriesName = seriesName,
+            seasonNumber = parentIndexNumber,
+            episodeNumber = indexNumber,
         )
-
-        val hideNumbers = appPreferences.getValue(appPreferences.hideEpisodeNumbers)
-        val single = added.singleOrNull()
-        val title: String
-        val text: String
-        when {
-            single != null && single.type == BaseItemKind.EPISODE -> {
-                title = context.getString(CoreR.string.new_episode_of, single.seriesName.orEmpty())
-                text = episodeLabel(single, hideNumbers)
-            }
-            single != null -> {
-                title = context.getString(CoreR.string.new_movie)
-                text = single.name.orEmpty()
-            }
-            else -> {
-                title =
-                    context.resources.getQuantityString(
-                        CoreR.plurals.new_items_count,
-                        added.size,
-                        added.size,
-                    )
-                // Each show and movie once, newest first
-                text = added.map { showOrMovieName(it) }.distinct().joinToString(", ")
-            }
-        }
-
-        val builder =
-            NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(CoreR.drawable.ic_film)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setAutoCancel(true)
-                .setContentIntent(openAppIntent())
-        if (single == null) {
-            // Expanded: one line per item, naming its show
-            val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
-            added.take(MAX_LINES).forEach { item ->
-                val line =
-                    if (item.type == BaseItemKind.EPISODE) {
-                        "${item.seriesName.orEmpty()}: ${episodeLabel(item, hideNumbers)}"
-                    } else {
-                        item.name.orEmpty()
-                    }
-                style.addLine(line)
-            }
-            if (added.size > MAX_LINES) {
-                style.setSummaryText(
-                    context.getString(CoreR.string.new_items_more, added.size - MAX_LINES)
-                )
-            }
-            builder.setStyle(style)
-        }
-
-        // A new notification per check, so earlier ones that weren't looked at yet stay
-        val id = (System.currentTimeMillis() / 1000 % Int.MAX_VALUE).toInt()
-        notificationManager.notify(id, builder.build())
-    }
-
-    private fun showOrMovieName(item: BaseItemDto): String =
-        if (item.type == BaseItemKind.EPISODE) item.seriesName.orEmpty() else item.name.orEmpty()
-
-    private fun episodeLabel(item: BaseItemDto, hideNumbers: Boolean): String {
-        val name = item.name.orEmpty()
-        val season = item.parentIndexNumber
-        val episode = item.indexNumber
-        return if (hideNumbers || season == null || episode == null) {
-            name
-        } else {
-            context.getString(CoreR.string.new_episode_label, season, episode, name)
-        }
-    }
-
-    private fun openAppIntent(): PendingIntent? {
-        val intent =
-            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-    }
 
     // One file of IDs per server and account, as there can be tens of thousands
     private fun knownFile(key: String): File =
-        File(File(context.noBackupFilesDir, KNOWN_DIR), key.replace(Regex("[^A-Za-z0-9-]"), "_"))
+        File(NewItemNotice.knownDir(context), key.replace(Regex("[^A-Za-z0-9-]"), "_"))
 
     /** The IDs of every item the server has had, or null before the whole library was read. */
     private fun loadKnown(key: String): Set<String>? {
@@ -297,7 +212,6 @@ constructor(
 
     companion object {
         const val WORK_NAME = "new_items_check"
-        private const val CHANNEL_ID = "new_items"
         private const val PREFS_NAME = "new_items"
         private val ITEM_TYPES = listOf(BaseItemKind.EPISODE, BaseItemKind.MOVIE)
         // How many of the newest items each check looks at
@@ -306,8 +220,157 @@ constructor(
         private const val PAGE_SIZE = 1000
         private const val MAX_ITEMS = 200_000
         private const val RESYNC_MS = 7L * 24 * 60 * 60 * 1000
-        private const val KNOWN_DIR = "new_items"
-        // Lines shown in the expanded notification
-        private const val MAX_LINES = 6
+    }
+}
+
+/** A new episode or movie, as its notification names it. */
+data class NewItem(
+    val episode: Boolean,
+    val name: String,
+    val seriesName: String?,
+    val seasonNumber: Int?,
+    val episodeNumber: Int?,
+)
+
+/**
+ * The notification of new episodes and movies, and the items already known, shared by the check
+ * every 15 minutes and the coordinator's `jellyfin_item_added` events while the app is in the
+ * foreground, so an item is told once.
+ */
+object NewItemNotice {
+    private const val CHANNEL_ID = "new_items"
+    private const val KNOWN_DIR = "new_items"
+    // Lines shown in the expanded notification
+    private const val MAX_LINES = 6
+
+    internal fun knownDir(context: Context): File = File(context.noBackupFilesDir, KNOWN_DIR)
+
+    /**
+     * Whether an item is known to any account's list of the server's items: told of already, or
+     * there before. False before the first check has read the library.
+     */
+    fun isKnown(context: Context, itemId: String): Boolean =
+        knownDir(context)
+            .listFiles { file -> !file.name.endsWith(".new") }
+            .orEmpty()
+            .any { file ->
+                try {
+                    file.useLines { lines -> lines.any { it == itemId } }
+                } catch (e: IOException) {
+                    false
+                }
+            }
+
+    /**
+     * Adds items to every account's list, so the next check doesn't tell of them again. Lists not
+     * made yet are left alone: the first check reads the whole library anyway.
+     */
+    fun remember(context: Context, itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
+        knownDir(context)
+            .listFiles { file -> !file.name.endsWith(".new") }
+            .orEmpty()
+            .forEach { file ->
+                try {
+                    file.appendText(itemIds.joinToString("\n", prefix = "\n"))
+                } catch (e: IOException) {
+                    Timber.w(e, "Could not remember the new items")
+                }
+            }
+    }
+
+    /** One notification for [added], naming the show of each episode and each movie. */
+    fun show(context: Context, appPreferences: AppPreferences, added: List<NewItem>) {
+        if (added.isEmpty()) return
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        notificationManager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(CoreR.string.new_items_channel),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+        )
+
+        val hideNumbers = appPreferences.getValue(appPreferences.hideEpisodeNumbers)
+        val single = added.singleOrNull()
+        val title: String
+        val text: String
+        when {
+            single != null && single.episode -> {
+                title = context.getString(CoreR.string.new_episode_of, single.seriesName.orEmpty())
+                text = episodeLabel(context, single, hideNumbers)
+            }
+            single != null -> {
+                title = context.getString(CoreR.string.new_movie)
+                text = single.name
+            }
+            else -> {
+                title =
+                    context.resources.getQuantityString(
+                        CoreR.plurals.new_items_count,
+                        added.size,
+                        added.size,
+                    )
+                // Each show and movie once, newest first
+                text = added.map { showOrMovieName(it) }.distinct().joinToString(", ")
+            }
+        }
+
+        val builder =
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(CoreR.drawable.ic_film)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setContentIntent(openAppIntent(context))
+        if (single == null) {
+            // Expanded: one line per item, naming its show
+            val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
+            added.take(MAX_LINES).forEach { item ->
+                val line =
+                    if (item.episode) {
+                        "${item.seriesName.orEmpty()}: ${episodeLabel(context, item, hideNumbers)}"
+                    } else {
+                        item.name
+                    }
+                style.addLine(line)
+            }
+            if (added.size > MAX_LINES) {
+                style.setSummaryText(
+                    context.getString(CoreR.string.new_items_more, added.size - MAX_LINES)
+                )
+            }
+            builder.setStyle(style)
+        }
+
+        // A new notification each time, so earlier ones that weren't looked at yet stay
+        val id = (System.currentTimeMillis() / 1000 % Int.MAX_VALUE).toInt()
+        notificationManager.notify(id, builder.build())
+    }
+
+    private fun showOrMovieName(item: NewItem): String =
+        if (item.episode) item.seriesName.orEmpty() else item.name
+
+    private fun episodeLabel(context: Context, item: NewItem, hideNumbers: Boolean): String {
+        val season = item.seasonNumber
+        val episode = item.episodeNumber
+        return if (hideNumbers || season == null || episode == null) {
+            item.name
+        } else {
+            context.getString(CoreR.string.new_episode_label, season, episode, item.name)
+        }
+    }
+
+    private fun openAppIntent(context: Context): PendingIntent? {
+        val intent =
+            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 }
