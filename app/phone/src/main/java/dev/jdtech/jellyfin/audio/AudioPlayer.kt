@@ -27,11 +27,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.MainActivity
+import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
+import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
@@ -40,6 +42,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.repository.WatchedAgain
@@ -204,6 +207,7 @@ constructor(
     private val taPlaylistCache: TaPlaylistCache,
     private val taPlaylistSessions: TaPlaylistSessions,
     private val showNext: JrwiShowNext,
+    private val progressSync: CoordinatorProgressSync,
     // Online or offline as it is at the time, so asked for each time
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
@@ -396,7 +400,7 @@ constructor(
     private var linkedJrwi: JrwiItem? = null
 
     /** Takes the watched mark off a video's sound played again. */
-    private val watchedAgain = WatchedAgain(taApi)
+    private val watchedAgain = WatchedAgain(taApi, progressSync)
 
     private var segments: List<AudioSegment> = emptyList()
     private var segmentRules = SegmentRules()
@@ -1557,29 +1561,69 @@ constructor(
         places: SavedPlaces,
     ) {
         val seconds = positionMs / 1000.0
+        val videoId = episode.videoId
         try {
             val repository = repositories.get()
             val ticks = positionMs * TICKS_PER_MS
-            when (kind) {
-                Save.TICK,
-                Save.PAUSE ->
-                    repository.postPlaybackProgress(episode.itemId, ticks, kind == Save.PAUSE)
-                Save.LEAVE,
-                Save.END -> {
-                    val percent = durationMs?.let { (positionMs * 100 / it).toInt() } ?: 0
-                    repository.postPlaybackStop(episode.itemId, ticks, percent)
+            val report: suspend () -> Unit = {
+                when (kind) {
+                    Save.TICK,
+                    Save.PAUSE ->
+                        repository.postPlaybackProgress(episode.itemId, ticks, kind == Save.PAUSE)
+                    Save.LEAVE,
+                    Save.END -> {
+                        val percent = durationMs?.let { (positionMs * 100 / it).toInt() } ?: 0
+                        repository.postPlaybackStop(episode.itemId, ticks, percent)
+                    }
                 }
             }
+            // Noted for the coordinator's comparison when it writes this place too (phase 3)
+            val played = videoId ?: linked?.video?.postId?.toString()
+            if (played == null) report()
+            else
+                progressSync.wrote(
+                    CoordinatorWriteTarget.JELLYFIN,
+                    jellyfinId(episode.itemId),
+                    seconds,
+                    watched = null,
+                    player = jrwiPlayerId,
+                    played = played,
+                    write = report,
+                )
             places.jellyfinMs = positionMs
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Timber.w(e, "Could not save the progress in Jellyfin")
         }
-        val videoId = episode.videoId
-        if (videoId != null && taApi.isConfigured) {
+        // The coordinator's save (phase 3): a TubeArchivist video, or one of Jellyfin's own items;
+        // a JRWI episode's place goes to the archiver below, which the coordinator copies from
+        if (linked == null) {
+            val kept =
+                progressSync.save(
+                    youtubeId = videoId,
+                    jellyfinItem = episode.itemId.takeIf { videoId == null },
+                    positionSeconds = seconds,
+                    durationSeconds = durationMs?.div(1000.0),
+                    player = jrwiPlayerId,
+                )
+            if (kept != null && videoId != null) places.taMs = positionMs
+            if (kept == null && videoId != null && !progressSync.appWrites()) {
+                taOfflineStore.addPendingProgress(videoId, seconds)
+            }
+        }
+        if (videoId != null && taApi.isConfigured && progressSync.appWrites()) {
             try {
-                taApi.postProgress(videoId, seconds)
+                progressSync.wrote(
+                    CoordinatorWriteTarget.TUBEARCHIVIST,
+                    videoId,
+                    seconds,
+                    watched = null,
+                    player = jrwiPlayerId,
+                    played = linked?.video?.postId?.toString(),
+                ) {
+                    taApi.postProgress(videoId, seconds)
+                }
                 taOfflineStore.clearPendingProgress(videoId)
                 places.taMs = positionMs
             } catch (e: CancellationException) {

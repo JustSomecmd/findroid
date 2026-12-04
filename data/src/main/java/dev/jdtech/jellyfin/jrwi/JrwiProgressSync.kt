@@ -1,6 +1,9 @@
 package dev.jdtech.jellyfin.jrwi
 
+import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.links.ServerLinks
+import dev.jdtech.jellyfin.links.jellyfinId
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
@@ -32,6 +35,7 @@ class JrwiProgressSync(
     private val jrwiApi: JrwiApi,
     private val lookup: JrwiJellyfinLookup,
     private val links: ServerLinks,
+    private val progressSync: CoordinatorProgressSync,
     private val taApi: TaApi,
     private val store: JrwiProgressStore,
     private val sendLater: () -> Unit,
@@ -272,23 +276,45 @@ class JrwiProgressSync(
         // Watched as the archive decided, from where the audio is (v0.22)
         @Suppress("NAME_SHADOWING") val finished = finished || saved.finished
         if (!handOff && !finished) return
+        // The coordinator copies the archive's saves to the video's servers itself (phase 3)
+        if (!progressSync.appWrites()) return
         val video = item.video ?: return
         val videoSeconds = item.videoSeconds(audioSeconds)
+        val played = audio.postId.toString()
         if (video.isYoutube) {
             val youtubeId = video.youtubeId ?: return
             if (!taApi.isConfigured) return
-            if (finished) taApi.setWatched(youtubeId, true)
-            else taApi.postProgress(youtubeId, videoSeconds)
+            progressSync.wrote(
+                CoordinatorWriteTarget.TUBEARCHIVIST,
+                youtubeId,
+                if (finished) null else videoSeconds,
+                watched = if (finished) true else null,
+                player = player,
+                played = played,
+            ) {
+                if (finished) taApi.setWatched(youtubeId, true)
+                else taApi.postProgress(youtubeId, videoSeconds)
+            }
             return
         }
         if (finished) markUpload(item, true)
         val episodeId = episodeId(item) ?: return
-        if (finished) {
-            repository().markAsPlayed(episodeId)
-        } else {
-            val length = video.duration ?: item.duration
-            val percent = length?.takeIf { it > 0 }?.let { (videoSeconds / it * 100).toInt() } ?: 0
-            repository().postPlaybackStop(episodeId, (videoSeconds * TICKS).toLong(), percent)
+        progressSync.wrote(
+            CoordinatorWriteTarget.JELLYFIN,
+            jellyfinId(episodeId),
+            if (finished) null else videoSeconds,
+            watched = if (finished) true else null,
+            player = player,
+            played = played,
+        ) {
+            if (finished) {
+                repository().markAsPlayed(episodeId)
+            } else {
+                val length = video.duration ?: item.duration
+                val percent =
+                    length?.takeIf { it > 0 }?.let { (videoSeconds / it * 100).toInt() } ?: 0
+                repository().postPlaybackStop(episodeId, (videoSeconds * TICKS).toLong(), percent)
+            }
         }
     }
 
@@ -329,10 +355,20 @@ class JrwiProgressSync(
             audio != null -> save(item, audio.postId, 0.0, audio.duration, watched, outright = true)
         }
         if (video == null) return
+        // The coordinator copies the archive's mark to the video's servers itself (phase 3)
+        if (!progressSync.appWrites()) return
         if (video.isYoutube) {
             val youtubeId = video.youtubeId ?: return
             if (taApi.isConfigured) {
-                taApi.setWatched(youtubeId, watched)
+                progressSync.wrote(
+                    CoordinatorWriteTarget.TUBEARCHIVIST,
+                    youtubeId,
+                    null,
+                    watched,
+                    played = video.postId.toString(),
+                ) {
+                    taApi.setWatched(youtubeId, watched)
+                }
                 MediaChanges.watched(videoId = youtubeId)
             }
             return
@@ -340,8 +376,16 @@ class JrwiProgressSync(
         // The archived video, and its YouTube upload in TubeArchivist when there's one
         markUpload(item, watched)
         val episodeId = episodeId(item) ?: return
-        if (watched) repository().markAsPlayed(episodeId)
-        else repository().markAsUnplayed(episodeId)
+        progressSync.wrote(
+            CoordinatorWriteTarget.JELLYFIN,
+            jellyfinId(episodeId),
+            null,
+            watched,
+            played = video.postId.toString(),
+        ) {
+            if (watched) repository().markAsPlayed(episodeId)
+            else repository().markAsUnplayed(episodeId)
+        }
     }
 
     /**
@@ -373,11 +417,21 @@ class JrwiProgressSync(
      */
     private suspend fun markUpload(item: JrwiItem, watched: Boolean) {
         if (!taApi.isConfigured) return
+        // The coordinator writes the YouTube post's place and mark itself (phase 3)
+        if (!progressSync.appWrites()) return
         if (watched && !uploadsMarked.add(item.id)) return
         if (!watched) uploadsMarked.remove(item.id)
         try {
             val youtubeId = youtubeUploadOf(item) ?: return
-            taApi.setWatched(youtubeId, watched)
+            progressSync.wrote(
+                CoordinatorWriteTarget.TUBEARCHIVIST,
+                youtubeId,
+                null,
+                watched,
+                played = item.video?.postId?.toString(),
+            ) {
+                taApi.setWatched(youtubeId, watched)
+            }
             MediaChanges.watched(videoId = youtubeId)
         } catch (e: CancellationException) {
             throw e

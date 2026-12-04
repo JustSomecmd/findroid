@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
@@ -43,6 +44,7 @@ constructor(
     private val appPreferences: AppPreferences,
     private val playlistSessions: TaPlaylistSessions,
     private val playlistCache: TaPlaylistCache,
+    private val progressSync: CoordinatorProgressSync,
 ) : ViewModel() {
     private val _servers = MutableStateFlow(TaServersInfo())
     /** The Jellyfin and TubeArchivist servers the app is connected to. */
@@ -331,11 +333,12 @@ constructor(
         continueJob = viewModelScope.launch {
             try {
                 val videos = taApi.getVideos(watch = "continue").data
-                // Most recently watched first. TubeArchivist has no order for these, so Jellyfin's
-                // last played dates are used, with anything Jellyfin doesn't know about after
+                // Most recently watched first. TubeArchivist has no order for these, so the
+                // coordinator's is used once it writes progress (phase 3), and until then
+                // Jellyfin's last played dates, with anything Jellyfin doesn't know about after
                 val recent =
                     try {
-                        taJellyfinLookup.recentlyPlayedVideoIds()
+                        progressSync.continueOrder() ?: taJellyfinLookup.recentlyPlayedVideoIds()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

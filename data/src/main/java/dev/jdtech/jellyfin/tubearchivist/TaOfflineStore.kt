@@ -1,7 +1,10 @@
 package dev.jdtech.jellyfin.tubearchivist
 
 import android.content.Context
+import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -30,6 +33,7 @@ class TaOfflineStore(
     private val taApi: TaApi,
     private val lookup: TaJellyfinLookup,
     private val database: ServerDatabaseDao,
+    private val progressSync: CoordinatorProgressSync,
 ) {
     private val dir = File(context.filesDir, "tubearchivist")
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -105,13 +109,24 @@ class TaOfflineStore(
         videoId?.let { file(it).delete() }
     }
 
-    /** Keeps a position that couldn't be sent, to send later. */
+    /**
+     * Keeps a position that couldn't be sent, to send later with the time it was made, so the
+     * coordinator can tell it from a newer save on another device.
+     */
     fun addPendingProgress(videoId: String, seconds: Double) {
-        prefs.edit().putFloat(PROGRESS_PREFIX + videoId, seconds.toFloat()).apply()
+        prefs
+            .edit()
+            .putFloat(PROGRESS_PREFIX + videoId, seconds.toFloat())
+            .putString(PROGRESS_TIME_PREFIX + videoId, JrwiProgressStore.now())
+            .apply()
     }
 
     fun clearPendingProgress(videoId: String) {
-        prefs.edit().remove(PROGRESS_PREFIX + videoId).apply()
+        prefs
+            .edit()
+            .remove(PROGRESS_PREFIX + videoId)
+            .remove(PROGRESS_TIME_PREFIX + videoId)
+            .apply()
     }
 
     /**
@@ -124,11 +139,13 @@ class TaOfflineStore(
     }
 
     /**
-     * Sends progress that was kept while offline, so TubeArchivist has the newest position. Returns
-     * false when TubeArchivist can't be reached.
+     * Sends progress that was kept while offline, so TubeArchivist has the newest position: to
+     * TubeArchivist itself, or to the coordinator while it writes progress (phase 3), with the time
+     * each was made. Returns false when it can't be reached.
      */
     suspend fun flushPendingProgress(): Boolean {
         if (!taApi.isConfigured) return false
+        if (!progressSync.appWrites()) return flushToCoordinator()
         return flushLock.withLock {
             withContext(Dispatchers.IO) {
                 val pending =
@@ -141,7 +158,14 @@ class TaOfflineStore(
                         }
                 for ((videoId, seconds) in pending) {
                     try {
-                        taApi.postProgress(videoId, seconds)
+                        progressSync.wrote(
+                            CoordinatorWriteTarget.TUBEARCHIVIST,
+                            videoId,
+                            seconds,
+                            watched = null,
+                        ) {
+                            taApi.postProgress(videoId, seconds)
+                        }
                         clearPendingProgress(videoId)
                     } catch (e: CancellationException) {
                         throw e
@@ -155,6 +179,29 @@ class TaOfflineStore(
                 }
                 true
             }
+        }
+    }
+
+    private suspend fun flushToCoordinator(): Boolean = flushLock.withLock {
+        withContext(Dispatchers.IO) {
+            val pending =
+                prefs.all
+                    .filterKeys { it.startsWith(PROGRESS_PREFIX) }
+                    .mapNotNull { (key, value) ->
+                        (value as? Float)?.let {
+                            key.removePrefix(PROGRESS_PREFIX) to it.toDouble()
+                        }
+                    }
+            for ((videoId, seconds) in pending) {
+                val made = prefs.getString(PROGRESS_TIME_PREFIX + videoId, null)
+                progressSync.save(
+                    youtubeId = videoId,
+                    positionSeconds = seconds,
+                    updatedAt = made,
+                ) ?: return@withContext false
+                clearPendingProgress(videoId)
+            }
+            true
         }
     }
 
@@ -189,6 +236,7 @@ class TaOfflineStore(
         private const val PREFS_NAME = "tubearchivist_offline"
         private const val ITEM_PREFIX = "item_"
         private const val PROGRESS_PREFIX = "progress_"
+        private const val PROGRESS_TIME_PREFIX = "progresstime_"
         // Downloads from before this was added, looked up per start
         private const val BACKFILL_LIMIT = 50
     }

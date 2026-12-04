@@ -232,6 +232,9 @@
     <string name="coordinator_open_page">Open the coordinator\'s page</string>
     <string name="coordinator_what">What it\'s used for</string>
     <string name="coordinator_what_summary">Notifications as they happen: YouTube\'s bot detection stopping TubeArchivist, and new episodes and movies in Jellyfin. While the app is open they come from the coordinator\'s live connection; while it\'s closed, by push when push is on, and otherwise from the checks every 15 minutes. Finding a video\'s copies on the other servers asks the coordinator\'s link table first, in place of searching Jellyfin and the archive. Shared progress comes in a later version. Each part is used only once your coordinator has it. Without a coordinator, everything works as before.</string>
+    <string name="coordinator_progress_log">Progress: the coordinator gets this phone\'s saves and lists what it would write, while the phone goes on writing to TubeArchivist and Jellyfin itself.</string>
+    <string name="coordinator_progress_on">Progress: the coordinator writes it to TubeArchivist and Jellyfin, so this phone only sends it its saves.</string>
+    <string name="coordinator_progress_off">Progress: the coordinator keeps this phone\'s saves without writing them, and the phone writes to TubeArchivist and Jellyfin itself.</string>
     <string name="coordinator_push">Push notifications</string>
     <string name="coordinator_push_summary">Lets the coordinator reach this phone while the app is closed, through a UnifiedPush distributor such as the ntfy app. The ntfy server it uses must be one the coordinator can reach.</string>
     <string name="coordinator_push_not_offered">Your coordinator doesn\'t offer push yet. It comes with media coordinator 0.7.0.</string>

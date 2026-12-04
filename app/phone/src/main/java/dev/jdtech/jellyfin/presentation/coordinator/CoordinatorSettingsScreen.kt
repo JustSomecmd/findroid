@@ -53,6 +53,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsState
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsViewModel
@@ -170,6 +172,23 @@ fun CoordinatorSettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                // Who writes progress (phase 3)
+                if (CoordinatorFeature.PROGRESS in ping.features) {
+                    Text(
+                        text =
+                            stringResource(
+                                when (ping.progressWrites) {
+                                    CoordinatorProgressWrites.ON ->
+                                        CoreR.string.coordinator_progress_on
+                                    CoordinatorProgressWrites.OFF ->
+                                        CoreR.string.coordinator_progress_off
+                                    else -> CoreR.string.coordinator_progress_log
+                                }
+                            ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
                 Button(

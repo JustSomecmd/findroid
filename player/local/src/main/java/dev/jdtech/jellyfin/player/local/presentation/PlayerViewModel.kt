@@ -21,12 +21,16 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
+import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
+import dev.jdtech.jellyfin.links.jellyfinId
+import dev.jdtech.jellyfin.links.jellyfinUuid
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSegmentType
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
@@ -39,11 +43,13 @@ import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.SYNC_WATCH_MS
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.player.local.domain.TrickplaySheets
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.repository.WatchedAgain
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.Constants
+import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
@@ -102,6 +108,8 @@ constructor(
     private val jrwiDownloader: JrwiDownloader,
     private val downloadRemover: DownloadRemover,
     private val showNext: JrwiShowNext,
+    private val progressSync: CoordinatorProgressSync,
+    private val streams: ServerStreams,
 ) : ViewModel(), Player.Listener {
     val player: Player
 
@@ -306,7 +314,8 @@ constructor(
     private var taLastReport = 0L
 
     /** Takes the watched mark off what's watched again. */
-    private val watchedAgain = WatchedAgain(taApi)
+    private val watchedAgain by lazy { WatchedAgain(taApi, progressSync, jrwiPlayerId) }
+    private var coordinatorLastReport = 0L
 
     // JRWI: the archiver's item of what's playing, whose video and audio share one position, and
     // the media ID of its audio while the audio is what's playing
@@ -363,6 +372,9 @@ constructor(
     var isInPictureInPictureMode: Boolean = false
 
     init {
+        // Who writes progress, asked afresh as the player opens (phase 3)
+        viewModelScope.launch { progressSync.appWrites(fresh = true) }
+        viewModelScope.launch { followSavesElsewhere() }
         segmentsSkipButton = appPreferences.getValue(appPreferences.playerMediaSegmentsSkipButton)
         segmentsSkipButtonTypes =
             appPreferences.getValue(appPreferences.playerMediaSegmentsSkipButtonType)
@@ -859,24 +871,63 @@ constructor(
                 ?.let { id ->
                     watchedAgain.beforeSave(repository, id, position, duration.takeIf { it > 0 })
                 }
-            if (finalTaVideoId != null) {
+            val seconds = position / 1000.0
+            val itemId = mediaId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            // The coordinator's save, for a TubeArchivist video or one of Jellyfin's own items
+            if (finalJrwiItem == null && itemId != null) {
+                val kept =
+                    progressSync.save(
+                        youtubeId = finalTaVideoId,
+                        jellyfinItem = itemId.takeIf { finalTaVideoId == null },
+                        positionSeconds = seconds,
+                        durationSeconds = duration.takeIf { it > 0 }?.div(1000.0),
+                        player = jrwiPlayerId,
+                    )
+                if (kept == null && finalTaVideoId != null && !progressSync.appWrites()) {
+                    taOfflineStore.addPendingProgress(finalTaVideoId, seconds)
+                }
+            }
+            if (finalTaVideoId != null && progressSync.appWrites()) {
                 try {
-                    taApi.postProgress(finalTaVideoId, position / 1000.0)
+                    progressSync.wrote(
+                        CoordinatorWriteTarget.TUBEARCHIVIST,
+                        finalTaVideoId,
+                        seconds,
+                        watched = null,
+                        player = jrwiPlayerId,
+                        played = finalJrwiItem?.video?.postId?.toString(),
+                    ) {
+                        taApi.postProgress(finalTaVideoId, seconds)
+                    }
                     taOfflineStore.clearPendingProgress(finalTaVideoId)
                 } catch (e: Exception) {
                     Timber.w(e, "Could not save progress in TubeArchivist")
-                    taOfflineStore.addPendingProgress(finalTaVideoId, position / 1000.0)
+                    taOfflineStore.addPendingProgress(finalTaVideoId, seconds)
                 }
-                MediaChanges.watched(videoId = finalTaVideoId)
             }
+            if (finalTaVideoId != null) MediaChanges.watched(videoId = finalTaVideoId)
             try {
-                if (mediaId != null && duration != C.TIME_UNSET) {
+                if (itemId != null && duration != C.TIME_UNSET) {
                     Timber.d("Sending playback stop")
-                    repository.postPlaybackStop(
-                        UUID.fromString(mediaId),
-                        position.times(10000),
-                        position.div(duration.toFloat()).times(100).toInt(),
-                    )
+                    val played = finalTaVideoId ?: finalJrwiItem?.video?.postId?.toString()
+                    val stop: suspend () -> Unit = {
+                        repository.postPlaybackStop(
+                            itemId,
+                            position.times(10000),
+                            position.div(duration.toFloat()).times(100).toInt(),
+                        )
+                    }
+                    if (played == null) stop()
+                    else
+                        progressSync.wrote(
+                            CoordinatorWriteTarget.JELLYFIN,
+                            jellyfinId(itemId),
+                            seconds,
+                            watched = null,
+                            player = jrwiPlayerId,
+                            played = played,
+                            write = stop,
+                        )
                 }
             } catch (e: Exception) {
                 Timber.e(e)
@@ -910,11 +961,13 @@ constructor(
                     player.duration.takeIf { it > 0 },
                 )
                 try {
-                    repository.postPlaybackProgress(
-                        itemId,
-                        position.times(10000),
-                        !player.isPlaying,
-                    )
+                    jellyfinWrite(itemId, position) {
+                        repository.postPlaybackProgress(
+                            itemId,
+                            position.times(10000),
+                            !player.isPlaying,
+                        )
+                    }
                     if (player.currentMediaItem?.mediaId == itemId.toString()) {
                         savedJellyfinMs = position
                     }
@@ -922,6 +975,7 @@ constructor(
                     Timber.e(e)
                 }
                 reportTaProgress(force = !player.isPlaying)
+                reportCoordinatorProgress(itemId, force = !player.isPlaying)
             }
         }
     }
@@ -936,8 +990,19 @@ constructor(
         taLastReport = if (force) -1L else now
         val seconds = player.currentPosition / 1000.0
         viewModelScope.launch {
+            // The coordinator writes it (phase 3), from the save reportCoordinatorProgress sends
+            if (!progressSync.appWrites()) return@launch
             try {
-                taApi.postProgress(videoId, seconds)
+                progressSync.wrote(
+                    CoordinatorWriteTarget.TUBEARCHIVIST,
+                    videoId,
+                    seconds,
+                    watched = null,
+                    player = jrwiPlayerId,
+                    played = jrwiItem?.video?.postId?.toString(),
+                ) {
+                    taApi.postProgress(videoId, seconds)
+                }
                 taOfflineStore.clearPendingProgress(videoId)
                 if (taVideoId == videoId) savedTaMs = (seconds * 1000).toLong()
             } catch (e: CancellationException) {
@@ -952,11 +1017,93 @@ constructor(
         }
     }
 
+    /**
+     * Sends the place to the coordinator (phase 3), every so often and whenever paused: a
+     * TubeArchivist video by its YouTube ID, and Jellyfin's own movies and episodes by their item.
+     * JRWI episodes go to the archiver only, which the coordinator copies from. While the
+     * coordinator writes progress, a save it couldn't take waits on the phone with its time.
+     */
+    private fun reportCoordinatorProgress(itemId: UUID, force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - coordinatorLastReport < TA_PROGRESS_INTERVAL_MS) return
+        if (force && coordinatorLastReport < 0) return
+        coordinatorLastReport = if (force) -1L else now
+        val positionMs = player.currentPosition
+        val durationMs = player.duration.takeIf { it > 0 }
+        viewModelScope.launch { saveToCoordinator(itemId, positionMs, durationMs) }
+    }
+
+    private suspend fun saveToCoordinator(itemId: UUID, positionMs: Long, durationMs: Long?) {
+        if (jrwiItem != null) return
+        val videoId = taVideoId
+        val seconds = positionMs / 1000.0
+        val kept =
+            progressSync.save(
+                youtubeId = videoId,
+                jellyfinItem = itemId.takeIf { videoId == null },
+                positionSeconds = seconds,
+                durationSeconds = durationMs?.div(1000.0),
+                player = jrwiPlayerId,
+            )
+        if (kept != null && videoId != null && taVideoId == videoId) savedTaMs = positionMs
+        // Nothing else saves a TubeArchivist video's place then: kept to send later
+        if (kept == null && videoId != null && !progressSync.appWrites()) {
+            taOfflineStore.addPendingProgress(videoId, seconds)
+        }
+    }
+
+    /**
+     * A play session report to Jellyfin, which goes on as before, noted for the coordinator's
+     * comparison when it's a place the coordinator writes too: TubeArchivist's copy of a video, or
+     * an archived JRWI video.
+     */
+    private suspend fun <T> jellyfinWrite(
+        itemId: UUID,
+        positionMs: Long,
+        write: suspend () -> T,
+    ): T {
+        val played = taVideoId ?: jrwiItem?.video?.postId?.toString() ?: return write()
+        return progressSync.wrote(
+            CoordinatorWriteTarget.JELLYFIN,
+            jellyfinId(itemId),
+            positionMs / 1000.0,
+            watched = null,
+            player = jrwiPlayerId,
+            played = played,
+            write = write,
+        )
+    }
+
+    /**
+     * The last place another device or player saved in a TubeArchivist video or Jellyfin item, told
+     * by the coordinator as it happens (phase 3), so coming back to the player needs no asking: the
+     * YouTube ID or item ID, the place, and whether it was finished there.
+     */
+    @Volatile private var savedElsewhere: Triple<String, Long, Boolean>? = null
+
+    private suspend fun followSavesElsewhere() {
+        streams.coordinator.collect { update ->
+            val saved = (update as? CoordinatorUpdate.Progress)?.progress ?: return@collect
+            val key =
+                saved.youtubeId
+                    ?: saved.jellyfinId?.let { jellyfinUuid(it) }?.toString()
+                    ?: return@collect
+            // This player's own save is newer than what another one left
+            if (saved.player == jrwiPlayerId) {
+                if (savedElsewhere?.first == key) savedElsewhere = null
+                return@collect
+            }
+            val position = saved.position ?: return@collect
+            savedElsewhere = Triple(key, (position * 1000).toLong(), saved.finished)
+        }
+    }
+
     /** Looks the item up in TubeArchivist, for its SponsorBlock segments and saving progress. */
     private suspend fun loadTubeArchivistInfo(itemId: UUID) {
         taVideoId = null
         taSegments = emptyList()
         taLastReport = 0L
+        coordinatorLastReport = 0L
         if (!taApi.isConfigured) return
         val isCurrent = { player.currentMediaItem?.mediaId == itemId.toString() }
 
@@ -1185,6 +1332,12 @@ constructor(
                 val mediaId = player.currentMediaItem?.mediaId
                 val position = player.currentPosition
                 val duration = player.duration
+                // Played to its end: the coordinator's rule marks it watched
+                if (!isJrwiAudio(mediaId)) {
+                    mediaId
+                        ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                        ?.let { saveToCoordinator(it, position, duration.takeIf { d -> d > 0 }) }
+                }
                 try {
                     if (!isJrwiAudio(mediaId)) {
                         repository.postPlaybackStop(
@@ -1392,6 +1545,31 @@ constructor(
         }
         if (isJrwiAudio(mediaId)) return null
         val videoId = taVideoId
+        // Told as it happened, while the app was away
+        savedElsewhere
+            ?.takeIf { (key) -> key == (videoId ?: mediaId) }
+            ?.let { (_, positionMs, finished) ->
+                savedElsewhere = null
+                if (finished) return null
+                return positionMs.takeIf {
+                    it > 0 && abs(it - player.currentPosition) > CATCH_UP_TOLERANCE_MS
+                }
+            }
+        // The coordinator knows which player saved last (phase 3), so no margin is needed
+        if (progressSync.takesSaves()) {
+            val kept =
+                progressSync.kept(
+                    youtubeId = videoId,
+                    jellyfinItem = UUID.fromString(mediaId).takeIf { videoId == null },
+                )
+            if (kept?.position != null) {
+                if (kept.player == jrwiPlayerId || kept.finished) return null
+                val positionMs = (kept.position!! * 1000).toLong()
+                return positionMs.takeIf {
+                    it > 0 && abs(it - player.currentPosition) > CATCH_UP_TOLERANCE_MS
+                }
+            }
+        }
         if (videoId != null && taApi.isConfigured) {
             val saved = savedTaMs ?: return null
             val position = taApi.getVideo(videoId).player?.position ?: return null
@@ -1590,6 +1768,10 @@ constructor(
         val position = player.currentPosition
         val duration = player.duration
         reportTaProgress(force = true)
+        mediaId
+            ?.takeIf { !isJrwiAudio(it) }
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.let { reportCoordinatorProgress(it, force = true) }
         // Left before the end: the archive decides from the place whether that's watched
         reportJrwiProgress(force = true)
         if (mediaId != null && duration > 0 && !isJrwiAudio(mediaId)) {

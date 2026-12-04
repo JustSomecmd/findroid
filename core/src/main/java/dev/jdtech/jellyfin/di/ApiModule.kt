@@ -21,6 +21,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.links.ServerLinks
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
@@ -178,6 +179,7 @@ object ApiModule {
         jrwiApi: JrwiApi,
         lookup: JrwiJellyfinLookup,
         links: ServerLinks,
+        progressSync: CoordinatorProgressSync,
         taApi: TaApi,
         store: JrwiProgressStore,
         // Online or offline, as it is at the time
@@ -187,6 +189,7 @@ object ApiModule {
             jrwiApi,
             lookup,
             links,
+            progressSync,
             taApi,
             store,
             sendLater = { JrwiProgressWorker.enqueue(application) },
@@ -238,7 +241,14 @@ object ApiModule {
         taApi: TaApi,
         taJellyfinLookup: TaJellyfinLookup,
         database: ServerDatabaseDao,
-    ): TaOfflineStore = TaOfflineStore(application, taApi, taJellyfinLookup, database)
+        progressSync: CoordinatorProgressSync,
+    ): TaOfflineStore = TaOfflineStore(application, taApi, taJellyfinLookup, database, progressSync)
+
+    // Phase 3: saves to the coordinator, who writes progress, and the comparison
+    @Singleton
+    @Provides
+    fun provideCoordinatorProgressSync(coordinatorApi: CoordinatorApi): CoordinatorProgressSync =
+        CoordinatorProgressSync(coordinatorApi)
 
     @Singleton
     @Provides

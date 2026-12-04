@@ -3,9 +3,12 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
+import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -55,6 +58,7 @@ constructor(
     private val appPreferences: AppPreferences,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
+    private val progressSync: CoordinatorProgressSync,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaVideoState())
     val state = _state.asStateFlow()
@@ -107,13 +111,36 @@ constructor(
             it.copy(video = video.copy(player = player.copy(watched = watched, progress = null)))
         }
         viewModelScope.launch {
-            try {
-                taApi.setWatched(video.youtubeId, watched)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            // The coordinator keeps the mark too (phase 3), and writes it itself once it writes
+            // progress, to TubeArchivist and its copy in Jellyfin
+            val appWrites = progressSync.appWrites()
+            val kept =
+                progressSync.save(
+                    youtubeId = video.youtubeId,
+                    positionSeconds = if (watched) player.position ?: 0.0 else 0.0,
+                    durationSeconds = player.duration.takeIf { it > 0 },
+                    finished = watched,
+                )
+            if (appWrites) {
+                try {
+                    progressSync.wrote(
+                        CoordinatorWriteTarget.TUBEARCHIVIST,
+                        video.youtubeId,
+                        null,
+                        watched,
+                    ) {
+                        taApi.setWatched(video.youtubeId, watched)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.update { it.copy(video = video) }
+                    _messages.send(e.errorText())
+                    return@launch
+                }
+            } else if (kept == null) {
                 _state.update { it.copy(video = video) }
-                _messages.send(e.errorText())
+                _messages.send("The media coordinator can't be reached, so the mark wasn't saved")
                 return@launch
             }
             MediaChanges.watched(videoId = video.youtubeId)
@@ -124,18 +151,28 @@ constructor(
                     _state.value.jrwiItemId ?: jrwiProgress.itemIdForYoutube(video.youtubeId)
                 if (jrwiId != null) jrwiProgress.setWatchedById(jrwiId, watched)
             }
-            // Keep Jellyfin in step
-            _state.value.episode?.let { episode ->
-                try {
-                    if (watched) repository.markAsPlayed(episode.id)
-                    else repository.markAsUnplayed(episode.id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e)
+            // Keep Jellyfin in step, unless the coordinator does
+            _state.value.episode
+                ?.takeIf { appWrites }
+                ?.let { episode ->
+                    try {
+                        progressSync.wrote(
+                            CoordinatorWriteTarget.JELLYFIN,
+                            jellyfinId(episode.id),
+                            null,
+                            watched,
+                            played = video.youtubeId,
+                        ) {
+                            if (watched) repository.markAsPlayed(episode.id)
+                            else repository.markAsUnplayed(episode.id)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e)
+                    }
+                    findEpisode(video)
                 }
-                findEpisode(video)
-            }
         }
     }
 

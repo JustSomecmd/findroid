@@ -1,5 +1,8 @@
 package dev.jdtech.jellyfin.repository
 
+import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
+import dev.jdtech.jellyfin.links.jellyfinId
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -15,9 +18,16 @@ import timber.log.Timber
  * first watch, and playing it once more after that (a loop) takes it off again. The archive's mark
  * goes with its own saves, which say `finished` themselves.
  *
+ * While the coordinator writes progress (phase 3), it takes the marks off a TubeArchivist video and
+ * its Jellyfin copy itself, so only Jellyfin's own items are looked after here then.
+ *
  * One for each player, following what it plays.
  */
-class WatchedAgain(private val taApi: TaApi) {
+class WatchedAgain(
+    private val taApi: TaApi,
+    private val progressSync: CoordinatorProgressSync? = null,
+    private val player: String? = null,
+) {
     private var itemId: UUID? = null
     /** Jellyfin's mark, as the item was loaded, until it's taken off. */
     private var played = false
@@ -67,9 +77,13 @@ class WatchedAgain(private val taApi: TaApi) {
             ta = videoId?.takeIf { taToCheck }
             taToCheck = false
         }
-        if (jellyfin) {
+        val appWrites = progressSync?.appWrites() ?: true
+        // A TubeArchivist video's copy is the coordinator's to unmark then
+        if (jellyfin && (appWrites || ta == null && videoId == null)) {
             try {
-                repository.markAsUnplayed(itemId)
+                record(CoordinatorWriteTarget.JELLYFIN, jellyfinId(itemId), ta ?: videoId) {
+                    repository.markAsUnplayed(itemId)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -77,9 +91,12 @@ class WatchedAgain(private val taApi: TaApi) {
             }
         }
         val videoId = ta ?: return
+        if (!appWrites) return
         try {
             if (taApi.getVideo(videoId).player?.watched == true) {
-                taApi.setWatched(videoId, false)
+                record(CoordinatorWriteTarget.TUBEARCHIVIST, videoId, null) {
+                    taApi.setWatched(videoId, false)
+                }
                 MediaChanges.watched(videoId = videoId)
             }
         } catch (e: CancellationException) {
@@ -87,6 +104,17 @@ class WatchedAgain(private val taApi: TaApi) {
         } catch (e: Exception) {
             Timber.w(e, "Could not take the watched mark off $videoId in TubeArchivist")
         }
+    }
+
+    // A write of the phone's own, noted for the coordinator's comparison when there's one
+    private suspend fun record(
+        target: String,
+        id: String,
+        played: String?,
+        write: suspend () -> Unit,
+    ) {
+        val sync = progressSync ?: return write()
+        sync.wrote(target, id, null, watched = false, player = player, played = played) { write() }
     }
 
     private companion object {
