@@ -1,14 +1,19 @@
 package dev.jdtech.jellyfin.presentation.audio
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -45,10 +50,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -58,7 +65,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,14 +84,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +107,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.audio.AudioEpisode
 import dev.jdtech.jellyfin.audio.AudioPlayer
@@ -116,17 +133,20 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiTheme
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTonal
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiGhostButtonColors
-import dev.jdtech.jellyfin.presentation.jrwi.jrwiTopBarColors
+import dev.jdtech.jellyfin.presentation.jrwi.jrwiUrl
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import dev.jdtech.jellyfin.utils.chapterName
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The app's one audio player, for the pages that show or control it. */
 @HiltViewModel
@@ -389,10 +409,39 @@ fun AudioPlayerScreen(
 
     PlayerLookTheme(appLook = state.appLook) {
         val look = LocalPlayerLook.current
+        // The episode's picture tints the top of the page, as Spotify's player does
+        val artwork = rememberArtworkColor(state.picture)
         PlayerScaffold(
             topBar = {
-                TopAppBar(
-                    title = {},
+                CenterAlignedTopAppBar(
+                    title = {
+                        // Where it plays from, as Spotify's "Playing from Playlist"
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = stringResource(CoreR.string.audio_player_playing_from),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = look.text,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text =
+                                    stringResource(
+                                        when {
+                                            episode is AudioEpisode.Jrwi ->
+                                                CoreR.string.audio_player_from_archive
+                                            episode is AudioEpisode.Video &&
+                                                episode.videoId != null ->
+                                                CoreR.string.audio_player_from_tubearchivist
+                                            else -> CoreR.string.audio_player_from_jellyfin
+                                        }
+                                    ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = look.text,
+                                maxLines = 1,
+                            )
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = navigateBack) {
                             Icon(
@@ -416,17 +465,17 @@ fun AudioPlayerScreen(
                             }
                         }
                     },
-                    // As tall as JRWI Home's header
                     expandedHeight = JRWI_BAR_HEIGHT,
                     windowInsets = PLAYER_TOP_INSETS,
                     colors =
-                        if (look.jrwi) jrwiTopBarColors()
-                        else
-                            TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background
-                            ),
+                        TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            containerColor = Color.Transparent,
+                            navigationIconContentColor = look.text,
+                            actionIconContentColor = look.text,
+                        ),
                 )
-            }
+            },
+            background = artwork,
         ) { innerPadding ->
             if (!state.active) {
                 Box(
@@ -440,36 +489,68 @@ fun AudioPlayerScreen(
                 }
                 return@PlayerScaffold
             }
-            // Everything under the picture: the title, the bar to seek along and the buttons,
-            // closer together next to the transcript
+            val hasVideo =
+                when (episode) {
+                    is AudioEpisode.Jrwi -> episode.item.video != null
+                    is AudioEpisode.Video -> true
+                    null -> false
+                }
+            val watchVideo: () -> Unit = {
+                if (episode != null) {
+                    leaving = true
+                    scope.launch {
+                        val position = player.closeForVideo()
+                        onWatchVideo(episode, position)
+                    }
+                }
+            }
+            // Everything under the picture, as Spotify lays it out: the title on the left with
+            // the video's button beside it, a thin bar, the buttons across the whole width, and a
+            // quieter row under them. Closer together next to the transcript.
             val controls: @Composable ColumnScope.(compact: Boolean) -> Unit = { compact ->
-                Text(
-                    text = episode?.title.orEmpty(),
-                    style =
-                        if (compact) MaterialTheme.typography.titleMedium
-                        else MaterialTheme.typography.titleLarge,
-                    color = look.text,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (compact) 1 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle =
-                    listOfNotNull(
-                            state.subtitle,
-                            if (state.fromPhone) stringResource(CoreR.string.jrwi_player_from_phone)
-                            else null,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = episode?.title.orEmpty(),
+                            style =
+                                if (compact) MaterialTheme.typography.titleMedium
+                                else MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = look.text,
+                            maxLines = 1,
+                            // A long title scrolls by, as Spotify's do
+                            modifier = Modifier.basicMarquee(),
                         )
-                        .joinToString(" · ")
-                if (subtitle.isNotEmpty()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = look.muted,
-                        textAlign = TextAlign.Center,
-                        maxLines = if (compact) 1 else Int.MAX_VALUE,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                        val subtitle =
+                            listOfNotNull(
+                                    state.subtitle,
+                                    if (state.fromPhone)
+                                        stringResource(CoreR.string.jrwi_player_from_phone)
+                                    else null,
+                                )
+                                .joinToString(" · ")
+                        if (subtitle.isNotEmpty()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = look.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (episode != null && hasVideo) {
+                        Spacer(Modifier.width(MaterialTheme.spacings.medium))
+                        OutlinedIconButton(
+                            icon = CoreR.drawable.ic_film,
+                            contentDescription =
+                                stringResource(CoreR.string.jrwi_player_watch_video),
+                            onClick = watchVideo,
+                        )
+                    }
                 }
                 if (state.error != null) {
                     Text(
@@ -477,13 +558,15 @@ fun AudioPlayerScreen(
                             state.error?.takeIf { it.isNotBlank() }
                                 ?: stringResource(CoreR.string.jrwi_player_error),
                         color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+                        modifier =
+                            Modifier.widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .padding(top = MaterialTheme.spacings.small),
                     )
                 }
                 Spacer(
                     Modifier.height(
-                        if (compact) MaterialTheme.spacings.small else MaterialTheme.spacings.large
+                        if (compact) MaterialTheme.spacings.small else MaterialTheme.spacings.medium
                     )
                 )
                 SeekBar(
@@ -508,113 +591,65 @@ fun AudioPlayerScreen(
                         Text(stringResource(skipLabel(segment)))
                     }
                 }
-                Spacer(
-                    Modifier.height(
-                        if (compact) MaterialTheme.spacings.small else MaterialTheme.spacings.medium
-                    )
-                )
+                Spacer(Modifier.height(if (compact) 4.dp else MaterialTheme.spacings.small))
+                // Across the whole width: the speed and the sleep timer at the ends, where
+                // Spotify has shuffle and repeat, lit up while they're set
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
                 ) {
+                    SpeedToggle(speed = state.speed, onClick = { speedOpen = true })
                     IconButton(onClick = player::skipBack, modifier = Modifier.size(56.dp)) {
                         SeekIcon(
                             seconds = (player.backMs / 1000).toInt(),
                             forward = false,
-                            size = 40.dp,
+                            size = 36.dp,
                         )
                     }
                     PlayPauseButton(
                         state = state,
                         onClick = player::toggle,
-                        size = if (compact) 64.dp else 72.dp,
+                        size = if (compact) 60.dp else 72.dp,
                     )
                     IconButton(onClick = player::skipForward, modifier = Modifier.size(56.dp)) {
                         SeekIcon(
                             seconds = (player.forwardMs / 1000).toInt(),
                             forward = true,
-                            size = 40.dp,
+                            size = 36.dp,
                         )
                     }
+                    SleepToggle(state = state, onClick = { sleepOpen = true })
                 }
-                Spacer(
-                    Modifier.height(
-                        if (compact) MaterialTheme.spacings.medium else MaterialTheme.spacings.large
-                    )
-                )
-                val hasVideo =
-                    when (episode) {
-                        is AudioEpisode.Jrwi -> episode.item.video != null
-                        is AudioEpisode.Video -> true
-                        null -> false
-                    }
-                val buttons =
-                    2 +
-                        (if (state.hasNext) 1 else 0) +
-                        (if (episode != null && hasVideo) 1 else 0) +
-                        (if (transcriptPost != null) 1 else 0)
-                // All as wide, so the row sits centred under Play; a little narrower when five
-                // wouldn't fit on a phone
-                val width = if (buttons > 4) NARROW_ROW_BUTTON_WIDTH else ROW_BUTTON_WIDTH
+                Spacer(Modifier.height(if (compact) 0.dp else MaterialTheme.spacings.small))
+                // The quieter row under them, as Spotify's devices, share and queue: the
+                // transcript on the left, the next episode on the right
                 Row(
-                    horizontalArrangement =
-                        Arrangement.spacedBy(
-                            if (buttons > 4) 4.dp else MaterialTheme.spacings.small
-                        )
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
                 ) {
-                    PlayerButton(
-                        icon = CoreR.drawable.ic_gauge,
-                        contentDescription = stringResource(CoreR.string.jrwi_player_speed),
-                        onClick = { speedOpen = true },
-                        filled = state.speed != 1f,
-                        modifier = Modifier.width(width),
-                    ) {
-                        Text(
-                            text = speedLabel(state.speed),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    SleepButton(state = state, onClick = { sleepOpen = true }, width = width)
-                    if (state.hasNext) {
-                        PlayerButton(
-                            icon = CoreR.drawable.ic_skip_forward,
-                            contentDescription = stringResource(CoreR.string.audio_player_next),
-                            onClick = player::skipToNext,
-                            modifier = Modifier.width(width),
-                        )
-                    }
                     if (transcriptPost != null) {
-                        PlayerButton(
+                        QuietButton(
                             icon = CoreR.drawable.ic_transcript,
                             contentDescription =
                                 stringResource(
                                     if (showTranscript) CoreR.string.jrwi_transcript_hide
                                     else CoreR.string.jrwi_transcript_show
                                 ),
+                            on = showTranscript,
                             onClick = { transcriptOpen = !transcriptOpen },
-                            filled = showTranscript,
-                            modifier = Modifier.width(width),
                         )
                     }
-                    if (episode != null && hasVideo) {
-                        PlayerButton(
-                            icon = CoreR.drawable.ic_film,
-                            contentDescription =
-                                stringResource(CoreR.string.jrwi_player_watch_video),
-                            onClick = {
-                                leaving = true
-                                scope.launch {
-                                    val position = player.closeForVideo()
-                                    onWatchVideo(episode, position)
-                                }
-                            },
-                            modifier = Modifier.width(width),
+                    Spacer(Modifier.weight(1f))
+                    if (state.hasNext) {
+                        QuietButton(
+                            icon = CoreR.drawable.ic_skip_forward,
+                            contentDescription = stringResource(CoreR.string.audio_player_next),
+                            onClick = player::skipToNext,
                         )
                     }
                 }
             }
-            // Under the top bar with the padding it had before it was centred, the bar taller so
-            // it sits a little lower than then; scrolling when it doesn't fit
             BoxWithConstraints(
                 modifier =
                     Modifier.padding(innerPadding)
@@ -632,8 +667,8 @@ fun AudioPlayerScreen(
                             onPlayFrom = player::playFrom,
                             modifier =
                                 boxModifier
-                                    .clip(JrwiShape)
-                                    .border(1.dp, JrwiColors.Line, JrwiShape)
+                                    .clip(look.pictureShape)
+                                    .border(1.dp, JrwiColors.Line, look.pictureShape)
                                     .background(TranscriptBackground),
                         )
                     }
@@ -677,10 +712,11 @@ fun AudioPlayerScreen(
                             Spacer(Modifier.height(MaterialTheme.spacings.medium))
                             controls(true)
                         }
+                    // The picture large in the space above, the controls kept to the bottom
                     else ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Top,
+                            verticalArrangement = Arrangement.SpaceBetween,
                             modifier =
                                 Modifier.fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
@@ -690,11 +726,14 @@ fun AudioPlayerScreen(
                                         vertical = MaterialTheme.spacings.medium,
                                     ),
                         ) {
+                            Spacer(Modifier.height(0.dp))
                             Box(
                                 modifier =
-                                    Modifier.widthIn(max = 560.dp)
+                                    Modifier.padding(vertical = MaterialTheme.spacings.large)
+                                        .widthIn(max = 560.dp)
                                         .fillMaxWidth()
                                         .aspectRatio(16f / 9f)
+                                        .shadow(16.dp, look.pictureShape)
                                         .clip(look.pictureShape)
                                         .background(look.picture)
                             ) {
@@ -706,8 +745,9 @@ fun AudioPlayerScreen(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(24.dp))
-                            controls(false)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                controls(false)
+                            }
                         }
                 }
                 // Over the bottom of the page, as the video player's card is over the video's
@@ -831,22 +871,107 @@ private fun UpNextCard(upNext: AudioUpNext, onPlay: () -> Unit, onCancel: () -> 
     }
 }
 
-/** The page: the archiver's navy with its glow, or the app's background. */
+/**
+ * The page: the archiver's navy with its glow, or the app's background, with the episode's own
+ * colour ([background]) washing down from the top, as Spotify's player has its cover's.
+ */
 @Composable
 private fun PlayerScaffold(
     topBar: @Composable () -> Unit,
+    background: Color?,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    if (LocalPlayerLook.current.jrwi) {
-        JrwiScaffold(topBar = topBar, contentWindowInsets = PLAYER_TOP_INSETS, content = content)
+    val look = LocalPlayerLook.current
+    val base = if (look.jrwi) JrwiColors.Background else MaterialTheme.colorScheme.background
+    val tint by animateColorAsState(background ?: base, tween(ARTWORK_FADE_MS), label = "tint")
+    val tinted: @Composable (PaddingValues) -> Unit = { padding ->
+        Box(
+            modifier =
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to lerp(base, tint, ARTWORK_TINT),
+                            ARTWORK_REACH to base.copy(alpha = 0f),
+                        )
+                    )
+        ) {
+            content(padding)
+        }
+    }
+    if (look.jrwi) {
+        JrwiScaffold(topBar = topBar, contentWindowInsets = PLAYER_TOP_INSETS, content = tinted)
     } else {
         Scaffold(
             topBar = topBar,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = base,
             contentWindowInsets = PLAYER_TOP_INSETS,
-            content = content,
+            content = tinted,
         )
     }
+}
+
+/**
+ * The episode picture's main colour, for the page's tint: the picture shrunk to a few pixels and
+ * their colours averaged. Null until it has loaded, or without a picture.
+ */
+@Composable
+private fun rememberArtworkColor(path: String?): Color? {
+    val context = LocalContext.current
+    val url = jrwiUrl(path)
+    val color by
+        produceState<Color?>(null, url) {
+            if (url == null) {
+                value = null
+                return@produceState
+            }
+            value =
+                withContext(Dispatchers.IO) {
+                    try {
+                        val request =
+                            ImageRequest.Builder(context)
+                                .data(url)
+                                .size(ARTWORK_SAMPLE)
+                                .allowHardware(false)
+                                .build()
+                        val image =
+                            (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
+                                ?.image ?: return@withContext null
+                        averageColor(image.toBitmap())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+        }
+    return color
+}
+
+// The average of the picture's pixels, a little more saturated, as averages come out grey
+private fun averageColor(bitmap: Bitmap): Color? {
+    val small = Bitmap.createScaledBitmap(bitmap, 8, 8, true)
+    var r = 0L
+    var g = 0L
+    var b = 0L
+    val count = small.width * small.height
+    if (count == 0) return null
+    for (x in 0 until small.width) {
+        for (y in 0 until small.height) {
+            val pixel = small.getPixel(x, y)
+            r += android.graphics.Color.red(pixel)
+            g += android.graphics.Color.green(pixel)
+            b += android.graphics.Color.blue(pixel)
+        }
+    }
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV(
+        (r / count).toInt(),
+        (g / count).toInt(),
+        (b / count).toInt(),
+        hsv,
+    )
+    hsv[1] = (hsv[1] * 1.4f).coerceAtMost(1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 /** The video player's words for skipping each kind of segment, SponsorBlock's or Jellyfin's. */
@@ -883,6 +1008,9 @@ private fun SeekBar(
     val duration = state.durationMs
     Column(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            // Thin, with a small thumb, as Spotify's: in the text's colour, and the accent while
+            // it's held
+            val active = if (held != null) look.accent else look.text
             Slider(
                 value = held ?: state.fraction(),
                 onValueChange = { held = it },
@@ -891,14 +1019,34 @@ private fun SeekBar(
                     held = null
                 },
                 enabled = duration > 0,
-                colors =
-                    SliderDefaults.colors(
-                        thumbColor = look.accent,
-                        activeTrackColor = look.accent,
-                        inactiveTrackColor = look.track,
-                        disabledThumbColor = look.muted,
-                        disabledInactiveTrackColor = look.track,
-                    ),
+                thumb = {
+                    Box(
+                        modifier =
+                            Modifier.size(if (held != null) THUMB_HELD else THUMB)
+                                .clip(look.buttonShape)
+                                .background(if (duration > 0) active else look.muted)
+                    )
+                },
+                track = { sliderState ->
+                    val range = sliderState.valueRange
+                    val fraction =
+                        ((sliderState.value - range.start) /
+                                (range.endInclusive - range.start).coerceAtLeast(1e-6f))
+                            .coerceIn(0f, 1f)
+                    Box(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .height(TRACK_HEIGHT)
+                                .clip(look.buttonShape)
+                                .background(look.track)
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth(fraction).fillMaxHeight().background(active)
+                        )
+                    }
+                },
+                modifier = Modifier.height(SLIDER_HEIGHT),
             )
             // The name of the chapter under the finger, over the thumb, while it's held
             held?.let { fraction ->
@@ -909,7 +1057,7 @@ private fun SeekBar(
         }
         val shownMs = held?.let { (it * duration).toLong() } ?: state.positionMs
         Row(modifier = Modifier.fillMaxWidth()) {
-            val labelStyle = MaterialTheme.typography.labelMedium
+            val labelStyle = MaterialTheme.typography.labelSmall
             Text(text = formatDuration(shownMs / 1000.0), style = labelStyle, color = look.muted)
             Spacer(Modifier.weight(1f))
             Text(
@@ -963,7 +1111,7 @@ private fun ChapterNote(name: String, fraction: Float) {
 }
 
 // How far in from the slider's ends its thumb's centre goes, and how far above it the note sits
-private val SLIDER_THUMB_INSET = 10.dp
+private val SLIDER_THUMB_INSET = 6.dp
 private val CHAPTER_NOTE_GAP = 4.dp
 
 /**
@@ -1006,8 +1154,117 @@ private fun PlayPauseButton(state: AudioState, onClick: () -> Unit, size: Dp) {
 }
 
 /**
- * One of the player's buttons: [filled] in the accent for one that's on, such as a set sleep timer,
- * or else tonal. Square for JRWI audio, round for a TubeArchivist video.
+ * A plain button in the row under the title, square or round as the look has it, with a thin edge:
+ * the video's button, where Spotify has its plus.
+ */
+@Composable
+private fun OutlinedIconButton(icon: Int, contentDescription: String?, onClick: () -> Unit) {
+    val look = LocalPlayerLook.current
+    Surface(
+        onClick = onClick,
+        shape = look.buttonShape,
+        color = Color.Transparent,
+        contentColor = look.text,
+        border = BorderStroke(1.5.dp, look.text),
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(icon),
+                contentDescription = contentDescription,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A button at an end of the main row, as Spotify's shuffle and repeat: plain while off, in the
+ * accent with a small mark under it while on.
+ */
+@Composable
+private fun EndToggle(
+    on: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val look = LocalPlayerLook.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier.clip(look.buttonShape)
+                .clickable(onClick = onClick)
+                .semantics { this.contentDescription = contentDescription }
+                .widthIn(min = 56.dp)
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (on) look.accent else look.text) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.height(28.dp)) {
+                content()
+            }
+        }
+        Box(
+            modifier =
+                Modifier.padding(top = 4.dp)
+                    .size(4.dp)
+                    .clip(look.buttonShape)
+                    .background(if (on) look.accent else Color.Transparent)
+        )
+    }
+}
+
+/** The speed, at the row's left end: the gauge at 1×, and the speed itself otherwise. */
+@Composable
+private fun SpeedToggle(speed: Float, onClick: () -> Unit) {
+    EndToggle(
+        on = speed != 1f,
+        contentDescription = stringResource(CoreR.string.jrwi_player_speed),
+        onClick = onClick,
+    ) {
+        if (speed == 1f) {
+            Icon(painterResource(CoreR.drawable.ic_gauge), contentDescription = null)
+        } else {
+            Text(
+                text = speedLabel(speed),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** The sleep timer, at the row's right end: the moon, or the time left on it once it's set. */
+@Composable
+private fun SleepToggle(state: AudioState, onClick: () -> Unit) {
+    val sleep = state.sleep
+    val endsAt = sleep?.endsAtMs
+    val now by rememberTicker(running = endsAt != null)
+    EndToggle(
+        on = sleep != null,
+        contentDescription = stringResource(CoreR.string.jrwi_player_sleep),
+        onClick = onClick,
+    ) {
+        if (endsAt != null) {
+            Text(
+                text = formatDuration(max(0L, endsAt - now) / 1000.0),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        } else {
+            Icon(
+                painterResource(
+                    if (sleep != null) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_moon
+                ),
+                contentDescription = null,
+            )
+        }
+    }
+}
+
+/**
+ * A button in the speed sheet: [filled] in the accent for one that's on, or else tonal. Square for
+ * JRWI audio, round for a TubeArchivist video.
  */
 @Composable
 private fun PlayerButton(
@@ -1017,7 +1274,6 @@ private fun PlayerButton(
     modifier: Modifier = Modifier,
     filled: Boolean = false,
     enabled: Boolean = true,
-    content: (@Composable () -> Unit)? = null,
 ) {
     val look = LocalPlayerLook.current
     Surface(
@@ -1029,9 +1285,27 @@ private fun PlayerButton(
         modifier = modifier.size(BUTTON_SIZE).alpha(if (enabled) 1f else DISABLED_ALPHA),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (content != null) content()
-            else Icon(painterResource(icon), contentDescription = contentDescription)
+            Icon(painterResource(icon), contentDescription = contentDescription)
         }
+    }
+}
+
+/** A button in the quiet row at the bottom: muted, and in the accent while [on]. */
+@Composable
+private fun QuietButton(
+    icon: Int,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    on: Boolean = false,
+) {
+    val look = LocalPlayerLook.current
+    IconButton(onClick = onClick) {
+        Icon(
+            painterResource(icon),
+            contentDescription = contentDescription,
+            tint = if (on) look.accent else look.muted,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -1057,36 +1331,6 @@ private fun SeekIcon(seconds: Int, forward: Boolean, size: Dp = 24.dp) {
             fontSize = (size.value * 0.27f).sp,
             fontWeight = FontWeight.Bold,
         )
-    }
-}
-
-/** The sleep timer's button: a moon, or the time left on it once it's set. */
-@Composable
-private fun SleepButton(state: AudioState, onClick: () -> Unit, width: Dp = ROW_BUTTON_WIDTH) {
-    val sleep = state.sleep
-    val endsAt = sleep?.endsAtMs
-    val now by rememberTicker(running = endsAt != null)
-    PlayerButton(
-        icon = if (sleep != null) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_moon,
-        contentDescription = stringResource(CoreR.string.jrwi_player_sleep),
-        onClick = onClick,
-        filled = sleep != null,
-        modifier = Modifier.width(width),
-    ) {
-        if (endsAt != null) {
-            Text(
-                text = formatDuration(max(0L, endsAt - now) / 1000.0),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        } else {
-            Icon(
-                painter =
-                    painterResource(
-                        if (sleep != null) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_moon
-                    ),
-                contentDescription = stringResource(CoreR.string.jrwi_player_sleep),
-            )
-        }
     }
 }
 
@@ -1332,18 +1576,25 @@ private val PLAYER_TOP_INSETS
     @Composable get() = WindowInsets.statusBars.union(WindowInsets.displayCutout)
 
 private val BUTTON_SIZE = 48.dp
-// The buttons under Play, wide enough for the speed and the sleep timer's time left
-private val ROW_BUTTON_WIDTH = 64.dp
+private const val DISABLED_ALPHA = 0.38f
 
-// Five buttons under Play fit a phone at this width
-private val NARROW_ROW_BUTTON_WIDTH = 56.dp
+// The seek bar, as thin as Spotify's, with a small thumb that grows while it's held
+private val TRACK_HEIGHT = 4.dp
+private val THUMB = 12.dp
+private val THUMB_HELD = 16.dp
+private val SLIDER_HEIGHT = 28.dp
+
+// The page's tint from the episode's picture: how strong at the top, how far down it reaches
+private const val ARTWORK_TINT = 0.45f
+private const val ARTWORK_REACH = 0.75f
+private const val ARTWORK_SAMPLE = 64
+private const val ARTWORK_FADE_MS = 600
 
 // Lower than this, a screen held sideways has the transcript beside the buttons
 private val SIDE_BY_SIDE_HEIGHT = 560.dp
 
 // Behind the transcript's lines, as the web app's .transcript
 private val TranscriptBackground = Color.Black.copy(alpha = 0.18f)
-private const val DISABLED_ALPHA = 0.38f
 private const val SPEED_STEP = 0.05f
 private val SPEED_PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 private val SLEEP_PRESETS = listOf(5, 10, 15, 30, 45, 60, 90)

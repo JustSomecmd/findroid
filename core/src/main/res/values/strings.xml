@@ -806,4 +806,8 @@
     <string name="jrwi_stats_member_likes">%1$s likes on their comments</string>
     <string name="audio_player_next">Next video</string>
     <string name="audio_player_video_page">Video page</string>
+    <string name="audio_player_playing_from">Playing from</string>
+    <string name="audio_player_from_archive">JRWI archive</string>
+    <string name="audio_player_from_tubearchivist">TubeArchivist</string>
+    <string name="audio_player_from_jellyfin">Jellyfin</string>
 </resources>
