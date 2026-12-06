@@ -309,6 +309,20 @@ constructor(
             TaNowPlaying.set(value, isPlayingNow)
         }
 
+    /**
+     * The Jellyfin item whose TubeArchivist video was looked up, which [taVideoId] belongs to (null
+     * when it has none). Null while the current item's lookup is still going.
+     */
+    private var taVideoItemId: String? = null
+
+    /**
+     * The TubeArchivist video of [mediaId], or null when [taVideoId] belongs to another item: just
+     * after a change of video it's still the last one's until the new one is looked up.
+     */
+    private fun taVideoIdFor(mediaId: String?): String? = taVideoId?.takeIf {
+        mediaId != null && taVideoItemId == mediaId
+    }
+
     private var isPlayingNow = false
     private var taSegments: List<FindroidSegment> = emptyList()
     private var taLastReport = 0L
@@ -623,8 +637,9 @@ constructor(
     fun currentItemPage(): ItemPage? {
         // A JRWI video that's only on YouTube plays as a TubeArchivist video, so that page it is
         val jrwi = jrwiItem
-        if (jrwi != null && taVideoId == null) return ItemPage.Jrwi(jrwi.id)
-        taVideoId?.let {
+        val videoId = taVideoIdFor(player.currentMediaItem?.mediaId)
+        if (jrwi != null && videoId == null) return ItemPage.Jrwi(jrwi.id)
+        videoId?.let {
             return ItemPage.TubeArchivist(it, _uiState.value.taPlaylistId, jrwi?.id)
         }
         val mediaId = player.currentMediaItem?.mediaId ?: return null
@@ -840,7 +855,7 @@ constructor(
         val mediaId = player.currentMediaItem?.mediaId
         val position = player.currentPosition
         val duration = player.duration
-        val finalTaVideoId = taVideoId
+        val finalTaVideoId = taVideoIdFor(mediaId)
         taVideoId = null
         val finalJrwiItem = jrwiItem
         val jrwiAudio = isJrwiAudio(mediaId)
@@ -954,6 +969,8 @@ constructor(
                 val itemId = UUID.fromString(player.currentMediaItem!!.mediaId)
                 reportJrwiProgress(force = !player.isPlaying)
                 val position = player.currentPosition
+                // Taken now, as the item can change while the save waits
+                val played = playedFor(itemId.toString())
                 watchedAgain.beforeSave(
                     repository,
                     itemId,
@@ -961,7 +978,7 @@ constructor(
                     player.duration.takeIf { it > 0 },
                 )
                 try {
-                    jellyfinWrite(itemId, position) {
+                    jellyfinWrite(itemId, position, played) {
                         repository.postPlaybackProgress(
                             itemId,
                             position.times(10000),
@@ -982,7 +999,8 @@ constructor(
 
     /** Saves the position in TubeArchivist as well, every so often and whenever paused. */
     private fun reportTaProgress(force: Boolean) {
-        val videoId = taVideoId ?: return
+        val videoId = taVideoIdFor(player.currentMediaItem?.mediaId) ?: return
+        val played = jrwiItem?.video?.postId?.toString()
         val now = System.currentTimeMillis()
         if (!force && now - taLastReport < TA_PROGRESS_INTERVAL_MS) return
         // Paused and already saved there
@@ -999,7 +1017,7 @@ constructor(
                     seconds,
                     watched = null,
                     player = jrwiPlayerId,
-                    played = jrwiItem?.video?.postId?.toString(),
+                    played = played,
                 ) {
                     taApi.postProgress(videoId, seconds)
                 }
@@ -1024,18 +1042,29 @@ constructor(
      * coordinator writes progress, a save it couldn't take waits on the phone with its time.
      */
     private fun reportCoordinatorProgress(itemId: UUID, force: Boolean) {
+        // Not looked up yet: saved at the next report, under the right video
+        if (taVideoItemId != itemId.toString()) return
         val now = System.currentTimeMillis()
         if (!force && now - coordinatorLastReport < TA_PROGRESS_INTERVAL_MS) return
         if (force && coordinatorLastReport < 0) return
         coordinatorLastReport = if (force) -1L else now
         val positionMs = player.currentPosition
         val durationMs = player.duration.takeIf { it > 0 }
-        viewModelScope.launch { saveToCoordinator(itemId, positionMs, durationMs) }
+        if (jrwiItem != null) return
+        val videoId = taVideoIdFor(itemId.toString())
+        viewModelScope.launch { saveToCoordinator(itemId, videoId, positionMs, durationMs) }
     }
 
-    private suspend fun saveToCoordinator(itemId: UUID, positionMs: Long, durationMs: Long?) {
-        if (jrwiItem != null) return
-        val videoId = taVideoId
+    /**
+     * Saves [positionMs] of [itemId] with the coordinator, under [videoId], its TubeArchivist video
+     * as known when the place was taken, so a change of video meanwhile can't put it on another.
+     */
+    private suspend fun saveToCoordinator(
+        itemId: UUID,
+        videoId: String?,
+        positionMs: Long,
+        durationMs: Long?,
+    ) {
         val seconds = positionMs / 1000.0
         val kept =
             progressSync.save(
@@ -1045,7 +1074,9 @@ constructor(
                 durationSeconds = durationMs?.div(1000.0),
                 player = jrwiPlayerId,
             )
-        if (kept != null && videoId != null && taVideoId == videoId) savedTaMs = positionMs
+        if (kept != null && videoId != null && taVideoIdFor(itemId.toString()) == videoId) {
+            savedTaMs = positionMs
+        }
         // Nothing else saves a TubeArchivist video's place then: kept to send later
         if (kept == null && videoId != null && !progressSync.appWrites()) {
             taOfflineStore.addPendingProgress(videoId, seconds)
@@ -1060,9 +1091,10 @@ constructor(
     private suspend fun <T> jellyfinWrite(
         itemId: UUID,
         positionMs: Long,
+        played: String?,
         write: suspend () -> T,
     ): T {
-        val played = taVideoId ?: jrwiItem?.video?.postId?.toString() ?: return write()
+        if (played == null) return write()
         return progressSync.wrote(
             CoordinatorWriteTarget.JELLYFIN,
             jellyfinId(itemId),
@@ -1073,6 +1105,10 @@ constructor(
             write = write,
         )
     }
+
+    /** What [mediaId] plays, for the comparison: its TubeArchivist video or archived JRWI post. */
+    private fun playedFor(mediaId: String): String? =
+        taVideoIdFor(mediaId) ?: jrwiItem?.video?.postId?.toString()
 
     /**
      * The last place another device or player saved in a TubeArchivist video or Jellyfin item, told
@@ -1101,17 +1137,28 @@ constructor(
     /** Looks the item up in TubeArchivist, for its SponsorBlock segments and saving progress. */
     private suspend fun loadTubeArchivistInfo(itemId: UUID) {
         taVideoId = null
+        taVideoItemId = null
         taSegments = emptyList()
         taLastReport = 0L
         coordinatorLastReport = 0L
-        if (!taApi.isConfigured) return
         val isCurrent = { player.currentMediaItem?.mediaId == itemId.toString() }
+        try {
+            findTubeArchivistVideo(itemId, isCurrent)
+        } finally {
+            // Looked up, found or not: saves and catching up may go ahead
+            if (isCurrent() && taVideoItemId == null) taVideoItemId = itemId.toString()
+        }
+    }
+
+    private suspend fun findTubeArchivistVideo(itemId: UUID, isCurrent: () -> Boolean) {
+        if (!taApi.isConfigured) return
 
         // Saved with the download, so this works without a connection
         val savedVideoId = taOfflineStore.videoIdForItem(itemId)
         if (savedVideoId != null) {
             val saved = taOfflineStore.load(savedVideoId)
             if (!isCurrent()) return
+            taVideoItemId = itemId.toString()
             taVideoId = savedVideoId
             watchedAgain.taVideo(itemId, savedVideoId)
             if (sponsorBlockMode != SPONSORBLOCK_OFF && saved != null) {
@@ -1122,6 +1169,7 @@ constructor(
         try {
             val videoId = savedVideoId ?: taJellyfinLookup.videoIdForItem(itemId) ?: return
             if (!isCurrent()) return
+            taVideoItemId = itemId.toString()
             taVideoId = videoId
             watchedAgain.taVideo(itemId, videoId)
             // Apart from the segments, so a slow archiver doesn't hold them up
@@ -1222,6 +1270,14 @@ constructor(
         savedTaMs = null
         savedJellyfinMs = null
         uploadOfItemId = null
+        // Another video: nothing of the last one may be saved to it or applied to it before its own
+        // is looked up
+        if (mediaItem?.mediaId != taVideoItemId) {
+            taVideoId = null
+            taVideoItemId = null
+            taSegments = emptyList()
+        }
+        savedElsewhere = null
         // A JRWI show's next episode carries on from where it was left
         jrwiStartAt
             ?.takeIf { it.first == mediaItem?.mediaId }
@@ -1326,7 +1382,7 @@ constructor(
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
                 player.playbackState == ExoPlayer.STATE_READY
         ) {
-            val endedVideoId = taVideoId
+            val endedVideoId = taVideoIdFor(player.currentMediaItem?.mediaId)
             reportJrwiProgress(force = true, finished = true)
             viewModelScope.launch {
                 val mediaId = player.currentMediaItem?.mediaId
@@ -1336,7 +1392,15 @@ constructor(
                 if (!isJrwiAudio(mediaId)) {
                     mediaId
                         ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                        ?.let { saveToCoordinator(it, position, duration.takeIf { d -> d > 0 }) }
+                        ?.takeIf { jrwiItem == null && taVideoItemId == it.toString() }
+                        ?.let {
+                            saveToCoordinator(
+                                it,
+                                endedVideoId,
+                                position,
+                                duration.takeIf { d -> d > 0 },
+                            )
+                        }
                 }
                 try {
                     if (!isJrwiAudio(mediaId)) {
@@ -1544,7 +1608,9 @@ constructor(
             return movedFrom(saved, (progress.position * 1000).toLong())
         }
         if (isJrwiAudio(mediaId)) return null
-        val videoId = taVideoId
+        // Not looked up yet, so the video it is isn't known: nothing to compare
+        if (taVideoItemId != mediaId) return null
+        val videoId = taVideoIdFor(mediaId)
         // Told as it happened, while the app was away
         savedElsewhere
             ?.takeIf { (key) -> key == (videoId ?: mediaId) }
