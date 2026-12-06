@@ -995,6 +995,8 @@ private fun skipLabel(segment: AudioSegment): Int =
     }
 
 /** The bar to seek along, with the time gone under its start and the time left under its end. */
+// Slider's thumb and track slots take its state, which Material 3 still calls experimental
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekBar(
     state: AudioState,
