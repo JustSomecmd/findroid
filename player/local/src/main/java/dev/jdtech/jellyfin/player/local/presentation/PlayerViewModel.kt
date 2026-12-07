@@ -856,6 +856,8 @@ constructor(
         val position = player.currentPosition
         val duration = player.duration
         val finalTaVideoId = taVideoIdFor(mediaId)
+        // Paused while another player moved the video on: closing doesn't put it back
+        val newer = newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
         taVideoId = null
         val finalJrwiItem = jrwiItem
         val jrwiAudio = isJrwiAudio(mediaId)
@@ -882,6 +884,7 @@ constructor(
             if (jrwiAudio) return@launch
             // Before the saves, which then give it its place to carry on from
             mediaId
+                ?.takeIf { newer == null }
                 ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?.let { id ->
                     watchedAgain.beforeSave(repository, id, position, duration.takeIf { it > 0 })
@@ -889,7 +892,7 @@ constructor(
             val seconds = position / 1000.0
             val itemId = mediaId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             // The coordinator's save, for a TubeArchivist video or one of Jellyfin's own items
-            if (finalJrwiItem == null && itemId != null) {
+            if (finalJrwiItem == null && itemId != null && newer == null) {
                 val kept =
                     progressSync.save(
                         youtubeId = finalTaVideoId,
@@ -902,7 +905,7 @@ constructor(
                     taOfflineStore.addPendingProgress(finalTaVideoId, seconds)
                 }
             }
-            if (finalTaVideoId != null && progressSync.appWrites()) {
+            if (finalTaVideoId != null && newer == null && progressSync.appWrites()) {
                 try {
                     progressSync.wrote(
                         CoordinatorWriteTarget.TUBEARCHIVIST,
@@ -925,11 +928,17 @@ constructor(
                 if (itemId != null && duration != C.TIME_UNSET) {
                     Timber.d("Sending playback stop")
                     val played = finalTaVideoId ?: finalJrwiItem?.video?.postId?.toString()
+                    // The session ends where the newer save left the video, finished ones at
+                    // their end, so Jellyfin isn't put back to this player's older place
+                    val stopAt =
+                        newer?.let { (positionMs, finished) ->
+                            if (finished && duration > 0) duration else positionMs
+                        } ?: position
                     val stop: suspend () -> Unit = {
                         repository.postPlaybackStop(
                             itemId,
-                            position.times(10000),
-                            position.div(duration.toFloat()).times(100).toInt(),
+                            stopAt.times(10000),
+                            stopAt.div(duration.toFloat()).times(100).toInt(),
                         )
                     }
                     if (played == null) stop()
@@ -937,7 +946,7 @@ constructor(
                         progressSync.wrote(
                             CoordinatorWriteTarget.JELLYFIN,
                             jellyfinId(itemId),
-                            seconds,
+                            stopAt / 1000.0,
                             watched = null,
                             player = jrwiPlayerId,
                             played = played,
@@ -969,6 +978,19 @@ constructor(
                 val itemId = UUID.fromString(player.currentMediaItem!!.mediaId)
                 reportJrwiProgress(force = !player.isPlaying)
                 val position = player.currentPosition
+                val paused = !player.isPlaying
+                // Paused, the place stays put: Jellyfin is told it once, not every few seconds,
+                // and not at all once another player (the audio player, another device) has moved
+                // the video on since, so the old place doesn't keep overwriting the newer one
+                if (paused) {
+                    val told = itemId.toString() to position
+                    if (jellyfinPausedAt == told || newerFromAnotherPlayer(told.first) != null) {
+                        return@launch
+                    }
+                    jellyfinPausedAt = told
+                } else {
+                    jellyfinPausedAt = null
+                }
                 // Taken now, as the item can change while the save waits
                 val played = playedFor(itemId.toString())
                 watchedAgain.beforeSave(
@@ -1116,6 +1138,22 @@ constructor(
      * YouTube ID or item ID, the place, and whether it was finished there.
      */
     @Volatile private var savedElsewhere: Triple<String, Long, Boolean>? = null
+
+    /**
+     * Where another player left [mediaId]'s video after this one last saved it, and whether it was
+     * finished there: this player's own place is then the older one, and saving it would put the
+     * video back. Null when this player saved last, or it isn't known (no coordinator stream).
+     */
+    private fun newerFromAnotherPlayer(mediaId: String?): Pair<Long, Boolean>? {
+        if (mediaId == null || taVideoItemId != mediaId) return null
+        val key = taVideoIdFor(mediaId) ?: mediaId
+        return savedElsewhere
+            ?.takeIf { (savedKey) -> savedKey == key }
+            ?.let { (_, positionMs, finished) -> positionMs to finished }
+    }
+
+    /** The item and place last told to Jellyfin while paused, so a paused player tells it once. */
+    private var jellyfinPausedAt: Pair<String, Long>? = null
 
     private suspend fun followSavesElsewhere() {
         streams.coordinator.collect { update ->
@@ -1831,11 +1869,16 @@ constructor(
     /** Tells Jellyfin and TubeArchivist where the video was left, as something else starts. */
     private fun reportLeaving() {
         val mediaId = player.currentMediaItem?.mediaId
-        val position = player.currentPosition
         val duration = player.duration
-        reportTaProgress(force = true)
+        // Paused while another player moved the video on: leaving it doesn't put it back
+        val newer = newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
+        val position =
+            newer?.let { (positionMs, finished) ->
+                if (finished && duration > 0) duration else positionMs
+            } ?: player.currentPosition
+        if (newer == null) reportTaProgress(force = true)
         mediaId
-            ?.takeIf { !isJrwiAudio(it) }
+            ?.takeIf { !isJrwiAudio(it) && newer == null }
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?.let { reportCoordinatorProgress(it, force = true) }
         // Left before the end: the archive decides from the place whether that's watched
@@ -2448,6 +2491,12 @@ constructor(
         eventsChannel.trySend(PlayerEvents.IsPlayingChanged(isPlaying))
         isPlayingNow = isPlaying
         TaNowPlaying.setPlaying(isPlaying)
+        // Playing again, this player moves the video now: its saves are the newest again. Coming
+        // back to the app has already gone to another player's newer place before this
+        if (isPlaying) {
+            savedElsewhere = null
+            jellyfinPausedAt = null
+        }
         if (isPlaying) resyncOnce()
         watchSync(isPlaying)
     }
