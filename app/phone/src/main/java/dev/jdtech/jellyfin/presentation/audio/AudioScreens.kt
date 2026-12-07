@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1022,9 +1023,13 @@ private fun SeekBar(
                 },
                 enabled = duration > 0,
                 thumb = {
+                    // Material's slot is as tall as the slider and puts what's in it at its top,
+                    // while the track is centred: centred here too, it sits on the track's middle
                     Box(
                         modifier =
-                            Modifier.size(if (held != null) THUMB_HELD else THUMB)
+                            Modifier.fillMaxHeight()
+                                .wrapContentHeight(Alignment.CenterVertically)
+                                .size(if (held != null) THUMB_HELD else THUMB)
                                 .clip(look.buttonShape)
                                 .background(if (duration > 0) active else look.muted)
                     )
