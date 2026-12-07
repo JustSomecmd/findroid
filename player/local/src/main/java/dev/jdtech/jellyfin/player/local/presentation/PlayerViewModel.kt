@@ -298,6 +298,9 @@ constructor(
     var playWhenReady = true
     private var currentMediaItemIndex = savedStateHandle["mediaItemIndex"] ?: 0
     private var playbackPosition: Long = savedStateHandle["position"] ?: 0
+
+    /** Whether [initializePlayer] has run in this view model, which then starts other videos. */
+    private var started = false
     private var currentMediaItemSegments: List<FindroidSegment> = emptyList()
 
     // TubeArchivist: the video ID of the current item, its SponsorBlock segments and when its
@@ -471,6 +474,11 @@ constructor(
             startJrwiAudio(jrwiAudioPostId, startFromBeginning)
             return
         }
+        // Where the last video started, or played to, isn't this one's: a video opened while the
+        // player is still open (its activity is reused) starts from its own place. Only the first
+        // start keeps the place restored after Android ended the app
+        if (started) playbackPosition = 0L
+        started = true
         // A position from TubeArchivist, which may be newer than the one in Jellyfin
         if (!startFromBeginning && startPositionMs != null && startPositionMs > 0) {
             playbackPosition = startPositionMs
