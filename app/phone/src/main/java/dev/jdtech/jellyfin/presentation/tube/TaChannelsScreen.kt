@@ -62,6 +62,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsViewModel
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.launch
 
@@ -272,7 +273,8 @@ private fun TaChannelsPage(
         LazyVerticalGrid(
             columns =
                 GridCells.Adaptive(
-                    minSize = if (tab == TaChannelsTab.PLAYLISTS) TA_CARD_MIN_WIDTH else 120.dp
+                    minSize =
+                        if (tab == TaChannelsTab.PLAYLISTS) TA_PLAYLIST_ROW_MIN_WIDTH else 120.dp
                 ),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
@@ -299,8 +301,13 @@ private fun TaChannelsPage(
                     }
                 }
                 TaChannelsTab.PLAYLISTS -> {
-                    items(playlists.items, key = { it.id }) { playlist ->
-                        TaPlaylistCard(
+                    // Watch Later first, as in YouTube's library
+                    val ordered =
+                        playlists.items.sortedByDescending {
+                            it.isCustom && it.name == TA_WATCH_LATER
+                        }
+                    items(ordered, key = { it.id }) { playlist ->
+                        TaPlaylistRow(
                             playlist = playlist,
                             onClick = { onPlaylistClick(playlist.id) },
                         )
@@ -371,3 +378,6 @@ private fun TaChoiceRow(@DrawableRes icon: Int, text: String, onClick: () -> Uni
         Text(text = text, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+/** Playlist rows fill the width on a phone, and go two across on a wider screen. */
+private val TA_PLAYLIST_ROW_MIN_WIDTH = 360.dp

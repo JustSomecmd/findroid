@@ -20,6 +20,23 @@
         <item>@string/accent_amber</item>
         <item>@string/accent_green</item>
         <item>@string/accent_pink</item>
+        <item>@string/accent_rose</item>
+        <item>@string/accent_crimson</item>
+        <item>@string/accent_coral</item>
+        <item>@string/accent_deep_orange</item>
+        <item>@string/accent_yellow</item>
+        <item>@string/accent_lime</item>
+        <item>@string/accent_mint</item>
+        <item>@string/accent_emerald</item>
+        <item>@string/accent_cyan</item>
+        <item>@string/accent_sky</item>
+        <item>@string/accent_blue</item>
+        <item>@string/accent_indigo</item>
+        <item>@string/accent_violet</item>
+        <item>@string/accent_lavender</item>
+        <item>@string/accent_magenta</item>
+        <item>@string/accent_brown</item>
+        <item>@string/accent_slate</item>
     </string-array>
     <string-array name="accent_colors_values">
         <item>default</item>
@@ -31,6 +48,23 @@
         <item>amber</item>
         <item>green</item>
         <item>pink</item>
+        <item>rose</item>
+        <item>crimson</item>
+        <item>coral</item>
+        <item>deep_orange</item>
+        <item>yellow</item>
+        <item>lime</item>
+        <item>mint</item>
+        <item>emerald</item>
+        <item>cyan</item>
+        <item>sky</item>
+        <item>blue</item>
+        <item>indigo</item>
+        <item>violet</item>
+        <item>lavender</item>
+        <item>magenta</item>
+        <item>brown</item>
+        <item>slate</item>
     </string-array>
     <!-- Swatch of each accent color, empty for the app's own -->
     <string-array name="accent_colors_swatches">
@@ -43,6 +77,23 @@
         <item>#FFB300</item>
         <item>#43A047</item>
         <item>#D81B60</item>
+        <item>#F06292</item>
+        <item>#B71C1C</item>
+        <item>#FF7961</item>
+        <item>#E64A19</item>
+        <item>#FDD835</item>
+        <item>#C0CA33</item>
+        <item>#26C6A0</item>
+        <item>#00897B</item>
+        <item>#00ACC1</item>
+        <item>#4FC3F7</item>
+        <item>#1E88E5</item>
+        <item>#3949AB</item>
+        <item>#7E57C2</item>
+        <item>#B39DDB</item>
+        <item>#C2185B</item>
+        <item>#8D6E63</item>
+        <item>#607D8B</item>
     </string-array>
     <string-array name="stream_quality">
         <item>Original (no conversion)</item>

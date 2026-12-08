@@ -76,14 +76,29 @@ fun SettingsSelectCard(
                 )
                 Spacer(modifier = Modifier.height(MaterialTheme.spacings.extraSmall))
                 Text(
-                    text = optionsMap.getOrDefault(preference.value, notSetString),
+                    text =
+                        optionsMap[preference.value]
+                            ?: preference.value
+                                ?.takeIf { preference.optionColors != null && it.startsWith("#") }
+                                ?.let { stringResource(SettingsR.string.accent_custom_value, it) }
+                            ?: notSetString,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
     }
 
-    if (showDialog) {
+    // Colored options (the accent) get the swatch picker, with a color of one's own
+    if (showDialog && preference.optionColors != null) {
+        AccentPickerDialog(
+            preference = preference,
+            onUpdate = { value ->
+                showDialog = false
+                onUpdate(value)
+            },
+            onDismissRequest = { showDialog = false },
+        )
+    } else if (showDialog) {
         SettingsSelectDialog(
             preference = preference,
             options = options,

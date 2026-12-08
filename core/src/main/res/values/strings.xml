@@ -181,6 +181,7 @@
     <string name="ta_views">%1$s views</string>
     <string name="ta_likes">%1$s likes</string>
     <string name="ta_video_count">%1$d videos</string>
+    <string name="ta_playlist_yours">Your playlist</string>
     <string name="ta_watched">Watched</string>
     <string name="ta_play">Play</string>
     <string name="ta_mark_watched">Mark as watched</string>

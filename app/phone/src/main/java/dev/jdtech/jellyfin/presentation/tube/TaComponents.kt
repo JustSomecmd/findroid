@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -104,6 +105,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaMessages
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
@@ -382,6 +384,87 @@ fun TaPlaylistCard(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+/**
+ * A playlist as a row, as in YouTube's library: the picture on the left with a small badge (a clock
+ * for Watch Later, a list otherwise) and its video count, and the name with who it's from on the
+ * right.
+ */
+@Composable
+fun TaPlaylistRow(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val watchLater = playlist.isCustom && playlist.name == TA_WATCH_LATER
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClick = onClick)
+                .padding(vertical = MaterialTheme.spacings.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier.weight(0.42f)
+                    .aspectRatio(16f / 9f)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) {
+            TaImage(path = playlist.thumbUrl, modifier = Modifier.fillMaxSize())
+            Row(
+                modifier =
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.7f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter =
+                        painterResource(
+                            if (watchLater) CoreR.drawable.ic_clock
+                            else CoreR.drawable.ic_list_video
+                        ),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                if (playlist.entries.isNotEmpty()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = formatCount(playlist.entries.size.toLong()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(MaterialTheme.spacings.default))
+        Column(modifier = Modifier.weight(0.58f)) {
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            val from =
+                if (playlist.isCustom) stringResource(CoreR.string.ta_playlist_yours)
+                else playlist.channelName
+            val count =
+                playlist.entries.size
+                    .takeIf { it > 0 }
+                    ?.let { stringResource(CoreR.string.ta_video_count, it) }
+            Text(
+                text = listOfNotNull(from, count).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

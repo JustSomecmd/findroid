@@ -19,14 +19,48 @@ private val accentSeeds =
         "amber" to Color(0xFFFFB300),
         "green" to Color(0xFF43A047),
         "pink" to Color(0xFFD81B60),
+        "rose" to Color(0xFFF06292),
+        "crimson" to Color(0xFFB71C1C),
+        "coral" to Color(0xFFFF7961),
+        "deep_orange" to Color(0xFFE64A19),
+        "yellow" to Color(0xFFFDD835),
+        "lime" to Color(0xFFC0CA33),
+        "mint" to Color(0xFF26C6A0),
+        "emerald" to Color(0xFF00897B),
+        "cyan" to Color(0xFF00ACC1),
+        "sky" to Color(0xFF4FC3F7),
+        "blue" to Color(0xFF1E88E5),
+        "indigo" to Color(0xFF3949AB),
+        "violet" to Color(0xFF7E57C2),
+        "lavender" to Color(0xFFB39DDB),
+        "magenta" to Color(0xFFC2185B),
+        "brown" to Color(0xFF8D6E63),
+        "slate" to Color(0xFF607D8B),
     )
+
+/**
+ * The color an accent setting is made from: a preset's, or a color of its own written as `#RRGGBB`.
+ * Null for the app's own colors.
+ */
+fun accentSeed(accent: String): Color? = accentSeeds[accent] ?: parseAccentHex(accent)
+
+/** A `#RRGGBB` (or `RRGGBB`, or `#RGB`) color, opaque; null when it isn't one. */
+fun parseAccentHex(text: String): Color? {
+    var hex = text.trim().removePrefix("#")
+    if (hex.length == 3) hex = hex.map { "$it$it" }.joinToString("")
+    if (hex.length != 6 || hex.any { it !in "0123456789abcdefABCDEF" }) return null
+    return Color(0xFF000000 or hex.toLong(16))
+}
+
+/** The color as `#RRGGBB`, as a custom accent is kept. */
+fun Color.toAccentHex(): String = "#%06X".format(toArgb() and 0xFFFFFF)
 
 /**
  * The color scheme with its accent colors (buttons, highlights, the selected tab) made from a
  * preset, keeping the backgrounds and text as they are. The app's own colors for "default".
  */
 fun ColorScheme.withAccent(accent: String, dark: Boolean): ColorScheme {
-    val seed = accentSeeds[accent] ?: return this
+    val seed = accentSeed(accent) ?: return this
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(seed.toArgb(), hsl)
     val hue = hsl[0]
