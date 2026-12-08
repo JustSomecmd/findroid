@@ -52,6 +52,14 @@ abstract class BasePlayerActivity : AppCompatActivity() {
                             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                         )
                     )
+                    // Skipping in the media controls, by the player's own steps
+                    .setMediaButtonPreferences(
+                        listOf(
+                            MediaButtons.skipBack(viewModel.player.seekBackIncrement),
+                            MediaButtons.skipForward(viewModel.player.seekForwardIncrement),
+                            MediaButtons.next(),
+                        )
+                    )
                     .build()
                     .also { mediaSession = it }
 

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -21,12 +22,20 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.MainActivity
+import dev.jdtech.jellyfin.MediaButtons
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
@@ -40,6 +49,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
@@ -62,6 +72,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,6 +87,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
@@ -211,6 +223,7 @@ constructor(
     // Online or offline as it is at the time, so asked for each time
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
+    private val lastPlayed: LastPlayed,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -224,8 +237,132 @@ constructor(
     private var jrwiPlayerId = UUID.randomUUID().toString()
 
     /** The session for the notification and Bluetooth controls, while something is loaded. */
-    var session: MediaSession? = null
+    var session: MediaLibraryService.MediaLibrarySession? = null
         private set
+
+    /**
+     * Set while Android's media controls, headphones or the car carry on with what played last
+     * after the app was closed: the next start hands its item to the session, which plays it.
+     */
+    private var resuming: CompletableDeferred<Pair<MediaItem, Long>>? = null
+
+    /**
+     * The session for carrying on with what played last, when the app was closed and Android asks
+     * to play: the player is made without anything in it, and [resumeLast] fills it.
+     */
+    fun sessionForResumption(): MediaLibraryService.MediaLibrarySession? {
+        session?.let {
+            return it
+        }
+        if (lastPlayed.get() == null) return null
+        ensurePlayer()
+        return session
+    }
+
+    /**
+     * Loads what played last, in either player, as its sound: a JRWI episode's audio, or a video's
+     * sound from where it was left. Its item and place go to the session, which plays it.
+     */
+    private fun resumeLast(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+        val last = lastPlayed.get()
+        if (last == null) {
+            future.setException(IllegalStateException("Nothing played yet"))
+            return future
+        }
+        val waiting = CompletableDeferred<Pair<MediaItem, Long>>()
+        resuming = waiting
+        scope.launch {
+            try {
+                when (last) {
+                    is LastPlayed.Jrwi -> playJrwi(last.postId)
+                    is LastPlayed.Video ->
+                        playVideoSound(
+                            itemId = last.itemId,
+                            kind =
+                                runCatching { BaseItemKind.fromName(last.kind) }
+                                    .getOrDefault(BaseItemKind.EPISODE),
+                            videoId = last.videoId,
+                            positionMs = null,
+                            playlistId = null,
+                        )
+                }
+                val (item, startMs) = withTimeout(RESUME_TIMEOUT_MS) { waiting.await() }
+                future.set(MediaSession.MediaItemsWithStartPosition(listOf(item), 0, startMs))
+            } catch (e: Exception) {
+                Timber.w(e, "Could not carry on with what played last")
+                future.setException(e)
+            } finally {
+                if (resuming === waiting) resuming = null
+            }
+        }
+        return future
+    }
+
+    /** What played last, named for Android's media controls after a restart, without loading it. */
+    private fun lastPlayedPreview(): MediaSession.MediaItemsWithStartPosition? {
+        val last = lastPlayed.get() ?: return null
+        val item =
+            MediaItem.Builder()
+                .setMediaId("last-played")
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(last.title)
+                        .setArtist(last.subtitle)
+                        .setIsPlayable(true)
+                        .setIsBrowsable(false)
+                        .build()
+                )
+                .build()
+        return MediaSession.MediaItemsWithStartPosition(listOf(item), 0, C.TIME_UNSET)
+    }
+
+    /** The media controls' buttons: skipping by the player's steps, and its speed. */
+    private fun mediaButtons(): List<CommandButton> =
+        listOf(
+            MediaButtons.skipBack(backMs),
+            MediaButtons.skipForward(forwardMs),
+            MediaButtons.speed(_state.value.speed),
+        )
+
+    private val sessionCallback =
+        object : MediaLibraryService.MediaLibrarySession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+            ): MediaSession.ConnectionResult =
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                            .buildUpon()
+                            .add(MediaButtons.SPEED)
+                            .build()
+                    )
+                    .build()
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                if (customCommand.customAction == MediaButtons.SPEED.customAction) {
+                    setSpeed(MediaButtons.nextSpeed(_state.value.speed))
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+
+            override fun onPlaybackResumption(
+                mediaSession: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                isForPlayback: Boolean,
+            ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                if (isForPlayback) return resumeLast()
+                return lastPlayedPreview()?.let { Futures.immediateFuture(it) }
+                    ?: Futures.immediateFailedFuture(IllegalStateException("Nothing played yet"))
+            }
+        }
 
     private val _openRequested = MutableStateFlow(false)
 
@@ -1146,12 +1283,41 @@ constructor(
         fromPhone = onPhone
         lastSaveMs = SystemClock.elapsedRealtime()
         pausedAtMs = null
-        player.setMediaItem(mediaItem, startMs)
+        rememberLastPlayed()
         player.setPlaybackSpeed(_state.value.speed)
-        player.prepare()
-        player.play()
-        startService()
+        val resume = resuming
+        if (resume != null && !resume.isCompleted) {
+            // Android's media controls asked for it: the session sets it and plays
+            resume.complete(mediaItem to startMs)
+        } else {
+            player.setMediaItem(mediaItem, startMs)
+            player.prepare()
+            player.play()
+            startService()
+        }
         publish()
+    }
+
+    /** Kept for carrying on with it from Android's media controls once the app's closed. */
+    private fun rememberLastPlayed() {
+        val state = _state.value
+        when (val episode = state.episode) {
+            is AudioEpisode.Jrwi ->
+                episode.item.audio?.postId?.let {
+                    lastPlayed.set(LastPlayed.Jrwi(episode.title, state.subtitle, it))
+                }
+            is AudioEpisode.Video ->
+                lastPlayed.set(
+                    LastPlayed.Video(
+                        title = episode.title,
+                        subtitle = state.subtitle,
+                        itemId = episode.itemId,
+                        kind = episode.kind.serialName,
+                        videoId = episode.videoId,
+                    )
+                )
+            null -> Unit
+        }
     }
 
     fun toggle() {
@@ -1200,6 +1366,7 @@ constructor(
         prefs.edit().putFloat(SPEED, value).apply()
         exo?.setPlaybackSpeed(value)
         _state.update { it.copy(speed = value) }
+        session?.setMediaButtonPreferences(mediaButtons())
     }
 
     /** Pauses after [minutes], fading out over the last few seconds; null turns it off. */
@@ -1323,7 +1490,7 @@ constructor(
         exo = player
         jrwiPlayerId = UUID.randomUUID().toString()
         session =
-            MediaSession.Builder(context, player)
+            MediaLibraryService.MediaLibrarySession.Builder(context, player, sessionCallback)
                 // The video player has a session of its own
                 .setId(SESSION_ID)
                 .setSessionActivity(
@@ -1338,6 +1505,7 @@ constructor(
                 )
                 // The archiver's pictures with its token, which the session doesn't share
                 .setBitmapLoader(ArchiverBitmapLoader(context, jrwiApi))
+                .setMediaButtonPreferences(mediaButtons())
                 .build()
         return player
     }
@@ -1668,6 +1836,9 @@ constructor(
         private const val PREFS = "jrwi_audio"
         private const val SPEED = "speed"
         private const val SESSION_ID = "audio"
+
+        // Long enough to look an episode up on a slow connection, short enough for a car to wait
+        private const val RESUME_TIMEOUT_MS = 20_000L
         private const val SESSION_ACTIVITY_REQUEST = 7311
         private const val JRWI_ALBUM = "JRWI"
         private const val SAVE_EVERY_MS = 15_000L

@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -39,6 +40,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.player.local.domain.AvSyncGuard
+import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.SYNC_WATCH_MS
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
@@ -110,6 +112,7 @@ constructor(
     private val showNext: JrwiShowNext,
     private val progressSync: CoordinatorProgressSync,
     private val streams: ServerStreams,
+    private val lastPlayed: LastPlayed,
 ) : ViewModel(), Player.Listener {
     val player: Player
 
@@ -299,6 +302,9 @@ constructor(
     private var currentMediaItemIndex = savedStateHandle["mediaItemIndex"] ?: 0
     private var playbackPosition: Long = savedStateHandle["position"] ?: 0
 
+    /** The kind of item the player was opened with, a Jellyfin `BaseItemKind` name. */
+    private var startKind = "Episode"
+
     /** Whether [initializePlayer] has run in this view model, which then starts other videos. */
     private var started = false
     private var currentMediaItemSegments: List<FindroidSegment> = emptyList()
@@ -464,6 +470,7 @@ constructor(
     ) {
         player.addListener(this)
         _uiState.update { it.copy(autoplay = autoplay) }
+        startKind = itemKind.ifBlank { "Episode" }
         jrwiItem = null
         jrwiAudioMediaId = null
         // The audio of a JRWI episode, from the archiver rather than Jellyfin
@@ -832,6 +839,12 @@ constructor(
         }
     }
 
+    /** The item's picture in Jellyfin; none for a download played without the server. */
+    private fun PlayerItem.artworkUri(): android.net.Uri? {
+        val base = repository.getBaseUrl().trimEnd('/').takeIf { it.startsWith("http") }
+        return base?.let { "$it/Items/$itemId/Images/Primary?maxWidth=720&quality=90".toUri() }
+    }
+
     private fun PlayerItem.toMediaItem(): MediaItem {
         val streamUrl = mediaSourceUri
         val mediaSubtitles = externalSubtitles.map { externalSubtitle ->
@@ -851,7 +864,18 @@ constructor(
                 .setUri(streamUrl)
                 // Converted streams are HLS playlists
                 .setMimeType(if (isTranscoded) MimeTypes.APPLICATION_M3U8 else null)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(name).build())
+                .setMediaMetadata(
+                    // For the phone's media controls and lock screen: the picture from Jellyfin,
+                    // and the channel or show under the name
+                    MediaMetadata.Builder()
+                        .setTitle(name)
+                        .setDisplayTitle(name)
+                        .setArtist(subtitle)
+                        .setSubtitle(subtitle)
+                        .setArtworkUri(artworkUri())
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_VIDEO)
+                        .build()
+                )
                 .setSubtitleConfigurations(mediaSubtitles)
                 .build()
 
@@ -1193,7 +1217,24 @@ constructor(
         } finally {
             // Looked up, found or not: saves and catching up may go ahead
             if (isCurrent() && taVideoItemId == null) taVideoItemId = itemId.toString()
+            if (isCurrent()) rememberLastPlayed(itemId)
         }
+    }
+
+    /**
+     * Kept for carrying on with its sound from the phone's media controls once the app's closed.
+     */
+    private fun rememberLastPlayed(itemId: UUID) {
+        val item = items.firstOrNull { it.itemId == itemId } ?: return
+        lastPlayed.set(
+            LastPlayed.Video(
+                title = item.name,
+                subtitle = item.subtitle,
+                itemId = itemId,
+                kind = startKind,
+                videoId = taVideoIdFor(itemId.toString()),
+            )
+        )
     }
 
     private suspend fun findTubeArchivistVideo(itemId: UUID, isCurrent: () -> Boolean) {

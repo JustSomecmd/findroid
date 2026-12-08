@@ -66,15 +66,28 @@
             </intent-filter>
         </service>
 
-        <!-- Keeps the audio player going in the background, with its notification -->
+        <!-- Keeps the audio player going in the background, with its notification. As the app's
+             one library service, it's also what Android's media controls, headphones and the car
+             start to carry on with what played last once the app is closed -->
         <service
             android:name=".audio.AudioService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Play pressed on headphones or in the media controls with nothing playing -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
 
         <!-- Media downloads run in a WorkManager foreground worker of type dataSync -->
         <service
