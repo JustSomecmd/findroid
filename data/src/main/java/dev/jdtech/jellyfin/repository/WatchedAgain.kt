@@ -35,9 +35,14 @@ class WatchedAgain(
     /** TubeArchivist's mark is to be looked at, before the next save. */
     private var taToCheck = false
 
-    /** Follows [itemId], which Jellyfin has as [played] or not. */
+    /**
+     * Follows [itemId], which Jellyfin has as [played] or not. The same item loaded again, as the
+     * player does after a long pause or in another quality, keeps what's known of it: [played] is
+     * then as the item was first loaded, and its mark has already come off.
+     */
     @Synchronized
     fun start(itemId: UUID, played: Boolean) {
+        if (this.itemId == itemId) return
         this.itemId = itemId
         this.played = played
         videoId = null
