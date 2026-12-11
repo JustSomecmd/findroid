@@ -2,15 +2,19 @@ package dev.jdtech.jellyfin.presentation.audio
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -34,7 +38,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -89,9 +92,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -109,6 +114,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -674,82 +680,99 @@ fun AudioPlayerScreen(
                         )
                     }
                 }
-                when {
-                    // Beside the buttons on a screen held sideways, where there's room for them
-                    showTranscript && maxWidth > maxHeight && maxHeight < SIDE_BY_SIDE_HEIGHT ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(24.dp),
-                            modifier =
-                                Modifier.fillMaxSize()
-                                    .padding(
-                                        horizontal = 24.dp,
-                                        vertical = MaterialTheme.spacings.medium,
-                                    ),
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier =
-                                    Modifier.weight(1f)
-                                        .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState()),
-                            ) {
-                                controls(true)
+                // The picture, or the transcript in its place, fills the space the buttons leave;
+                // the buttons stay as they are whichever shows, so nothing under it moves
+                val media: @Composable (Modifier) -> Unit = { areaModifier ->
+                    AnimatedContent(
+                        targetState = showTranscript,
+                        transitionSpec = {
+                            if (targetState) {
+                                // The transcript rises out of where its button is, under the
+                                // picture, as the picture steps back
+                                (fadeIn(tween(TRANSCRIPT_IN_MS, delayMillis = 60)) +
+                                        scaleIn(
+                                            tween(TRANSCRIPT_IN_MS, delayMillis = 60),
+                                            initialScale = 0.9f,
+                                            transformOrigin = TransformOrigin(0f, 1f),
+                                        ) +
+                                        slideInVertically(tween(TRANSCRIPT_IN_MS)) { it / 8 })
+                                    .togetherWith(
+                                        fadeOut(tween(TRANSCRIPT_OUT_MS)) +
+                                            scaleOut(
+                                                tween(TRANSCRIPT_OUT_MS),
+                                                targetScale = 0.94f,
+                                            )
+                                    )
+                            } else {
+                                (fadeIn(tween(TRANSCRIPT_IN_MS)) +
+                                        scaleIn(tween(TRANSCRIPT_IN_MS), initialScale = 0.94f))
+                                    .togetherWith(
+                                        fadeOut(tween(TRANSCRIPT_OUT_MS)) +
+                                            scaleOut(
+                                                tween(TRANSCRIPT_OUT_MS),
+                                                targetScale = 0.9f,
+                                                transformOrigin = TransformOrigin(0f, 1f),
+                                            ) +
+                                            slideOutVertically(tween(TRANSCRIPT_OUT_MS)) { it / 8 }
+                                    )
                             }
-                            transcriptBox(Modifier.weight(1.2f).fillMaxHeight())
+                        },
+                        contentAlignment = Alignment.Center,
+                        label = "transcript",
+                        modifier = areaModifier,
+                    ) { transcriptShown ->
+                        if (transcriptShown) {
+                            transcriptBox(Modifier.fillMaxSize())
+                        } else {
+                            FittedArtwork(
+                                path = state.picture,
+                                loading = state.loading,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
-                    // In the picture's place, as tall as the page lets it be
-                    showTranscript ->
+                    }
+                }
+                if (maxWidth > maxHeight && maxHeight < SIDE_BY_SIDE_HEIGHT) {
+                    // Beside the buttons on a screen held sideways, where there's room for them
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .padding(
+                                    horizontal = 24.dp,
+                                    vertical = MaterialTheme.spacings.medium,
+                                ),
+                    ) {
+                        media(Modifier.weight(1.2f).fillMaxHeight())
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                             modifier =
-                                Modifier.fillMaxSize()
-                                    .padding(
-                                        horizontal = 24.dp,
-                                        vertical = MaterialTheme.spacings.medium,
-                                    ),
+                                Modifier.weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
                         ) {
-                            transcriptBox(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth())
-                            Spacer(Modifier.height(MaterialTheme.spacings.medium))
                             controls(true)
                         }
-                    // The picture large in the space above, the controls kept to the bottom
-                    else ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
-                                    .heightIn(min = maxHeight)
-                                    .padding(
-                                        horizontal = 24.dp,
-                                        vertical = MaterialTheme.spacings.medium,
-                                    ),
-                        ) {
-                            Spacer(Modifier.height(0.dp))
-                            Box(
-                                modifier =
-                                    Modifier.padding(vertical = MaterialTheme.spacings.large)
-                                        .widthIn(max = 560.dp)
-                                        .fillMaxWidth()
-                                        .aspectRatio(16f / 9f)
-                                        .shadow(16.dp, look.pictureShape)
-                                        .clip(look.pictureShape)
-                                        .background(look.picture)
-                            ) {
-                                JrwiImage(path = state.picture, modifier = Modifier.fillMaxSize())
-                                if (state.loading) {
-                                    CircularProgressIndicator(
-                                        color = look.accent,
-                                        modifier = Modifier.align(Alignment.Center),
-                                    )
-                                }
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                controls(false)
-                            }
-                        }
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .padding(
+                                    horizontal = 24.dp,
+                                    vertical = MaterialTheme.spacings.medium,
+                                ),
+                    ) {
+                        media(
+                            Modifier.weight(1f)
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .padding(vertical = MaterialTheme.spacings.medium)
+                        )
+                        controls(false)
+                    }
                 }
                 // Over the bottom of the page, as the video player's card is over the video's
                 AnimatedVisibility(
@@ -800,6 +823,43 @@ fun AudioPlayerScreen(
                 },
                 onDismiss = { sleepOpen = false },
             )
+        }
+    }
+}
+
+/**
+ * The episode's picture whole, at its own shape: as large as [modifier]'s space allows, centred,
+ * with the player's corners and shadow around the picture itself rather than the space. Until it
+ * loads, a 16:9 placeholder.
+ */
+@Composable
+private fun FittedArtwork(path: String?, loading: Boolean, modifier: Modifier = Modifier) {
+    val look = LocalPlayerLook.current
+    var ratio by remember(path) { mutableFloatStateOf(16f / 9f) }
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val space = if (maxHeight > 0.dp) maxWidth / maxHeight else ratio
+        Box(
+            modifier =
+                Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < space)
+                    .shadow(16.dp, look.pictureShape)
+                    .clip(look.pictureShape)
+                    .background(look.picture),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = jrwiUrl(path),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                onSuccess = { success ->
+                    val size = success.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f) {
+                        // Kept within reason, so a strip or a sliver still shows as a picture
+                        ratio = (size.width / size.height).coerceIn(0.5f, 2.4f)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (loading) CircularProgressIndicator(color = look.accent)
         }
     }
 }
@@ -1599,6 +1659,10 @@ private const val ARTWORK_FADE_MS = 600
 
 // Lower than this, a screen held sideways has the transcript beside the buttons
 private val SIDE_BY_SIDE_HEIGHT = 560.dp
+
+// How long the transcript takes to come in, and the picture to go
+private const val TRANSCRIPT_IN_MS = 320
+private const val TRANSCRIPT_OUT_MS = 200
 
 // Behind the transcript's lines, as the web app's .transcript
 private val TranscriptBackground = Color.Black.copy(alpha = 0.18f)

@@ -590,6 +590,9 @@ constructor(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     save(Save.END)
+                    // Played to its end: Android's media controls stop offering to carry on with it
+                    _state.value.video?.let { lastPlayed.finished(itemId = it.itemId) }
+                    _state.value.jrwiItem?.audio?.postId?.let { lastPlayed.finished(postId = it) }
                     val jrwi = _state.value.jrwiItem
                     if (_state.value.video != null) {
                         playNext(fromEnd = true)

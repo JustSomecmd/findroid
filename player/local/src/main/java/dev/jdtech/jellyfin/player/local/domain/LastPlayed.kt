@@ -13,7 +13,17 @@ import javax.inject.Singleton
  */
 @Singleton
 class LastPlayed @Inject constructor(@ApplicationContext context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs ->
+            // Kept before finished videos were forgotten, so it may be one long watched: dropped
+            // once, so Android's media controls stop offering it
+            if (prefs.getInt(VERSION, 0) < CURRENT_VERSION) {
+                prefs.edit {
+                    clear()
+                    putInt(VERSION, CURRENT_VERSION)
+                }
+            }
+        }
 
     /** A JRWI episode's audio, by the archiver post that plays. */
     data class Jrwi(override val title: String, override val subtitle: String?, val postId: Long) :
@@ -63,6 +73,7 @@ class LastPlayed @Inject constructor(@ApplicationContext context: Context) {
     fun set(entry: Entry) {
         prefs.edit {
             clear()
+            putInt(VERSION, CURRENT_VERSION)
             putString(TITLE, entry.title)
             putString(SUBTITLE, entry.subtitle)
             when (entry) {
@@ -80,8 +91,28 @@ class LastPlayed @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
+    /**
+     * [itemId] or JRWI post [postId] was played to its end (or watched past most of it): nothing is
+     * left to carry on with, so it's forgotten, and Android's media controls stop offering it.
+     */
+    fun finished(itemId: UUID? = null, postId: Long? = null) {
+        val last = get() ?: return
+        val same =
+            when (last) {
+                is Video -> itemId != null && last.itemId == itemId
+                is Jrwi -> postId != null && last.postId == postId
+            }
+        if (same)
+            prefs.edit {
+                clear()
+                putInt(VERSION, CURRENT_VERSION)
+            }
+    }
+
     private companion object {
         const val PREFS = "last_played"
+        const val VERSION = "version"
+        const val CURRENT_VERSION = 2
         const val TYPE = "type"
         const val TYPE_JRWI = "jrwi"
         const val TYPE_VIDEO = "video"

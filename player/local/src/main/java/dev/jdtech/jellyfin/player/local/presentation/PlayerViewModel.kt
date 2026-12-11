@@ -897,6 +897,12 @@ constructor(
         uploadOfItemId
             ?.takeIf { duration > 0 && position >= duration * WATCHED_PART }
             ?.let { markUploadWatched(it) }
+        // Closed with most of it watched: nothing left to carry on with from the media controls
+        if (duration > 0 && position >= duration * WATCHED_PART) {
+            mediaId
+                ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?.let { lastPlayed.finished(itemId = it) }
+        }
         GlobalScope.launch {
             delay(200L)
             if (finalJrwiItem != null) {
@@ -1471,6 +1477,10 @@ constructor(
         ) {
             val endedVideoId = taVideoIdFor(player.currentMediaItem?.mediaId)
             reportJrwiProgress(force = true, finished = true)
+            player.currentMediaItem
+                ?.mediaId
+                ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?.let { lastPlayed.finished(itemId = it) }
             viewModelScope.launch {
                 val mediaId = player.currentMediaItem?.mediaId
                 val position = player.currentPosition

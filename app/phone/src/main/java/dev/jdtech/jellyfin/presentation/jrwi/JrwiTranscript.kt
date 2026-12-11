@@ -305,8 +305,23 @@ private fun TranscriptLine(
     onClick: () -> Unit,
 ) {
     val text =
-        remember(line, look) {
+        remember(line, look, timed) {
             buildAnnotatedString {
+                // When it's said, small and quiet ahead of the line, for a transcript that's timed
+                if (timed) {
+                    line.start?.let { start ->
+                        withStyle(
+                            SpanStyle(
+                                color = look.muted,
+                                fontSize = 0.78.em,
+                                fontFeatureSettings = "tnum",
+                            )
+                        ) {
+                            append(lineTime(start))
+                        }
+                        append("  ")
+                    }
+                }
                 val speaker = line.speaker
                 if (speaker != null) {
                     withStyle(SpanStyle(color = look.accent, fontWeight = FontWeight.Bold)) {
@@ -345,6 +360,15 @@ private fun TranscriptLine(
                 )
                 .padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+/** A line's start as the player shows times: 4:05, or 1:04:05 past the hour. */
+private fun lineTime(seconds: Double): String {
+    val total = seconds.toLong().coerceAtLeast(0)
+    val h = total / 3600
+    val m = total % 3600 / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
 /**
