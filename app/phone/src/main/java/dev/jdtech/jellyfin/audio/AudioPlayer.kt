@@ -1486,9 +1486,11 @@ constructor(
                 .buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .setAudioOffloadPreferences(OFFLOAD)
+                // Not handed to the audio chip: on some phones, with the app in the background, the
+                // sound stopped after a while as the player went on as if it played
+                .setAudioOffloadPreferences(AudioOffloadPreferences.DEFAULT)
                 .build()
-        offloading = true
+        offloading = false
         player.addListener(listener)
         exo = player
         jrwiPlayerId = UUID.randomUUID().toString()
@@ -1850,16 +1852,6 @@ constructor(
         private const val TICK_MS = 250L
         /** Up next shows in the last 10 seconds, as in the video player. */
         private const val UP_NEXT_MS = 10_000L
-
-        /**
-         * The phone's audio chip plays the sound where it can while the processor sleeps, for long
-         * episodes with the screen off, only where it can change the speed too.
-         */
-        private val OFFLOAD =
-            AudioOffloadPreferences.Builder()
-                .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
-                .setIsSpeedChangeSupportRequired(true)
-                .build()
 
         private val AUDIO_TRACK_ERRORS =
             setOf(

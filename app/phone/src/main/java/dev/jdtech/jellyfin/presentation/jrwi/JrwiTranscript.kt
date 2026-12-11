@@ -48,9 +48,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -305,23 +307,8 @@ private fun TranscriptLine(
     onClick: () -> Unit,
 ) {
     val text =
-        remember(line, look, timed) {
+        remember(line, look) {
             buildAnnotatedString {
-                // When it's said, small and quiet ahead of the line, for a transcript that's timed
-                if (timed) {
-                    line.start?.let { start ->
-                        withStyle(
-                            SpanStyle(
-                                color = look.muted,
-                                fontSize = 0.78.em,
-                                fontFeatureSettings = "tnum",
-                            )
-                        ) {
-                            append(lineTime(start))
-                        }
-                        append("  ")
-                    }
-                }
                 val speaker = line.speaker
                 if (speaker != null) {
                     withStyle(SpanStyle(color = look.accent, fontWeight = FontWeight.Bold)) {
@@ -336,10 +323,10 @@ private fun TranscriptLine(
                 }
             }
         }
-    Text(
-        text = text,
-        style = textStyle.copy(lineHeight = 1.45.em),
-        color = look.text.copy(alpha = if (untimed) UNTIMED_ALPHA else 1f),
+    // When it's said sits over the speaker's name, small and quiet, in the block's top padding
+    // rather than a row of its own
+    val start = line.start?.takeIf { timed }
+    Column(
         modifier =
             Modifier.fillMaxWidth()
                 .clip(look.lineShape)
@@ -358,8 +345,48 @@ private fun TranscriptLine(
                         )
                     } else Modifier
                 )
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+                .padding(
+                    start = 8.dp,
+                    end = 8.dp,
+                    top = if (start != null) 1.dp else 3.dp,
+                    bottom = 3.dp,
+                )
+    ) {
+        if (start != null) {
+            Text(
+                text = lineTime(start),
+                style =
+                    TextStyle(
+                        fontSize = 9.sp,
+                        lineHeight = 10.sp,
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = 0.2.sp,
+                        lineHeightStyle =
+                            LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
+                    ),
+                color = look.muted,
+            )
+        }
+        Text(
+            text = text,
+            style =
+                textStyle.copy(
+                    lineHeight = 1.45.em,
+                    // The space above the first line goes to the time, so it adds little height
+                    lineHeightStyle =
+                        if (start != null) {
+                            LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.FirstLineTop,
+                            )
+                        } else textStyle.lineHeightStyle,
+                ),
+            color = look.text.copy(alpha = if (untimed) UNTIMED_ALPHA else 1f),
+        )
+    }
 }
 
 /** A line's start as the player shows times: 4:05, or 1:04:05 past the hour. */
