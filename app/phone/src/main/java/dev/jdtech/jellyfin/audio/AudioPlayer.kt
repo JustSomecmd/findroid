@@ -579,6 +579,12 @@ constructor(
                     pausedAtMs = null
                     startTicking()
                     tellJellyfinStarted()
+                    // Each time it plays, the service holds the session again: after a long pause
+                    // Android can end the service while the player is kept, and playing again
+                    // from the app or a button didn't bring it back, so the media controls showed
+                    // it paused and, without the service in the foreground, Android cut the sound
+                    // off a little later
+                    startService()
                 } else if (player.playbackState != Player.STATE_ENDED) {
                     // Paused: saved, and handed to the video at the same moment
                     pausedAtMs = SystemClock.elapsedRealtime()
@@ -1519,7 +1525,8 @@ constructor(
         try {
             context.startService(Intent(context, AudioService::class.java))
         } catch (e: IllegalStateException) {
-            // Only from the background, which playing is never started from
+            // From the background while the service isn't running: a media button or the media
+            // controls start it themselves
             Timber.w(e, "Could not start the audio service")
         }
     }

@@ -37,6 +37,13 @@ class AudioService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         audio.session ?: audio.sessionForResumption()
 
+    override fun onDestroy() {
+        // The player and its session outlive the service: let go of the session here, so the next
+        // start adds it to the new service and its notification afresh
+        audio.session?.let { if (isSessionAdded(it)) removeSession(it) }
+        super.onDestroy()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiped away from the recent apps: it plays on, as podcast apps do, unless it's paused
         if (audio.session?.player?.playWhenReady != true) {
