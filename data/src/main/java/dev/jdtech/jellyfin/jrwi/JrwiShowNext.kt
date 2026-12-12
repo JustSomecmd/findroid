@@ -38,6 +38,44 @@ class JrwiShowNext(
         }
 
     /**
+     * The Just Rolled With It about [item] that's meant to be watched now, [item] being the last
+     * episode it's about, with the episode after [item] to go on to after it; null when there's
+     * none, or none the player can play (a video with [video], which the caller finds in Jellyfin,
+     * else audio). Asked of the archiver where it has `rolled` (v0.36); without a connection, among
+     * the Rolled on the phone that were kept with their episodes.
+     */
+    suspend fun rolledAfter(item: JrwiItem, video: Boolean): JrwiAfterEpisode? =
+        try {
+            if (jrwiApi.has(JrwiFeature.ROLLED) != true) {
+                null
+            } else {
+                val after = jrwiApi.getAfter(item.id, kind = if (video) "video" else "audio")
+                after.rolledNow
+                    .firstOrNull { video || it.audio != null }
+                    ?.let { JrwiAfterEpisode(rolled = it, next = after.next) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not ask what follows ${item.id}, looking in the downloads")
+            withContext(Dispatchers.IO) { downloadedRolled(item, video) }
+        }
+
+    /** The Rolled on the phone whose last episode is [item], with the next downloaded episode. */
+    private fun downloadedRolled(item: JrwiItem, video: Boolean): JrwiAfterEpisode? {
+        val onPhone =
+            if (video) {
+                downloads.savedVideos().map { it.item }
+            } else {
+                downloads.downloads.value
+                    .filter { it.done }
+                    .mapNotNull { downloads.savedItem(it.itemId) }
+            }
+        val rolled = onPhone.firstOrNull { it.covers.lastOrNull() == item.id } ?: return null
+        return JrwiAfterEpisode(rolled = rolled, next = downloaded(item, video))
+    }
+
+    /**
      * The item after [item] in its show's tab: asked of the archiver in one request where it has
      * `next` (v0.33), else found a page at a time.
      */
@@ -131,3 +169,9 @@ class JrwiShowNext(
         const val MAX_PAGES = 10
     }
 }
+
+/**
+ * A Just Rolled With It to offer once an episode ends, and [next], the episode after the one that
+ * ended, to go on to after the Rolled, or instead of it; null after the show's last episode.
+ */
+data class JrwiAfterEpisode(val rolled: JrwiItem, val next: JrwiItem?)

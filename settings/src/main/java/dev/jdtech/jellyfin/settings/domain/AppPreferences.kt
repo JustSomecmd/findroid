@@ -114,6 +114,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     // Player - trickplay
     /** Plays the next video on its own when one ends. */
     val playerAutoplay = Preference("pref_player_autoplay", true)
+    /**
+     * After a JRWI episode with a Just Rolled With It about it, what plays when the question of
+     * where to go next isn't answered in time: `rolled` or `next`.
+     */
+    val playerAfterRolled = Preference<String?>("pref_player_after_rolled", "next")
     /** Gives the player's buttons the accent color, with a grey play button. */
     val playerAccentControls = Preference("pref_player_accent_controls", true)
     val playerTrickplay = Preference("pref_player_trickplay", true)

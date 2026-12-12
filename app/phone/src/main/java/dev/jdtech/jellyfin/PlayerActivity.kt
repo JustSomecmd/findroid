@@ -272,6 +272,27 @@ class PlayerActivity : BasePlayerActivity() {
         // The picture asked for last, so it's loaded once rather than on every update. Empty
         // before the first, so a missing picture hides the thumbnail then too
         var upNextImage: String? = ""
+        val afterChoiceCard = binding.playerView.findViewById<View>(R.id.after_choice_card)
+        val afterRolledRow = binding.playerView.findViewById<View>(R.id.after_choice_rolled_row)
+        val afterNextRow = binding.playerView.findViewById<View>(R.id.after_choice_next_row)
+        val afterRolledLabel =
+            binding.playerView.findViewById<TextView>(R.id.after_choice_rolled_label)
+        val afterNextLabel = binding.playerView.findViewById<TextView>(R.id.after_choice_next_label)
+        val afterRolledTitle =
+            binding.playerView.findViewById<TextView>(R.id.after_choice_rolled_title)
+        val afterNextTitle = binding.playerView.findViewById<TextView>(R.id.after_choice_next_title)
+        val afterRolledThumbnail =
+            binding.playerView.findViewById<ImageView>(R.id.after_choice_rolled_thumbnail)
+        val afterNextThumbnail =
+            binding.playerView.findViewById<ImageView>(R.id.after_choice_next_thumbnail)
+        // As for Up next: each picture loaded once
+        var afterRolledImage: String? = ""
+        var afterNextImage: String? = ""
+        afterRolledRow.setOnClickListener { viewModel.chooseRolled() }
+        afterNextRow.setOnClickListener { viewModel.chooseNextEpisode() }
+        binding.playerView.findViewById<View>(R.id.after_choice_cancel).setOnClickListener {
+            viewModel.dismissAfterChoice()
+        }
 
         autoplayButton.setOnClickListener {
             val enabled = !viewModel.uiState.value.autoplay
@@ -424,6 +445,54 @@ class PlayerActivity : BasePlayerActivity() {
                                     }
                                 }
                                 // Playing the next one now does what the skip button would
+                                skipSegmentButton.isVisible = false
+                            }
+
+                            // Where to go after an episode a Rolled is about
+                            afterChoiceCard.isVisible =
+                                afterChoice != null && !isInPictureInPictureMode
+                            afterChoice?.let { choice ->
+                                fun label(base: Int, chosen: Boolean, note: String?) =
+                                    listOfNotNull(
+                                            getString(base),
+                                            note,
+                                            if (chosen) {
+                                                getString(
+                                                    PlayerR.string.player_after_episode_in,
+                                                    choice.secondsLeft,
+                                                )
+                                            } else null,
+                                        )
+                                        .joinToString(" · ")
+                                afterRolledLabel.text =
+                                    label(
+                                        PlayerR.string.player_after_episode_rolled,
+                                        choice.rolledFirst,
+                                        if (choice.rolledWatched) {
+                                            getString(PlayerR.string.player_after_episode_watched)
+                                        } else null,
+                                    )
+                                afterRolledTitle.text = choice.rolledTitle
+                                afterRolledRow.isSelected = choice.rolledFirst
+                                afterNextRow.isVisible = choice.nextTitle != null
+                                afterNextLabel.text =
+                                    label(
+                                        PlayerR.string.player_after_episode_next,
+                                        !choice.rolledFirst,
+                                        null,
+                                    )
+                                afterNextTitle.text = choice.nextTitle.orEmpty()
+                                afterNextRow.isSelected = !choice.rolledFirst
+                                if (choice.rolledImage != afterRolledImage) {
+                                    afterRolledImage = choice.rolledImage
+                                    afterRolledThumbnail.setImageDrawable(null)
+                                    choice.rolledImage?.let { afterRolledThumbnail.load(it) }
+                                }
+                                if (choice.nextImage != afterNextImage) {
+                                    afterNextImage = choice.nextImage
+                                    afterNextThumbnail.setImageDrawable(null)
+                                    choice.nextImage?.let { afterNextThumbnail.load(it) }
+                                }
                                 skipSegmentButton.isVisible = false
                             }
 

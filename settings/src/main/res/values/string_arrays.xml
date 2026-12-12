@@ -151,4 +151,12 @@
         <item>COMMERCIAL</item>
         <item>UNKNOWN</item>
     </string-array>
+    <string-array name="after_rolled">
+        <item>@string/after_rolled_rolled</item>
+        <item>@string/after_rolled_next</item>
+    </string-array>
+    <string-array name="after_rolled_values">
+        <item>rolled</item>
+        <item>next</item>
+    </string-array>
 </resources>

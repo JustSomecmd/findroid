@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
+import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
@@ -158,6 +159,11 @@ constructor(
         val loopVideo: Boolean = false,
         /** The video that plays next, shown while the current one is about to end. */
         val upNext: UpNext? = null,
+        /**
+         * Once a JRWI episode with a Just Rolled With It about it has ended: where to go next,
+         * asked for a few seconds before the setting's choice plays.
+         */
+        val afterChoice: AfterChoice? = null,
         /** The sleep timer, when one is set. */
         val sleepTimer: SleepTimer? = null,
         /** The TubeArchivist playlist playing, and its name. */
@@ -189,6 +195,21 @@ constructor(
         val image: String? = null,
         val canDelete: Boolean = false,
         val deleteAfter: Boolean = false,
+    )
+
+    /**
+     * Where to go once an episode a Just Rolled With It is about has ended: the Rolled, already
+     * watched when [rolledWatched], or the next episode ([nextTitle], null after the show's last).
+     * [rolledFirst] is what plays when [secondsLeft] runs out.
+     */
+    data class AfterChoice(
+        val rolledTitle: String,
+        val rolledImage: String?,
+        val rolledWatched: Boolean,
+        val nextTitle: String?,
+        val nextImage: String?,
+        val rolledFirst: Boolean,
+        val secondsLeft: Int,
     )
 
     /** When the sleep timer stops playback. */
@@ -363,6 +384,26 @@ constructor(
      * with; null at the show's end, or before an episode without a video.
      */
     private var jrwiNext: Pair<String, PlayerItem?>? = null
+
+    /**
+     * The Just Rolled With It to offer once the episode playing as the key ends, and from where.
+     */
+    private var jrwiRolled: Pair<String, RolledOffer>? = null
+
+    /**
+     * A Just Rolled With It played after an episode, by its archiver ID, and the episode to go on
+     * to after it: the one after that episode, not after the Rolled in its own tab.
+     */
+    private var afterRolled: Pair<Long, JrwiItem?>? = null
+    private var choiceJob: Job? = null
+
+    private class RolledOffer(
+        val rolled: JrwiItem,
+        val playerItem: PlayerItem,
+        val startMs: Long?,
+        val next: JrwiItem?,
+    )
+
     private var jrwiNextJob: Job? = null
 
     /** Where the show's next episode starts, the archive's place, by its media ID. */
@@ -694,7 +735,11 @@ constructor(
         if (taPlaylistId != null || playlistManager.currentTaVideoId != null) return
         jrwiNextJob?.cancel()
         jrwiNextJob = viewModelScope.launch {
-            val next = showNext.after(item, video = true)
+            // A Rolled played after an episode goes on to that episode's next one
+            val afterThis = afterRolled?.takeIf { it.first == item.id }
+            val rolled = if (afterThis != null) null else showNext.rolledAfter(item, video = true)
+            val rolledOffer = rolled?.let { offerFor(it) }
+            val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = true)
             val playerItem =
                 next
                     ?.let { showNext.videoEpisodeId(it) }
@@ -716,6 +761,7 @@ constructor(
                         ?.takeIf { !it.finished && it.position > 0 }
                         ?.let { (it.position * 1000).toLong() }
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
+            jrwiRolled = rolledOffer?.let { mediaId to it }
             jrwiNext = mediaId to playerItem
             jrwiStartAt =
                 if (playerItem != null && startMs != null) playerItem.itemId.toString() to startMs
@@ -723,6 +769,101 @@ constructor(
             applyJrwiNext()
             updateUpNext()
         }
+    }
+
+    /** The Rolled's video in Jellyfin and where it was left, or null when Jellyfin hasn't it. */
+    private suspend fun offerFor(after: JrwiAfterEpisode): RolledOffer? {
+        val playerItem =
+            try {
+                showNext.videoEpisodeId(after.rolled)?.let { playlistManager.episodePlayerItem(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not load the Rolled ${after.rolled.id}")
+                null
+            } ?: return null
+        val startMs =
+            jrwiProgress
+                .progress(after.rolled, audio = false)
+                ?.takeIf { !it.finished && it.position > 0 }
+                ?.let { (it.position * 1000).toLong() }
+        return RolledOffer(after.rolled, playerItem, startMs, after.next)
+    }
+
+    /** The Rolled to offer once [mediaId] ends, when autoplay would go on. */
+    private fun rolledOfferFor(mediaId: String?): RolledOffer? =
+        jrwiRolled?.takeIf { it.first == mediaId }?.second
+
+    /**
+     * Asks, for a few seconds, whether to watch the Rolled or go on to the next episode, then plays
+     * what the setting picks.
+     */
+    private fun offerAfterChoice(mediaId: String, offer: RolledOffer) {
+        choiceJob?.cancel()
+        val nextItem =
+            if (player.hasNextMediaItem()) player.getMediaItemAt(player.nextMediaItemIndex)
+            else null
+        val rolledFirst =
+            nextItem == null ||
+                appPreferences.getValue(appPreferences.playerAfterRolled) == "rolled"
+        choiceJob = viewModelScope.launch {
+            for (left in AFTER_CHOICE_SECONDS downTo 1) {
+                _uiState.update {
+                    it.copy(
+                        afterChoice =
+                            AfterChoice(
+                                rolledTitle = offer.rolled.title,
+                                rolledImage = upNextImage(offer.playerItem.itemId.toString()),
+                                rolledWatched = offer.rolled.progress?.finished == true,
+                                nextTitle = nextItem?.mediaMetadata?.title?.toString(),
+                                nextImage = nextItem?.let { item -> upNextImage(item.mediaId) },
+                                rolledFirst = rolledFirst,
+                                secondsLeft = left,
+                            )
+                    )
+                }
+                delay(1_000)
+            }
+            if (player.currentMediaItem?.mediaId != mediaId) return@launch
+            if (rolledFirst) chooseRolled() else chooseNextEpisode()
+        }
+    }
+
+    /**
+     * The Rolled, picked on the question after an episode: it plays next, then the episode's next.
+     */
+    fun chooseRolled() {
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        val offer = rolledOfferFor(mediaId) ?: return
+        choiceJob?.cancel()
+        _uiState.update { it.copy(afterChoice = null) }
+        afterRolled = offer.rolled.id to offer.next
+        jrwiRolled = null
+        jrwiNext = mediaId to offer.playerItem
+        offer.startMs?.let { jrwiStartAt = offer.playerItem.itemId.toString() to it }
+        applyJrwiNext()
+        player.seekToNextMediaItem()
+        player.play()
+    }
+
+    /** The next episode, picked on the question after an episode. */
+    fun chooseNextEpisode() {
+        choiceJob?.cancel()
+        _uiState.update { it.copy(afterChoice = null) }
+        jrwiRolled = null
+        if (player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+            player.play()
+        } else {
+            eventsChannel.trySend(PlayerEvents.NavigateBack)
+        }
+    }
+
+    /** Neither: the player closes, as it does at the end without autoplay. */
+    fun dismissAfterChoice() {
+        choiceJob?.cancel()
+        _uiState.update { it.copy(afterChoice = null) }
+        eventsChannel.trySend(PlayerEvents.NavigateBack)
     }
 
     /**
@@ -1371,6 +1512,9 @@ constructor(
             taSegments = emptyList()
         }
         savedElsewhere = null
+        // Another video: the question after the last one goes
+        choiceJob?.cancel()
+        if (_uiState.value.afterChoice != null) _uiState.update { it.copy(afterChoice = null) }
         // A JRWI show's next episode carries on from where it was left
         jrwiStartAt
             ?.takeIf { it.first == mediaItem?.mediaId }
@@ -1519,7 +1663,11 @@ constructor(
                 _uiState.update {
                     it.copy(upNext = null, sleepTimer = if (sleep) null else it.sleepTimer)
                 }
-                if (autoplay && !cancelled && !sleep && player.hasNextMediaItem()) {
+                val rolled = rolledOfferFor(mediaId)
+                if (autoplay && !cancelled && !sleep && rolled != null && mediaId != null) {
+                    // Asked first when a Rolled about this episode is meant to be watched now
+                    offerAfterChoice(mediaId, rolled)
+                } else if (autoplay && !cancelled && !sleep && player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.play()
                 } else if (startOver) {
@@ -1795,6 +1943,7 @@ constructor(
                         _uiState.value.sleepTimer != SleepTimer.EndOfVideo &&
                         mediaId != null &&
                         mediaId != upNextCancelledFor &&
+                        rolledOfferFor(mediaId) == null &&
                         (player.hasNextMediaItem() || startOver) &&
                         duration > 0 &&
                         remaining in 0..UP_NEXT_MS
@@ -2677,6 +2826,9 @@ private const val BACK_BUFFER_MAX_MS = 5_000L
 
 // How long before the end the next video is shown
 private const val UP_NEXT_MS = 10_000L
+
+// How long the question after an episode with a Rolled waits for an answer
+private const val AFTER_CHOICE_SECONDS = 8
 // The sleep timer turns the sound down over this long before pausing, a little at a time
 private const val SLEEP_FADE_MS = 15_000L
 private const val SLEEP_FADE_STEP_MS = 200L
