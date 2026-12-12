@@ -1521,7 +1521,31 @@ constructor(
         return player
     }
 
+    /** Until when the service, and so the media controls' card, waits after a hand-over. */
+    private var serviceHeldUntil = 0L
+    private var heldStart: Job? = null
+
+    /**
+     * The video player just let go of its session to hand the video to this player. Android turns
+     * the video's card into one it keeps for carrying on, which takes a moment; a card of this
+     * player's that came before that would sit beside it as a second one, while one that comes
+     * after takes its place. So the service starts a little later, while the sound plays already.
+     */
+    fun takeOverMediaCard() {
+        serviceHeldUntil = SystemClock.elapsedRealtime() + CARD_HANDOVER_MS
+    }
+
     private fun startService() {
+        val wait = serviceHeldUntil - SystemClock.elapsedRealtime()
+        if (wait > 0) {
+            if (heldStart?.isActive != true) {
+                heldStart = scope.launch {
+                    delay(wait)
+                    startService()
+                }
+            }
+            return
+        }
         try {
             context.startService(Intent(context, AudioService::class.java))
         } catch (e: IllegalStateException) {
@@ -1848,6 +1872,9 @@ constructor(
         private const val PREFS = "jrwi_audio"
         private const val SPEED = "speed"
         private const val SESSION_ID = "audio"
+
+        // Long enough for Android to take the video player's card down after a hand-over
+        private const val CARD_HANDOVER_MS = 1_500L
 
         // Long enough to look an episode up on a slow connection, short enough for a car to wait
         private const val RESUME_TIMEOUT_MS = 20_000L

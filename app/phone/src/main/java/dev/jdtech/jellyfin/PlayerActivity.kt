@@ -750,6 +750,11 @@ class PlayerActivity : BasePlayerActivity() {
             } ?: return
         val position = viewModel.player.currentPosition
         viewModel.player.pause()
+        // One card in Android's media controls for the one video: the video's session goes first,
+        // and the audio player's card comes once Android has taken the video's down, so it takes
+        // the place of what Android keeps of it rather than sitting beside it
+        releaseSession()
+        audioPlayer.takeOverMediaCard()
         when (page) {
             is PlayerViewModel.ItemPage.Jrwi ->
                 audioPlayer.playJrwiFromVideo(page.postId, itemId, position)

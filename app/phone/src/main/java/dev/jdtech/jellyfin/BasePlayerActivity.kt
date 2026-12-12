@@ -141,7 +141,7 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun releaseSession() {
+    protected fun releaseSession() {
         val session = mediaSession ?: return
         if (backgroundPlayback) {
             if (PlaybackService.currentSession === session) {
