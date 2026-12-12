@@ -209,7 +209,8 @@ constructor(
         val nextTitle: String?,
         val nextImage: String?,
         val rolledFirst: Boolean,
-        val secondsLeft: Int,
+        /** Null with autoplay off: nothing plays until one is picked. */
+        val secondsLeft: Int?,
     )
 
     /** When the sleep timer stops playback. */
@@ -798,7 +799,7 @@ constructor(
      * Asks, for a few seconds, whether to watch the Rolled or go on to the next episode, then plays
      * what the setting picks.
      */
-    private fun offerAfterChoice(mediaId: String, offer: RolledOffer) {
+    private fun offerAfterChoice(mediaId: String, offer: RolledOffer, timed: Boolean) {
         choiceJob?.cancel()
         val nextItem =
             if (player.hasNextMediaItem()) player.getMediaItemAt(player.nextMediaItemIndex)
@@ -807,7 +808,9 @@ constructor(
             nextItem == null ||
                 appPreferences.getValue(appPreferences.playerAfterRolled) == "rolled"
         choiceJob = viewModelScope.launch {
-            for (left in AFTER_CHOICE_SECONDS downTo 1) {
+            // Without autoplay it waits for an answer: asked once, with no seconds
+            val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
+            for (left in countdown) {
                 _uiState.update {
                     it.copy(
                         afterChoice =
@@ -822,6 +825,7 @@ constructor(
                             )
                     )
                 }
+                if (left == null) return@launch
                 delay(1_000)
             }
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
@@ -1664,9 +1668,10 @@ constructor(
                     it.copy(upNext = null, sleepTimer = if (sleep) null else it.sleepTimer)
                 }
                 val rolled = rolledOfferFor(mediaId)
-                if (autoplay && !cancelled && !sleep && rolled != null && mediaId != null) {
-                    // Asked first when a Rolled about this episode is meant to be watched now
-                    offerAfterChoice(mediaId, rolled)
+                if (!cancelled && !sleep && rolled != null && mediaId != null) {
+                    // Asked first when a Rolled about this episode is meant to be watched now;
+                    // with autoplay off too, only without the seconds running out
+                    offerAfterChoice(mediaId, rolled, timed = autoplay)
                 } else if (autoplay && !cancelled && !sleep && player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.play()

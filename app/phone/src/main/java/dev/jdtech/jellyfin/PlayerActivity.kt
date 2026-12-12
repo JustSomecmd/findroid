@@ -456,12 +456,14 @@ class PlayerActivity : BasePlayerActivity() {
                                     listOfNotNull(
                                             getString(base),
                                             note,
-                                            if (chosen) {
-                                                getString(
-                                                    PlayerR.string.player_after_episode_in,
-                                                    choice.secondsLeft,
-                                                )
-                                            } else null,
+                                            choice.secondsLeft
+                                                ?.takeIf { chosen }
+                                                ?.let {
+                                                    getString(
+                                                        PlayerR.string.player_after_episode_in,
+                                                        it,
+                                                    )
+                                                },
                                         )
                                         .joinToString(" · ")
                                 afterRolledLabel.text =
@@ -473,7 +475,8 @@ class PlayerActivity : BasePlayerActivity() {
                                         } else null,
                                     )
                                 afterRolledTitle.text = choice.rolledTitle
-                                afterRolledRow.isSelected = choice.rolledFirst
+                                afterRolledRow.isSelected =
+                                    choice.secondsLeft != null && choice.rolledFirst
                                 afterNextRow.isVisible = choice.nextTitle != null
                                 afterNextLabel.text =
                                     label(
@@ -482,7 +485,8 @@ class PlayerActivity : BasePlayerActivity() {
                                         null,
                                     )
                                 afterNextTitle.text = choice.nextTitle.orEmpty()
-                                afterNextRow.isSelected = !choice.rolledFirst
+                                afterNextRow.isSelected =
+                                    choice.secondsLeft != null && !choice.rolledFirst
                                 if (choice.rolledImage != afterRolledImage) {
                                     afterRolledImage = choice.rolledImage
                                     afterRolledThumbnail.setImageDrawable(null)

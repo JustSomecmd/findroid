@@ -195,7 +195,8 @@ data class AudioAfterChoice(
     val nextTitle: String?,
     val nextPicture: String?,
     val rolledFirst: Boolean,
-    val secondsLeft: Int,
+    /** Null with autoplay off: nothing plays until one is picked. */
+    val secondsLeft: Int?,
 )
 
 /** A sleep timer: pausing at a time, or at the end of the episode. */
@@ -637,16 +638,14 @@ constructor(
                         playNext(fromEnd = true)
                     } else if (_state.value.sleep?.atEnd == true) {
                         cancelSleep()
-                    } else if (
-                        jrwi != null &&
-                            appPreferences.getValue(appPreferences.playerAutoplay) &&
-                            upNextCancelledFor != jrwi.id
-                    ) {
-                        // Asked first when a Rolled about it is meant to be watched now
+                    } else if (jrwi != null && upNextCancelledFor != jrwi.id) {
+                        val autoplay = appPreferences.getValue(appPreferences.playerAutoplay)
                         val rolled = rolledAfter?.takeIf { it.first == jrwi.id }?.second
                         if (rolled != null) {
-                            offerAfterChoice(jrwi, rolled)
-                        } else {
+                            // Asked first when a Rolled about it is meant to be watched now; with
+                            // autoplay off too, only without the seconds running out
+                            offerAfterChoice(jrwi, rolled, timed = autoplay)
+                        } else if (autoplay) {
                             // The show's next episode follows, as a video's next one does
                             playNextJrwi(jrwi)
                         }
@@ -846,13 +845,15 @@ constructor(
      * Asks, for a few seconds, whether to watch the Rolled or go on to the next episode, then plays
      * what the setting picks.
      */
-    private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode) {
+    private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode, timed: Boolean) {
         choiceJob?.cancel()
         val next = after.next?.takeIf { it.audio != null }
         val rolledFirst =
             next == null || appPreferences.getValue(appPreferences.playerAfterRolled) == "rolled"
         choiceJob = scope.launch {
-            for (left in AFTER_CHOICE_SECONDS downTo 1) {
+            // Without autoplay it waits for an answer: asked once, with no seconds
+            val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
+            for (left in countdown) {
                 _state.update {
                     it.copy(
                         afterChoice =
@@ -873,6 +874,7 @@ constructor(
                     )
                 }
                 publish()
+                if (left == null) return@launch
                 delay(1_000)
             }
             if (_state.value.jrwiItem?.id != item.id) return@launch

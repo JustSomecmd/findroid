@@ -921,7 +921,7 @@ private fun AfterChoiceCard(
                     if (choice.rolledWatched) {
                         stringResource(PlayerR.string.player_after_episode_watched)
                     } else null,
-                secondsLeft = choice.secondsLeft.takeIf { choice.rolledFirst },
+                secondsLeft = choice.secondsLeft?.takeIf { choice.rolledFirst },
                 onClick = onRolled,
             )
             choice.nextTitle?.let { title ->
@@ -931,7 +931,7 @@ private fun AfterChoiceCard(
                     title = title,
                     picture = choice.nextPicture,
                     note = null,
-                    secondsLeft = choice.secondsLeft.takeIf { !choice.rolledFirst },
+                    secondsLeft = choice.secondsLeft?.takeIf { !choice.rolledFirst },
                     onClick = onNext,
                 )
             }
