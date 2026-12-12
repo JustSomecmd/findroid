@@ -17,6 +17,7 @@ import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -394,12 +395,18 @@ internal constructor(
         Timber.d("Converting FindroidItem ${this.id} to PlayerItem")
 
         val mediaSources = repository.getMediaSources(id, true)
+        // A download whose file was deleted outside the app is passed over for the server's copy
+        val playable = mediaSources.filter {
+            it.type != FindroidSourceType.LOCAL || File(it.path).isFile
+        }
+        if (playable.size < mediaSources.size) {
+            Timber.i("The download of $id is gone from the phone, streaming it instead")
+        }
         val mediaSource =
-            if (mediaSourceIndex == null) {
-                mediaSources.firstOrNull { it.type == FindroidSourceType.LOCAL } ?: mediaSources[0]
-            } else {
-                mediaSources[mediaSourceIndex]
-            }
+            mediaSourceIndex?.let { mediaSources.getOrNull(it) }?.takeIf { it in playable }
+                ?: playable.firstOrNull { it.type == FindroidSourceType.LOCAL }
+                ?: playable.firstOrNull()
+                ?: mediaSources[0]
         val isLocal = mediaSource.type == FindroidSourceType.LOCAL
         val transcodeStream =
             if (!isLocal && quality != StreamQuality.ORIGINAL) {

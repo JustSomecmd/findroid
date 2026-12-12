@@ -45,7 +45,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
-import dev.jdtech.jellyfin.models.isDownloaded
+import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
@@ -65,6 +65,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
@@ -1063,10 +1064,16 @@ constructor(
         }
     }
 
-    /** Whether the Jellyfin episode [episodeId] is downloaded to the phone. */
+    /**
+     * Whether the Jellyfin episode [episodeId] is downloaded to the phone, its file still there.
+     */
     private suspend fun videoOnPhone(episodeId: UUID): Boolean =
         try {
-            repositories.get().getEpisode(episodeId).isDownloaded()
+            repositories.get().getEpisode(episodeId).sources.any {
+                it.type == FindroidSourceType.LOCAL &&
+                    !it.path.endsWith(".download") &&
+                    File(it.path).isFile
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
