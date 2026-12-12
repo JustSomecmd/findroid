@@ -17,6 +17,7 @@ import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import dev.jdtech.jellyfin.utils.DownloadRemover
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -36,6 +37,7 @@ internal constructor(
     private val taApi: TaApi,
     private val taJellyfinLookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
+    private val downloadRemover: DownloadRemover,
 ) {
     private var startItem: FindroidItem? = null
     private var items: List<FindroidItem> = emptyList()
@@ -401,6 +403,7 @@ internal constructor(
         }
         if (playable.size < mediaSources.size) {
             Timber.i("The download of $id is gone from the phone, streaming it instead")
+            downloadRemover.forgetMissingFiles()
         }
         val mediaSource =
             mediaSourceIndex?.let { mediaSources.getOrNull(it) }?.takeIf { it in playable }

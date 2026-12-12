@@ -42,6 +42,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
@@ -367,6 +368,54 @@ class DownloaderImpl(
                 true
             }
             .await()
+
+    private val forgetting = AtomicBoolean(false)
+
+    override fun forgetMissingFiles() {
+        if (!forgetting.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                val ids = database.getMovies().map { it.id } + database.getEpisodes().map { it.id }
+                for (id in ids) {
+                    val local =
+                        database.getSources(id).filter { it.type == FindroidSourceType.LOCAL }
+                    // Downloading or paused downloads are left to the downloader
+                    if (
+                        local.isEmpty() ||
+                            local.any { it.path.endsWith(MediaDownloadWorker.DOWNLOAD_SUFFIX) }
+                    ) {
+                        continue
+                    }
+                    if (local.all { fileGone(File(it.path)) }) {
+                        Timber.i("The file of the download $id is gone, forgetting the download")
+                        deleteDownload(id)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not check downloads for missing files")
+            } finally {
+                forgetting.set(false)
+            }
+        }
+    }
+
+    /**
+     * Whether [file] was deleted, as opposed to being on storage that isn't there now, such as a
+     * memory card taken out, where it may come back.
+     */
+    private fun fileGone(file: File): Boolean {
+        if (file.exists()) return false
+        val internal = file.path.startsWith(context.filesDir.path)
+        val mounted =
+            try {
+                Environment.getExternalStorageState(file) == Environment.MEDIA_MOUNTED
+            } catch (e: Exception) {
+                false
+            }
+        return internal || mounted
+    }
 
     private suspend fun deleteItemFiles(item: FindroidItem, source: FindroidSource) {
         MediaDownloadQueue.remove(context, item.id)

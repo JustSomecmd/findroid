@@ -11,4 +11,11 @@ interface DownloadRemover {
      * does. False when it isn't downloaded. Carries on when the caller goes away.
      */
     suspend fun deleteDownload(itemId: UUID): Boolean
+
+    /**
+     * Forgets each finished download whose file was deleted from the device outside the app, so it
+     * no longer shows as downloaded. A download on storage that isn't there now, such as a removed
+     * memory card, is kept. Runs in the background; carries on when the caller goes away.
+     */
+    fun forgetMissingFiles()
 }

@@ -33,6 +33,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
+import dev.jdtech.jellyfin.utils.DownloadRemover
 import dev.jdtech.jellyfin.work.JrwiDownloadWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
 import dev.jdtech.jellyfin.work.NewItemsWorker
@@ -59,6 +60,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var liveNotifier: LiveNotifier
 
     @Inject lateinit var coordinatorPush: CoordinatorPush
+
+    @Inject lateinit var downloadRemover: DownloadRemover
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -97,6 +100,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                     pushChecked = true
                     coordinatorPush.start()
                 }
+                // A download whose file was deleted outside the app stops showing as downloaded
+                downloadRemover.forgetMissingFiles()
                 liveNotifier.run()
             }
         }
