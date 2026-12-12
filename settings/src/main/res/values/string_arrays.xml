@@ -159,4 +159,12 @@
         <item>rolled</item>
         <item>next</item>
     </string-array>
+    <string-array name="at_rolled_end">
+        <item>@string/at_rolled_end_rolled</item>
+        <item>@string/after_rolled_next</item>
+    </string-array>
+    <string-array name="at_rolled_end_values">
+        <item>rolled</item>
+        <item>next</item>
+    </string-array>
 </resources>

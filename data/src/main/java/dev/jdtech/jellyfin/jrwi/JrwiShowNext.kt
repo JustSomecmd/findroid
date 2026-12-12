@@ -61,6 +61,43 @@ class JrwiShowNext(
             withContext(Dispatchers.IO) { downloadedRolled(item, video) }
         }
 
+    /**
+     * At the end of the Just Rolled With It [rolled]: the next Rolled in its own tab to offer, with
+     * the episode after the last one [rolled] is about to go on to instead. Null when [rolled]
+     * isn't a Rolled, and when either is missing, so the player goes on as it would otherwise.
+     * [episodeAfter], when known (the Rolled was played after that episode), saves asking.
+     */
+    suspend fun afterRolled(
+        rolled: JrwiItem,
+        video: Boolean,
+        episodeAfter: JrwiItem? = null,
+    ): JrwiAfterEpisode? {
+        val last = rolled.covers.lastOrNull() ?: return null
+        val nextRolled = after(rolled, video)?.takeIf { video || it.audio != null } ?: return null
+        val next = episodeAfter ?: nextEpisode(last, video) ?: return null
+        return JrwiAfterEpisode(rolled = nextRolled, next = next, nextRolled = true)
+    }
+
+    /**
+     * The episode after the episode [itemId] in the show's Episodes: asked of the archiver where it
+     * has `rolled` (v0.36); without a connection, among the downloads, when that episode is kept on
+     * the phone.
+     */
+    private suspend fun nextEpisode(itemId: Long, video: Boolean): JrwiItem? =
+        try {
+            if (jrwiApi.has(JrwiFeature.ROLLED) != true) null
+            else jrwiApi.getAfter(itemId, kind = if (video) "video" else "audio").next
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not ask what follows $itemId, looking in the downloads")
+            withContext(Dispatchers.IO) {
+                (downloads.savedItem(itemId)
+                        ?: downloads.savedVideos().firstOrNull { it.item.id == itemId }?.item)
+                    ?.let { downloaded(it, video) }
+            }
+        }
+
     /** The Rolled on the phone whose last episode is [item], with the next downloaded episode. */
     private fun downloadedRolled(item: JrwiItem, video: Boolean): JrwiAfterEpisode? {
         val onPhone =
@@ -172,6 +209,12 @@ class JrwiShowNext(
 
 /**
  * A Just Rolled With It to offer once an episode ends, and [next], the episode after the one that
- * ended, to go on to after the Rolled, or instead of it; null after the show's last episode.
+ * ended, to go on to after the Rolled, or instead of it; null after the show's last episode. With
+ * [nextRolled], what ended was itself a Rolled: [rolled] is the next one in its tab, and [next] the
+ * episode after the last one the Rolled that ended is about.
  */
-data class JrwiAfterEpisode(val rolled: JrwiItem, val next: JrwiItem?)
+data class JrwiAfterEpisode(
+    val rolled: JrwiItem,
+    val next: JrwiItem?,
+    val nextRolled: Boolean = false,
+)

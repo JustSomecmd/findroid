@@ -211,6 +211,8 @@ constructor(
         val rolledFirst: Boolean,
         /** Null with autoplay off: nothing plays until one is picked. */
         val secondsLeft: Int?,
+        /** What ended was a Rolled itself, and the one offered is the next in its tab. */
+        val nextRolled: Boolean = false,
     )
 
     /** When the sleep timer stops playback. */
@@ -403,6 +405,7 @@ constructor(
         val playerItem: PlayerItem,
         val startMs: Long?,
         val next: JrwiItem?,
+        val nextRolled: Boolean,
     )
 
     private var jrwiNextJob: Job? = null
@@ -738,7 +741,11 @@ constructor(
         jrwiNextJob = viewModelScope.launch {
             // A Rolled played after an episode goes on to that episode's next one
             val afterThis = afterRolled?.takeIf { it.first == item.id }
-            val rolled = if (afterThis != null) null else showNext.rolledAfter(item, video = true)
+            // At the end of a Rolled: the next Rolled, or the episode after those it's about
+            val rolled =
+                if (item.covers.isNotEmpty()) {
+                    showNext.afterRolled(item, video = true, episodeAfter = afterThis?.second)
+                } else if (afterThis != null) null else showNext.rolledAfter(item, video = true)
             val rolledOffer = rolled?.let { offerFor(it) }
             val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = true)
             val playerItem =
@@ -788,7 +795,7 @@ constructor(
                 .progress(after.rolled, audio = false)
                 ?.takeIf { !it.finished && it.position > 0 }
                 ?.let { (it.position * 1000).toLong() }
-        return RolledOffer(after.rolled, playerItem, startMs, after.next)
+        return RolledOffer(after.rolled, playerItem, startMs, after.next, after.nextRolled)
     }
 
     /** The Rolled to offer once [mediaId] ends, when autoplay would go on. */
@@ -804,9 +811,10 @@ constructor(
         val nextItem =
             if (player.hasNextMediaItem()) player.getMediaItemAt(player.nextMediaItemIndex)
             else null
-        val rolledFirst =
-            nextItem == null ||
-                appPreferences.getValue(appPreferences.playerAfterRolled) == "rolled"
+        val setting =
+            if (offer.nextRolled) appPreferences.playerAtRolledEnd
+            else appPreferences.playerAfterRolled
+        val rolledFirst = nextItem == null || appPreferences.getValue(setting) == "rolled"
         choiceJob = viewModelScope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -822,6 +830,7 @@ constructor(
                                 nextImage = nextItem?.let { item -> upNextImage(item.mediaId) },
                                 rolledFirst = rolledFirst,
                                 secondsLeft = left,
+                                nextRolled = offer.nextRolled,
                             )
                     )
                 }
@@ -841,7 +850,9 @@ constructor(
         val offer = rolledOfferFor(mediaId) ?: return
         choiceJob?.cancel()
         _uiState.update { it.copy(afterChoice = null) }
-        afterRolled = offer.rolled.id to offer.next
+        // A Rolled played after an episode goes on to that episode's next; the next Rolled in the
+        // tab goes on to the episode after those it's about, found when it starts
+        afterRolled = if (offer.nextRolled) null else offer.rolled.id to offer.next
         jrwiRolled = null
         jrwiNext = mediaId to offer.playerItem
         offer.startMs?.let { jrwiStartAt = offer.playerItem.itemId.toString() to it }

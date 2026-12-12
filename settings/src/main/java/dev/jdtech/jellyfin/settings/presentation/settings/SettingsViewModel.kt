@@ -417,6 +417,18 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                     options = R.array.after_rolled,
                                                     optionValues = R.array.after_rolled_values,
                                                 ),
+                                                PreferenceSelect(
+                                                    nameStringResource =
+                                                        R.string.pref_player_at_rolled_end,
+                                                    descriptionStringRes =
+                                                        R.string.pref_player_at_rolled_end_summary,
+                                                    dependencies =
+                                                        listOf(appPreferences.playerAutoplay),
+                                                    backendPreference =
+                                                        appPreferences.playerAtRolledEnd,
+                                                    options = R.array.at_rolled_end,
+                                                    optionValues = R.array.at_rolled_end_values,
+                                                ),
                                                 PreferenceSwitch(
                                                     nameStringResource =
                                                         R.string.pref_player_accent_controls,

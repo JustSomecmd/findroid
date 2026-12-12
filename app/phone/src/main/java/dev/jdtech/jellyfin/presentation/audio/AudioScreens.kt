@@ -914,7 +914,11 @@ private fun AfterChoiceCard(
             )
             Spacer(Modifier.height(MaterialTheme.spacings.small))
             AfterChoiceRow(
-                label = stringResource(PlayerR.string.player_after_episode_rolled),
+                label =
+                    stringResource(
+                        if (choice.nextRolled) PlayerR.string.player_after_episode_next_rolled
+                        else PlayerR.string.player_after_episode_rolled
+                    ),
                 title = choice.rolledTitle,
                 picture = choice.rolledPicture,
                 note =

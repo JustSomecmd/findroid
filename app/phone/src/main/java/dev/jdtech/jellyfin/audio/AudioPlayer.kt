@@ -198,6 +198,8 @@ data class AudioAfterChoice(
     val rolledFirst: Boolean,
     /** Null with autoplay off: nothing plays until one is picked. */
     val secondsLeft: Int?,
+    /** What ended was a Rolled itself, and the one offered is the next in its tab. */
+    val nextRolled: Boolean = false,
 )
 
 /** A sleep timer: pausing at a time, or at the end of the episode. */
@@ -834,7 +836,11 @@ constructor(
         nextJob = scope.launch {
             // A Rolled played after an episode goes on to that episode's next one
             val afterThis = afterRolled?.takeIf { it.first == item.id }
-            val rolled = if (afterThis != null) null else showNext.rolledAfter(item, video = false)
+            // At the end of a Rolled: the next Rolled, or the episode after those it's about
+            val rolled =
+                if (item.covers.isNotEmpty()) {
+                    showNext.afterRolled(item, video = false, episodeAfter = afterThis?.second)
+                } else if (afterThis != null) null else showNext.rolledAfter(item, video = false)
             val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = false)
             if (_state.value.jrwiItem?.id != item.id) return@launch
             rolledAfter = item.id to rolled
@@ -851,8 +857,10 @@ constructor(
     private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode, timed: Boolean) {
         choiceJob?.cancel()
         val next = after.next?.takeIf { it.audio != null }
-        val rolledFirst =
-            next == null || appPreferences.getValue(appPreferences.playerAfterRolled) == "rolled"
+        val setting =
+            if (after.nextRolled) appPreferences.playerAtRolledEnd
+            else appPreferences.playerAfterRolled
+        val rolledFirst = next == null || appPreferences.getValue(setting) == "rolled"
         choiceJob = scope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -873,6 +881,7 @@ constructor(
                                     },
                                 rolledFirst = rolledFirst,
                                 secondsLeft = left,
+                                nextRolled = after.nextRolled,
                             )
                     )
                 }
@@ -889,7 +898,9 @@ constructor(
     private fun playRolledAfter(item: JrwiItem, after: JrwiAfterEpisode) {
         clearAfterChoice()
         val audio = after.rolled.audio ?: return
-        afterRolled = after.rolled.id to after.next
+        // A Rolled played after an episode goes on to that episode's next; the next Rolled in the
+        // tab goes on to the episode after those it's about, found when it starts
+        afterRolled = if (after.nextRolled) null else after.rolled.id to after.next
         loadJob?.cancel()
         loadJob = scope.launch {
             if (_state.value.jrwiItem?.id != item.id) return@launch

@@ -468,7 +468,9 @@ class PlayerActivity : BasePlayerActivity() {
                                         .joinToString(" · ")
                                 afterRolledLabel.text =
                                     label(
-                                        PlayerR.string.player_after_episode_rolled,
+                                        if (choice.nextRolled) {
+                                            PlayerR.string.player_after_episode_next_rolled
+                                        } else PlayerR.string.player_after_episode_rolled,
                                         choice.rolledFirst,
                                         if (choice.rolledWatched) {
                                             getString(PlayerR.string.player_after_episode_watched)

@@ -33,6 +33,9 @@
     <string name="pref_player_after_rolled_summary">When an episode ends that a Just Rolled With It is about, you\'re asked where to go next. With autoplay on, this plays if you don\'t choose within a few seconds</string>
     <string name="after_rolled_rolled">Just Rolled With It</string>
     <string name="after_rolled_next">The next episode</string>
+    <string name="pref_player_at_rolled_end">After a Just Rolled With It</string>
+    <string name="pref_player_at_rolled_end_summary">When a Just Rolled With It ends, you\'re asked whether to watch the next one or go on to the episode after those it\'s about. With autoplay on, this plays if you don\'t choose within a few seconds</string>
+    <string name="at_rolled_end_rolled">The next Just Rolled With It</string>
     <string name="pref_player_accent_controls">Accent colored controls</string>
     <string name="pref_player_accent_controls_summary">A grey play button with the arrow in the accent color, and the other buttons in the accent color too</string>
     <string name="pref_player_trickplay">Trickplay</string>

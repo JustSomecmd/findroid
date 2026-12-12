@@ -48,6 +48,7 @@
     <string name="player_up_next_in">Up next in %1$d</string>
     <string name="player_after_episode_title">Where to next?</string>
     <string name="player_after_episode_rolled">Just Rolled With It</string>
+    <string name="player_after_episode_next_rolled">Next Just Rolled With It</string>
     <string name="player_after_episode_next">Next episode</string>
     <string name="player_after_episode_watched">Watched</string>
     <string name="player_after_episode_in">in %1$d</string>

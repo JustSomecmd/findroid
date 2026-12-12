@@ -119,6 +119,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
      * where to go next isn't answered in time: `rolled` or `next`.
      */
     val playerAfterRolled = Preference<String?>("pref_player_after_rolled", "next")
+    /**
+     * After a Just Rolled With It, what plays when the question of whether to watch the next Rolled
+     * or go on to the episodes isn't answered in time: `rolled` or `next`.
+     */
+    val playerAtRolledEnd = Preference<String?>("pref_player_at_rolled_end", "next")
     /** Gives the player's buttons the accent color, with a grey play button. */
     val playerAccentControls = Preference("pref_player_accent_controls", true)
     val playerTrickplay = Preference("pref_player_trickplay", true)
