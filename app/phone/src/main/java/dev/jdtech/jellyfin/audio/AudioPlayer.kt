@@ -43,6 +43,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
+import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidSourceType
@@ -66,6 +67,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
@@ -80,6 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -765,11 +768,33 @@ constructor(
                     ((progress?.takeIf { !it.finished }?.position ?: 0.0) * 1000).toLong()
                 }
         val showName = jrwiProgress.showNameOrNull(item.show) ?: download?.showName
-        val localPicture =
-            download?.let { jrwiDownloads.thumbnailFile(it.itemId) }?.takeIf { it.exists() }
         // The show's picture for audio players where the archive has one (v0.37), as the site's
-        // pictures for audio posts are small; a download's own kept picture when played from it
-        val online = item.audio?.image ?: item.thumbnail
+        // pictures for audio posts are small. A download keeps it on the phone; one made before
+        // it was kept, or before the picture changed, keeps it now when the archiver answers
+        val audioImage = item.audio?.image
+        val keptAudioImage = download?.let { kept ->
+            if (audioImage != null) {
+                // Waited for briefly, so a slow connection doesn't hold the audio up; it's
+                // kept for next time if it comes later
+                val keeping =
+                    scope.async(Dispatchers.IO) {
+                        try {
+                            jrwiDownloads.keepAudioImage(kept.itemId, audioImage) {
+                                jrwiApi.openImage(it)
+                            }
+                        } catch (e: IOException) {
+                            Timber.w(e, "Could not keep the audio picture of ${kept.itemId}")
+                            false
+                        }
+                    }
+                withTimeoutOrNull(AUDIO_IMAGE_WAIT_MS) { keeping.await() }
+            }
+            jrwiDownloads.audioImageFile(kept.itemId)
+        }
+        val localPicture =
+            keptAudioImage
+                ?: download?.let { jrwiDownloads.thumbnailFile(it.itemId) }?.takeIf { it.exists() }
+        val online = audioImage ?: item.thumbnail
         val picture = localPicture?.let { Uri.fromFile(it).toString() } ?: online
         // Without the token: the session shares this address with other apps' media controls, and
         // its picture loader adds the token in the app
@@ -2037,6 +2062,9 @@ constructor(
 
         // Long enough for Android to take the video player's card down after a hand-over
         private const val CARD_HANDOVER_MS = 1_500L
+
+        /** How long a download's audio picture is waited for before playing without it. */
+        private const val AUDIO_IMAGE_WAIT_MS = 2_000L
 
         // Long enough to look an episode up on a slow connection, short enough for a car to wait
         private const val RESUME_TIMEOUT_MS = 20_000L

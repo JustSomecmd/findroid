@@ -32,6 +32,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
+import dev.jdtech.jellyfin.jrwi.openImage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -155,6 +156,10 @@ constructor(
         // Its page's text and comments, for showing it without a connection
         downloads.saveDetails(itemId, item, post(audio.postId), comments(audio.postId))
         item.thumbnail?.let { saveFile(it, downloads.thumbnailFile(itemId)) }
+        // The show's picture for audio players, where the archiver has one (v0.37)
+        audio.image?.let { path ->
+            downloads.keepAudioImage(itemId, path) { jrwiApi.openImage(it) }
+        }
         if (downloads.get(itemId)?.withFiles != false) saveFiles(itemId)
         // The lines to follow along with, timed for the audio (v0.23)
         item.transcriptPost(audio = true)?.let { transcripts.keepWithDownload(it) }

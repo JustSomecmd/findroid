@@ -3,6 +3,8 @@ package dev.jdtech.jellyfin.jrwi
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -136,6 +138,39 @@ class JrwiDownloads(context: Context) {
     fun partFile(itemId: Long): File = File(folder(itemId), "$AUDIO.part")
 
     fun thumbnailFile(itemId: Long): File = File(folder(itemId), THUMBNAIL)
+
+    /**
+     * The picture for audio players kept with the audio's download (v0.37), the show's own one set
+     * on the archiver; null when none is kept.
+     */
+    fun audioImageFile(itemId: Long): File? = File(folder(itemId), AUDIO_IMAGE).takeIf { it.isFile }
+
+    /**
+     * Keeps the archive's picture for audio players at [path] with the audio's download, in place
+     * of one kept from another path, as when the show's picture was changed. [open] gives the
+     * picture's bytes, or null when the archiver didn't. Blocks. True once it's kept.
+     */
+    fun keepAudioImage(itemId: Long, path: String, open: (String) -> InputStream?): Boolean {
+        val target = File(folder(itemId), AUDIO_IMAGE)
+        val from = File(folder(itemId), AUDIO_IMAGE_FROM)
+        if (target.isFile && from.isFile && from.readText() == path) return true
+        if (get(itemId) == null || !folder(itemId).isDirectory) return false
+        val temp = File(target.path + ".part")
+        return try {
+            val input = open(path) ?: return false
+            input.use { bytes -> temp.outputStream().use { bytes.copyTo(it) } }
+            if (!temp.renameTo(target)) {
+                temp.delete()
+                return false
+            }
+            from.writeText(path)
+            true
+        } catch (e: IOException) {
+            temp.delete()
+            Timber.w(e, "Could not keep the audio picture of $itemId")
+            false
+        }
+    }
 
     /** The episode as it was when downloaded, with its picture from the phone. */
     fun savedItem(itemId: Long): JrwiItem? {
@@ -455,6 +490,8 @@ class JrwiDownloads(context: Context) {
         const val CACHE_DIR = "jrwi-files"
         const val AUDIO = "audio"
         const val THUMBNAIL = "thumbnail"
+        const val AUDIO_IMAGE = "audio_image"
+        const val AUDIO_IMAGE_FROM = "audio_image_from"
         const val VIDEOS = "videos"
         const val TRANSCRIPTS = "transcripts"
         // What's kept of the post's files, which a video's download can keep without the audio
