@@ -764,11 +764,13 @@ constructor(
         val showName = jrwiProgress.showNameOrNull(item.show) ?: download?.showName
         val localPicture =
             download?.let { jrwiDownloads.thumbnailFile(it.itemId) }?.takeIf { it.exists() }
-        val picture = localPicture?.let { Uri.fromFile(it).toString() } ?: item.thumbnail
+        // The show's picture for audio players where the archive has one (v0.37), as the site's
+        // pictures for audio posts are small; a download's own kept picture when played from it
+        val online = item.audio?.image ?: item.thumbnail
+        val picture = localPicture?.let { Uri.fromFile(it).toString() } ?: online
         // Without the token: the session shares this address with other apps' media controls, and
         // its picture loader adds the token in the app
-        val artwork =
-            localPicture?.let { Uri.fromFile(it) } ?: jrwiApi.fileUrl(item.thumbnail)?.toUri()
+        val artwork = localPicture?.let { Uri.fromFile(it) } ?: jrwiApi.fileUrl(online)?.toUri()
         val mediaItem =
             MediaItem.Builder()
                 .setMediaId("jrwi-audio-${audio.postId}")
