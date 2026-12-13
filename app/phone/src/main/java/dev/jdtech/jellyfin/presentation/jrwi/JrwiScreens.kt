@@ -1263,7 +1263,9 @@ private fun JrwiUpNextCard(
     var menu by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         Column(
-            modifier = Modifier.clip(JrwiShape).combinedClickable(onClick = onClick) { menu = true }
+            modifier =
+                Modifier.clip(JrwiShape)
+                    .combinedClickable(onClick = onClick, onLongClick = { menu = true })
         ) {
             JrwiThumbnail(item = item, modifier = Modifier.fillMaxWidth()) {
                 val icon =
