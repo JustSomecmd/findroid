@@ -706,6 +706,9 @@
     <string name="jrwi_problems">Posts that couldn\'t be fully saved</string>
     <string name="jrwi_no_problems">Every post was saved</string>
     <string name="jrwi_continue_watching">Continue watching</string>
+    <string name="jrwi_up_next">Up next</string>
+    <string name="jrwi_up_next_rolled">Just Rolled With It</string>
+    <string name="jrwi_up_next_hide">Hide this show from Up next</string>
     <string name="jrwi_player_back">Back %1$d seconds</string>
     <string name="jrwi_player_forward">Forward %1$d seconds</string>
     <string name="jrwi_player_pause">Pause</string>

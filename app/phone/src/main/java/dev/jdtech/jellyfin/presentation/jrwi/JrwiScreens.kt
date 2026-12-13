@@ -17,9 +17,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -61,6 +63,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -166,6 +170,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProblem
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
 import dev.jdtech.jellyfin.jrwi.JrwiTranscriptsCheck
+import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.jrwi.asPostFile
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
@@ -455,6 +460,7 @@ fun JrwiHomeScreen(
                             onOpen = { openUrl(context, it) },
                             onLoadDetails = viewModel::loadFeedDetails,
                             onLoadMore = viewModel::loadMoreFeed,
+                            onHideUpNext = viewModel::hideUpNext,
                         )
                     }
                 },
@@ -571,6 +577,7 @@ private fun JrwiHomeList(
     onLoadDetails: (Long) -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    onHideUpNext: (show: String) -> Unit = {},
 ) {
     val showNames = remember(state.shows) { state.shows.associate { it.id to it.name } }
     LazyColumn(
@@ -599,6 +606,23 @@ private fun JrwiHomeList(
                             // On the version it was played in
                             onClick = { onItemClick(entry.progress.postId ?: entry.item.id) },
                             modifier = Modifier.width(240.dp),
+                        )
+                    }
+                }
+            }
+        }
+        // Per show, what follows the last episode finished, as the archiver works it out
+        if (state.upNext.isNotEmpty()) {
+            item(key = "up_next") {
+                JrwiItemRow(title = stringResource(CoreR.string.jrwi_up_next)) {
+                    items(state.upNext, key = { "up_next:" + it.show }) { entry ->
+                        JrwiUpNextCard(
+                            entry = entry,
+                            showName = showNames[entry.show],
+                            // On the version played last in the show
+                            onClick = { onItemClick(entry.postId ?: entry.item.id) },
+                            onHide = { onHideUpNext(entry.show) },
+                            modifier = Modifier.width(240.dp).animateItem(),
                         )
                     }
                 }
@@ -1220,6 +1244,93 @@ private fun JrwiItemRow(title: String, content: LazyListScope.() -> Unit) {
  * An episode in Continue watching: its picture with how far it got and the version it was played
  * in, as the web app shows it, then its title and the minutes left.
  */
+/**
+ * A show's card in Up next: what comes next in it, with the version it opens on (the one played
+ * last in the show) or a lock when it's above the user's tier, and under its title whether it's the
+ * show's Just Rolled With It or its next episode. A long press offers to hide the show until one of
+ * its episodes is played again.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun JrwiUpNextCard(
+    entry: JrwiUpNext,
+    showName: String?,
+    onClick: () -> Unit,
+    onHide: () -> Unit,
+    modifier: Modifier,
+) {
+    val item = entry.item
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Column(
+            modifier = Modifier.clip(JrwiShape).combinedClickable(onClick = onClick) { menu = true }
+        ) {
+            JrwiThumbnail(item = item, modifier = Modifier.fillMaxWidth()) {
+                val icon =
+                    when {
+                        item.locked -> CoreR.drawable.ic_lock
+                        entry.version == "audio" -> CoreR.drawable.ic_headphones
+                        entry.version == "video" -> CoreR.drawable.ic_film
+                        else -> null
+                    }
+                if (icon != null) {
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription =
+                            stringResource(
+                                when {
+                                    item.locked -> CoreR.string.jrwi_locked
+                                    entry.version == "audio" -> CoreR.string.jrwi_audio
+                                    else -> CoreR.string.jrwi_video
+                                }
+                            ),
+                        tint = JrwiColors.AccentInk,
+                        modifier =
+                            Modifier.align(Alignment.TopStart)
+                                .padding(6.dp)
+                                .clip(JrwiShape)
+                                .background(JrwiColors.Accent)
+                                .padding(4.dp)
+                                .size(14.dp),
+                    )
+                }
+            }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+            )
+            Text(
+                text =
+                    listOfNotNull(
+                            if (entry.rolled) {
+                                stringResource(CoreR.string.jrwi_up_next_rolled)
+                            } else showName,
+                            itemDetails(item),
+                        )
+                        .joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = 1,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(CoreR.string.jrwi_up_next_hide)) },
+                onClick = {
+                    menu = false
+                    onHide()
+                },
+            )
+        }
+    }
+}
+
 @Composable
 private fun JrwiContinueCard(entry: JrwiContinue, onClick: () -> Unit, modifier: Modifier) {
     val item = entry.item

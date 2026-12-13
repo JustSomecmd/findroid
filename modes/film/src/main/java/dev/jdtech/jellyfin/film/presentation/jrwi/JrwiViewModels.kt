@@ -32,6 +32,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
+import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.jrwi.JrwiUpdate
 import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.models.FindroidEpisode
@@ -71,6 +72,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -190,6 +192,11 @@ data class JrwiShowsState(
     val showPictures: Map<String, String> = emptyMap(),
     /** Episodes started and not finished, the one played most recently first. */
     val continueWatching: List<JrwiContinue> = emptyList(),
+    /**
+     * Per show, what follows the last episode finished, as the archiver works it out (v0.38): the
+     * show watched most recently first. Empty offline and from archivers without it.
+     */
+    val upNext: List<JrwiUpNext> = emptyList(),
     /** The archive's feed, as the web app's Home: every post on its own, newest first. */
     val feed: List<JrwiFeedPost> = emptyList(),
     /** How many posts the feed has in all, to load more of as it's scrolled. */
@@ -219,6 +226,9 @@ data class JrwiFeedPost(
 // As many as the archiver's Continue watching gives
 private const val OFFLINE_CONTINUE_COUNT = 12
 
+// How many shows Up next lists
+private const val UP_NEXT_COUNT = 20
+
 /** The JRWI tab: the shows, like the channels on the Channels tab, and what's new. */
 @HiltViewModel
 class JrwiShowsViewModel
@@ -237,6 +247,7 @@ constructor(
 
     private var job: Job? = null
     private var continueJob: Job? = null
+    private var upNextJob: Job? = null
     private var feedJob: Job? = null
     private var feedPage = 0
     // The feed's posts whose text and comments are being loaded
@@ -258,6 +269,12 @@ constructor(
                 }
             }
         }
+        // Up next again once an episode is finished, here or in a player
+        viewModelScope.launch {
+            jrwiProgress.changes
+                .filter { it.progress.finished }
+                .collect { if (!offline) loadUpNext() }
+        }
         // Progress made without a connection, now that the archiver may be back
         if (!offline) viewModelScope.launch { jrwiProgress.sendPending() }
     }
@@ -275,6 +292,7 @@ constructor(
             return
         }
         loadContinue()
+        loadUpNext()
         loadFeed(force)
         if (!force && (_state.value.shows.isNotEmpty() || job?.isActive == true)) return
         job?.cancel()
@@ -327,6 +345,42 @@ constructor(
             } catch (e: Exception) {
                 // The row is left as it was
                 Timber.d(e, "Continue watching could not be loaded")
+            }
+        }
+    }
+
+    private fun loadUpNext() {
+        if (upNextJob?.isActive == true) return
+        upNextJob = viewModelScope.launch {
+            try {
+                // Only from archivers that list it (0.20.0 and later)
+                if (jrwiApi.has(JrwiFeature.UP_NEXT) != true) return@launch
+                val entries = jrwiApi.getUpNext(limit = UP_NEXT_COUNT)
+                _state.update { it.copy(upNext = entries) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The row is left as it was
+                Timber.d(e, "Up next could not be loaded")
+            }
+        }
+    }
+
+    /**
+     * Takes [show] out of Up next until one of its episodes is played again; it goes from the row
+     * at once, and comes back if the archiver can't be told.
+     */
+    fun hideUpNext(show: String) {
+        val before = _state.value.upNext
+        _state.update { state -> state.copy(upNext = state.upNext.filter { it.show != show }) }
+        viewModelScope.launch {
+            try {
+                jrwiApi.hideUpNext(show)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not take $show out of Up next")
+                _state.update { it.copy(upNext = before, error = e.errorText()) }
             }
         }
     }
