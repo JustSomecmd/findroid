@@ -63,8 +63,9 @@ class JrwiShowNext(
 
     /**
      * At the end of the Just Rolled With It [rolled]: the next Rolled in its own tab to offer, with
-     * the episode after the last one [rolled] is about to go on to instead. Null when [rolled]
-     * isn't a Rolled, and when either is missing, so the player goes on as it would otherwise.
+     * the episode after the last one [rolled] is about to go on to instead. After the tab's last
+     * Rolled, the episode alone, so the question still comes. Null when [rolled] isn't a Rolled,
+     * and when there's no episode after it, so the player goes on to the next Rolled as before.
      * [episodeAfter], when known (the Rolled was played after that episode), saves asking.
      */
     suspend fun afterRolled(
@@ -73,7 +74,7 @@ class JrwiShowNext(
         episodeAfter: JrwiItem? = null,
     ): JrwiAfterEpisode? {
         val last = rolled.covers.lastOrNull() ?: return null
-        val nextRolled = after(rolled, video)?.takeIf { video || it.audio != null } ?: return null
+        val nextRolled = after(rolled, video)?.takeIf { video || it.audio != null }
         val next = episodeAfter ?: nextEpisode(last, video) ?: return null
         return JrwiAfterEpisode(rolled = nextRolled, next = next, nextRolled = true)
     }
@@ -211,10 +212,11 @@ class JrwiShowNext(
  * A Just Rolled With It to offer once an episode ends, and [next], the episode after the one that
  * ended, to go on to after the Rolled, or instead of it; null after the show's last episode. With
  * [nextRolled], what ended was itself a Rolled: [rolled] is the next one in its tab, and [next] the
- * episode after the last one the Rolled that ended is about.
+ * episode after the last one the Rolled that ended is about; [rolled] is null after the tab's last
+ * Rolled, leaving the episode alone to offer.
  */
 data class JrwiAfterEpisode(
-    val rolled: JrwiItem,
+    val rolled: JrwiItem?,
     val next: JrwiItem?,
     val nextRolled: Boolean = false,
 )

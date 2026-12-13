@@ -203,7 +203,8 @@ constructor(
      * [rolledFirst] is what plays when [secondsLeft] runs out.
      */
     data class AfterChoice(
-        val rolledTitle: String,
+        /** Null after the last Rolled in its tab, when only the next episode is offered. */
+        val rolledTitle: String?,
         val rolledImage: String?,
         val rolledWatched: Boolean,
         val nextTitle: String?,
@@ -400,9 +401,10 @@ constructor(
     private var afterRolled: Pair<Long, JrwiItem?>? = null
     private var choiceJob: Job? = null
 
+    /** [rolled] and [playerItem] are null after the last Rolled in its tab: the episode alone. */
     private class RolledOffer(
-        val rolled: JrwiItem,
-        val playerItem: PlayerItem,
+        val rolled: JrwiItem?,
+        val playerItem: PlayerItem?,
         val startMs: Long?,
         val next: JrwiItem?,
         val nextRolled: Boolean,
@@ -746,7 +748,6 @@ constructor(
                 if (item.covers.isNotEmpty()) {
                     showNext.afterRolled(item, video = true, episodeAfter = afterThis?.second)
                 } else if (afterThis != null) null else showNext.rolledAfter(item, video = true)
-            val rolledOffer = rolled?.let { offerFor(it) }
             val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = true)
             val playerItem =
                 next
@@ -768,6 +769,17 @@ constructor(
                         .progress(next, audio = false)
                         ?.takeIf { !it.finished && it.position > 0 }
                         ?.let { (it.position * 1000).toLong() }
+            val rolledOffer =
+                when {
+                    rolled == null -> null
+                    // After the tab's last Rolled, or one Jellyfin doesn't have, the question with
+                    // the next episode alone, when Jellyfin has that
+                    else ->
+                        offerFor(rolled)
+                            ?: if (rolled.nextRolled && playerItem != null) {
+                                RolledOffer(null, null, null, rolled.next, true)
+                            } else null
+                }
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
             jrwiRolled = rolledOffer?.let { mediaId to it }
             jrwiNext = mediaId to playerItem
@@ -781,21 +793,22 @@ constructor(
 
     /** The Rolled's video in Jellyfin and where it was left, or null when Jellyfin hasn't it. */
     private suspend fun offerFor(after: JrwiAfterEpisode): RolledOffer? {
+        val rolled = after.rolled ?: return null
         val playerItem =
             try {
-                showNext.videoEpisodeId(after.rolled)?.let { playlistManager.episodePlayerItem(it) }
+                showNext.videoEpisodeId(rolled)?.let { playlistManager.episodePlayerItem(it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.w(e, "Could not load the Rolled ${after.rolled.id}")
+                Timber.w(e, "Could not load the Rolled ${rolled.id}")
                 null
             } ?: return null
         val startMs =
             jrwiProgress
-                .progress(after.rolled, audio = false)
+                .progress(rolled, audio = false)
                 ?.takeIf { !it.finished && it.position > 0 }
                 ?.let { (it.position * 1000).toLong() }
-        return RolledOffer(after.rolled, playerItem, startMs, after.next, after.nextRolled)
+        return RolledOffer(rolled, playerItem, startMs, after.next, after.nextRolled)
     }
 
     /** The Rolled to offer once [mediaId] ends, when autoplay would go on. */
@@ -814,7 +827,13 @@ constructor(
         val setting =
             if (offer.nextRolled) appPreferences.playerAtRolledEnd
             else appPreferences.playerAfterRolled
-        val rolledFirst = nextItem == null || appPreferences.getValue(setting) == "rolled"
+        val rolled = offer.rolled
+        val rolledItem = offer.playerItem
+        if ((rolled == null || rolledItem == null) && nextItem == null) return
+        val rolledFirst =
+            rolled != null &&
+                rolledItem != null &&
+                (nextItem == null || appPreferences.getValue(setting) == "rolled")
         choiceJob = viewModelScope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -823,9 +842,10 @@ constructor(
                     it.copy(
                         afterChoice =
                             AfterChoice(
-                                rolledTitle = offer.rolled.title,
-                                rolledImage = upNextImage(offer.playerItem.itemId.toString()),
-                                rolledWatched = offer.rolled.progress?.finished == true,
+                                rolledTitle = rolled?.title?.takeIf { rolledItem != null },
+                                rolledImage =
+                                    rolledItem?.let { r -> upNextImage(r.itemId.toString()) },
+                                rolledWatched = rolled?.progress?.finished == true,
                                 nextTitle = nextItem?.mediaMetadata?.title?.toString(),
                                 nextImage = nextItem?.let { item -> upNextImage(item.mediaId) },
                                 rolledFirst = rolledFirst,
@@ -848,14 +868,16 @@ constructor(
     fun chooseRolled() {
         val mediaId = player.currentMediaItem?.mediaId ?: return
         val offer = rolledOfferFor(mediaId) ?: return
+        val rolled = offer.rolled ?: return
+        val rolledItem = offer.playerItem ?: return
         choiceJob?.cancel()
         _uiState.update { it.copy(afterChoice = null) }
         // A Rolled played after an episode goes on to that episode's next; the next Rolled in the
         // tab goes on to the episode after those it's about, found when it starts
-        afterRolled = if (offer.nextRolled) null else offer.rolled.id to offer.next
+        afterRolled = if (offer.nextRolled) null else rolled.id to offer.next
         jrwiRolled = null
-        jrwiNext = mediaId to offer.playerItem
-        offer.startMs?.let { jrwiStartAt = offer.playerItem.itemId.toString() to it }
+        jrwiNext = mediaId to rolledItem
+        offer.startMs?.let { jrwiStartAt = rolledItem.itemId.toString() to it }
         applyJrwiNext()
         player.seekToNextMediaItem()
         player.play()

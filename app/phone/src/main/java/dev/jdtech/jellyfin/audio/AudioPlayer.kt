@@ -193,7 +193,8 @@ data class AudioUpNext(val title: String, val picture: String?, val secondsLeft:
  * last). [rolledFirst] is what plays when [secondsLeft] runs out.
  */
 data class AudioAfterChoice(
-    val rolledTitle: String,
+    /** Null after the last Rolled in its tab, when only the next episode is offered. */
+    val rolledTitle: String?,
     val rolledPicture: String?,
     val rolledWatched: Boolean,
     val nextTitle: String?,
@@ -882,10 +883,13 @@ constructor(
     private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode, timed: Boolean) {
         choiceJob?.cancel()
         val next = after.next?.takeIf { it.audio != null }
+        val rolled = after.rolled?.takeIf { it.audio != null }
+        if (rolled == null && next == null) return
         val setting =
             if (after.nextRolled) appPreferences.playerAtRolledEnd
             else appPreferences.playerAfterRolled
-        val rolledFirst = next == null || appPreferences.getValue(setting) == "rolled"
+        val rolledFirst =
+            rolled != null && (next == null || appPreferences.getValue(setting) == "rolled")
         choiceJob = scope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -894,11 +898,12 @@ constructor(
                     it.copy(
                         afterChoice =
                             AudioAfterChoice(
-                                rolledTitle = after.rolled.title,
+                                rolledTitle = rolled?.title,
                                 rolledPicture =
-                                    jrwiDownloads.thumbnailUri(after.rolled.id)
-                                        ?: after.rolled.thumbnail,
-                                rolledWatched = after.rolled.progress?.finished == true,
+                                    rolled?.let { r ->
+                                        jrwiDownloads.thumbnailUri(r.id) ?: r.thumbnail
+                                    },
+                                rolledWatched = rolled?.progress?.finished == true,
                                 nextTitle = next?.title,
                                 nextPicture =
                                     next?.let { n ->
@@ -922,10 +927,11 @@ constructor(
     /** Plays the Rolled offered once [item] ended, and the episode after [item] once it ends. */
     private fun playRolledAfter(item: JrwiItem, after: JrwiAfterEpisode) {
         clearAfterChoice()
-        val audio = after.rolled.audio ?: return
+        val rolled = after.rolled ?: return
+        val audio = rolled.audio ?: return
         // A Rolled played after an episode goes on to that episode's next; the next Rolled in the
         // tab goes on to the episode after those it's about, found when it starts
-        afterRolled = if (after.nextRolled) null else after.rolled.id to after.next
+        afterRolled = if (after.nextRolled) null else rolled.id to after.next
         loadJob?.cancel()
         loadJob = scope.launch {
             if (_state.value.jrwiItem?.id != item.id) return@launch

@@ -918,22 +918,25 @@ private fun AfterChoiceCard(
                 text = stringResource(PlayerR.string.player_after_episode_title),
                 style = MaterialTheme.typography.titleSmall,
             )
-            Spacer(Modifier.height(MaterialTheme.spacings.small))
-            AfterChoiceRow(
-                label =
-                    stringResource(
-                        if (choice.nextRolled) PlayerR.string.player_after_episode_next_rolled
-                        else PlayerR.string.player_after_episode_rolled
-                    ),
-                title = choice.rolledTitle,
-                picture = choice.rolledPicture,
-                note =
-                    if (choice.rolledWatched) {
-                        stringResource(PlayerR.string.player_after_episode_watched)
-                    } else null,
-                secondsLeft = choice.secondsLeft?.takeIf { choice.rolledFirst },
-                onClick = onRolled,
-            )
+            // No Rolled row after the last Rolled in its tab, only the next episode
+            choice.rolledTitle?.let { rolledTitle ->
+                Spacer(Modifier.height(MaterialTheme.spacings.small))
+                AfterChoiceRow(
+                    label =
+                        stringResource(
+                            if (choice.nextRolled) PlayerR.string.player_after_episode_next_rolled
+                            else PlayerR.string.player_after_episode_rolled
+                        ),
+                    title = rolledTitle,
+                    picture = choice.rolledPicture,
+                    note =
+                        if (choice.rolledWatched) {
+                            stringResource(PlayerR.string.player_after_episode_watched)
+                        } else null,
+                    secondsLeft = choice.secondsLeft?.takeIf { choice.rolledFirst },
+                    onClick = onRolled,
+                )
+            }
             choice.nextTitle?.let { title ->
                 Spacer(Modifier.height(MaterialTheme.spacings.small))
                 AfterChoiceRow(

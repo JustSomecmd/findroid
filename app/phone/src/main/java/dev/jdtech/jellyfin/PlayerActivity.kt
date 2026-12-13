@@ -476,7 +476,9 @@ class PlayerActivity : BasePlayerActivity() {
                                             getString(PlayerR.string.player_after_episode_watched)
                                         } else null,
                                     )
-                                afterRolledTitle.text = choice.rolledTitle
+                                afterRolledTitle.text = choice.rolledTitle.orEmpty()
+                                // No Rolled row after the last Rolled in its tab
+                                afterRolledRow.isVisible = choice.rolledTitle != null
                                 afterRolledRow.isSelected =
                                     choice.secondsLeft != null && choice.rolledFirst
                                 afterNextRow.isVisible = choice.nextTitle != null
