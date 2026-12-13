@@ -49,6 +49,7 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadsViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiTaVideo
 import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.models.CollectionSection
 import dev.jdtech.jellyfin.models.FindroidItem
@@ -60,7 +61,7 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsSection
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiDownloadsByShow
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiQueued
-import dev.jdtech.jellyfin.presentation.jrwi.jrwiShowSections
+import dev.jdtech.jellyfin.presentation.jrwi.jrwiShowTiles
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.alwaysShownTopAppBarColors
@@ -74,6 +75,8 @@ fun DownloadsScreen(
     onItemClick: (item: FindroidItem) -> Unit,
     /** Opens the page of a JRWI episode whose audio is on the phone. */
     onJrwiItemClick: (itemId: Long) -> Unit = {},
+    /** Opens one JRWI show's downloads, by the show's name on JRWI's Downloads. */
+    onJrwiShowClick: (name: String) -> Unit = {},
     viewModel: DownloadsViewModel = hiltViewModel(),
     jrwiViewModel: JrwiDownloadsViewModel = hiltViewModel(),
     /**
@@ -94,6 +97,7 @@ fun DownloadsScreen(
     val jrwiVideoWatch by jrwiViewModel.videoWatch.collectAsStateWithLifecycle()
     val jrwiFromTa by jrwiViewModel.tubeArchivist.collectAsStateWithLifecycle()
     val jrwiVideoItems by jrwiViewModel.videoItems.collectAsStateWithLifecycle()
+    val jrwiKeptShows by jrwiViewModel.keptShows.collectAsStateWithLifecycle()
 
     LaunchedEffect(scope) {
         viewModel.setScope(scope)
@@ -112,7 +116,9 @@ fun DownloadsScreen(
         jrwiVideoWatch = jrwiVideoWatch,
         jrwiFromTa = if (scope == DownloadsScope.JRWI) jrwiFromTa else emptyMap(),
         jrwiVideoItems = jrwiVideoItems,
+        jrwiKeptShows = jrwiKeptShows,
         onJrwiItemClick = onJrwiItemClick,
+        onJrwiShowClick = onJrwiShowClick,
         onJrwiRemove = jrwiViewModel::remove,
         onActiveDownloadClick = { item -> onItemClick(item) },
         onReorderQueue = { itemIds -> viewModel.reorderQueue(itemIds) },
@@ -153,7 +159,10 @@ private fun DownloadsScreenLayout(
     jrwiFromTa: Map<String, JrwiTaVideo> = emptyMap(),
     /** The item kept with each JRWI video, by episode ID, for the versions label on its card. */
     jrwiVideoItems: Map<String, JrwiItem> = emptyMap(),
+    /** The shows kept with JRWI's downloads, by show ID, for their tiles' pictures. */
+    jrwiKeptShows: Map<String, JrwiKeptShow> = emptyMap(),
     onJrwiItemClick: (Long) -> Unit = {},
+    onJrwiShowClick: (String) -> Unit = {},
     onJrwiRemove: (Long) -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -306,15 +315,11 @@ private fun DownloadsScreenLayout(
                     }
                 }
                 if (byShow) {
-                    jrwiShowSections(
+                    // A tile per show, which opens its downloads in its tabs
+                    jrwiShowTiles(
                         shows = shows,
-                        onVideoClick = { item ->
-                            val fromTa = jrwiFromTa[item.id.toString()]
-                            if (fromTa != null) onJrwiItemClick(fromTa.itemId)
-                            else onAction(CollectionAction.OnItemClick(item))
-                        },
-                        onAudioClick = onJrwiItemClick,
-                        onAudioRemove = onJrwiRemove,
+                        keptShows = jrwiKeptShows,
+                        onShowClick = onJrwiShowClick,
                     )
                 } else if (jrwiDownloads.any { it.download.done }) {
                     item(key = "jrwi_downloads", span = { GridItemSpan(maxLineSpan) }) {

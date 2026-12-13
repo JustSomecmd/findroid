@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.presentation.jrwi
 
+import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.DropdownMenu
@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,15 +46,19 @@ import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiEpisodeNumber
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiShowPage
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiTaVideo
+import dev.jdtech.jellyfin.film.presentation.jrwi.pages
 import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
+import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.models.CollectionSection
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.film.components.BaseBadge
-import dev.jdtech.jellyfin.presentation.film.components.CollectionSectionHeader
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadedBadge
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
@@ -180,20 +185,47 @@ private fun JrwiDownloadListRow(
 sealed interface JrwiDownloadCard {
     val key: String
 
+    /** The JRWI item kept with it, for its show, tabs and season; null when the app hasn't one. */
+    val jrwi: JrwiItem?
+
+    /** How many bytes it takes on the phone; null when unknown. */
+    val bytes: Long?
+
     /** [jrwi] is the item kept with the video, when the app has it. */
-    data class Video(val item: FindroidItem, val jrwi: JrwiItem? = null) : JrwiDownloadCard {
+    data class Video(val item: FindroidItem, override val jrwi: JrwiItem? = null) :
+        JrwiDownloadCard {
         override val key: String
             get() = item.id.toString()
+
+        override val bytes: Long?
+            get() =
+                item.sources
+                    .filter { it.type == FindroidSourceType.LOCAL }
+                    .sumOf { it.size }
+                    .takeIf { it > 0 }
     }
 
     data class Audio(val entry: JrwiDownloadEntry) : JrwiDownloadCard {
         override val key: String
             get() = "audio:" + entry.download.itemId
+
+        override val jrwi: JrwiItem?
+            get() = entry.item
+
+        override val bytes: Long?
+            get() = entry.download.size
     }
 }
 
-/** One show's downloads, its archived videos and audio together, in episode order. */
-data class JrwiShowDownloads(val name: String, val cards: List<JrwiDownloadCard>)
+/**
+ * One show's downloads, its archived videos and audio together, in episode order. [showId] is the
+ * archiver's ID for it, from the items kept with its downloads; null when none has one.
+ */
+data class JrwiShowDownloads(
+    val name: String,
+    val cards: List<JrwiDownloadCard>,
+    val showId: String? = null,
+)
 
 /**
  * JRWI mode's downloads by show, as TubeArchivist's are by channel: the shows by name, each with
@@ -262,7 +294,10 @@ fun jrwiDownloadsByShow(
         )
     return byShow.entries
         .sortedBy { it.key.lowercase() }
-        .map { (name, cards) -> JrwiShowDownloads(name, cards.sortedWith(order).map { it.second }) }
+        .map { (name, cards) ->
+            val sorted = cards.sortedWith(order).map { it.second }
+            JrwiShowDownloads(name, sorted, sorted.firstNotNullOfOrNull { it.jrwi?.show })
+        }
 }
 
 /** The episode as far played as [watch] says, in the video's timeline. */
@@ -275,49 +310,44 @@ private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =
 
 private const val TICKS_PER_SECOND = 10_000_000.0
 
-/** The shows' sections on JRWI mode's Downloads: a heading for each, then its cards. */
-fun LazyGridScope.jrwiShowSections(
-    shows: List<JrwiShowDownloads>,
+/** A show's downloads as cards, in a grid: its videos as Jellyfin's cards, its audio as theirs. */
+fun LazyGridScope.jrwiDownloadCards(
+    cards: List<JrwiDownloadCard>,
     onVideoClick: (FindroidItem) -> Unit,
     onAudioClick: (postId: Long) -> Unit,
     onAudioRemove: (itemId: Long) -> Unit,
 ) {
-    shows.forEachIndexed { index, show ->
-        item(span = { GridItemSpan(maxLineSpan) }, key = "jrwi_show:" + show.name) {
-            CollectionSectionHeader(name = show.name, first = index == 0)
-        }
-        items(show.cards, key = { it.key }) { card ->
-            when (card) {
-                is JrwiDownloadCard.Video ->
-                    ItemCard(
-                        item = card.item,
-                        direction = Direction.HORIZONTAL,
-                        onClick = onVideoClick,
-                        modifier = Modifier.animateItem(),
-                        // The version label in the corner says it's on the phone, in yellow
-                        downloadedBadge = card.jrwi == null,
-                    ) {
-                        card.jrwi?.let { jrwi ->
-                            val video = card.item
-                            JrwiDownloadLabel(
-                                item = jrwi,
-                                videoOnPhone = video.isDownloaded(),
-                                audioOnPhone = null,
-                                duration = jrwi.video?.duration,
-                                // Over the bar for how far it was played, when it has one
-                                raised = video.runtimeTicks > 0 && video.playbackPositionTicks > 0,
-                            )
-                        }
+    items(cards, key = { it.key }) { card ->
+        when (card) {
+            is JrwiDownloadCard.Video ->
+                ItemCard(
+                    item = card.item,
+                    direction = Direction.HORIZONTAL,
+                    onClick = onVideoClick,
+                    modifier = Modifier.animateItem(),
+                    // The version label in the corner says it's on the phone, in yellow
+                    downloadedBadge = card.jrwi == null,
+                ) {
+                    card.jrwi?.let { jrwi ->
+                        val video = card.item
+                        JrwiDownloadLabel(
+                            item = jrwi,
+                            videoOnPhone = video.isDownloaded(),
+                            audioOnPhone = null,
+                            duration = jrwi.video?.duration,
+                            // Over the bar for how far it was played, when it has one
+                            raised = video.runtimeTicks > 0 && video.playbackPositionTicks > 0,
+                        )
                     }
-                is JrwiDownloadCard.Audio ->
-                    JrwiAudioDownloadCard(
-                        entry = card.entry,
-                        // On the audio, which is what's downloaded
-                        onClick = { onAudioClick(card.entry.download.audioPostId) },
-                        onRemove = { onAudioRemove(card.entry.download.itemId) },
-                        modifier = Modifier.animateItem(),
-                    )
-            }
+                }
+            is JrwiDownloadCard.Audio ->
+                JrwiAudioDownloadCard(
+                    entry = card.entry,
+                    // On the audio, which is what's downloaded
+                    onClick = { onAudioClick(card.entry.download.audioPostId) },
+                    onRemove = { onAudioRemove(card.entry.download.itemId) },
+                    modifier = Modifier.animateItem(),
+                )
         }
     }
 }
@@ -614,3 +644,145 @@ fun JrwiQueueRow(entry: JrwiDownloadEntry, onClick: () -> Unit) {
         }
     }
 }
+
+// JRWI mode's Downloads, a tile per show
+
+/**
+ * JRWI mode's Downloads as a tile per show, its picture and name with how many downloads it has and
+ * their size, so a long list of episodes doesn't fill the page. A tile opens the show's downloads,
+ * in its tabs.
+ */
+fun LazyGridScope.jrwiShowTiles(
+    shows: List<JrwiShowDownloads>,
+    keptShows: Map<String, JrwiKeptShow>,
+    onShowClick: (name: String) -> Unit,
+) {
+    items(shows, key = { "jrwi_show_tile:" + it.name }, contentType = { "jrwi_show_tile" }) { show
+        ->
+        JrwiShowDownloadTile(
+            show = show,
+            kept = show.showId?.let { keptShows[it] },
+            onClick = { onShowClick(show.name) },
+            modifier = Modifier.animateItem(),
+        )
+    }
+}
+
+@Composable
+private fun JrwiShowDownloadTile(
+    show: JrwiShowDownloads,
+    kept: JrwiKeptShow?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val keptShow = kept?.show
+    // The show's own picture fills the tile; the JRWI logo, for a show without one, is shown whole
+    val logo = keptShow != null && keptShow.poster == null && keptShow.banner == null
+    val picture = kept?.picture?.let { Uri.fromFile(it).toString() } ?: show.cards.firstPicture()
+    val bytes = show.cards.mapNotNull { it.bytes }.sum()
+    Column(modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+        AsyncImage(
+            model = picture,
+            contentDescription = null,
+            contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
+            modifier =
+                Modifier.fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .then(if (logo) Modifier.padding(MaterialTheme.spacings.medium) else Modifier),
+        )
+        Text(
+            text = show.name,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+        )
+        Text(
+            text =
+                listOfNotNull(
+                        pluralStringResource(
+                            CoreR.plurals.jrwi_downloaded_count,
+                            show.cards.size,
+                            show.cards.size,
+                        ),
+                        bytes.takeIf { it > 0 }?.let { formatBytes(it) },
+                    )
+                    .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The picture of the first download that has one, for a show not kept on the phone yet. */
+private fun List<JrwiDownloadCard>.firstPicture(): String? = firstNotNullOfOrNull { card ->
+    when (card) {
+        is JrwiDownloadCard.Audio -> card.entry.picture
+        is JrwiDownloadCard.Video -> null
+    }
+}
+
+/**
+ * A show's downloads in the pages its own page has: a page per tab, or per season of a tab with
+ * more than one, each with the downloads in it, leaving out pages with none. An item in several
+ * tabs is on each of their pages. Downloads in no page of [show] go on a last page, [otherName];
+ * without [show] (not kept on the phone yet), a page per tab the items name, or the Episodes tab
+ * for a video without an item.
+ */
+fun jrwiDownloadPages(
+    cards: List<JrwiDownloadCard>,
+    show: JrwiShow?,
+    otherName: String,
+): List<Pair<JrwiShowPage, List<JrwiDownloadCard>>> {
+    fun tabsOf(card: JrwiDownloadCard): List<String> = card.jrwi?.ownTabs ?: listOf(EPISODES_TAB)
+    fun seasonOf(card: JrwiDownloadCard): Int? =
+        card.jrwi?.season
+            ?: ((card as? JrwiDownloadCard.Video)?.item as? FindroidEpisode)
+                ?.parentIndexNumber
+                ?.takeIf { it > 0 }
+    val pages = show?.pages().orEmpty()
+    val result = mutableListOf<Pair<JrwiShowPage, List<JrwiDownloadCard>>>()
+    val placed = mutableSetOf<String>()
+    if (pages.isNotEmpty()) {
+        // An item without a season is in the tab's first
+        val firstSeason =
+            pages
+                .filter { it.season != null }
+                .groupBy { it.tab }
+                .mapValues { it.value.first().season }
+        pages.forEach { page ->
+            val onPage = cards.filter { card ->
+                page.tab in tabsOf(card) &&
+                    (page.season == null ||
+                        (seasonOf(card) ?: firstSeason[page.tab]) == page.season)
+            }
+            if (onPage.isNotEmpty()) {
+                result += page.copy(count = onPage.size) to onPage
+                onPage.forEach { placed += it.key }
+            }
+        }
+    } else {
+        cards
+            .flatMap { card -> tabsOf(card).map { it to card } }
+            .groupBy({ it.first }, { it.second })
+            .entries
+            .sortedBy { if (it.key == EPISODES_TAB) 0 else 1 }
+            .forEach { (tab, onPage) ->
+                val name = tab.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                result += JrwiShowPage(tab, name, count = onPage.size) to onPage
+                onPage.forEach { placed += it.key }
+            }
+    }
+    val rest = cards.filter { it.key !in placed }
+    if (rest.isNotEmpty()) {
+        result += JrwiShowPage(OTHER_TAB, otherName, count = rest.size) to rest
+    }
+    return result
+}
+
+private const val EPISODES_TAB = "episodes"
+private const val OTHER_TAB = "downloads_other"

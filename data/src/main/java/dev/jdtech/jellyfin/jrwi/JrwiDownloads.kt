@@ -103,6 +103,7 @@ class JrwiDownloads(context: Context) {
     private val dir = File(context.filesDir, "jrwi")
     private val cacheDir = context.cacheDir
     private val videoDir = File(dir, VIDEOS)
+    private val showsDir = File(dir, SHOWS)
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
@@ -173,6 +174,56 @@ class JrwiDownloads(context: Context) {
     }
 
     /** The episode as it was when downloaded, with its picture from the phone. */
+    /**
+     * The shows of the episodes on the phone, as kept with their downloads ([keepShow]), so JRWI's
+     * Downloads can show each by its picture and tabs without a connection.
+     */
+    fun keptShows(): List<JrwiKeptShow> {
+        val files =
+            showsDir.listFiles { file -> file.name.endsWith(SHOW_SUFFIX) } ?: return emptyList()
+        return files.mapNotNull { file ->
+            val show =
+                try {
+                    json.decodeFromString(JrwiShow.serializer(), file.readText())
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not read the kept show ${file.name}")
+                    return@mapNotNull null
+                }
+            JrwiKeptShow(show, File(showsDir, show.id + PICTURE_SUFFIX).takeIf { it.isFile })
+        }
+    }
+
+    /**
+     * Keeps [show] on the phone with its picture, fetched with [open] unless the one kept came from
+     * the same path. Blocks.
+     */
+    fun keepShow(show: JrwiShow, open: (String) -> InputStream?) {
+        showsDir.mkdirs()
+        File(showsDir, show.id + SHOW_SUFFIX)
+            .writeText(json.encodeToString(JrwiShow.serializer(), show))
+        val path = show.image ?: show.poster ?: show.banner ?: return
+        val picture = File(showsDir, show.id + PICTURE_SUFFIX)
+        val from = File(showsDir, show.id + PICTURE_FROM_SUFFIX)
+        if (picture.isFile && from.isFile && from.readText() == path) return
+        val temp = File(picture.path + ".part")
+        try {
+            val input = open(path) ?: return
+            input.use { bytes -> temp.outputStream().use { bytes.copyTo(it) } }
+            if (temp.renameTo(picture)) from.writeText(path) else temp.delete()
+        } catch (e: IOException) {
+            temp.delete()
+            Timber.w(e, "Could not keep the picture of the show ${show.id}")
+        }
+    }
+
+    /** Forgets the kept shows that none of [showIds] is. */
+    fun forgetShowsBut(showIds: Set<String>) {
+        showsDir.listFiles()?.forEach { file ->
+            val id = file.name.substringBefore('.')
+            if (id !in showIds) file.delete()
+        }
+    }
+
     fun savedItem(itemId: Long): JrwiItem? {
         val item = read(itemId, ITEM, JrwiItem.serializer()) ?: return null
         return item.copy(thumbnail = thumbnailUri(itemId) ?: item.thumbnail)
@@ -493,8 +544,15 @@ class JrwiDownloads(context: Context) {
         const val AUDIO_IMAGE = "audio_image"
         const val AUDIO_IMAGE_FROM = "audio_image_from"
         const val VIDEOS = "videos"
+        const val SHOWS = "shows"
+        const val SHOW_SUFFIX = ".json"
+        const val PICTURE_SUFFIX = ".picture"
+        const val PICTURE_FROM_SUFFIX = ".picture_from"
         const val TRANSCRIPTS = "transcripts"
         // What's kept of the post's files, which a video's download can keep without the audio
         val FILE_PARTS = listOf(FILES, FILE_DIR, PREVIEW_DIR)
     }
 }
+
+/** A show kept on the phone with its downloads, and its picture there when it was fetched. */
+data class JrwiKeptShow(val show: JrwiShow, val picture: File?)

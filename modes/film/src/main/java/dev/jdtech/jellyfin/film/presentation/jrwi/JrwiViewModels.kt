@@ -19,6 +19,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiEvent
 import dev.jdtech.jellyfin.jrwi.JrwiEventType
 import dev.jdtech.jellyfin.jrwi.JrwiFeature
 import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.jrwi.JrwiPage
 import dev.jdtech.jellyfin.jrwi.JrwiPdfSource
 import dev.jdtech.jellyfin.jrwi.JrwiPodcast
@@ -32,6 +33,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.jrwi.JrwiUpdate
+import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.models.isDownloaded
@@ -1441,7 +1443,19 @@ constructor(
     private val downloader: JrwiDownloader,
     private val jrwiProgress: JrwiProgressSync,
     private val handOvers: JrwiHandOvers,
+    private val jrwiApi: JrwiApi,
+    private val appPreferences: AppPreferences,
 ) : ViewModel() {
+    private val _keptShows = MutableStateFlow<Map<String, JrwiKeptShow>>(emptyMap())
+
+    /**
+     * The shows of the downloads, as kept on the phone, by show ID: for each show's picture and
+     * tabs on JRWI's Downloads, with or without a connection.
+     */
+    val keptShows: StateFlow<Map<String, JrwiKeptShow>> = _keptShows.asStateFlow()
+
+    private var showsJob: Job? = null
+
     // The item kept with each episode's audio, read once it's on the phone
     private val keptItems = ConcurrentHashMap<Long, JrwiItem>()
 
@@ -1491,6 +1505,13 @@ constructor(
         // Played since, in the app's players: read again for that episode
         viewModelScope.launch { jrwiProgress.changes.collect { loadWatch(it.itemId) } }
         // TubeArchivist's downloads of JRWI episodes, and hand-overs, as of now
+        // The shows again as episodes' audio comes onto the phone or leaves it
+        viewModelScope.launch {
+            downloads.downloads
+                .map { list -> list.filter { it.done }.map { it.itemId }.toSet() }
+                .distinctUntilChanged()
+                .collect { loadShows() }
+        }
         viewModelScope.launch {
             loadTubeArchivist()
             handOvers.check()
@@ -1500,6 +1521,7 @@ constructor(
         viewModelScope.launch {
             MediaChanges.changes.filterIsInstance<MediaChanges.Downloads>().collect {
                 loadTubeArchivist()
+                loadShows()
             }
         }
     }
@@ -1588,6 +1610,38 @@ constructor(
     }
 
     fun remove(itemId: Long) = downloader.remove(itemId)
+
+    /**
+     * Reads the shows kept with the downloads, then with a connection keeps each downloaded
+     * episode's show fresh from the archiver, picture and all, and forgets those with nothing left
+     * on the phone.
+     */
+    fun loadShows() {
+        if (showsJob?.isActive == true) return
+        showsJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                _keptShows.value = downloads.keptShows().associateBy { it.show.id }
+                if (appPreferences.getValue(appPreferences.offlineMode) || !jrwiApi.isConfigured) {
+                    return@launch
+                }
+                val showIds =
+                    (downloads.downloads.value.mapNotNull { downloads.savedItem(it.itemId)?.show } +
+                            downloads.savedVideos().map { it.item.show })
+                        .toSet()
+                for (showId in showIds) {
+                    try {
+                        val show = jrwiApi.getShow(showId)
+                        downloads.keepShow(show) { jrwiApi.openImage(it) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.d(e, "Could not keep the show $showId")
+                    }
+                }
+                downloads.forgetShowsBut(showIds)
+                _keptShows.value = downloads.keptShows().associateBy { it.show.id }
+            }
+    }
 
     private companion object {
         // Progress read from the archive at once
