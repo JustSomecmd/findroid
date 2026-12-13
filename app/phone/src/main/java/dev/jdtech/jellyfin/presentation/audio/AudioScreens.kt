@@ -1,5 +1,9 @@
 package dev.jdtech.jellyfin.presentation.audio
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
@@ -72,6 +76,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -397,6 +402,7 @@ fun AudioPlayerScreen(
     val player = viewModel.player
     val state by player.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    KeepPortrait()
     // Closed meanwhile, such as from its notification, the page goes too; not when it was closed
     // here for the video, which opens in its place
     var wasActive by remember { mutableStateOf(state.active) }
@@ -1821,3 +1827,22 @@ private val SLEEP_PRESETS = listOf(5, 10, 15, 30, 45, 60, 90)
 private val SLEEP_STEPS = listOf(-5, 5, 15)
 private const val TICK_MILLIS = 1000L
 private const val OPEN_SWIPE_DP = 32
+
+/** Holds the screen upright while the audio player is open, as it was before once it closes. */
+@Composable
+private fun KeepPortrait() {
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val activity = context.findActivity()
+        val before = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose { if (activity != null && before != null) activity.requestedOrientation = before }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
