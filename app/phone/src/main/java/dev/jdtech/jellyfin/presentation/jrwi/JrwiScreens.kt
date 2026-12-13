@@ -1684,7 +1684,7 @@ private fun JrwiShowHeader(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun JrwiShowTabs(tabs: List<JrwiShowPage>, selected: Int, onSelect: (Int) -> Unit) {
+private fun JrwiShowTabs(tabs: List<JrwiShowPage>, selected: Int, onSelect: (Int) -> Unit) {
     PrimaryScrollableTabRow(
         selectedTabIndex = selected,
         edgePadding = MaterialTheme.spacings.medium,

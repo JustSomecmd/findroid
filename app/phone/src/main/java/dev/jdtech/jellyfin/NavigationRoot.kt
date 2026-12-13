@@ -128,7 +128,6 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiItemScreen
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiSearchScreen
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiSettingsScreen
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowDownloadsScreen
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowScreen
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowsScreen
 import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
@@ -1004,10 +1003,6 @@ private fun TaMainPager(
                             resumedAction<FindroidItem> { item -> navigateToItem(navigator, item) },
                         onJrwiItemClick =
                             resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
-                        onJrwiShowClick =
-                            resumedAction<String> {
-                                navigator.navigate(JrwiShowDownloadsRoute(it))
-                            },
                         sides = jrwiDownloadSides,
                     )
                 else ->
@@ -1421,14 +1416,12 @@ private fun EntryProviderScope<NavKey>.mainEntries(
 private fun JrwiDownloads(
     onItemClick: (FindroidItem) -> Unit,
     onJrwiItemClick: (Long) -> Unit,
-    onJrwiShowClick: (String) -> Unit,
     sides: PagerState = rememberSidePagerState(),
 ) {
     JrwiDownloadsScreen(sides = sides, onItemClick = onJrwiItemClick) {
         DownloadsScreen(
             onItemClick = onItemClick,
             onJrwiItemClick = onJrwiItemClick,
-            onJrwiShowClick = onJrwiShowClick,
             // Apart from TubeArchivist's Downloads, which lists the others
             viewModel = hiltViewModel(key = JRWI_DOWNLOADS_KEY),
             embedded = true,
@@ -1557,16 +1550,6 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
         JrwiDownloads(
             onItemClick = resumedAction<FindroidItem> { item -> navigateToItem(navigator, item) },
             onJrwiItemClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
-            onJrwiShowClick =
-                resumedAction<String> { navigator.navigate(JrwiShowDownloadsRoute(it)) },
-        )
-    }
-    entry<JrwiShowDownloadsRoute> { key ->
-        JrwiShowDownloadsScreen(
-            showName = key.showName,
-            onItemClick = resumedAction<FindroidItem> { item -> navigateToItem(navigator, item) },
-            onJrwiItemClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
-            navigateBack = dropUnlessResumed { navigator.goBack() },
         )
     }
     entry<JrwiShowRoute> { key ->

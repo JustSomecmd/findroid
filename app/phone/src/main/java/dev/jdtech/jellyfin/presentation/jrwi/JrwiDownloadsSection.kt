@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.presentation.jrwi
 
-import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +37,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,13 +44,9 @@ import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiEpisodeNumber
-import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiShowPage
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiTaVideo
-import dev.jdtech.jellyfin.film.presentation.jrwi.pages
 import dev.jdtech.jellyfin.jrwi.JrwiItem
-import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
-import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.models.CollectionSection
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
@@ -644,145 +638,3 @@ fun JrwiQueueRow(entry: JrwiDownloadEntry, onClick: () -> Unit) {
         }
     }
 }
-
-// JRWI mode's Downloads, a tile per show
-
-/**
- * JRWI mode's Downloads as a tile per show, its picture and name with how many downloads it has and
- * their size, so a long list of episodes doesn't fill the page. A tile opens the show's downloads,
- * in its tabs.
- */
-fun LazyGridScope.jrwiShowTiles(
-    shows: List<JrwiShowDownloads>,
-    keptShows: Map<String, JrwiKeptShow>,
-    onShowClick: (name: String) -> Unit,
-) {
-    items(shows, key = { "jrwi_show_tile:" + it.name }, contentType = { "jrwi_show_tile" }) { show
-        ->
-        JrwiShowDownloadTile(
-            show = show,
-            kept = show.showId?.let { keptShows[it] },
-            onClick = { onShowClick(show.name) },
-            modifier = Modifier.animateItem(),
-        )
-    }
-}
-
-@Composable
-private fun JrwiShowDownloadTile(
-    show: JrwiShowDownloads,
-    kept: JrwiKeptShow?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val keptShow = kept?.show
-    // The show's own picture fills the tile; the JRWI logo, for a show without one, is shown whole
-    val logo = keptShow != null && keptShow.poster == null && keptShow.banner == null
-    val picture = kept?.picture?.let { Uri.fromFile(it).toString() } ?: show.cards.firstPicture()
-    val bytes = show.cards.mapNotNull { it.bytes }.sum()
-    Column(modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
-        AsyncImage(
-            model = picture,
-            contentDescription = null,
-            contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .then(if (logo) Modifier.padding(MaterialTheme.spacings.medium) else Modifier),
-        )
-        Text(
-            text = show.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-        )
-        Text(
-            text =
-                listOfNotNull(
-                        pluralStringResource(
-                            CoreR.plurals.jrwi_downloaded_count,
-                            show.cards.size,
-                            show.cards.size,
-                        ),
-                        bytes.takeIf { it > 0 }?.let { formatBytes(it) },
-                    )
-                    .joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** The picture of the first download that has one, for a show not kept on the phone yet. */
-private fun List<JrwiDownloadCard>.firstPicture(): String? = firstNotNullOfOrNull { card ->
-    when (card) {
-        is JrwiDownloadCard.Audio -> card.entry.picture
-        is JrwiDownloadCard.Video -> null
-    }
-}
-
-/**
- * A show's downloads in the pages its own page has: a page per tab, or per season of a tab with
- * more than one, each with the downloads in it, leaving out pages with none. An item in several
- * tabs is on each of their pages. Downloads in no page of [show] go on a last page, [otherName];
- * without [show] (not kept on the phone yet), a page per tab the items name, or the Episodes tab
- * for a video without an item.
- */
-fun jrwiDownloadPages(
-    cards: List<JrwiDownloadCard>,
-    show: JrwiShow?,
-    otherName: String,
-): List<Pair<JrwiShowPage, List<JrwiDownloadCard>>> {
-    fun tabsOf(card: JrwiDownloadCard): List<String> = card.jrwi?.ownTabs ?: listOf(EPISODES_TAB)
-    fun seasonOf(card: JrwiDownloadCard): Int? =
-        card.jrwi?.season
-            ?: ((card as? JrwiDownloadCard.Video)?.item as? FindroidEpisode)
-                ?.parentIndexNumber
-                ?.takeIf { it > 0 }
-    val pages = show?.pages().orEmpty()
-    val result = mutableListOf<Pair<JrwiShowPage, List<JrwiDownloadCard>>>()
-    val placed = mutableSetOf<String>()
-    if (pages.isNotEmpty()) {
-        // An item without a season is in the tab's first
-        val firstSeason =
-            pages
-                .filter { it.season != null }
-                .groupBy { it.tab }
-                .mapValues { it.value.first().season }
-        pages.forEach { page ->
-            val onPage = cards.filter { card ->
-                page.tab in tabsOf(card) &&
-                    (page.season == null ||
-                        (seasonOf(card) ?: firstSeason[page.tab]) == page.season)
-            }
-            if (onPage.isNotEmpty()) {
-                result += page.copy(count = onPage.size) to onPage
-                onPage.forEach { placed += it.key }
-            }
-        }
-    } else {
-        cards
-            .flatMap { card -> tabsOf(card).map { it to card } }
-            .groupBy({ it.first }, { it.second })
-            .entries
-            .sortedBy { if (it.key == EPISODES_TAB) 0 else 1 }
-            .forEach { (tab, onPage) ->
-                val name = tab.replace('_', ' ').replaceFirstChar { it.uppercase() }
-                result += JrwiShowPage(tab, name, count = onPage.size) to onPage
-                onPage.forEach { placed += it.key }
-            }
-    }
-    val rest = cards.filter { it.key !in placed }
-    if (rest.isNotEmpty()) {
-        result += JrwiShowPage(OTHER_TAB, otherName, count = rest.size) to rest
-    }
-    return result
-}
-
-private const val EPISODES_TAB = "episodes"
-private const val OTHER_TAB = "downloads_other"

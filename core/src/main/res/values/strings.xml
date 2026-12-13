@@ -556,8 +556,9 @@
     <string name="jrwi_not_saved">Not kept on this phone</string>
     <string name="jrwi_downloads">JRWI audio</string>
     <string name="jrwi_downloads_other">Other posts</string>
-    <string name="jrwi_downloads_other_tab">Other</string>
-    <plurals name="jrwi_downloaded_count">
+    <string name="section_expanded">Open</string>
+    <string name="section_folded">Folded</string>
+    <plurals name="downloaded_count">
         <item quantity="one">%d download</item>
         <item quantity="other">%d downloads</item>
     </plurals>

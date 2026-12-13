@@ -89,9 +89,6 @@ data class CollectionRoute(val collectionId: String, val collectionName: String)
 
 @Serializable data class JrwiShowRoute(val showId: String) : NavKey
 
-/** One JRWI show's downloads, by its name on JRWI's Downloads. */
-@Serializable data class JrwiShowDownloadsRoute(val showName: String) : NavKey
-
 /** With [playVideo], as from the audio player, the page plays the video once it's in. */
 @Serializable data class JrwiItemRoute(val postId: Long, val playVideo: Boolean = false) : NavKey
 
