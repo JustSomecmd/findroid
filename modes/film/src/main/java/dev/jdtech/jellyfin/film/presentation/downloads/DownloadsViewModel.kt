@@ -18,6 +18,7 @@ import dev.jdtech.jellyfin.models.isDownloading
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.utils.DownloadInfo
 import dev.jdtech.jellyfin.utils.DownloadStatus
 import dev.jdtech.jellyfin.utils.Downloader
@@ -28,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -62,7 +64,16 @@ constructor(
     private val appPreferences: AppPreferences,
     private val downloader: Downloader,
     private val jrwiDownloads: JrwiDownloads,
+    private val taOfflineStore: TaOfflineStore,
 ) : ViewModel() {
+    private val _channelBanners = MutableStateFlow<Map<Int, String>>(emptyMap())
+
+    /**
+     * TubeArchivist's banner of each section's channel, by section ID, from the details kept with
+     * its downloaded videos: a path on the TubeArchivist server.
+     */
+    val channelBanners: StateFlow<Map<Int, String>> = _channelBanners.asStateFlow()
+
     private val _state = MutableStateFlow(CollectionState())
     val state = _state.asStateFlow()
 
@@ -173,6 +184,22 @@ constructor(
                 }
 
                 _state.emit(_state.value.copy(isLoading = false, sections = sections))
+                _channelBanners.value =
+                    withContext(Dispatchers.IO) {
+                        sections
+                            .mapNotNull { section ->
+                                section.items
+                                    .firstNotNullOfOrNull { item ->
+                                        taOfflineStore
+                                            .videoIdForItem(item.id)
+                                            ?.let { taOfflineStore.savedVideo(it) }
+                                            ?.channel
+                                            ?.bannerUrl
+                                    }
+                                    ?.let { section.id to it }
+                            }
+                            .toMap()
+                    }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

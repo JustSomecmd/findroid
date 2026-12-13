@@ -83,6 +83,7 @@ import dev.jdtech.jellyfin.presentation.tube.LocalTubeArchivistMode
 import dev.jdtech.jellyfin.presentation.tube.alwaysShownTopAppBarColors
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
+import dev.jdtech.jellyfin.presentation.tube.taUrl
 import dev.jdtech.jellyfin.utils.DownloadStatus
 import java.util.UUID
 
@@ -113,6 +114,7 @@ fun DownloadsScreen(
     val jrwiFromTa by jrwiViewModel.tubeArchivist.collectAsStateWithLifecycle()
     val jrwiVideoItems by jrwiViewModel.videoItems.collectAsStateWithLifecycle()
     val jrwiKeptShows by jrwiViewModel.keptShows.collectAsStateWithLifecycle()
+    val channelBanners by viewModel.channelBanners.collectAsStateWithLifecycle()
 
     LaunchedEffect(scope) {
         viewModel.setScope(scope)
@@ -132,6 +134,7 @@ fun DownloadsScreen(
         jrwiFromTa = if (scope == DownloadsScope.JRWI) jrwiFromTa else emptyMap(),
         jrwiVideoItems = jrwiVideoItems,
         jrwiKeptShows = jrwiKeptShows,
+        channelBanners = channelBanners,
         onJrwiItemClick = onJrwiItemClick,
         onJrwiRemove = jrwiViewModel::remove,
         onActiveDownloadClick = { item -> onItemClick(item) },
@@ -175,6 +178,8 @@ private fun DownloadsScreenLayout(
     jrwiVideoItems: Map<String, JrwiItem> = emptyMap(),
     /** The shows kept with JRWI's downloads, by show ID, for their tiles' pictures. */
     jrwiKeptShows: Map<String, JrwiKeptShow> = emptyMap(),
+    /** TubeArchivist's banner of each section's channel, by section ID. */
+    channelBanners: Map<Int, String> = emptyMap(),
     onJrwiItemClick: (Long) -> Unit = {},
     onJrwiRemove: (Long) -> Unit = {},
 ) {
@@ -424,8 +429,13 @@ private fun DownloadsScreenLayout(
                                     canExpand = section.items.size > rowSize,
                                     first = index == 0,
                                     onToggle = { toggle(key) },
-                                    // The channel's banner, as Jellyfin has it from TubeArchivist
-                                    banner = section.items.firstNotNullOfOrNull { it.showBanner() },
+                                    // The channel's banner from TubeArchivist, else Jellyfin's
+                                    // backdrop of it
+                                    banner =
+                                        channelBanners[section.id]?.let { taUrl(it) }
+                                            ?: section.items.firstNotNullOfOrNull {
+                                                it.showBanner()
+                                            },
                                 )
                             }
                             items(
