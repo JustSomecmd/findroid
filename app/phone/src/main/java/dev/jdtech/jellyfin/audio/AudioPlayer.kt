@@ -846,8 +846,10 @@ constructor(
             val known = nextJrwi?.takeIf { it.first == item.id }
             val next = if (known != null) known.second else showNext.after(item, video = false)
             val audio = next?.audio ?: return@launch
-            val state = _state.value
-            if (state.jrwiItem?.id != item.id || (!now && !state.ended)) return@launch
+            // Asked of the player itself: at the end of an episode this runs before the state
+            // says it ended (on the main thread at once, when the next one is already known)
+            val ended = exo?.playbackState == Player.STATE_ENDED
+            if (_state.value.jrwiItem?.id != item.id || (!now && !ended)) return@launch
             loadJrwi(audio.postId, fromStart = false, startAt = null)
         }
     }
