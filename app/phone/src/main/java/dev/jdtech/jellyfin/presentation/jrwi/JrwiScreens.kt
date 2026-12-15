@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +26,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -51,6 +54,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -97,7 +101,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -109,11 +115,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -124,10 +132,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -140,7 +150,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderAction
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderEvent
@@ -173,6 +188,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiTranscriptsCheck
 import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.jrwi.asPostFile
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
+import dev.jdtech.jellyfin.presentation.audio.averageColor
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
 import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
@@ -187,6 +203,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.fullDate
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
+import dev.jdtech.jellyfin.presentation.tube.relativeDate
 import dev.jdtech.jellyfin.presentation.tube.rememberSeparateRowScroll
 import dev.jdtech.jellyfin.presentation.tube.serverSideShown
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
@@ -198,14 +215,17 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Address of the JRWI archiver, for the images it serves. */
 val LocalJrwiBaseUrl = staticCompositionLocalOf<String?> { null }
@@ -1199,22 +1219,32 @@ fun JrwiShowsScreen(
                 onRefresh = { viewModel.load(force = true) },
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
             ) {
+                // Each show's colour, from its picture, kept while the page is
+                val showColors = remember { mutableStateMapOf<String, Color>() }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(160.dp),
-                    contentPadding = PaddingValues(MaterialTheme.spacings.medium),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
-                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
+                    columns = GridCells.Adaptive(JRWI_SPREAD_MIN_WIDTH),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     state.error?.let { error ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(text = error, color = MaterialTheme.colorScheme.error)
+                            Text(
+                                text = error,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(MaterialTheme.spacings.medium),
+                            )
                         }
                     }
-                    items(state.shows, key = { it.id }, contentType = { "show" }) { show ->
-                        JrwiShowCard(
+                    itemsIndexed(
+                        state.shows,
+                        key = { _, show -> show.id },
+                        contentType = { _, _ -> "show" },
+                    ) { index, show ->
+                        JrwiShowSpread(
                             show = show,
+                            number = index + 1,
                             picture = state.showPictures[show.id],
+                            pictureOnLeft = index % 2 == 1,
+                            colors = showColors,
                             onClick = { onShowClick(show.id) },
                         )
                     }
@@ -1397,24 +1427,60 @@ private fun JrwiContinueCard(entry: JrwiContinue, onClick: () -> Unit, modifier:
 }
 
 /**
- * A show's tile, with the show's picture, or the JRWI logo for a show without one of its own.
- * [picture] stands in on archivers older than 0.6.0, which give neither.
+ * A show as a band across the page in its own colour, taken from its picture: the picture large and
+ * tilted at one side, running off the edge, and at the other its number, its name and how many
+ * posts it has and when its newest came. The sides swap from one show to the next, the text set
+ * towards the outer edge. The text keeps to its own side, so the picture never runs under it.
+ * [picture] stands in on archivers older than 0.6.0, which give neither of the show's own.
  */
 @Composable
-private fun JrwiShowCard(show: JrwiShow, picture: String?, onClick: () -> Unit) {
+private fun JrwiShowSpread(
+    show: JrwiShow,
+    number: Int,
+    picture: String?,
+    pictureOnLeft: Boolean,
+    colors: MutableMap<String, Color>,
+    onClick: () -> Unit,
+) {
     val ownPicture = show.poster ?: show.banner
+    val path = show.image ?: ownPicture ?: picture
     // The logo is shown whole, as the web app does
     val logo = ownPicture == null && show.image != null
-    Column(modifier = Modifier.clip(JrwiShape).clickable(onClick = onClick)) {
+    val found = rememberShowColor(path?.takeIf { !logo }, show.id, colors)
+    val background by
+        animateColorAsState(
+            found?.let { spreadBackground(it) } ?: JrwiPurple.Card,
+            label = "show colour",
+        )
+    val highlight by
+        animateColorAsState(
+            found?.let { spreadHighlight(it) } ?: JrwiPurple.Accent,
+            label = "show highlight",
+        )
+    val textAlign = if (pictureOnLeft) TextAlign.End else TextAlign.Start
+    BoxWithConstraints(
+        modifier =
+            Modifier.fillMaxWidth()
+                .height(JRWI_SPREAD_HEIGHT)
+                .clipToBounds()
+                .background(background)
+                .clickable(onClick = onClick)
+    ) {
+        val pictureWidth = maxWidth * SPREAD_PICTURE_SHARE
+        // The picture, past the outer edge and tilted away from the text
         Box(
             modifier =
-                Modifier.fillMaxWidth()
+                Modifier.align(if (pictureOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                    .offset(x = if (pictureOnLeft) -SPREAD_BLEED else SPREAD_BLEED)
+                    .width(pictureWidth)
                     .aspectRatio(16f / 9f)
+                    .graphicsLayer { rotationZ = if (pictureOnLeft) -SPREAD_TILT else SPREAD_TILT }
+                    .shadow(12.dp, JrwiShape)
                     .clip(JrwiShape)
                     .background(JrwiColors.Picture)
         ) {
             JrwiImage(
-                path = show.image ?: ownPicture ?: picture,
+                path = path,
                 contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
                 modifier =
                     Modifier.fillMaxSize()
@@ -1423,21 +1489,136 @@ private fun JrwiShowCard(show: JrwiShow, picture: String?, onClick: () -> Unit) 
                         ),
             )
         }
-        Text(
-            text = show.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-        )
-        Text(
-            text =
-                pluralStringResource(CoreR.plurals.jrwi_item_count, show.itemCount, show.itemCount),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // The text, in the rest of the width with a gap before the picture
+        Column(
+            horizontalAlignment = if (pictureOnLeft) Alignment.End else Alignment.Start,
+            modifier =
+                Modifier.align(if (pictureOnLeft) Alignment.CenterEnd else Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(maxWidth - pictureWidth + SPREAD_BLEED - SPREAD_GAP)
+                    .padding(
+                        start = if (pictureOnLeft) 0.dp else SPREAD_EDGE,
+                        end = if (pictureOnLeft) SPREAD_EDGE else 0.dp,
+                        top = 18.dp,
+                        bottom = 16.dp,
+                    ),
+        ) {
+            Text(
+                text = number.toString().padStart(2, '0'),
+                style =
+                    MaterialTheme.typography.displaySmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                color = highlight,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            Text(
+                text = show.name,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                textAlign = textAlign,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text =
+                    pluralStringResource(
+                            CoreR.plurals.jrwi_item_count,
+                            show.itemCount,
+                            show.itemCount,
+                        )
+                        .uppercase(),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = highlight,
+                textAlign = textAlign,
+                maxLines = 1,
+            )
+            relativeDate(show.latest)?.let {
+                Text(
+                    text = stringResource(CoreR.string.jrwi_show_newest, it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.75f),
+                    textAlign = textAlign,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
+
+/**
+ * The colour of the picture at [path], kept in [cache] under [key] so it's found once, or null
+ * until it has been, and for a show without a picture of its own.
+ */
+@Composable
+private fun rememberShowColor(
+    path: String?,
+    key: String,
+    cache: MutableMap<String, Color>,
+): Color? {
+    val context = LocalContext.current
+    val url = jrwiUrl(path)
+    val color by
+        produceState(cache[key], url) {
+            if (url == null || cache[key] != null) return@produceState
+            val found =
+                withContext(Dispatchers.IO) {
+                    try {
+                        val request =
+                            ImageRequest.Builder(context)
+                                .data(url)
+                                .size(SHOW_COLOR_SAMPLE)
+                                .allowHardware(false)
+                                .build()
+                        (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
+                            ?.image
+                            ?.let { averageColor(it.toBitmap()) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            if (found != null) {
+                cache[key] = found
+                value = found
+            }
+        }
+    return color
+}
+
+// The band: the picture's hue, deep enough for white text on it
+private fun spreadBackground(color: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceIn(0.35f, 0.75f)
+    hsv[2] = 0.32f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+// The number and the count: the same hue, light
+private fun spreadHighlight(color: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceIn(0.25f, 0.5f)
+    hsv[2] = 1f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+// A spread's height, the narrowest it gets before two sit side by side, and its picture's share
+// of the width, how far it runs off the edge, its tilt in degrees, the gap between it and the text
+// and the text's margin from the edge
+private val JRWI_SPREAD_HEIGHT = 208.dp
+private val JRWI_SPREAD_MIN_WIDTH = 360.dp
+private const val SPREAD_PICTURE_SHARE = 0.6f
+private val SPREAD_BLEED = 28.dp
+private const val SPREAD_TILT = 3f
+private val SPREAD_GAP = 14.dp
+private val SPREAD_EDGE = 18.dp
+private const val SHOW_COLOR_SAMPLE = 64
 
 /**
  * An item's picture with its length, and whether it has a video, audio or both, each drawn yellow

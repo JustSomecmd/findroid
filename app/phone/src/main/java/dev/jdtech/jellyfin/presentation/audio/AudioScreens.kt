@@ -1172,7 +1172,7 @@ private fun rememberArtworkColor(path: String?): Color? {
 }
 
 // The average of the picture's pixels, a little more saturated, as averages come out grey
-private fun averageColor(bitmap: Bitmap): Color? {
+internal fun averageColor(bitmap: Bitmap): Color? {
     val small = Bitmap.createScaledBitmap(bitmap, 8, 8, true)
     var r = 0L
     var g = 0L
