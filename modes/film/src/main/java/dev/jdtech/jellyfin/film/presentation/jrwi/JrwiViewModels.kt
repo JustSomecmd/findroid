@@ -1118,15 +1118,18 @@ constructor(
     private var episodeJob: Job? = null
 
     /**
-     * Looks up Jellyfin's episode of an archived video, for its download. The video downloads
-     * through Jellyfin like its other downloads; YouTube-only videos download through
-     * TubeArchivist.
+     * Looks up Jellyfin's episode of the video, for its download, which goes through Jellyfin like
+     * its other downloads: the archived video, or for one on YouTube only TubeArchivist's copy of
+     * it, which is kept with the episode as a download made on TubeArchivist's side is.
      */
     private fun lookUpEpisode(item: JrwiItem) {
-        if (item.video?.isYoutube != false) return
+        val video = item.video ?: return
         if (_state.value.jellyfinEpisode != null || episodeJob?.isActive == true) return
+        val youtubeId = video.youtubeId?.takeIf { video.isYoutube }
         episodeJob = viewModelScope.launch {
-            val episodeId = episodeIdOf(item) ?: return@launch
+            val episodeId =
+                (if (youtubeId != null) youtubeEpisodeId(item, youtubeId) else episodeIdOf(item))
+                    ?: return@launch
             val episode =
                 try {
                     repository.getEpisode(episodeId)
@@ -1135,9 +1138,36 @@ constructor(
                 } catch (e: Exception) {
                     null
                 }
-            _state.update { it.copy(episodeId = episodeId, jellyfinEpisode = episode) }
+            _state.update {
+                // The episode ID stays the archived video's, which the player and progress use
+                if (youtubeId != null) it.copy(jellyfinEpisode = episode)
+                else it.copy(episodeId = episodeId, jellyfinEpisode = episode)
+            }
             // A download made elsewhere, such as on the Jellyfin episode's page, gets it too
-            if (episode?.isDownloaded() == true) jrwiDownloads.saveVideo(item, episodeId.toString())
+            if (episode?.isDownloaded() == true) keepVideoAs(item, episodeId, youtubeId, null)
+        }
+    }
+
+    /**
+     * Keeps the episode [item] with the download of Jellyfin's [episodeId]: the archived video, or
+     * TubeArchivist's copy of the YouTube video [youtubeId], listed under the episode's show.
+     */
+    private fun keepVideoAs(
+        item: JrwiItem,
+        episodeId: UUID,
+        youtubeId: String?,
+        withFiles: Boolean?,
+    ) {
+        if (youtubeId == null) {
+            jrwiDownloads.saveVideo(item, episodeId.toString(), withFiles)
+        } else {
+            jrwiDownloads.saveVideo(
+                item = item,
+                episodeId = episodeId.toString(),
+                withFiles = withFiles,
+                youtubeId = youtubeId,
+                showName = _state.value.show?.takeIf { it.id == item.show }?.name,
+            )
         }
     }
 
@@ -1209,8 +1239,16 @@ constructor(
     fun keepVideo(withFiles: Boolean? = null) {
         val state = _state.value
         val item = state.item ?: return
-        val episodeId = state.episodeId ?: return
-        jrwiDownloads.saveVideo(item, episodeId.toString(), withFiles)
+        val video = item.video ?: return
+        val youtubeId = video.youtubeId?.takeIf { video.isYoutube }
+        val episodeId =
+            (if (youtubeId != null) {
+                youtubeEpisode?.takeIf { it.first == youtubeId }?.second
+                    ?: state.jellyfinEpisode?.id
+            } else {
+                state.episodeId
+            }) ?: return
+        keepVideoAs(item, episodeId, youtubeId, withFiles)
         // With its transcript too, to follow along without a connection
         if (jrwiDownloads.videoKeepsFiles(item.id) || item.transcript) {
             jrwiDownloader.keepFilesForVideo(item.id)
