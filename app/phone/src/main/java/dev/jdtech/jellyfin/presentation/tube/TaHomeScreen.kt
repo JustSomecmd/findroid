@@ -578,10 +578,7 @@ private fun TaDayHeader(day: TaLatestDay, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * A video as a row: its thumbnail on the left, its title and channel beside it, and a dot in the
- * accent while it isn't watched yet.
- */
+/** A video as a row: its thumbnail on the left, and its title and channel beside it. */
 @Composable
 private fun TaVideoRow(video: TaVideo, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -605,15 +602,6 @@ private fun TaVideoRow(video: TaVideo, onClick: () -> Unit, modifier: Modifier =
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        if (video.player?.watched != true) {
-            Box(
-                modifier =
-                    Modifier.padding(start = MaterialTheme.spacings.small, top = 6.dp, end = 4.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
             )
         }
     }
