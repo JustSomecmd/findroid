@@ -2256,7 +2256,9 @@ private fun JrwiPageDownloadDialog(
         if (video && context.getExternalFilesDirs(null).size > 1) storageFor = withFiles
         else onDownload(video, withFiles, 0)
     }
-    val count = if (video) download.videoCount else download.audioCount
+    // Every episode comes, those without the version picked in their other one
+    val count = download.items.size
+    val other = count - (if (video) download.videoCount else download.audioCount)
     AlertDialog(
         title = {
             Text(pluralStringResource(CoreR.plurals.jrwi_download_page_title, count, count))
@@ -2290,6 +2292,17 @@ private fun JrwiPageDownloadDialog(
                             )
                         }
                     }
+                }
+                if (other > 0) {
+                    Text(
+                        pluralStringResource(
+                            if (video) CoreR.plurals.jrwi_download_page_as_audio
+                            else CoreR.plurals.jrwi_download_page_as_video,
+                            other,
+                            other,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Text(stringResource(CoreR.string.jrwi_download_page_files_text))
             }

@@ -651,8 +651,10 @@ fun JrwiShow.pages(): List<JrwiShowPage> = tabs.flatMap { tab ->
 }
 
 /**
- * A page of a show about to be downloaded whole, such as a season: its [items], oldest first, and
- * how many have audio and an archived video, for the pop-up to offer the version.
+ * A page of a show about to be downloaded whole, such as a season: its [items] with audio or a
+ * video, oldest first, and how many have audio and a video (archived, or TubeArchivist's copy of a
+ * YouTube video), for the pop-up to offer the version. An episode without the version picked comes
+ * in its other one.
  */
 data class JrwiPageDownload(
     val page: JrwiShowPage,
@@ -669,7 +671,7 @@ sealed interface JrwiPageDownloadResult {
     /** Every episode was on the phone or downloading already. */
     data object AllThere : JrwiPageDownloadResult
 
-    /** The page has neither audio nor archived videos. */
+    /** The page has neither audio nor videos. */
     data object NothingToDownload : JrwiPageDownloadResult
 
     /** It stopped, after [added] were queued: no room left, say. */
@@ -687,6 +689,9 @@ constructor(
     private val jrwiDownloader: JrwiDownloader,
     private val repository: JellyfinRepository,
     private val downloader: Downloader,
+    private val taApi: TaApi,
+    private val taJellyfinLookup: TaJellyfinLookup,
+    private val taOfflineStore: TaOfflineStore,
 ) : ViewModel() {
     private val _show = MutableStateFlow<JrwiShow?>(null)
     val show = _show.asStateFlow()
@@ -786,9 +791,13 @@ constructor(
                     items += result.items
                     if (!result.hasMore) break
                 }
-                val unique = items.distinctBy { it.id }.filter { !it.locked }
+                // Posts without audio or a video, such as notes tagged as episodes, are left out
+                val unique =
+                    items
+                        .distinctBy { it.id }
+                        .filter { !it.locked && (it.audio != null || it.video != null) }
                 val audio = unique.count { it.audio != null }
-                val video = unique.count { it.video?.isYoutube == false }
+                val video = unique.count { it.video != null }
                 if (audio == 0 && video == 0) {
                     _downloadResults.send(JrwiPageDownloadResult.NothingToDownload)
                 } else {
@@ -811,10 +820,11 @@ constructor(
     }
 
     /**
-     * Puts every episode of the page in the download queue: its audio, or with [video] its archived
-     * video through Jellyfin to the storage [storageIndex], each with its post's files when
-     * [withFiles], as an episode's own download button does. Those on the phone or on their way
-     * already are left as they are.
+     * Puts every episode of the page in the download queue: its audio, or with [video] its video
+     * through Jellyfin to the storage [storageIndex] (the archived video, or TubeArchivist's copy
+     * of one on YouTube), each with its post's files when [withFiles], as an episode's own download
+     * button does. An episode without the version picked comes in its other one. Those on the phone
+     * or on their way already are left as they are.
      */
     fun download(video: Boolean, withFiles: Boolean, storageIndex: Int = 0) {
         val download = _pageDownload.value ?: return
@@ -822,9 +832,19 @@ constructor(
         _queueing.value = download.page.key
         viewModelScope.launch {
             try {
+                val items = download.items
+                val asVideo = items.filter { it.video != null && (video || it.audio == null) }
+                val asAudio = items.filter { it.audio != null && it !in asVideo }
+                val audioAdded = queueAudio(asAudio, withFiles)
+                val videos = queueVideos(asVideo, withFiles, storageIndex)
+                val added = audioAdded + videos.added
                 val result =
-                    if (video) queueVideos(download.items, withFiles, storageIndex)
-                    else queueAudio(download.items, withFiles)
+                    when {
+                        videos.error != null -> JrwiPageDownloadResult.Failed(videos.error, added)
+                        added > 0 || videos.missing > 0 ->
+                            JrwiPageDownloadResult.Added(added, videos.missing)
+                        else -> JrwiPageDownloadResult.AllThere
+                    }
                 _downloadResults.send(result)
             } finally {
                 _queueing.value = null
@@ -832,32 +852,35 @@ constructor(
         }
     }
 
-    private fun queueAudio(items: List<JrwiItem>, withFiles: Boolean): JrwiPageDownloadResult {
+    /** Queues each item's audio; returns how many went in the queue. */
+    private fun queueAudio(items: List<JrwiItem>, withFiles: Boolean): Int {
         var added = 0
-        items
-            .filter { it.audio != null }
-            .forEach { item ->
-                val existing = jrwiDownloads.get(item.id)
-                // On the phone or on its way; a failed one is tried again
-                if (existing != null && !existing.failed) return@forEach
-                // The page's show, unless the post is from another show
-                val showName = _show.value?.takeIf { it.id == item.show }?.name
-                jrwiDownloader.download(item, withFiles, showName)
-                added++
-            }
-        return if (added == 0) JrwiPageDownloadResult.AllThere
-        else JrwiPageDownloadResult.Added(added, 0)
+        items.forEach { item ->
+            val existing = jrwiDownloads.get(item.id)
+            // On the phone or on its way; a failed one is tried again
+            if (existing != null && !existing.failed) return@forEach
+            // The page's show, unless the post is from another show
+            val showName = _show.value?.takeIf { it.id == item.show }?.name
+            jrwiDownloader.download(item, withFiles, showName)
+            added++
+        }
+        return added
     }
+
+    /** How queueing the videos went: [missing] weren't found in Jellyfin; [error] stopped it. */
+    private class VideosQueued(val added: Int, val missing: Int, val error: UiText? = null)
 
     private suspend fun queueVideos(
         items: List<JrwiItem>,
         withFiles: Boolean,
         storageIndex: Int,
-    ): JrwiPageDownloadResult {
+    ): VideosQueued {
         var added = 0
         var missing = 0
-        for (item in items.filter { it.video?.isYoutube == false }) {
-            val episodeId = jrwiProgress.episodeId(item)
+        for (item in items) {
+            val youtubeId = item.video?.takeIf { it.isYoutube }?.youtubeId
+            val episodeId =
+                if (youtubeId != null) youtubeEpisodeId(youtubeId) else jrwiProgress.episodeId(item)
             val episode = episodeId?.let {
                 try {
                     repository.getEpisode(it)
@@ -883,20 +906,53 @@ constructor(
                 } catch (_: Exception) {
                     item
                 }
-            jrwiDownloads.saveVideo(full, episodeId.toString(), withFiles)
+            if (youtubeId == null) {
+                jrwiDownloads.saveVideo(full, episodeId.toString(), withFiles)
+            } else {
+                // TubeArchivist's copy, kept with the episode and listed under its show
+                jrwiDownloads.saveVideo(
+                    item = full,
+                    episodeId = episodeId.toString(),
+                    withFiles = withFiles,
+                    youtubeId = youtubeId,
+                    showName = _show.value?.takeIf { it.id == item.show }?.name,
+                )
+            }
             if (jrwiDownloads.videoKeepsFiles(item.id) || full.transcript) {
                 jrwiDownloader.keepFilesForVideo(item.id)
             }
             val error = downloader.downloadItem(episode, source.id, storageIndex)
             if (error != null) {
                 jrwiDownloads.deleteVideo(item.id)
-                return JrwiPageDownloadResult.Failed(error, added)
+                return VideosQueued(added, missing, error)
             }
             added++
         }
-        return when {
-            added > 0 || missing > 0 -> JrwiPageDownloadResult.Added(added, missing)
-            else -> JrwiPageDownloadResult.AllThere
+        return VideosQueued(added, missing)
+    }
+
+    /** TubeArchivist's copy in Jellyfin of the YouTube video [youtubeId], if it has one. */
+    private suspend fun youtubeEpisodeId(youtubeId: String): UUID? {
+        taOfflineStore
+            .load(youtubeId)
+            ?.itemId
+            ?.let { id -> runCatching { UUID.fromString(id) }.getOrNull() }
+            ?.let {
+                return it
+            }
+        return try {
+            val video = taApi.getVideo(youtubeId)
+            taJellyfinLookup.findEpisodeId(
+                videoId = youtubeId,
+                title = video.title,
+                channelId = video.channel?.id,
+                channelName = video.channel?.name,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.d(e, "TubeArchivist's copy of $youtubeId could not be found")
+            null
         }
     }
 

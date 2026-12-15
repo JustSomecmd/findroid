@@ -96,4 +96,12 @@
         <item quantity="one">%1$d channel</item>
         <item quantity="other">%1$d channels</item>
     </plurals>
+    <plurals name="jrwi_download_page_as_audio">
+        <item quantity="one">%1$d episode has no video, so it comes as audio.</item>
+        <item quantity="other">%1$d episodes have no video, so they come as audio.</item>
+    </plurals>
+    <plurals name="jrwi_download_page_as_video">
+        <item quantity="one">%1$d episode has no audio, so it comes as video.</item>
+        <item quantity="other">%1$d episodes have no audio, so they come as video.</item>
+    </plurals>
 </resources>
