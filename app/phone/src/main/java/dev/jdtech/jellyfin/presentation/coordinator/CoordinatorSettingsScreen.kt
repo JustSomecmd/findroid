@@ -53,11 +53,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.account.SharedGroup
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsState
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsViewModel
+import dev.jdtech.jellyfin.film.presentation.coordinator.OfferedServer
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 
@@ -82,6 +84,10 @@ fun CoordinatorSettingsScreen(
                 CoordinatorSettingsViewModel.SAVED -> CoreR.string.coordinator_saved
                 CoordinatorSettingsViewModel.NO_DISTRIBUTOR -> CoreR.string.coordinator_push_none
                 CoordinatorSettingsViewModel.TEST_SENT -> CoreR.string.coordinator_push_test_sent
+                CoordinatorSettingsViewModel.SERVER_TA_FILLED ->
+                    CoreR.string.coordinator_server_ta_filled
+                CoordinatorSettingsViewModel.SERVER_ARCHIVER_FILLED ->
+                    CoreR.string.coordinator_server_archiver_filled
                 else -> null
             }
         text?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -231,6 +237,13 @@ fun CoordinatorSettingsScreen(
                     onDisable = viewModel::disablePush,
                     onTest = viewModel::testPush,
                 )
+                ServersSection(state = state, onUse = viewModel::useServer)
+                AccountSection(
+                    state = state,
+                    onDeviceOnly = viewModel::setDeviceOnly,
+                    onSend = viewModel::sendThisPhone,
+                    onTake = viewModel::takeCoordinators,
+                )
             }
 
             Spacer(Modifier.height(MaterialTheme.spacings.medium))
@@ -243,6 +256,103 @@ fun CoordinatorSettingsScreen(
                 text = stringResource(CoreR.string.coordinator_what_summary),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Addresses the coordinator has for servers this phone hasn't set up (phase 5). */
+@Composable
+private fun ServersSection(state: CoordinatorSettingsState, onUse: (OfferedServer) -> Unit) {
+    if (state.offeredServers.isEmpty()) return
+    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+    Text(
+        text = stringResource(CoreR.string.coordinator_servers),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        text = stringResource(CoreR.string.coordinator_servers_summary),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    state.offeredServers.forEach { offered ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        when (offered.server) {
+                            OfferedServer.Kind.TUBEARCHIVIST -> CoreR.string.coordinator_server_ta
+                            OfferedServer.Kind.ARCHIVER -> CoreR.string.coordinator_server_archiver
+                        },
+                        offered.url,
+                    ),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { onUse(offered) }) {
+                Text(stringResource(CoreR.string.coordinator_server_use))
+            }
+        }
+    }
+}
+
+/** The settings shared through the coordinator (phase 5), each group kept here if wanted. */
+@Composable
+private fun AccountSection(
+    state: CoordinatorSettingsState,
+    onDeviceOnly: (SharedGroup, Boolean) -> Unit,
+    onSend: () -> Unit,
+    onTake: () -> Unit,
+) {
+    if (!state.settingsOffered) return
+    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+    Text(
+        text = stringResource(CoreR.string.coordinator_account),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        text = stringResource(CoreR.string.coordinator_account_summary),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (state.needsChoice) {
+        Text(
+            text = stringResource(CoreR.string.coordinator_account_choice),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
+            OutlinedButton(onClick = onSend) {
+                Text(stringResource(CoreR.string.coordinator_account_send))
+            }
+            Button(onClick = onTake) { Text(stringResource(CoreR.string.coordinator_account_take)) }
+        }
+    }
+    SharedGroup.entries.forEach { group ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        when (group) {
+                            SharedGroup.ACCENT -> CoreR.string.coordinator_account_accent
+                            SharedGroup.PLAYER -> CoreR.string.coordinator_account_player
+                            SharedGroup.SHOW_COLORS -> CoreR.string.coordinator_account_show_colors
+                            SharedGroup.LANGUAGES -> CoreR.string.coordinator_account_languages
+                        }
+                    ),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = group !in state.deviceOnly,
+                onCheckedChange = { shared -> onDeviceOnly(group, !shared) },
             )
         }
     }

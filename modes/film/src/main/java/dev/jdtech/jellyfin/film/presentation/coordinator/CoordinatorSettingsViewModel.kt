@@ -4,6 +4,8 @@ import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.account.CoordinatorAccount
+import dev.jdtech.jellyfin.account.SharedGroup
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorApiException
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
@@ -12,6 +14,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.errorText
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.push.PushStatus
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.settings.domain.models.Preference
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -37,10 +40,28 @@ data class CoordinatorSettingsState(
     val pushBusy: Boolean = false,
     /** Why the last test push didn't come, in the push server's words */
     val pushError: String? = null,
+    /** This phone's settings and the coordinator's differ, and the user picks which to keep */
+    val needsChoice: Boolean = false,
+    /** The groups of shared settings kept for this phone only */
+    val deviceOnly: Set<SharedGroup> = emptySet(),
+    /** Servers the coordinator has an address for that this phone hasn't set up */
+    val offeredServers: List<OfferedServer> = emptyList(),
 ) {
+    /** Whether the coordinator keeps shared settings (contract v0.8) */
+    val settingsOffered: Boolean
+        get() = ping?.features?.contains(CoordinatorFeature.SETTINGS) == true
+
     /** Whether the coordinator can push (contract v0.3) */
     val pushOffered: Boolean
         get() = ping?.features?.contains(CoordinatorFeature.UNIFIED_PUSH) == true
+}
+
+/** A server's address the coordinator gave, for a server this phone hasn't set up. */
+data class OfferedServer(val server: OfferedServer.Kind, val url: String) {
+    enum class Kind {
+        TUBEARCHIVIST,
+        ARCHIVER,
+    }
 }
 
 /**
@@ -55,6 +76,7 @@ constructor(
     private val appPreferences: AppPreferences,
     private val coordinatorApi: CoordinatorApi,
     private val coordinatorPush: CoordinatorPush,
+    private val account: CoordinatorAccount,
 ) : ViewModel() {
     private val _state =
         MutableStateFlow(
@@ -74,6 +96,66 @@ constructor(
         viewModelScope.launch {
             coordinatorPush.status.collect { push -> _state.update { it.copy(push = push) } }
         }
+        viewModelScope.launch {
+            account.needsChoice.collect { needs -> _state.update { it.copy(needsChoice = needs) } }
+        }
+        viewModelScope.launch {
+            account.deviceOnly.collect { groups -> _state.update { it.copy(deviceOnly = groups) } }
+        }
+    }
+
+    /** The user's pick: this phone's settings go to the coordinator. */
+    fun sendThisPhone() = account.sendThisPhone()
+
+    /** The user's pick: the coordinator's settings come to this phone. */
+    fun takeCoordinators() = account.takeCoordinators()
+
+    fun setDeviceOnly(group: SharedGroup, only: Boolean) = account.setDeviceOnly(group, only)
+
+    /** Fills in a server's address from the coordinator; its token is entered as before. */
+    fun useServer(offered: OfferedServer) {
+        val preference =
+            when (offered.server) {
+                OfferedServer.Kind.TUBEARCHIVIST -> appPreferences.tubeArchivistUrl
+                OfferedServer.Kind.ARCHIVER -> appPreferences.jrwiUrl
+            }
+        appPreferences.setValue(preference, offered.url)
+        _state.update { state ->
+            state.copy(offeredServers = state.offeredServers.filter { it.server != offered.server })
+        }
+        _messages.trySend(
+            when (offered.server) {
+                OfferedServer.Kind.TUBEARCHIVIST -> SERVER_TA_FILLED
+                OfferedServer.Kind.ARCHIVER -> SERVER_ARCHIVER_FILLED
+            }
+        )
+    }
+
+    // The account's parts, once the coordinator has said what it has
+    private suspend fun account(ping: CoordinatorPing) {
+        if (CoordinatorFeature.SETTINGS in ping.features) account.refresh()
+        if (CoordinatorFeature.SERVER_ADDRESSES !in ping.features) return
+        val servers =
+            try {
+                coordinatorApi.getServers()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return
+            }
+        fun missing(preference: Preference<String?>) =
+            appPreferences.getValue(preference).isNullOrBlank()
+        val offered = buildList {
+            servers.tubearchivist
+                ?.url
+                ?.takeIf { missing(appPreferences.tubeArchivistUrl) }
+                ?.let { add(OfferedServer(OfferedServer.Kind.TUBEARCHIVIST, it)) }
+            servers.archiver
+                ?.url
+                ?.takeIf { missing(appPreferences.jrwiUrl) }
+                ?.let { add(OfferedServer(OfferedServer.Kind.ARCHIVER, it)) }
+        }
+        _state.update { it.copy(offeredServers = offered) }
     }
 
     fun onUrlChange(url: String) = _state.update { it.copy(url = url, error = null) }
@@ -87,6 +169,7 @@ constructor(
             try {
                 val ping = coordinatorApi.getPing()
                 _state.update { it.copy(checking = false, ping = ping, refused = false) }
+                account(ping)
                 if (CoordinatorFeature.UNIFIED_PUSH in ping.features) {
                     coordinatorPush.sync()
                     coordinatorPush.check()
@@ -123,6 +206,7 @@ constructor(
                     it.copy(checking = false, connected = true, ping = ping, refused = false)
                 }
                 _messages.send(SAVED)
+                account(ping)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,12 +217,20 @@ constructor(
 
     fun disconnect() {
         _state.update {
-            it.copy(connected = false, ping = null, token = "", error = null, refused = false)
+            it.copy(
+                connected = false,
+                ping = null,
+                token = "",
+                error = null,
+                refused = false,
+                offeredServers = emptyList(),
+            )
         }
         viewModelScope.launch {
             withTimeoutOrNull(FORGET_TIMEOUT_MS) { coordinatorPush.forget() }
             appPreferences.setValue(appPreferences.coordinatorUrl, null)
             appPreferences.setValue(appPreferences.coordinatorToken, null)
+            account.refresh()
         }
     }
 
@@ -176,6 +268,8 @@ constructor(
         const val SAVED = "saved"
         const val NO_DISTRIBUTOR = "no_distributor"
         const val TEST_SENT = "test_sent"
+        const val SERVER_TA_FILLED = "server_ta_filled"
+        const val SERVER_ARCHIVER_FILLED = "server_archiver_filled"
         private const val FORGET_TIMEOUT_MS = 5_000L
         private const val UNAUTHORIZED = 401
     }

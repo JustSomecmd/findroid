@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.presentation.jrwi
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
@@ -27,14 +28,26 @@ class JrwiShowColors private constructor(context: Context) {
     /** The average colour of each show's picture, by show ID, while the app runs. */
     val fromPicture = mutableStateMapOf<String, Color>()
 
+    // Picks that come from the media coordinator, made on another device, show at once. Kept
+    // here, as the preferences only hold a weak reference to their listeners
+    private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        key?.let(::load)
+    }
+
     init {
-        prefs.all.forEach { (key, value) ->
-            val argb = value as? Int ?: return@forEach
+        prefs.all.keys.forEach(::load)
+        prefs.registerOnSharedPreferenceChangeListener(changed)
+    }
+
+    private fun load(key: String) {
+        val argb = if (prefs.contains(key)) prefs.all[key] as? Int else null
+        val (map, show) =
             when {
-                key.endsWith(MAIN) -> pickedMain[key.removeSuffix(MAIN)] = Color(argb)
-                key.endsWith(ACCENT) -> pickedAccent[key.removeSuffix(ACCENT)] = Color(argb)
+                key.endsWith(MAIN) -> pickedMain to key.removeSuffix(MAIN)
+                key.endsWith(ACCENT) -> pickedAccent to key.removeSuffix(ACCENT)
+                else -> return
             }
-        }
+        if (argb == null) map.remove(show) else map[show] = Color(argb)
     }
 
     fun pickedMain(showId: String): Color? = pickedMain[showId]

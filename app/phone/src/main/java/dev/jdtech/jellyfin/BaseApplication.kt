@@ -29,6 +29,7 @@ import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.HiltAndroidApp
+import dev.jdtech.jellyfin.account.CoordinatorAccount
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -62,6 +63,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var coordinatorPush: CoordinatorPush
 
     @Inject lateinit var downloadRemover: DownloadRemover
+
+    @Inject lateinit var coordinatorAccount: CoordinatorAccount
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -102,6 +105,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                 }
                 // A download whose file was deleted outside the app stops showing as downloaded
                 downloadRemover.forgetMissingFiles()
+                // The account's shared settings and playlist places, from the same stream
+                launch { coordinatorAccount.run() }
                 liveNotifier.run()
             }
         }

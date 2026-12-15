@@ -6,6 +6,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.jdtech.jellyfin.account.CoordinatorAccount
 import dev.jdtech.jellyfin.api.JellyfinApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorConfig
@@ -26,6 +27,7 @@ import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaConfig
@@ -264,8 +266,28 @@ object ApiModule {
     fun provideTaPlaylistSessions(
         @ApplicationContext application: Context,
         jellyfinApi: JellyfinApi,
+        coordinatorApi: CoordinatorApi,
     ): TaPlaylistSessions =
-        TaPlaylistSessions(application, JellyfinPlaylistSessionStore(jellyfinApi))
+        TaPlaylistSessions(
+            application,
+            // The coordinator's list when it has one (phase 5), else Jellyfin's as before
+            CoordinatorPlaylistSessionStore(
+                coordinatorApi,
+                JellyfinPlaylistSessionStore(jellyfinApi),
+            ),
+        )
+
+    // Phase 5: the shared settings and the playlists being watched
+    @Singleton
+    @Provides
+    fun provideCoordinatorAccount(
+        @ApplicationContext application: Context,
+        appPreferences: AppPreferences,
+        coordinatorApi: CoordinatorApi,
+        streams: ServerStreams,
+        playlistSessions: TaPlaylistSessions,
+    ): CoordinatorAccount =
+        CoordinatorAccount(application, appPreferences, coordinatorApi, streams, playlistSessions)
 
     @Singleton
     @Provides

@@ -109,6 +109,7 @@ import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
+import dev.jdtech.jellyfin.presentation.coordinator.AccountChoiceDialog
 import dev.jdtech.jellyfin.presentation.coordinator.CoordinatorSettingsScreen
 import dev.jdtech.jellyfin.presentation.film.CollectionScreen
 import dev.jdtech.jellyfin.presentation.film.DownloadStorageScreen
@@ -663,6 +664,8 @@ private fun MainNavigation(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
+                // Once, when the coordinator holds another device's settings (phase 5)
+                AccountChoiceDialog()
                 AudioMiniPlayer(
                     visible = miniPlayerShown,
                     onOpen = { navigator.navigate(AudioPlayerRoute) },
