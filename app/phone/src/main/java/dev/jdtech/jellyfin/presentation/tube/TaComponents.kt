@@ -188,10 +188,15 @@ fun TaVideoCard(
  * channel sits right under the title, and the room a one-line title leaves is under the channel.
  */
 @Composable
-fun TaVideoSmallCard(video: TaVideo, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TaVideoSmallCard(
+    video: TaVideo,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = 240.dp,
+) {
     Column(
         modifier =
-            modifier.width(240.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)
+            modifier.width(width).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)
     ) {
         TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
         Box(modifier = Modifier.padding(TaCardTextPadding)) {

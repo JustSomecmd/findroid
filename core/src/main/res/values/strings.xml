@@ -824,4 +824,10 @@
     <string name="played_download_question_more">Delete the download? (%1$d waiting)</string>
     <string name="played_download_keep">Keep</string>
     <string name="played_download_delete">Delete</string>
+    <string name="ta_unwatched_only">Unwatched</string>
+    <string name="ta_day_today">Today</string>
+    <string name="ta_day_yesterday">Yesterday</string>
+    <string name="ta_day_this_week">Earlier this week</string>
+    <string name="ta_day_last_week">Last week</string>
+    <string name="ta_day_this_month">Earlier this month</string>
 </resources>

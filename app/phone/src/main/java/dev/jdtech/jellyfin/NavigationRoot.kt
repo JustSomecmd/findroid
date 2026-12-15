@@ -851,6 +851,7 @@ private fun TaMainPager(
     val homeSides =
         rememberSidePagerState(serverFirst = true, onServer = startOnServer == TaHomeRoute)
     val channelTabs = rememberPagerState { TaChannelsTab.entries.size }
+    val pagerScope = rememberCoroutineScope()
     val downloadSides = rememberSidePagerState(onServer = startOnServer == DownloadsRoute)
     val jrwiHomeSides =
         rememberSidePagerState(serverFirst = true, onServer = startOnServer == JrwiRoute)
@@ -973,6 +974,14 @@ private fun TaMainPager(
                             resumedAction<String> { navigator.navigateOrReuse(TaChannelRoute(it)) },
                         onPlaylistClick =
                             resumedAction<String> { navigator.navigate(TaPlaylistRoute(it)) },
+                        onPlaylistsClick = {
+                            // Channels, turned to its Playlists tab
+                            pagerScope.launch {
+                                channelTabs.scrollToPage(TaChannelsTab.PLAYLISTS.ordinal)
+                            }
+                            turns.turnTo?.invoke(TaChannelsRoute)
+                            navigator.navigate(TaChannelsRoute)
+                        },
                         onSearchClick = dropUnlessResumed { navigator.navigate(TaSearchRoute) },
                         onSettingsClick =
                             dropUnlessResumed {
@@ -1497,6 +1506,7 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
             onVideoClick = resumedAction<String> { openVideo(it) },
             onChannelClick = resumedAction<String> { openChannel(it) },
             onPlaylistClick = resumedAction<String> { openPlaylist(it) },
+            onPlaylistsClick = dropUnlessResumed { navigator.navigate(TaChannelsRoute) },
             onSearchClick = dropUnlessResumed { navigator.navigate(TaSearchRoute) },
             onSettingsClick =
                 dropUnlessResumed {

@@ -9,7 +9,6 @@ import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaApi
-import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
@@ -64,9 +63,12 @@ constructor(
     private val _latest = MutableStateFlow(TaListState<TaVideo>())
     val latest = _latest.asStateFlow()
 
-    private val _featured = MutableStateFlow<List<TaChannel>>(emptyList())
-    /** A few channels picked at random for the carousel at the top. */
-    val featured = _featured.asStateFlow()
+    private val _unwatchedOnly =
+        MutableStateFlow(appPreferences.getValue(appPreferences.taHomeUnwatchedOnly))
+    /** Latest videos leaves out those already watched, as switched on Home and remembered. */
+    val unwatchedOnly = _unwatchedOnly.asStateFlow()
+
+    private var latestJob: Job? = null
 
     /** The playlist behind Home's Watch Later button, once looked up. */
     private val _watchLater = MutableStateFlow<TaWatchLater>(TaWatchLater.Unknown)
@@ -126,7 +128,6 @@ constructor(
             lastLoad = now
             loadMore()
             loadContinueWatching()
-            loadFeatured()
             loadWatchLater()
         } else if (now - lastLoad > STALE_AFTER_MS) {
             refresh()
@@ -139,46 +140,30 @@ constructor(
 
     fun refresh() {
         lastLoad = System.currentTimeMillis()
+        latestJob?.cancel()
         _latest.value = TaListState()
         loadMore()
         loadContinueWatching()
-        loadFeatured()
         loadWatchLater()
     }
 
-    /**
-     * Picks channels at random for the carousel. TubeArchivist can't sort at random, so this takes
-     * the channels of the first page and of one other page, and shuffles them.
-     */
-    private fun loadFeatured() {
-        viewModelScope.launch {
-            try {
-                val first = taApi.getChannels(page = 1)
-                val lastPage = first.paginate?.lastPage ?: 1
-                val other =
-                    if (lastPage > 1) taApi.getChannels(page = (2..lastPage).random()).data
-                    else emptyList()
-                _featured.value =
-                    (first.data + other)
-                        .distinctBy { it.id }
-                        .filter { it.tvArtUrl != null || it.bannerUrl != null }
-                        .shuffled()
-                        .take(FEATURED_COUNT)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The carousel is left out when TubeArchivist can't be reached
-                Timber.w(e, "Couldn't load channels for the carousel")
+    fun loadMore() {
+        val watch = if (_unwatchedOnly.value) "unwatched" else null
+        latestJob = viewModelScope.launch {
+            _latest.loadNextPage(key = { it.youtubeId }) { page ->
+                taApi.getVideos(page = page, watch = watch, sort = "downloaded", order = "desc")
             }
         }
     }
 
-    fun loadMore() {
-        viewModelScope.launch {
-            _latest.loadNextPage(key = { it.youtubeId }) { page ->
-                taApi.getVideos(page = page, sort = "downloaded", order = "desc")
-            }
-        }
+    /** Shows only the videos not watched yet in Latest videos, or all of them again. */
+    fun setUnwatchedOnly(on: Boolean) {
+        if (on == _unwatchedOnly.value) return
+        _unwatchedOnly.value = on
+        appPreferences.setValue(appPreferences.taHomeUnwatchedOnly, on)
+        latestJob?.cancel()
+        _latest.value = TaListState()
+        loadMore()
     }
 
     /**
@@ -475,7 +460,6 @@ constructor(
         private const val STALE_AFTER_MS = 60_000L
         // How long to wait for more changes before loading Continue watching again
         private const val CHANGE_SETTLE_MS = 300L
-        private const val FEATURED_COUNT = 8
         private const val MAX_PLAYLISTS = 5
     }
 }

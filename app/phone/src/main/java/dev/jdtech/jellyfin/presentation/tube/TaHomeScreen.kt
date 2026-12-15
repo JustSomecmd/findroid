@@ -1,27 +1,28 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import android.widget.Toast
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -32,9 +33,12 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,7 +85,15 @@ import dev.jdtech.jellyfin.presentation.film.components.ServerSelectionBottomShe
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,6 +102,8 @@ fun TaHomeScreen(
     onVideoClick: (videoId: String) -> Unit,
     onChannelClick: (channelId: String) -> Unit,
     onPlaylistClick: (playlistId: String) -> Unit,
+    /** Opens the list of playlists, from the shortcut under the header. */
+    onPlaylistsClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onManageServers: () -> Unit,
@@ -128,7 +143,9 @@ fun TaHomeScreen(
     val watchLaterUnwatched by viewModel.watchLaterUnwatched.collectAsStateWithLifecycle()
     val offerWatchLater by viewModel.offerWatchLater.collectAsStateWithLifecycle()
     val latest by viewModel.latest.collectAsStateWithLifecycle()
-    val featured by viewModel.featured.collectAsStateWithLifecycle()
+    val unwatchedOnly by viewModel.unwatchedOnly.collectAsStateWithLifecycle()
+    // Latest videos under the days they were downloaded
+    val latestDays = remember(latest.items) { taLatestDays(latest.items) }
 
     LifecycleResumeEffect(Unit) {
         viewModel.onShown()
@@ -219,28 +236,22 @@ fun TaHomeScreen(
                             item(span = { GridItemSpan(maxLineSpan) }, key = "top") {
                                 Spacer(Modifier)
                             }
-                            if (featured.isNotEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "featured") {
-                                    TaChannelCarousel(
-                                        channels = featured,
-                                        onChannelClick = onChannelClick,
-                                        modifier =
-                                            Modifier.padding(bottom = MaterialTheme.spacings.small),
-                                    )
-                                }
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "shortcuts") {
+                                TaHomeShortcuts(
+                                    watchLaterBusy = watchLaterBusy,
+                                    watchLaterUnwatched = watchLaterUnwatched,
+                                    onWatchLater = { viewModel.openWatchLater() },
+                                    onPlaylists = onPlaylistsClick,
+                                    modifier =
+                                        Modifier.padding(bottom = MaterialTheme.spacings.small),
+                                )
                             }
                             if (continueWatching.isNotEmpty()) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
                                     Column {
-                                        TaSectionTitleRow(
+                                        TaSectionTitle(
                                             text = stringResource(CoreR.string.ta_continue_watching)
-                                        ) {
-                                            TaWatchLaterButton(
-                                                busy = watchLaterBusy,
-                                                unwatched = watchLaterUnwatched,
-                                                onClick = { viewModel.openWatchLater() },
-                                            )
-                                        }
+                                        )
                                         val rowState = rememberLazyListState()
                                         // Runs to the screen's edges, so cards aren't cut off
                                         // short of them, but starts in line with the rest. It
@@ -266,6 +277,7 @@ fun TaHomeScreen(
                                                     is TaContinueItem.Video ->
                                                         TaVideoSmallCard(
                                                             video = item.video,
+                                                            width = TA_CONTINUE_CARD_WIDTH,
                                                             onClick = {
                                                                 onVideoClick(item.video.youtubeId)
                                                             },
@@ -287,25 +299,48 @@ fun TaHomeScreen(
                                 }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "latest_title") {
-                                // Watch Later sits on the first title down the page
                                 TaSectionTitleRow(
                                     text = stringResource(CoreR.string.ta_latest_videos)
                                 ) {
-                                    if (continueWatching.isEmpty()) {
-                                        TaWatchLaterButton(
-                                            busy = watchLaterBusy,
-                                            unwatched = watchLaterUnwatched,
-                                            onClick = { viewModel.openWatchLater() },
-                                        )
-                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    FilterChip(
+                                        selected = unwatchedOnly,
+                                        onClick = { viewModel.setUnwatchedOnly(!unwatchedOnly) },
+                                        label = {
+                                            Text(stringResource(CoreR.string.ta_unwatched_only))
+                                        },
+                                        leadingIcon =
+                                            if (unwatchedOnly) {
+                                                {
+                                                    Icon(
+                                                        painter =
+                                                            painterResource(
+                                                                CoreR.drawable.ic_check
+                                                            ),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                    )
                                 }
                             }
-                            items(latest.items, key = { it.youtubeId }) { video ->
-                                TaVideoCard(
-                                    video = video,
-                                    onClick = { onVideoClick(video.youtubeId) },
-                                    modifier = Modifier.animateItem(),
-                                )
+                            latestDays.forEach { day ->
+                                item(
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    key = "day_${day.key}",
+                                ) {
+                                    TaDayHeader(day = day, modifier = Modifier.animateItem())
+                                }
+                                items(day.videos, key = { it.youtubeId }) { video ->
+                                    TaVideoRow(
+                                        video = video,
+                                        onClick = { onVideoClick(video.youtubeId) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                                 TaListFooter(
@@ -397,10 +432,11 @@ fun TaSectionTitle(text: String, modifier: Modifier = Modifier) {
  * the top, so space under the button keeps it off what's below without moving the title.
  */
 @Composable
-private fun TaSectionTitleRow(text: String, trailing: @Composable () -> Unit) {
+private fun TaSectionTitleRow(text: String, trailing: @Composable RowScope.() -> Unit) {
     Row(
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         TaSectionTitle(text = text)
         trailing()
@@ -408,55 +444,242 @@ private fun TaSectionTitleRow(text: String, trailing: @Composable () -> Unit) {
 }
 
 /**
- * A small button with a clock that opens the Watch Later playlist, the same height as the title
- * beside it, with a gap under it so it doesn't touch the thumbnails. A spinner takes the clock's
- * place while the playlist is being looked up or made. With [unwatched] videos left in it, their
- * number sits next to the clock, in the accent, and the button widens to hold it.
+ * The shortcuts under the header, side by side: Watch Later, with how many of its videos are left
+ * to watch in the accent, and the playlists. A spinner takes the clock's place while Watch Later is
+ * being looked up or made.
  */
 @Composable
-private fun TaWatchLaterButton(busy: Boolean, unwatched: Int?, onClick: () -> Unit) {
-    val count = unwatched?.takeIf { it > 0 }
-    val label =
+private fun TaHomeShortcuts(
+    watchLaterBusy: Boolean,
+    watchLaterUnwatched: Int?,
+    onWatchLater: () -> Unit,
+    onPlaylists: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val count = watchLaterUnwatched?.takeIf { it > 0 }
+    val watchLaterLabel =
         if (count != null) {
             pluralStringResource(CoreR.plurals.ta_watch_later_unwatched, count, count)
         } else {
             stringResource(CoreR.string.ta_watch_later)
         }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        TaShortcut(
+            label = stringResource(CoreR.string.ta_watch_later),
+            description = watchLaterLabel,
+            onClick = onWatchLater,
+            icon = {
+                if (watchLaterBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_clock),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+            badge = count?.let { if (it > 99) "99+" else it.toString() },
+            modifier = Modifier.weight(1f),
+        )
+        TaShortcut(
+            label = stringResource(CoreR.string.ta_playlists),
+            description = stringResource(CoreR.string.ta_playlists),
+            onClick = onPlaylists,
+            icon = {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_list_video),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun TaShortcut(
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier =
-            Modifier.padding(bottom = MaterialTheme.spacings.small)
-                .height(40.dp)
-                .widthIn(min = 40.dp)
-                .animateContentSize()
-                .clearAndSetSemantics { contentDescription = label },
+            modifier.heightIn(min = 48.dp).clearAndSetSemantics {
+                contentDescription = description
+            },
     ) {
         Row(
-            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = if (count != null) 10.dp else 0.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
-            if (busy) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_clock),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            if (count != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (count > 99) "99+" else count.toString(),
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            icon()
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (badge != null) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Text(
+                        text = badge,
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * The heading over a day's videos, or an older stretch's, with how many of them aren't watched yet
+ * on the right.
+ */
+@Composable
+private fun TaDayHeader(day: TaLatestDay, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().padding(top = MaterialTheme.spacings.small),
+    ) {
+        Text(
+            text = day.label(),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f).padding(horizontal = MaterialTheme.spacings.small)
+        )
+        val unwatched = day.videos.count { it.player?.watched != true }
+        if (unwatched > 0) {
+            Text(
+                text = pluralStringResource(CoreR.plurals.ta_day_unwatched, unwatched, unwatched),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * A video as a row: its thumbnail on the left, its title and channel beside it, and a dot in the
+ * accent while it isn't watched yet.
+ */
+@Composable
+private fun TaVideoRow(video: TaVideo, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier =
+            modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
+    ) {
+        TaVideoThumbnail(video = video, modifier = Modifier.width(TA_ROW_THUMBNAIL_WIDTH))
+        Spacer(Modifier.width(MaterialTheme.spacings.medium))
+        Column(modifier = Modifier.weight(1f).padding(vertical = 2.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = video.channel?.name.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (video.player?.watched != true) {
+            Box(
+                modifier =
+                    Modifier.padding(start = MaterialTheme.spacings.small, top = 6.dp, end = 4.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+    }
+}
+
+/** The days, or older stretches, that Latest videos falls into, by when each was downloaded. */
+private enum class TaDayKind {
+    TODAY,
+    YESTERDAY,
+    THIS_WEEK,
+    LAST_WEEK,
+    THIS_MONTH,
+    MONTH,
+}
+
+/** Latest videos downloaded on one day, or in one older stretch: a month for the oldest. */
+private class TaLatestDay(
+    val kind: TaDayKind,
+    val month: YearMonth?,
+    val videos: List<TaVideo>,
+) {
+    val key: String
+        get() = month?.toString() ?: kind.name
+
+    @Composable
+    fun label(): String =
+        when (kind) {
+            TaDayKind.TODAY -> stringResource(CoreR.string.ta_day_today)
+            TaDayKind.YESTERDAY -> stringResource(CoreR.string.ta_day_yesterday)
+            TaDayKind.THIS_WEEK -> stringResource(CoreR.string.ta_day_this_week)
+            TaDayKind.LAST_WEEK -> stringResource(CoreR.string.ta_day_last_week)
+            TaDayKind.THIS_MONTH -> stringResource(CoreR.string.ta_day_this_month)
+            TaDayKind.MONTH ->
+                month
+                    ?.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault()))
+                    .orEmpty()
+        }
+}
+
+/**
+ * Puts the videos, newest first, under the day they were downloaded on: today, yesterday, earlier
+ * this week, last week, earlier this month, and then each month. Kept in the order they came.
+ */
+private fun taLatestDays(videos: List<TaVideo>): List<TaLatestDay> {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val groups = LinkedHashMap<String, Triple<TaDayKind, YearMonth?, MutableList<TaVideo>>>()
+    for (video in videos) {
+        val date =
+            video.dateDownloaded?.let { Instant.ofEpochSecond(it).atZone(zone).toLocalDate() }
+                ?: today
+        val daysAgo = ChronoUnit.DAYS.between(date, today)
+        val kind =
+            when {
+                daysAgo <= 0 -> TaDayKind.TODAY
+                daysAgo == 1L -> TaDayKind.YESTERDAY
+                daysAgo < 7 -> TaDayKind.THIS_WEEK
+                daysAgo < 14 -> TaDayKind.LAST_WEEK
+                YearMonth.from(date) == YearMonth.from(today) -> TaDayKind.THIS_MONTH
+                else -> TaDayKind.MONTH
+            }
+        val month = if (kind == TaDayKind.MONTH) YearMonth.from(date) else null
+        val key = month?.toString() ?: kind.name
+        groups.getOrPut(key) { Triple(kind, month, mutableListOf()) }.third += video
+    }
+    return groups.values.map { (kind, month, list) -> TaLatestDay(kind, month, list) }
 }
 
 /**
@@ -606,7 +829,7 @@ private fun TaPlaylistResumeCard(
     val haptic = LocalHapticFeedback.current
     Column(
         modifier =
-            Modifier.width(240.dp)
+            Modifier.width(TA_CONTINUE_CARD_WIDTH)
                 .clip(MaterialTheme.shapes.medium)
                 .combinedClickable(
                     onClick = onClick,
@@ -668,6 +891,10 @@ private fun TaPlaylistResumeCard(
         }
     }
 }
+
+// The Continue watching cards' width, and the thumbnails' in Latest videos' rows
+private val TA_CONTINUE_CARD_WIDTH = 180.dp
+private val TA_ROW_THUMBNAIL_WIDTH = 140.dp
 
 // How long after Home shows the stats start loading, so Home itself comes first
 private const val STATS_PRELOAD_DELAY_MS = 1_500L
