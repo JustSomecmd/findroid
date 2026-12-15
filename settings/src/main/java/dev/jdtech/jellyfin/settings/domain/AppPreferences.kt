@@ -24,6 +24,8 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val tubeArchivistInterface = Preference("pref_ta_interface", true)
     // A notification when YouTube's bot detection stops the server's downloads
     val tubeArchivistBotNotifications = Preference("pref_ta_bot_notifications", true)
+    /** A notification when the media coordinator finds a TubeArchivist video gone from YouTube. */
+    val taRemovedNotifications = Preference("pref_ta_removed_notifications", true)
 
     // The JRWI archiver, with its shows, posts and audio
     val jrwiUrl = Preference<String?>("pref_jrwi_url", null)

@@ -127,7 +127,9 @@ constructor(
         if (!enabled || endpoint == null || p256dh == null || auth == null || target == null) {
             return@withLock
         }
-        if (!force && prefs.getString(KEY_SENT_TO, null) == target) return@withLock
+        // Sent again when the types the phone asks for change, as in an update
+        val sentTo = target + "|" + PUSHED_TYPES.joinToString(",")
+        if (!force && prefs.getString(KEY_SENT_TO, null) == sentTo) return@withLock
         if (!coordinatorApi.has(CoordinatorFeature.UNIFIED_PUSH, fresh = true)) {
             prefs.edit().remove(KEY_SENT_TO).apply()
             _status.value = readStatus()
@@ -135,7 +137,7 @@ constructor(
         }
         try {
             coordinatorApi.registerPush(endpoint, p256dh, auth, PUSHED_TYPES)
-            prefs.edit().putString(KEY_SENT_TO, target).remove(KEY_ERROR).apply()
+            prefs.edit().putString(KEY_SENT_TO, sentTo).remove(KEY_ERROR).apply()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -264,6 +266,10 @@ constructor(
         // Only what the phone shows while closed: the coordinator's default also pushes every
         // download, which the phone doesn't tell of, and push servers limit messages a day
         val PUSHED_TYPES =
-            listOf(CoordinatorEventType.TA_BLOCKED, CoordinatorEventType.JELLYFIN_ITEM_ADDED)
+            listOf(
+                CoordinatorEventType.TA_BLOCKED,
+                CoordinatorEventType.JELLYFIN_ITEM_ADDED,
+                CoordinatorEventType.VIDEO_REMOVED,
+            )
     }
 }

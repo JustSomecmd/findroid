@@ -774,6 +774,14 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                             supportedDeviceTypes = listOf(DeviceType.PHONE),
                             backendPreference = appPreferences.tubeArchivistBotNotifications,
                         ),
+                        PreferenceSwitch(
+                            nameStringResource = R.string.settings_ta_removed_notifications,
+                            descriptionStringRes =
+                                R.string.settings_ta_removed_notifications_summary,
+                            iconDrawableId = R.drawable.ic_youtube,
+                            supportedDeviceTypes = listOf(DeviceType.PHONE),
+                            backendPreference = appPreferences.taRemovedNotifications,
+                        ),
                     )
             ),
             PreferenceGroup(

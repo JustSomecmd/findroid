@@ -852,4 +852,7 @@
     <string name="jrwi_show_colour_automatic">Automatic</string>
     <string name="jrwi_show_colour_use">Use</string>
     <string name="jrwi_show_colour_hex">Hex code</string>
+    <string name="ta_removed_channel">Videos removed from YouTube</string>
+    <string name="ta_removed_title">Removed from YouTube</string>
+    <string name="ta_removed_text">%1$s · %2$s</string>
 </resources>

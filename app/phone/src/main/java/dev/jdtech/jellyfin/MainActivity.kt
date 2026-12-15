@@ -24,6 +24,7 @@ import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
 import dev.jdtech.jellyfin.viewmodels.MainViewModel
+import dev.jdtech.jellyfin.work.RemovedVideoNotice
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -39,6 +40,7 @@ class MainActivity : AppCompatActivity() {
 
         enableEdgeToEdge()
         openAudioPlayerIfAsked(intent)
+        openVideoIfAsked(intent)
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,6 +99,14 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openAudioPlayerIfAsked(intent)
+        openVideoIfAsked(intent)
+    }
+
+    /** A notification of a video removed from YouTube opens the video's page. */
+    private fun openVideoIfAsked(intent: Intent?) {
+        val videoId = intent?.getStringExtra(RemovedVideoNotice.EXTRA_OPEN_TA_VIDEO) ?: return
+        intent.removeExtra(RemovedVideoNotice.EXTRA_OPEN_TA_VIDEO)
+        PendingNavigation.request(TaVideoRoute(videoId))
     }
 
     /** The audio player's notification opens the player. */

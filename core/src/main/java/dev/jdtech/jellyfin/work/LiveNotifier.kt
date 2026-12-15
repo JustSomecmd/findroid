@@ -25,8 +25,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Notifications from the media coordinator's events, as they happen rather than at the next check
- * every 15 minutes: YouTube's bot detection stopping a TubeArchivist task (`ta_blocked`), and new
- * episodes and movies in Jellyfin (`jellyfin_item_added`). The events come from the stream while
+ * every 15 minutes: YouTube's bot detection stopping a TubeArchivist task (`ta_blocked`), new
+ * episodes and movies in Jellyfin (`jellyfin_item_added`), and TubeArchivist videos found removed
+ * from YouTube (`video_removed`, with no check of its own). The events come from the stream while
  * the app is in the foreground ([run]) and from UnifiedPush while it isn't ([pushed]); an event
  * that comes both ways is told once. Each shares its list of what was told with its check, so
  * nothing is told twice, and each follows its switch in Settings.
@@ -91,6 +92,10 @@ class LiveNotifier(
                     false
                 }
                 CoordinatorEventType.JELLYFIN_ITEM_ADDED -> itemAdded(event)
+                CoordinatorEventType.VIDEO_REMOVED -> {
+                    videoRemoved(event)
+                    false
+                }
                 else -> false
             }
         }
@@ -122,6 +127,13 @@ class LiveNotifier(
             stop.label ?: TaBotNotice.taskLabel(context, stop.name),
             TaBotNotice.finishedAt(stop.dateDone),
         )
+    }
+
+    private fun videoRemoved(event: CoordinatorEvent) {
+        val video = event.removed ?: return
+        if (!appPreferences.getValue(appPreferences.taRemovedNotifications)) return
+        if (isOld(event.at)) return
+        RemovedVideoNotice.show(context, video)
     }
 
     /** True when the item waits to be told. */
