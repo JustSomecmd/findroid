@@ -97,7 +97,7 @@ fun ModeSwitch(jrwi: Boolean, onSwitch: (jrwi: Boolean) -> Unit, modifier: Modif
         Icon(
             painter =
                 painterResource(
-                    if (jrwi) CoreR.drawable.ic_ta_logo_ring else CoreR.drawable.ic_dice
+                    if (jrwi) CoreR.drawable.ic_ta_ring_icon else CoreR.drawable.ic_dice
                 ),
             contentDescription = null,
             tint = (if (jrwi) taColour else jrwiColour).copy(alpha = OTHER_ICON_ALPHA),
@@ -119,7 +119,7 @@ fun ModeSwitch(jrwi: Boolean, onSwitch: (jrwi: Boolean) -> Unit, modifier: Modif
             Icon(
                 painter =
                     painterResource(
-                        if (jrwi) CoreR.drawable.ic_dice else CoreR.drawable.ic_ta_logo_ring
+                        if (jrwi) CoreR.drawable.ic_dice else CoreR.drawable.ic_ta_ring_icon
                     ),
                 contentDescription = null,
                 tint = onKnob,

@@ -2548,7 +2548,7 @@ fun JrwiItemScreen(
                             ?.let { youtubeId ->
                                 IconButton(onClick = { onOpenYoutube(youtubeId) }) {
                                     Icon(
-                                        painterResource(CoreR.drawable.ic_ta_logo_ring),
+                                        painterResource(CoreR.drawable.ic_ta_ring_icon),
                                         contentDescription =
                                             stringResource(CoreR.string.jrwi_open_ta_page),
                                     )

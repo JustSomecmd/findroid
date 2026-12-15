@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TubeArchivist's ring for small places such as buttons: smaller round, thicker pipes, and their ends flared wider. Drawn after the ring in ic_ta_logo_ring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#039A86"
+        android:pathData="M2.37,8.49 A10.25,10.25 0 0,1 9.29,2.11 L9.75,1.23 L10.47,1.11 L11.03,5.07 L10.57,5.15 L9.95,4.53 A7.75,7.75 0 0,0 4.72,9.35 Z" />
+    <path
+        android:fillColor="#039A86"
+        android:pathData="M12.18,1.75 A10.25,10.25 0 0,1 20.85,6.83 L21.82,7.04 L22.13,7.70 L18.44,9.26 L18.25,8.84 L18.69,8.09 A7.75,7.75 0 0,0 12.14,4.25 Z" />
+    <path
+        android:fillColor="#039A86"
+        android:pathData="M21.95,9.52 A10.25,10.25 0 0,1 20.22,18.12 L20.40,19.10 L19.91,19.64 L17.04,16.86 L17.35,16.52 L18.22,16.63 A7.75,7.75 0 0,0 19.52,10.13 Z" />
+    <path
+        android:fillColor="#039A86"
+        android:pathData="M18.17,20.19 A10.25,10.25 0 0,1 8.05,21.46 L7.15,21.87 L6.50,21.53 L8.50,18.06 L8.91,18.28 L9.01,19.15 A7.75,7.75 0 0,0 16.66,18.19 Z" />
+    <path
+        android:fillColor="#039A86"
+        android:pathData="M5.55,19.97 A10.25,10.25 0 0,1 1.80,10.99 L1.14,10.25 L1.28,9.53 L5.18,10.43 L5.09,10.88 L4.29,11.23 A7.75,7.75 0 0,0 7.12,18.02 Z" />
+</vector>
