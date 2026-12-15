@@ -843,4 +843,13 @@
     <string name="jrwi_action_download">Download</string>
     <string name="jrwi_action_downloading">Downloading</string>
     <string name="jrwi_action_downloaded">Downloaded</string>
+    <string name="jrwi_show_colours_title">Show colours</string>
+    <string name="jrwi_show_colours_summary">Each show\'s main colour goes behind it on the Shows tab, and its accent on its number there and in place of the purple on its page. Left automatic, they come from the show\'s picture.</string>
+    <string name="jrwi_show_colour_main">Main</string>
+    <string name="jrwi_show_colour_accent">Accent</string>
+    <string name="jrwi_show_colour_main_title">%1$s: main colour</string>
+    <string name="jrwi_show_colour_accent_title">%1$s: accent</string>
+    <string name="jrwi_show_colour_automatic">Automatic</string>
+    <string name="jrwi_show_colour_use">Use</string>
+    <string name="jrwi_show_colour_hex">Hex code</string>
 </resources>

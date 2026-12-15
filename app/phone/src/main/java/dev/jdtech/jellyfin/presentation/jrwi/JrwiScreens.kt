@@ -62,11 +62,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -101,9 +103,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -121,7 +121,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -134,12 +133,15 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1220,8 +1222,7 @@ fun JrwiShowsScreen(
                 onRefresh = { viewModel.load(force = true) },
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
             ) {
-                // Each show's colour, from its picture, kept while the page is
-                val showColors = remember { mutableStateMapOf<String, Color>() }
+                val showColors = rememberJrwiShowColors()
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(JRWI_SPREAD_MIN_WIDTH),
                     modifier = Modifier.fillMaxSize(),
@@ -1428,11 +1429,13 @@ private fun JrwiContinueCard(entry: JrwiContinue, onClick: () -> Unit, modifier:
 }
 
 /**
- * A show as a band across the page in its own colour, taken from its picture: the picture large and
- * tilted at one side, running off the edge, and at the other its number, its name and how many
- * posts it has and when its newest came. The sides swap from one show to the next, the text set
- * towards the outer edge. The text keeps to its own side, so the picture never runs under it.
- * [picture] stands in on archivers older than 0.6.0, which give neither of the show's own.
+ * A show as a band across the page in its own colours: its main colour behind it and its accent on
+ * its number and count, each picked in settings or taken from its picture. The picture sits tilted
+ * at one side, running off the edge; the other side, the larger, has its number, its name in up to
+ * three lines, and how many posts it has and when its newest came. The sides swap from one show to
+ * the next, the text set towards the outer edge. The text keeps to its own side, so the picture
+ * never runs under it. [picture] stands in on archivers older than 0.6.0, which give neither of the
+ * show's own.
  */
 @Composable
 private fun JrwiShowSpread(
@@ -1440,24 +1443,18 @@ private fun JrwiShowSpread(
     number: Int,
     picture: String?,
     pictureOnLeft: Boolean,
-    colors: MutableMap<String, Color>,
+    colors: JrwiShowColors,
     onClick: () -> Unit,
 ) {
     val ownPicture = show.poster ?: show.banner
     val path = show.image ?: ownPicture ?: picture
     // The logo is shown whole, as the web app does
     val logo = ownPicture == null && show.image != null
-    val found = rememberShowColor(path?.takeIf { !logo }, show.id, colors)
+    rememberShowColor(path?.takeIf { !logo }, show.id, colors)
     val background by
-        animateColorAsState(
-            found?.let { spreadBackground(it) } ?: JrwiPurple.Card,
-            label = "show colour",
-        )
+        animateColorAsState(colors.main(show.id) ?: JrwiPurple.Card, label = "show colour")
     val highlight by
-        animateColorAsState(
-            found?.let { spreadHighlight(it) } ?: JrwiPurple.Accent,
-            label = "show highlight",
-        )
+        animateColorAsState(colors.accent(show.id) ?: JrwiPurple.Accent, label = "show accent")
     val textAlign = if (pictureOnLeft) TextAlign.End else TextAlign.Start
     BoxWithConstraints(
         modifier =
@@ -1476,7 +1473,7 @@ private fun JrwiShowSpread(
                     .width(pictureWidth)
                     .aspectRatio(16f / 9f)
                     .graphicsLayer { rotationZ = if (pictureOnLeft) -SPREAD_TILT else SPREAD_TILT }
-                    .shadow(12.dp, JrwiShape)
+                    .shadow(10.dp, JrwiShape)
                     .clip(JrwiShape)
                     .background(JrwiColors.Picture)
         ) {
@@ -1486,7 +1483,7 @@ private fun JrwiShowSpread(
                 modifier =
                     Modifier.fillMaxSize()
                         .then(
-                            if (logo) Modifier.padding(MaterialTheme.spacings.medium) else Modifier
+                            if (logo) Modifier.padding(MaterialTheme.spacings.small) else Modifier
                         ),
             )
         }
@@ -1500,14 +1497,14 @@ private fun JrwiShowSpread(
                     .padding(
                         start = if (pictureOnLeft) 0.dp else SPREAD_EDGE,
                         end = if (pictureOnLeft) SPREAD_EDGE else 0.dp,
-                        top = 18.dp,
-                        bottom = 16.dp,
+                        top = 12.dp,
+                        bottom = 12.dp,
                     ),
         ) {
             Text(
                 text = number.toString().padStart(2, '0'),
                 style =
-                    MaterialTheme.typography.displaySmall.copy(
+                    MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum",
                     ),
@@ -1516,109 +1513,85 @@ private fun JrwiShowSpread(
             )
             Text(
                 text = show.name,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                style =
+                    MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 25.sp,
+                    ),
                 color = Color.White,
                 textAlign = textAlign,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
             )
             Spacer(Modifier.weight(1f))
+            val count =
+                pluralStringResource(CoreR.plurals.jrwi_item_count, show.itemCount, show.itemCount)
+            val newest =
+                relativeDate(show.latest)?.let { stringResource(CoreR.string.jrwi_show_newest, it) }
             Text(
                 text =
-                    pluralStringResource(
-                            CoreR.plurals.jrwi_item_count,
-                            show.itemCount,
-                            show.itemCount,
-                        )
-                        .uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = highlight,
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = highlight, fontWeight = FontWeight.Bold)) {
+                            append(count.uppercase())
+                        }
+                        if (newest != null) {
+                            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.75f))) {
+                                append(" · ")
+                                append(newest)
+                            }
+                        }
+                    },
+                style = MaterialTheme.typography.labelMedium,
                 textAlign = textAlign,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            relativeDate(show.latest)?.let {
-                Text(
-                    text = stringResource(CoreR.string.jrwi_show_newest, it),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.75f),
-                    textAlign = textAlign,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
 
 /**
- * The colour of the picture at [path], kept in [cache] under [key] so it's found once, or null
- * until it has been, and for a show without a picture of its own.
+ * Finds the colour of the picture at [path] for the show [key], kept in [colors] so it's found
+ * once, unless it's there already. None for a show without a picture of its own.
  */
 @Composable
-private fun rememberShowColor(
-    path: String?,
-    key: String,
-    cache: MutableMap<String, Color>,
-): Color? {
+internal fun rememberShowColor(path: String?, key: String, colors: JrwiShowColors) {
     val context = LocalContext.current
     val url = jrwiUrl(path)
-    val color by
-        produceState(cache[key], url) {
-            if (url == null || cache[key] != null) return@produceState
-            val found =
-                withContext(Dispatchers.IO) {
-                    try {
-                        val request =
-                            ImageRequest.Builder(context)
-                                .data(url)
-                                .size(SHOW_COLOR_SAMPLE)
-                                .allowHardware(false)
-                                .build()
-                        (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
-                            ?.image
-                            ?.let { averageColor(it.toBitmap()) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
+    LaunchedEffect(url, key) {
+        if (url == null || colors.fromPicture[key] != null) return@LaunchedEffect
+        val found =
+            withContext(Dispatchers.IO) {
+                try {
+                    val request =
+                        ImageRequest.Builder(context)
+                            .data(url)
+                            .size(SHOW_COLOR_SAMPLE)
+                            .allowHardware(false)
+                            .build()
+                    (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
+                        ?.image
+                        ?.let { averageColor(it.toBitmap()) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
-            if (found != null) {
-                cache[key] = found
-                value = found
             }
-        }
-    return color
-}
-
-// The band: the picture's hue, deep enough for white text on it
-private fun spreadBackground(color: Color): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.35f, 0.75f)
-    hsv[2] = 0.32f
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
-
-// The number and the count: the same hue, light
-private fun spreadHighlight(color: Color): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.25f, 0.5f)
-    hsv[2] = 1f
-    return Color(android.graphics.Color.HSVToColor(hsv))
+        if (found != null) colors.fromPicture[key] = found
+    }
 }
 
 // A spread's height, the narrowest it gets before two sit side by side, and its picture's share
 // of the width, how far it runs off the edge, its tilt in degrees, the gap between it and the text
 // and the text's margin from the edge
-private val JRWI_SPREAD_HEIGHT = 208.dp
+private val JRWI_SPREAD_HEIGHT = 176.dp
 private val JRWI_SPREAD_MIN_WIDTH = 360.dp
-private const val SPREAD_PICTURE_SHARE = 0.6f
-private val SPREAD_BLEED = 28.dp
+private const val SPREAD_PICTURE_SHARE = 0.46f
+private val SPREAD_BLEED = 24.dp
 private const val SPREAD_TILT = 3f
-private val SPREAD_GAP = 14.dp
-private val SPREAD_EDGE = 18.dp
+private val SPREAD_GAP = 12.dp
+private val SPREAD_EDGE = 16.dp
 private const val SHOW_COLOR_SAMPLE = 64
 
 /**
@@ -1726,6 +1699,19 @@ fun JrwiShowScreen(
         }
         val topInset = TOP_BAR_INSETS.asPaddingValues().calculateTopPadding()
         val barHeight = topInset + JRWI_SHOW_BAR_HEIGHT
+        // The purple of the header, its tabs and its bar, in the show's accent's hue once that's
+        // known: picked in settings, or from its picture
+        val showColors = rememberJrwiShowColors()
+        show?.let { shown ->
+            val own = shown.poster ?: shown.banner
+            rememberShowColor((shown.image ?: own)?.takeIf { own != null }, shown.id, showColors)
+        }
+        val headerColor by
+            animateColorAsState(
+                show?.let { showColors.accent(it.id) }?.let { showHeaderColor(it) }
+                    ?: JrwiColors.Header,
+                label = "show header colour",
+            )
 
         JrwiScaffold(contentWindowInsets = WindowInsets(0)) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
@@ -1736,9 +1722,9 @@ fun JrwiShowScreen(
                             collapse = collapse,
                             topInset = topInset,
                             barHeight = barHeight,
-                            // The picture fades into the tabs' purple when they follow it
-                            fadeTo =
-                                if (tabs.size > 1) JrwiColors.Header else JrwiColors.Background,
+                            // The picture fades into the tabs' colour when they follow it
+                            fadeTo = if (tabs.size > 1) headerColor else JrwiColors.Background,
+                            background = headerColor,
                         )
                     } ?: Spacer(Modifier.height(barHeight))
                     if (tabs.size > 1) {
@@ -1746,6 +1732,7 @@ fun JrwiShowScreen(
                             tabs = tabs,
                             selected = shownTab,
                             onSelect = { swiper.turnTo(it) },
+                            color = headerColor,
                         )
                     }
                     when {
@@ -1801,6 +1788,7 @@ fun JrwiShowScreen(
                     collapse = collapse,
                     navigateBack = navigateBack,
                     archiveUrl = archiveUrl,
+                    color = headerColor,
                 )
             }
         }
@@ -1861,6 +1849,8 @@ private fun JrwiShowHeader(
     topInset: Dp,
     barHeight: Dp,
     fadeTo: Color,
+    /** Behind the picture, in place of the purple. */
+    background: Color = JrwiColors.Header,
 ) {
     val ownPicture = show.poster ?: show.banner
     val picture = show.image ?: ownPicture
@@ -1883,7 +1873,7 @@ private fun JrwiShowHeader(
     ) {
         Box(
             contentAlignment = Alignment.BottomStart,
-            modifier = Modifier.fillMaxWidth().height(heroHeight).background(JrwiColors.Header),
+            modifier = Modifier.fillMaxWidth().height(heroHeight).background(background),
         ) {
             if (logo) {
                 // The glow behind the logo, as on the rest of the archiver's pages
@@ -1979,11 +1969,16 @@ private fun JrwiShowHeader(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JrwiShowTabs(tabs: List<JrwiShowPage>, selected: Int, onSelect: (Int) -> Unit) {
+private fun JrwiShowTabs(
+    tabs: List<JrwiShowPage>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    color: Color = JrwiColors.Header,
+) {
     PrimaryScrollableTabRow(
         selectedTabIndex = selected,
         edgePadding = MaterialTheme.spacings.medium,
-        containerColor = JrwiColors.Header,
+        containerColor = color,
         contentColor = JrwiColors.Text,
         divider = {},
     ) {
@@ -2010,6 +2005,7 @@ private fun JrwiShowBar(
     collapse: JrwiCollapse,
     navigateBack: () -> Unit,
     archiveUrl: String?,
+    color: Color = JrwiColors.Header,
 ) {
     val context = LocalContext.current
     Row(
@@ -2017,7 +2013,7 @@ private fun JrwiShowBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier =
             Modifier.fillMaxWidth()
-                .drawBehind { drawRect(JrwiColors.Header.copy(alpha = collapse.barAlpha)) }
+                .drawBehind { drawRect(color.copy(alpha = collapse.barAlpha)) }
                 .windowInsetsPadding(TOP_BAR_INSETS)
                 .height(JRWI_SHOW_BAR_HEIGHT)
                 .padding(horizontal = MaterialTheme.spacings.small),
@@ -4049,6 +4045,7 @@ fun JrwiSettingsScreen(
                 modifier =
                     Modifier.padding(innerPadding)
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(MaterialTheme.spacings.medium),
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
             ) {
@@ -4135,6 +4132,7 @@ fun JrwiSettingsScreen(
                 if (state.connected) {
                     val check by viewModel.transcriptsCheck.collectAsStateWithLifecycle()
                     TranscriptsCheck(check = check, onCheck = viewModel::checkTranscripts)
+                    JrwiShowColorSettings()
                 }
             }
         }
