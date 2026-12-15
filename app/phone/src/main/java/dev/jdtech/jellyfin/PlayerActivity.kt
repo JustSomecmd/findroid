@@ -52,13 +52,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -150,8 +148,6 @@ class PlayerActivity : BasePlayerActivity() {
     // The screen lock, for the transcript panel, which doesn't take taps while it's on
     private var controlsLocked by mutableStateOf(false)
 
-    // The accent on the progress bar, with what goes on it, for the transcript to take
-    private var playerAccent by mutableStateOf<Pair<Int, Int>?>(null)
     private var transcriptSpace by mutableStateOf(TranscriptSpace(wide = true, size = 0))
 
     // How far the video is moved over for the transcript now, and the animation doing it
@@ -1214,12 +1210,6 @@ class PlayerActivity : BasePlayerActivity() {
                             },
                             onClose = { closeTranscript() },
                             slideMillis = TRANSCRIPT_SLIDE_MS.toInt(),
-                            accent =
-                                playerAccent?.let { ComposeColor(it.first) }
-                                    ?: MaterialTheme.colorScheme.primary,
-                            onAccent =
-                                playerAccent?.let { ComposeColor(it.second) }
-                                    ?: MaterialTheme.colorScheme.onPrimary,
                             locked = controlsLocked,
                         )
                     }
@@ -1739,13 +1729,6 @@ class PlayerActivity : BasePlayerActivity() {
                 timeBar?.setScrubberColor(DefaultTimeBar.DEFAULT_SCRUBBER_COLOR)
                 upNext?.backgroundTintList = plain.upNextTint
                 plain.upNextText?.let { upNext?.setTextColor(it) }
-                val onPlayed = TypedValue()
-                theme.resolveAttribute(
-                    com.google.android.material.R.attr.colorOnPrimary,
-                    onPlayed,
-                    true,
-                )
-                playerAccent = plain.played to onPlayed.data
             }
             return
         }
@@ -1779,7 +1762,6 @@ class PlayerActivity : BasePlayerActivity() {
             setPlayedColor(accent)
             setScrubberColor(accent)
         }
-        playerAccent = accent to onAccent
         upNext?.apply {
             backgroundTintList = ColorStateList.valueOf(accent)
             setTextColor(onAccent)

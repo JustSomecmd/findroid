@@ -8,13 +8,17 @@ import android.os.StatFs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
@@ -34,11 +38,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderAction
@@ -55,11 +62,11 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 import kotlin.math.ceil
 
 /**
- * An episode's buttons, as on a TubeArchivist video's page but square and in the archiver's yellow:
- * Play, with the minutes left once it's started, and Play from the start next to it; then watched
- * or not, and the download of the version picked: the audio from the archiver, or the archived
- * video through Jellyfin like the app's other downloads. Either asks first whether to keep the
- * post's files with it, when the post has any ([hasFiles]).
+ * An episode's buttons in the archiver's yellow: Play across the page, saying Resume and the
+ * minutes left once it's started, then one row of actions with their names under them: from the
+ * start once it's a minute in, watched or not, and the download of the version picked: the audio
+ * from the archiver, or the video through Jellyfin like the app's other downloads. Either asks
+ * first whether to keep the post's files with it, when the post has any ([hasFiles]).
  */
 @Composable
 fun JrwiItemButtons(
@@ -87,59 +94,57 @@ fun JrwiItemButtons(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
-            Button(
-                onClick = { onPlay(false) },
-                enabled = !lookingUp,
-                shape = JrwiShape,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = JrwiColors.Accent,
-                        contentColor = JrwiColors.AccentInk,
-                    ),
-                modifier = Modifier.weight(1f).height(BUTTON_SIZE),
-            ) {
-                if (lookingUp) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = JrwiColors.AccentInk,
-                    )
-                } else {
-                    Icon(painterResource(CoreR.drawable.ic_play), contentDescription = null)
-                    Spacer(Modifier.width(MaterialTheme.spacings.small))
-                    Text(
-                        text =
-                            if (started && length != null && length > position) {
-                                val minutes = ceil((length - position) / 60).toInt()
-                                stringResource(CoreR.string.runtime_minutes_left, minutes)
-                            } else {
-                                stringResource(CoreR.string.play)
-                            },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
+        Button(
+            onClick = { onPlay(false) },
+            enabled = !lookingUp,
+            shape = JrwiShape,
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = JrwiColors.Accent,
+                    contentColor = JrwiColors.AccentInk,
+                ),
+            modifier = Modifier.fillMaxWidth().height(BUTTON_SIZE),
+        ) {
+            if (lookingUp) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = JrwiColors.AccentInk,
+                )
+            } else {
+                Icon(painterResource(CoreR.drawable.ic_play), contentDescription = null)
+                Spacer(Modifier.width(MaterialTheme.spacings.small))
+                Text(
+                    text =
+                        if (started && length != null && length > position) {
+                            val minutes = ceil((length - position) / 60).toInt()
+                            stringResource(CoreR.string.jrwi_resume_left, minutes)
+                        } else {
+                            stringResource(CoreR.string.play)
+                        },
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
+        }
+        // The rest side by side, each with its name under it
+        Row(modifier = Modifier.fillMaxWidth()) {
             // From a minute in, as on a TubeArchivist video's page
             if (started && position >= 60) {
-                JrwiSquareButton(
+                JrwiAction(
                     icon = CoreR.drawable.ic_rotate_ccw,
-                    contentDescription = stringResource(CoreR.string.jrwi_play_from_start),
+                    label = stringResource(CoreR.string.jrwi_from_start),
                     onClick = { onPlay(true) },
                     enabled = !lookingUp,
                 )
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
-            JrwiSquareButton(
+            JrwiAction(
                 icon = CoreR.drawable.ic_check,
-                contentDescription =
+                label =
                     stringResource(
-                        if (finished) CoreR.string.jrwi_mark_unwatched
-                        else CoreR.string.jrwi_mark_watched
+                        if (finished) CoreR.string.jrwi_watched else CoreR.string.jrwi_mark_watched
                     ),
                 onClick = onToggleWatched,
-                filled = finished,
+                on = finished,
             )
             if (playsAudio) {
                 if (item.audio != null) {
@@ -192,6 +197,55 @@ fun JrwiSquareButton(
     }
 }
 
+/**
+ * One of the episode's actions in the row under Play: its icon, and its [label] under it, in yellow
+ * when it's [on], such as a watched episode or a download on the phone. [content] takes the icon's
+ * place, such as a download's progress.
+ */
+@Composable
+private fun RowScope.JrwiAction(
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    on: Boolean = false,
+    enabled: Boolean = true,
+    /** What a tap does, for screen readers, when the label doesn't say it. */
+    clickLabel: String? = null,
+    content: (@Composable () -> Unit)? = null,
+) {
+    val color = if (on) JrwiColors.Accent else JrwiColors.BodyText
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier =
+            Modifier.weight(1f)
+                .heightIn(min = ACTION_HEIGHT)
+                .clip(JrwiShape)
+                .clickable(
+                    enabled = enabled,
+                    onClickLabel = clickLabel,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(vertical = 6.dp),
+    ) {
+        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (content != null) content()
+            else Icon(painterResource(icon), contentDescription = null, tint = color)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
+    }
+}
+
+private val ACTION_HEIGHT = 60.dp
+
 /** The archiver's yellow, dimmed on its navy, for buttons that aren't on. */
 val JrwiTonal: Color = JrwiColors.Accent.copy(alpha = 0.16f).compositeOver(JrwiColors.Background)
 
@@ -222,7 +276,7 @@ private fun JrwiFilesDialog(onChoose: (withFiles: Boolean) -> Unit, onDismiss: (
  * it), or delete once it's on the phone, each asked first as the app's other downloads do.
  */
 @Composable
-private fun JrwiAudioDownloadButton(
+private fun RowScope.JrwiAudioDownloadButton(
     entry: JrwiDownloadEntry?,
     hasFiles: Boolean,
     onDownload: (withFiles: Boolean) -> Unit,
@@ -234,35 +288,40 @@ private fun JrwiAudioDownloadButton(
     val download = entry?.download
     when {
         download == null || download.failed ->
-            JrwiSquareButton(
+            JrwiAction(
                 icon = CoreR.drawable.ic_download,
-                contentDescription = stringResource(CoreR.string.jrwi_download_audio),
+                label = stringResource(CoreR.string.jrwi_action_download),
                 onClick = { if (hasFiles) filesOpen = true else onDownload(false) },
             )
+        // Tapped, it asks whether to delete it
         download.done ->
-            JrwiSquareButton(
+            JrwiAction(
                 icon = CoreR.drawable.ic_trash,
-                contentDescription = stringResource(CoreR.string.jrwi_download_remove),
+                label = stringResource(CoreR.string.jrwi_action_downloaded),
                 onClick = { deleteOpen = true },
+                on = true,
+                clickLabel = stringResource(CoreR.string.jrwi_download_remove),
             )
+        // Tapped, it asks whether to cancel it
         else ->
-            JrwiSquareButton(
+            JrwiAction(
                 icon = CoreR.drawable.ic_x,
-                contentDescription = stringResource(CoreR.string.jrwi_download_cancel),
+                label = stringResource(CoreR.string.jrwi_action_downloading),
                 onClick = { cancelOpen = true },
+                clickLabel = stringResource(CoreR.string.jrwi_download_cancel),
             ) {
                 val progress = entry.progress
                 if (progress != null) {
                     CircularProgressIndicator(
                         progress = { progress },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(22.dp),
                         strokeWidth = 3.dp,
                         color = JrwiColors.Accent,
                         trackColor = JrwiColors.Accent.copy(alpha = 0.25f),
                     )
                 } else {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(22.dp),
                         strokeWidth = 3.dp,
                         color = JrwiColors.Accent,
                     )
@@ -344,7 +403,7 @@ private fun JrwiAudioDownloadProgress(entry: JrwiDownloadEntry?) {
  * phone. While it downloads, the app's download card shows under the buttons.
  */
 @Composable
-private fun JrwiVideoDownloadButton(
+private fun RowScope.JrwiVideoDownloadButton(
     episode: FindroidEpisode,
     hasFiles: Boolean,
     state: DownloaderState,
@@ -369,17 +428,35 @@ private fun JrwiVideoDownloadButton(
     // download starts whether or not it's given.
     val notificationPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    if (state.isDownloading) return
+    if (state.isDownloading) {
+        // The download card under the row pauses and cancels it
+        JrwiAction(
+            icon = CoreR.drawable.ic_download,
+            label = stringResource(CoreR.string.jrwi_action_downloading),
+            onClick = {},
+            enabled = false,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 3.dp,
+                color = JrwiColors.Accent,
+            )
+        }
+        return
+    }
     if (episode.isDownloaded()) {
-        JrwiSquareButton(
+        // Tapped, it asks whether to delete it
+        JrwiAction(
             icon = CoreR.drawable.ic_trash,
-            contentDescription = stringResource(CoreR.string.jrwi_download_remove),
+            label = stringResource(CoreR.string.jrwi_action_downloaded),
             onClick = { deleteOpen = true },
+            on = true,
+            clickLabel = stringResource(CoreR.string.jrwi_download_remove),
         )
     } else {
-        JrwiSquareButton(
+        JrwiAction(
             icon = CoreR.drawable.ic_download,
-            contentDescription = stringResource(CoreR.string.jrwi_download_video),
+            label = stringResource(CoreR.string.jrwi_action_download),
             onClick = {
                 if (
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

@@ -838,4 +838,9 @@
     <string name="ta_sort_newest">Newest video first</string>
     <string name="ta_sort_name">Name</string>
     <string name="ta_sort_by">Sort channels</string>
+    <string name="jrwi_resume_left">Resume · %1$d min left</string>
+    <string name="jrwi_from_start">From the start</string>
+    <string name="jrwi_action_download">Download</string>
+    <string name="jrwi_action_downloading">Downloading</string>
+    <string name="jrwi_action_downloaded">Downloaded</string>
 </resources>

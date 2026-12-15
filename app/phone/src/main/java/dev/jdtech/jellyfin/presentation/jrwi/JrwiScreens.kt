@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,9 +84,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -132,6 +132,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -2600,13 +2601,9 @@ fun JrwiItemScreen(
                         finished = state.finished,
                         playsAudio = playsAudio,
                         onChoose = viewModel::choose,
+                        show = state.show,
+                        onShowClick = { state.show?.let { onShowClick(it.id) } },
                     )
-                }
-                // The show it's from, as a TubeArchivist video has its channel
-                state.show?.let { show ->
-                    item(key = "show") {
-                        JrwiShowLink(show = show, onClick = { onShowClick(show.id) })
-                    }
                 }
                 if (item.video != null || item.audio != null) {
                     item(key = "buttons") {
@@ -2903,9 +2900,11 @@ private fun LazyListScope.jrwiPostContent(
 }
 
 /**
- * The picture, title and details, and the switch between the video and the audio. [position] is in
- * the timeline of the version that's picked. A post with neither starts with its title, as on the
- * web app, its pictures being under its text.
+ * The picture across the page, then over the title one line with the show it's from (its picture
+ * and name, which open it) and the episode's details, then the title and the switch between the
+ * video and the audio. [position] is in the timeline of the version that's picked. A post with
+ * neither starts with that line and its title, its pictures being under its text, as on the web
+ * app.
  */
 @Composable
 private fun JrwiItemHeader(
@@ -2914,11 +2913,10 @@ private fun JrwiItemHeader(
     finished: Boolean,
     playsAudio: Boolean,
     onChoose: (audio: Boolean) -> Unit,
+    show: JrwiShow?,
+    onShowClick: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.padding(MaterialTheme.spacings.medium),
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-    ) {
+    Column {
         if (item.video != null || item.audio != null)
             Box {
                 // With its own bar, for the version that's picked
@@ -2934,149 +2932,146 @@ private fun JrwiItemHeader(
                     )
                 }
             }
-        // Bold, as in the feed
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = JrwiColors.Text,
-        )
-        // With the size of the version that's picked, which the files no longer list
-        val size = if (playsAudio) item.audio?.size else item.video?.takeIf { !it.isYoutube }?.size
-        listOfNotNull(itemDetails(item), size?.let { formatBytes(it) })
-            .joinToString(" · ")
-            .takeIf { it.isNotEmpty() }
-            ?.let {
+        Column(
+            modifier =
+                Modifier.padding(
+                    start = MaterialTheme.spacings.medium,
+                    end = MaterialTheme.spacings.medium,
+                    top = MaterialTheme.spacings.medium,
+                    bottom = MaterialTheme.spacings.small,
+                ),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        ) {
+            // With the size of the version that's picked, which the files no longer list
+            val size =
+                if (playsAudio) item.audio?.size else item.video?.takeIf { !it.isYoutube }?.size
+            val details =
+                listOfNotNull(show?.name, itemDetails(item), size?.let { formatBytes(it) })
+                    .joinToString(" · ")
+            if (details.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier.clip(JrwiShape)
+                            .then(
+                                if (show != null) Modifier.clickable(onClick = onShowClick)
+                                else Modifier
+                            )
+                            .heightIn(min = 32.dp),
+                ) {
+                    if (show != null) {
+                        val ownPicture = show.poster ?: show.banner
+                        // The logo is shown whole, as on the show's spread
+                        val logo = ownPicture == null && show.image != null
+                        JrwiImage(
+                            path = show.image ?: ownPicture,
+                            contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
+                            modifier = Modifier.width(40.dp).aspectRatio(16f / 9f).clip(JrwiShape),
+                        )
+                        Spacer(Modifier.width(MaterialTheme.spacings.small))
+                    }
+                    Text(
+                        text = details,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            // Bold, as in the feed
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = JrwiColors.Text,
+            )
+            if (item.locked) {
                 Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(CoreR.string.jrwi_locked),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            // The archived video was deleted once TubeArchivist had it from YouTube (v0.15)
+            item.video?.handedOver?.let { handedOver ->
+                Text(
+                    text =
+                        stringResource(
+                            CoreR.string.jrwi_handed_over,
+                            fullDate(handedOver.at) ?: handedOver.at.orEmpty(),
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        if (item.locked) {
-            Text(
-                text = stringResource(CoreR.string.jrwi_locked),
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        // The archived video was deleted once TubeArchivist had it from YouTube (v0.15)
-        item.video?.handedOver?.let { handedOver ->
-            Text(
-                text =
-                    stringResource(
-                        CoreR.string.jrwi_handed_over,
-                        fullDate(handedOver.at) ?: handedOver.at.orEmpty(),
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (item.video == null && item.audio == null) return@Column
-        if (item.video != null && item.audio != null) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = !playsAudio,
-                    onClick = { onChoose(false) },
-                    shape =
-                        SegmentedButtonDefaults.itemShape(
-                            index = 0,
-                            count = 2,
-                            baseShape = JrwiShape,
-                        ),
-                    colors = jrwiSwitchColors(),
-                    icon = {
-                        Icon(
-                            painterResource(CoreR.drawable.ic_film),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                ) {
-                    Text(stringResource(CoreR.string.jrwi_video))
-                }
-                SegmentedButton(
-                    selected = playsAudio,
-                    onClick = { onChoose(true) },
-                    shape =
-                        SegmentedButtonDefaults.itemShape(
-                            index = 1,
-                            count = 2,
-                            baseShape = JrwiShape,
-                        ),
-                    colors = jrwiSwitchColors(),
-                    icon = {
-                        Icon(
-                            painterResource(CoreR.drawable.ic_headphones),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                ) {
-                    Text(stringResource(CoreR.string.jrwi_audio))
-                }
+            if (item.video != null && item.audio != null) {
+                JrwiVersionSwitch(
+                    playsAudio = playsAudio,
+                    onChoose = onChoose,
+                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+                )
             }
-        }
-        if (!playsAudio && item.video?.isYoutube == true) {
-            Text(
-                text = stringResource(CoreR.string.jrwi_youtube_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!playsAudio && item.video?.isYoutube == true) {
+                Text(
+                    text = stringResource(CoreR.string.jrwi_youtube_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
 
 /**
- * The show an episode is from, under its title: the show's picture, name and number of posts. A tap
- * opens the show.
+ * The switch between the video and the audio: two slim halves side by side, the picked one outlined
+ * and lit in yellow, the other quiet.
  */
 @Composable
-private fun JrwiShowLink(show: JrwiShow, onClick: () -> Unit) {
-    val ownPicture = show.poster ?: show.banner
-    // The logo is shown whole, as on the show's tile
-    val logo = ownPicture == null && show.image != null
+private fun JrwiVersionSwitch(
+    playsAudio: Boolean,
+    onChoose: (audio: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier.fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(
-                    horizontal = MaterialTheme.spacings.medium,
-                    vertical = MaterialTheme.spacings.small,
-                ),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        modifier = modifier.fillMaxWidth().selectableGroup(),
     ) {
-        Box(
-            modifier =
-                Modifier.width(72.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(JrwiShape)
-                    .background(JrwiColors.Picture)
-        ) {
-            JrwiImage(
-                path = show.image ?: ownPicture,
-                contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
+        listOf(false, true).forEach { audio ->
+            val picked = audio == playsAudio
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
                 modifier =
-                    Modifier.fillMaxSize().then(if (logo) Modifier.padding(4.dp) else Modifier),
-            )
-        }
-        Spacer(Modifier.width(MaterialTheme.spacings.medium))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = show.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (show.itemCount > 0) {
+                    Modifier.weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(JrwiShape)
+                        .background(if (picked) JrwiTonal else Color.Transparent)
+                        .border(
+                            1.dp,
+                            if (picked) JrwiColors.Accent else JrwiColors.Line,
+                            JrwiShape,
+                        )
+                        .selectable(
+                            selected = picked,
+                            onClick = { onChoose(audio) },
+                            role = Role.RadioButton,
+                        ),
+            ) {
+                val color = if (picked) JrwiColors.Accent else JrwiColors.Muted
+                Icon(
+                    painterResource(
+                        if (audio) CoreR.drawable.ic_headphones else CoreR.drawable.ic_film
+                    ),
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(MaterialTheme.spacings.small))
                 Text(
                     text =
-                        pluralStringResource(
-                            CoreR.plurals.jrwi_item_count,
-                            show.itemCount,
-                            show.itemCount,
+                        stringResource(
+                            if (audio) CoreR.string.jrwi_audio else CoreR.string.jrwi_video
                         ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = color,
                 )
             }
         }
