@@ -3,7 +3,9 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -44,6 +46,7 @@ constructor(
     private val playlistSessions: TaPlaylistSessions,
     private val playlistCache: TaPlaylistCache,
     private val progressSync: CoordinatorProgressSync,
+    private val lists: CoordinatorLists,
 ) : ViewModel() {
     private val _servers = MutableStateFlow(TaServersInfo())
     /** The Jellyfin and TubeArchivist servers the app is connected to. */
@@ -101,6 +104,8 @@ constructor(
         ) { id, player ->
             _latest.update { it.withPlayer(id, player) }
         }
+        // Watch Later's counts as the coordinator sees them change, from any device
+        viewModelScope.launch { lists.watchLaterChanges.collect { showWatchLater(it) } }
         // Videos put in or taken out of Watch Later
         viewModelScope.launch {
             MediaChanges.playlists.collectLatest { playlistId ->
@@ -172,6 +177,11 @@ constructor(
      */
     private fun loadWatchLater() {
         viewModelScope.launch {
+            // The coordinator keeps it and its counts (phase 4)
+            lists.watchLater()?.let {
+                showWatchLater(it)
+                return@launch
+            }
             _watchLater.value =
                 try {
                     lookUpWatchLater()
@@ -205,6 +215,14 @@ constructor(
         } catch (e: Exception) {
             Timber.w(e, "Couldn't count Watch Later")
         }
+    }
+
+    /** Watch Later as the coordinator gives it, from asking or from its event. */
+    private fun showWatchLater(watchLater: CoordinatorWatchLater) {
+        val id = watchLater.playlistId
+        _watchLater.value =
+            if (id == null) TaWatchLater.Missing else TaWatchLater.Found(id, watchLater.total)
+        _watchLaterUnwatched.value = if (id == null) null else watchLater.unwatched
     }
 
     private suspend fun lookUpWatchLater(): TaWatchLater =
@@ -273,7 +291,9 @@ constructor(
                 // One may have been made somewhere else since the button was tapped
                 val playlist =
                     taApi.findCustomPlaylist(TA_WATCH_LATER)
-                        ?: taApi.createCustomPlaylist(TA_WATCH_LATER)
+                        ?: taApi.createCustomPlaylist(TA_WATCH_LATER).also {
+                            lists.watchLaterMade()
+                        }
                 _watchLater.value = TaWatchLater.Found(playlist)
                 _openPlaylist.send(playlist.id)
             } catch (e: CancellationException) {

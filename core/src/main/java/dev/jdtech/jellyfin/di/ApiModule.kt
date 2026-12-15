@@ -21,6 +21,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.links.ServerLinks
+import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -160,6 +161,14 @@ object ApiModule {
         jellyfinApi: JellyfinApi,
         links: ServerLinks,
     ): JrwiJellyfinLookup = JrwiJellyfinLookup(jellyfinApi, links)
+
+    // The coordinator's lists: removed videos and Watch Later (phase 4)
+    @Singleton
+    @Provides
+    fun provideCoordinatorLists(
+        coordinatorApi: CoordinatorApi,
+        streams: ServerStreams,
+    ): CoordinatorLists = CoordinatorLists(coordinatorApi, streams)
 
     // The coordinator's link table, asked before the app's own lookups (phase 2)
     @Singleton

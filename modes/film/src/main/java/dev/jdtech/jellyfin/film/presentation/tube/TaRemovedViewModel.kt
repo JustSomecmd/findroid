@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import javax.inject.Inject
@@ -33,12 +34,15 @@ data class TaRemovedState(
 
 /**
  * Every video on the server that's gone from YouTube, as counted under Video types on Home's server
- * side. TubeArchivist's video list can't be filtered by that, but its search can (`active:no`),
- * though it gives 30 at most; when the stats count more, every video is looked through for the
- * rest, a few pages at a time.
+ * side. The media coordinator keeps the list (phase 4), so it comes from there when it can.
+ * Otherwise: TubeArchivist's video list can't be filtered by that, but its search can
+ * (`active:no`), though it gives 30 at most; when the stats count more, every video is looked
+ * through for the rest, a few pages at a time.
  */
 @HiltViewModel
-class TaRemovedViewModel @Inject constructor(private val taApi: TaApi) : ViewModel() {
+class TaRemovedViewModel
+@Inject
+constructor(private val taApi: TaApi, private val lists: CoordinatorLists) : ViewModel() {
     private val _state = MutableStateFlow(TaRemovedState())
     val state = _state.asStateFlow()
 
@@ -59,6 +63,12 @@ class TaRemovedViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
         job?.cancel()
         job = viewModelScope.launch {
             _state.value = TaRemovedState()
+            // The coordinator's list, whole
+            lists.removedVideos()?.let { videos ->
+                add(videos)
+                _state.update { it.copy(expected = videos.size.toLong(), loading = false) }
+                return@launch
+            }
             try {
                 val expected =
                     try {

@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorEventType
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
@@ -128,7 +129,8 @@ constructor(private val taApi: TaApi, private val streams: ServerStreams) : View
         streamJob = viewModelScope.launch {
             streams.coordinator.collect { update ->
                 val type = (update as? CoordinatorUpdate.Event)?.event?.type ?: return@collect
-                if (type.startsWith("video_")) {
+                // A video removed from YouTube isn't a download
+                if (type.startsWith("video_") && type != CoordinatorEventType.VIDEO_REMOVED) {
                     refresh()
                     wake.trySend(Unit)
                 }

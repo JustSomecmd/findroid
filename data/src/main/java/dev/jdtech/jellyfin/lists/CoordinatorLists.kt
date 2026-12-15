@@ -1,0 +1,106 @@
+package dev.jdtech.jellyfin.lists
+
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
+import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
+import dev.jdtech.jellyfin.repository.MediaChanges
+import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+/**
+ * The lists the media coordinator keeps (phase 4): the videos removed from YouTube, and Watch Later
+ * with its counts. Each answers null when the coordinator isn't set up, doesn't have the list or
+ * can't be reached, so the app looks for itself as before.
+ *
+ * A video put in or taken out of Watch Later on this phone is told to the coordinator, so its count
+ * changes at once rather than at its next read.
+ */
+class CoordinatorLists(
+    private val coordinatorApi: CoordinatorApi,
+    streams: ServerStreams,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Watch Later's playlist, once the coordinator has said which it is
+    @Volatile private var watchLaterId: String? = null
+
+    /** Watch Later's counts each time the coordinator says they changed. */
+    val watchLaterChanges: Flow<CoordinatorWatchLater> =
+        streams.coordinator
+            .mapNotNull { (it as? CoordinatorUpdate.Event)?.event?.watchLater }
+            .onEach { watchLaterId = it.playlistId }
+
+    init {
+        scope.launch {
+            MediaChanges.playlists.collect { playlistId ->
+                // Before Watch Later is known, any playlist may be it
+                val known = watchLaterId
+                if (known == null || known == playlistId) tellWatchLaterChanged()
+            }
+        }
+    }
+
+    /** Watch Later's playlist and counts, or null to look for it on TubeArchivist. */
+    suspend fun watchLater(): CoordinatorWatchLater? =
+        ask("Watch Later") {
+            if (!coordinatorApi.has(CoordinatorFeature.WATCH_LATER)) return@ask null
+            coordinatorApi.getWatchLater().also { watchLaterId = it.playlistId }
+        }
+
+    /** Tells the coordinator Watch Later was made on this phone, so it finds it at once. */
+    fun watchLaterMade() {
+        scope.launch { tellWatchLaterChanged() }
+    }
+
+    private suspend fun tellWatchLaterChanged() {
+        ask("Watch Later's change") {
+            if (!coordinatorApi.has(CoordinatorFeature.WATCH_LATER)) return@ask null
+            coordinatorApi.watchLaterChanged().also { watchLaterId = it.playlistId }
+        }
+    }
+
+    /**
+     * Every video removed from YouTube, newest published first, or null when the coordinator hasn't
+     * read the list whole yet.
+     */
+    suspend fun removedVideos(): List<TaVideo>? =
+        ask("the removed videos") {
+            if (!coordinatorApi.has(CoordinatorFeature.REMOVED_LIST)) return@ask null
+            val videos = mutableListOf<TaVideo>()
+            var page = 1
+            while (true) {
+                val answer = coordinatorApi.getRemoved(page = page, size = REMOVED_PAGE)
+                if (answer.indexed == null) return@ask null
+                videos += answer.videos
+                if (!answer.more || answer.videos.isEmpty()) break
+                page++
+            }
+            videos
+        }
+
+    private suspend fun <T> ask(what: String, block: suspend () -> T?): T? {
+        if (!coordinatorApi.isConfigured) return null
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "The coordinator couldn't give $what")
+            null
+        }
+    }
+
+    private companion object {
+        const val REMOVED_PAGE = 100
+    }
+}
