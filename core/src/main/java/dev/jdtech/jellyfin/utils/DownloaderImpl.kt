@@ -369,6 +369,11 @@ class DownloaderImpl(
             }
             .await()
 
+    override suspend fun isDownloaded(itemId: UUID): Boolean =
+        withContext(Dispatchers.IO) {
+            database.getSources(itemId).any { it.type == FindroidSourceType.LOCAL }
+        }
+
     private val forgetting = AtomicBoolean(false)
 
     override fun forgetMissingFiles() {

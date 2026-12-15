@@ -37,7 +37,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.Button
-import android.widget.CompoundButton
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -46,15 +45,24 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
@@ -71,7 +79,6 @@ import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.navigation3.runtime.NavKey
 import coil3.load
-import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
@@ -80,9 +87,11 @@ import dev.jdtech.jellyfin.databinding.ActivityPlayerBinding
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.getTrackNames
 import dev.jdtech.jellyfin.player.local.presentation.PlayerEvents
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
+import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.player.ChapterSelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuDialogFragment
@@ -130,6 +139,11 @@ class PlayerActivity : BasePlayerActivity() {
 
     // Whether the playlist being played is slid open over the player
     private var playlistOpen by mutableStateOf(false)
+
+    // In picture-in-picture, which leaves out the popup asking about played downloads
+    private var inPip by mutableStateOf(false)
+
+    @Inject lateinit var playedDownloads: PlayedDownloads
 
     // Whether a JRWI episode's transcript is open beside the video, and where and how big it is
     private var transcriptOpen by mutableStateOf(false)
@@ -209,6 +223,7 @@ class PlayerActivity : BasePlayerActivity() {
         setContentView(binding.root)
         addPlaylistPanel()
         addTranscriptPanel()
+        addPlayedDownloadPopup()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         binding.playerView.player = viewModel.player
@@ -268,7 +283,6 @@ class PlayerActivity : BasePlayerActivity() {
         val upNextLabel = binding.playerView.findViewById<TextView>(R.id.up_next_label)
         val upNextTitle = binding.playerView.findViewById<TextView>(R.id.up_next_title)
         val upNextThumbnail = binding.playerView.findViewById<ImageView>(R.id.up_next_thumbnail)
-        val upNextDelete = binding.playerView.findViewById<CompoundButton>(R.id.up_next_delete)
         // The picture asked for last, so it's loaded once rather than on every update. Empty
         // before the first, so a missing picture hides the thumbnail then too
         var upNextImage: String? = ""
@@ -327,7 +341,6 @@ class PlayerActivity : BasePlayerActivity() {
         binding.playerView.findViewById<View>(R.id.up_next_cancel).setOnClickListener {
             viewModel.cancelUpNext()
         }
-        upNextDelete.setOnClickListener { viewModel.setDeleteAfter(upNextDelete.isChecked) }
 
         // Sits between the picture and the controls
         val audioOnlyOverlay =
@@ -426,10 +439,6 @@ class PlayerActivity : BasePlayerActivity() {
                                 upNextLabel.text =
                                     getString(PlayerR.string.player_up_next_in, next.secondsLeft)
                                 upNextTitle.text = next.title
-                                upNextDelete.isVisible = next.canDelete
-                                if (upNextDelete.isChecked != next.deleteAfter) {
-                                    upNextDelete.isChecked = next.deleteAfter
-                                }
                                 if (next.image != upNextImage) {
                                     upNextImage = next.image
                                     upNextThumbnail.isVisible = next.image != null
@@ -1147,6 +1156,43 @@ class PlayerActivity : BasePlayerActivity() {
      * The transcript of a JRWI episode, beside the video, hidden until it's opened. Only the panel
      * takes taps; the rest go through to the player.
      */
+    /**
+     * The popup asking whether to delete what has played, as it shows over the rest of the app: at
+     * the top, clear of the controls along the bottom, and gone in picture-in-picture.
+     */
+    private fun addPlayedDownloadPopup() {
+        addContentView(
+            ComposeView(this).apply {
+                setContent {
+                    if (!inPip) {
+                        FindroidTheme(
+                            darkTheme = true,
+                            dynamicColor = appPreferences.getValue(appPreferences.dynamicColors),
+                            accentColor = appPreferences.getValue(appPreferences.accentColor),
+                        ) {
+                            PlayedDownloadPopup(
+                                playedDownloads = playedDownloads,
+                                modifier =
+                                    Modifier.windowInsetsPadding(
+                                            WindowInsets.safeDrawing.only(
+                                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                                            )
+                                        )
+                                        .padding(12.dp)
+                                        .widthIn(max = 380.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ),
+        )
+    }
+
     private fun addTranscriptPanel() {
         val panel =
             ComposeView(this).apply {
@@ -1654,8 +1700,6 @@ class PlayerActivity : BasePlayerActivity() {
         val played: Int,
         val upNextTint: ColorStateList?,
         val upNextText: ColorStateList?,
-        val deleteTint: ColorStateList?,
-        val deleteIconTint: ColorStateList?,
     )
 
     /**
@@ -1678,7 +1722,6 @@ class PlayerActivity : BasePlayerActivity() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
         val timeBar = binding.playerView.findViewById<DefaultTimeBar>(R.id.exo_progress)
         val upNext = binding.playerView.findViewById<Button>(R.id.up_next_play)
-        val delete = binding.playerView.findViewById<MaterialCheckBox>(R.id.up_next_delete)
         if (plainColors == null) {
             val played = TypedValue()
             theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, played, true)
@@ -1687,8 +1730,6 @@ class PlayerActivity : BasePlayerActivity() {
                     played.data,
                     upNext?.backgroundTintList,
                     upNext?.textColors,
-                    delete?.buttonTintList,
-                    delete?.buttonIconTintList,
                 )
         }
         if (!accentControls && !jrwiLook) {
@@ -1698,8 +1739,6 @@ class PlayerActivity : BasePlayerActivity() {
                 timeBar?.setScrubberColor(DefaultTimeBar.DEFAULT_SCRUBBER_COLOR)
                 upNext?.backgroundTintList = plain.upNextTint
                 plain.upNextText?.let { upNext?.setTextColor(it) }
-                delete?.buttonTintList = plain.deleteTint
-                delete?.buttonIconTintList = plain.deleteIconTint
                 val onPlayed = TypedValue()
                 theme.resolveAttribute(
                     com.google.android.material.R.attr.colorOnPrimary,
@@ -1744,14 +1783,6 @@ class PlayerActivity : BasePlayerActivity() {
         upNext?.apply {
             backgroundTintList = ColorStateList.valueOf(accent)
             setTextColor(onAccent)
-        }
-        delete?.apply {
-            buttonTintList =
-                ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(accent, UNCHECKED_BOX_COLOR),
-                )
-            buttonIconTintList = ColorStateList.valueOf(onAccent)
         }
     }
 
@@ -1852,6 +1883,7 @@ class PlayerActivity : BasePlayerActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         viewModel.isInPictureInPictureMode = isInPictureInPictureMode
+        inPip = isInPictureInPictureMode
         when (isInPictureInPictureMode) {
             true -> {
                 playlistOpen = false
@@ -1934,9 +1966,6 @@ private const val PIP_CONTROL_BACKGROUND = 3
 // The empty button in the small window's row, which does nothing
 private const val PIP_CONTROL_NONE = 0
 private const val CONTROLS_FADE_IN_MS = 150L
-
-// The Up next card's checkbox outline while it's not ticked, white as the card's text is
-private const val UNCHECKED_BOX_COLOR = 0xB3FFFFFF.toInt()
 
 /** Where the transcript is beside the video, and how wide or tall in pixels. */
 private data class TranscriptSpace(val wide: Boolean, val size: Int)

@@ -124,6 +124,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
      * or go on to the episodes isn't answered in time: `rolled` or `next`.
      */
     val playerAtRolledEnd = Preference<String?>("pref_player_at_rolled_end", "next")
+    /**
+     * Once something downloaded has played, a small popup over the app asks whether to delete its
+     * download.
+     */
+    val playerOfferDeleteDownloads = Preference("pref_player_offer_delete_downloads", true)
     /** Gives the player's buttons the accent color, with a grey play button. */
     val playerAccentControls = Preference("pref_player_accent_controls", true)
     val playerTrickplay = Preference("pref_player_trickplay", true)

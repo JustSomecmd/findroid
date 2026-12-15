@@ -1,0 +1,215 @@
+package dev.jdtech.jellyfin.player.local.domain
+
+import android.content.Context
+import android.content.SharedPreferences
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.jdtech.jellyfin.jrwi.JrwiDownloader
+import dev.jdtech.jellyfin.jrwi.JrwiDownloads
+import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.utils.DownloadRemover
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import timber.log.Timber
+
+/**
+ * Something downloaded that has played to its end, or most of the way, whose download the popup
+ * offers to delete: a video in Jellyfin ([jellyfinItemId]), a TubeArchivist video or a JRWI
+ * episode's, or a JRWI episode's audio ([jrwiAudioItemId], the archiver's item). [jrwi] gives it
+ * JRWI's purple rather than the app's accent.
+ */
+@Serializable
+data class PlayedDownload(
+    val title: String,
+    val jrwi: Boolean,
+    val jellyfinItemId: String? = null,
+    val jrwiAudioItemId: Long? = null,
+) {
+    val key: String
+        get() = jellyfinItemId ?: "jrwi-audio-$jrwiAudioItemId"
+}
+
+/**
+ * The downloads that have played and wait for an answer to whether they're deleted, newest first.
+ * The popup that asks shows over the whole app while any wait, in the players too, and they're kept
+ * until answered, through the app closing. Asked for only while the setting is on; turning it off
+ * forgets those waiting.
+ */
+@Singleton
+class PlayedDownloads
+@Inject
+constructor(
+    @ApplicationContext context: Context,
+    private val downloadRemover: DownloadRemover,
+    private val jrwiDownloader: JrwiDownloader,
+    private val jrwiDownloads: JrwiDownloads,
+    private val appPreferences: AppPreferences,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+    private val listSerializer = ListSerializer(PlayedDownload.serializer())
+
+    private val _waiting = MutableStateFlow(read())
+    val waiting: StateFlow<List<PlayedDownload>> = _waiting.asStateFlow()
+
+    private val _deleted = MutableSharedFlow<PlayedDownload>(extraBufferCapacity = 8)
+
+    /** Each download deleted from the popup, so a player that still has it can stream it. */
+    val deleted: SharedFlow<PlayedDownload> = _deleted.asSharedFlow()
+
+    // Kept, as the preferences only hold listeners weakly
+    private val settingListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == appPreferences.playerOfferDeleteDownloads.backendName && !enabled()) {
+            set(emptyList())
+        }
+    }
+
+    init {
+        appPreferences.sharedPreferences.registerOnSharedPreferenceChangeListener(settingListener)
+        if (!enabled()) set(emptyList()) else dropGone()
+    }
+
+    private fun enabled(): Boolean =
+        appPreferences.getValue(appPreferences.playerOfferDeleteDownloads)
+
+    /**
+     * The Jellyfin video [itemId], [title], has played: offered when it's downloaded. [jrwi] when
+     * it's a JRWI episode's, or null to tell from what's kept with its download.
+     */
+    fun playedVideo(itemId: UUID, title: String, jrwi: Boolean? = null) {
+        if (!enabled()) return
+        scope.launch {
+            val downloaded =
+                try {
+                    downloadRemover.isDownloaded(itemId)
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not tell whether $itemId is downloaded")
+                    false
+                }
+            if (!downloaded) return@launch
+            val isJrwi =
+                jrwi
+                    ?: withContext(Dispatchers.IO) {
+                        jrwiDownloads.savedVideoForEpisode(itemId.toString()) != null
+                    }
+            add(PlayedDownload(title, isJrwi, jellyfinItemId = itemId.toString()))
+        }
+    }
+
+    /**
+     * The audio of the JRWI episode [itemId], [title], has played: offered when it's downloaded.
+     */
+    fun playedJrwiAudio(itemId: Long, title: String) {
+        if (!enabled()) return
+        if (jrwiDownloads.get(itemId)?.done != true) return
+        add(PlayedDownload(title, jrwi = true, jrwiAudioItemId = itemId))
+    }
+
+    private fun add(offer: PlayedDownload) {
+        if (!enabled()) return
+        set(listOf(offer) + _waiting.value.filter { it.key != offer.key })
+    }
+
+    /** Keeps the download, and stops asking about it. */
+    fun keep(offer: PlayedDownload) {
+        set(_waiting.value.filter { it.key != offer.key })
+    }
+
+    /** Deletes the download, with what's kept with it, and stops asking about it. */
+    fun delete(offer: PlayedDownload) {
+        keep(offer)
+        scope.launch {
+            val deleted =
+                withContext(NonCancellable + Dispatchers.IO) {
+                    try {
+                        val jellyfinId = offer.jellyfinItemId
+                        val audioId = offer.jrwiAudioItemId
+                        when {
+                            jellyfinId != null -> {
+                                val gone =
+                                    downloadRemover.deleteDownload(UUID.fromString(jellyfinId))
+                                if (gone) {
+                                    // A JRWI episode's video takes its kept episode with it
+                                    jrwiDownloads.savedVideoForEpisode(jellyfinId)?.let {
+                                        jrwiDownloader.forgetVideo(it.item.id)
+                                    }
+                                }
+                                gone
+                            }
+                            audioId != null -> {
+                                jrwiDownloader.remove(audioId)
+                                true
+                            }
+                            else -> false
+                        }
+                    } catch (e: Exception) {
+                        Timber.e(e, "Could not delete the played download ${offer.key}")
+                        false
+                    }
+                }
+            if (deleted) _deleted.tryEmit(offer)
+        }
+    }
+
+    /** Forgets those whose download was deleted some other way, such as from its page. */
+    fun dropGone() {
+        val offers = _waiting.value
+        if (offers.isEmpty()) return
+        scope.launch {
+            val gone =
+                offers
+                    .filter { offer ->
+                        val jellyfinId = offer.jellyfinItemId
+                        val audioId = offer.jrwiAudioItemId
+                        try {
+                            when {
+                                jellyfinId != null ->
+                                    !downloadRemover.isDownloaded(UUID.fromString(jellyfinId))
+                                audioId != null -> jrwiDownloads.get(audioId) == null
+                                else -> true
+                            }
+                        } catch (e: Exception) {
+                            false
+                        }
+                    }
+                    .map { it.key }
+                    .toSet()
+            if (gone.isNotEmpty()) set(_waiting.value.filter { it.key !in gone })
+        }
+    }
+
+    private fun set(offers: List<PlayedDownload>) {
+        _waiting.update { offers }
+        prefs.edit().putString(KEY, json.encodeToString(listSerializer, offers)).apply()
+    }
+
+    private fun read(): List<PlayedDownload> =
+        try {
+            prefs.getString(KEY, null)?.let { json.decodeFromString(listSerializer, it) }.orEmpty()
+        } catch (e: Exception) {
+            Timber.w(e, "Could not read the played downloads")
+            emptyList()
+        }
+
+    private companion object {
+        const val PREFS = "played_downloads"
+        const val KEY = "waiting"
+    }
+}

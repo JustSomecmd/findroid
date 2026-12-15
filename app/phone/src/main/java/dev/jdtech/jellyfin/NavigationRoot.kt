@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.recalculateWindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -104,6 +106,7 @@ import dev.jdtech.jellyfin.navigation.resumedAction
 import dev.jdtech.jellyfin.presentation.audio.AudioMiniPlayer
 import dev.jdtech.jellyfin.presentation.audio.AudioPlayerScreen
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
+import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
 import dev.jdtech.jellyfin.presentation.coordinator.CoordinatorSettingsScreen
@@ -649,6 +652,16 @@ private fun MainNavigation(
                     } else {
                         navDisplay()
                     }
+                    // Asks whether to delete what has played, over every page and the audio player
+                    PlayedDownloadPopup(
+                        playedDownloads = audioViewModel.playedDownloads,
+                        modifier =
+                            Modifier.align(Alignment.BottomCenter)
+                                .windowInsetsPadding(
+                                    WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
                 }
                 AudioMiniPlayer(
                     visible = miniPlayerShown,

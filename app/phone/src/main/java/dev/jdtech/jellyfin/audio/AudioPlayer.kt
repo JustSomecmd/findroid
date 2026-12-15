@@ -52,6 +52,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
@@ -253,6 +254,7 @@ constructor(
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
     private val lastPlayed: LastPlayed,
+    private val playedDownloads: PlayedDownloads,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -637,6 +639,7 @@ constructor(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     save(Save.END)
+                    offerPlayedDownload(ended = true)
                     // Played to its end: Android's media controls stop offering to carry on with it
                     _state.value.video?.let { lastPlayed.finished(itemId = it.itemId) }
                     _state.value.jrwiItem?.audio?.postId?.let { lastPlayed.finished(postId = it) }
@@ -1473,8 +1476,50 @@ constructor(
         jellyfinStarted = false
     }
 
+    /**
+     * What's loaded, when it plays from the phone, for the popup that offers to delete its download
+     * once it has played; [offered] once it has been.
+     */
+    private class LoadedDownload(
+        val jrwiItemId: Long?,
+        val videoItemId: UUID?,
+        val title: String,
+        var offered: Boolean = false,
+    )
+
+    private var loadedDownload: LoadedDownload? = null
+
+    /**
+     * Offers to delete the download of what's loaded once it has played: [ended], or left most of
+     * the way through. Once for each time it's loaded.
+     */
+    private fun offerPlayedDownload(ended: Boolean) {
+        val loaded = loadedDownload ?: return
+        if (loaded.offered) return
+        if (!ended) {
+            val player = exo ?: return
+            val duration = player.duration
+            if (duration <= 0 || player.currentPosition < duration * WATCHED_PART) return
+        }
+        loaded.offered = true
+        loaded.jrwiItemId?.let { playedDownloads.playedJrwiAudio(it, loaded.title) }
+        loaded.videoItemId?.let { playedDownloads.playedVideo(it, loaded.title) }
+    }
+
     private fun start(mediaItem: MediaItem, startMs: Long) {
         val player = ensurePlayer()
+        // What played before, left most of the way through
+        offerPlayedDownload(ended = false)
+        loadedDownload =
+            _state.value
+                .takeIf { it.fromPhone }
+                ?.let { state ->
+                    LoadedDownload(
+                        jrwiItemId = state.jrwiItem?.id,
+                        videoItemId = state.video?.itemId,
+                        title = state.episode?.title.orEmpty(),
+                    )
+                }
         // Wi-Fi kept awake only while a stream plays; a file on the phone needs just the processor
         val uri = mediaItem.localConfiguration?.uri
         val onPhone =
@@ -1636,6 +1681,8 @@ constructor(
 
     /** Stops and closes the player, keeping the episode's place unless [keepPlace] is false. */
     fun stop(keepPlace: Boolean = true) {
+        offerPlayedDownload(ended = false)
+        loadedDownload = null
         loadJob?.cancel()
         choiceJob?.cancel()
         if (keepPlace) save(Save.LEAVE)

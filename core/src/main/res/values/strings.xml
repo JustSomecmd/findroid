@@ -820,4 +820,8 @@
     <string name="audio_player_from_archive">JRWI archive</string>
     <string name="audio_player_from_tubearchivist">TubeArchivist</string>
     <string name="audio_player_from_jellyfin">Jellyfin</string>
+    <string name="played_download_question">Delete the download?</string>
+    <string name="played_download_question_more">Delete the download? (%1$d waiting)</string>
+    <string name="played_download_keep">Keep</string>
+    <string name="played_download_delete">Delete</string>
 </resources>

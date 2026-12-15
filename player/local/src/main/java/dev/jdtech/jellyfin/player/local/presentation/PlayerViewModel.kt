@@ -26,7 +26,6 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiApi
-import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
@@ -42,6 +41,8 @@ import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.player.local.domain.AvSyncGuard
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownload
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.SYNC_WATCH_MS
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
@@ -62,7 +63,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.loadPlaylist
-import dev.jdtech.jellyfin.utils.DownloadRemover
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -74,7 +74,6 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -86,7 +85,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
@@ -108,8 +106,7 @@ constructor(
     private val jrwiApi: JrwiApi,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
-    private val jrwiDownloader: JrwiDownloader,
-    private val downloadRemover: DownloadRemover,
+    private val playedDownloads: PlayedDownloads,
     private val showNext: JrwiShowNext,
     private val progressSync: CoordinatorProgressSync,
     private val streams: ServerStreams,
@@ -186,16 +183,9 @@ constructor(
 
     /**
      * The video that's about to play, in how many seconds, and a picture of it to load: a
-     * downloaded copy or one on the server. [canDelete] when the one playing is downloaded, and
-     * [deleteAfter] when its download is to be deleted once it has played, as asked on the card.
+     * downloaded copy or one on the server.
      */
-    data class UpNext(
-        val title: String,
-        val secondsLeft: Int,
-        val image: String? = null,
-        val canDelete: Boolean = false,
-        val deleteAfter: Boolean = false,
-    )
+    data class UpNext(val title: String, val secondsLeft: Int, val image: String? = null)
 
     /**
      * Where to go once an episode a Just Rolled With It is about has ended: the Rolled, already
@@ -274,7 +264,6 @@ constructor(
     private var upNextCancelledFor: String? = null
 
     // The downloaded video whose download goes once it has played, as asked on the Up next card
-    private var deleteAfterFor: String? = null
 
     // Whether the playlist starts over after its last video, as on YouTube. Only for this time
     // the player is open
@@ -442,6 +431,7 @@ constructor(
     var isInPictureInPictureMode: Boolean = false
 
     init {
+        viewModelScope.launch { playedDownloads.deleted.collect { onDownloadDeleted(it) } }
         // Who writes progress, asked afresh as the player opens (phase 3)
         viewModelScope.launch { progressSync.appWrites(fresh = true) }
         viewModelScope.launch { followSavesElsewhere() }
@@ -1069,6 +1059,8 @@ constructor(
         // Paused while another player moved the video on: closing doesn't put it back
         val newer = newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
         taVideoId = null
+        // Before the JRWI episode is forgotten, which tells its download's colour
+        offerPlayedDownload(mediaId, position, duration)
         val finalJrwiItem = jrwiItem
         val jrwiAudio = isJrwiAudio(mediaId)
         jrwiItem = null
@@ -1692,7 +1684,7 @@ constructor(
                     Timber.e(e)
                 }
                 endedVideoId?.let { MediaChanges.watched(videoId = it) }
-                val deleteEnded = mediaId != null && mediaId == deleteAfterFor
+                offerPlayedDownload(mediaId)
                 val cancelled = upNextCancelledFor == mediaId
                 // The sleep timer was set to stop here
                 val sleep = _uiState.value.sleepTimer == SleepTimer.EndOfVideo
@@ -1722,7 +1714,6 @@ constructor(
                     }
                     eventsChannel.trySend(PlayerEvents.NavigateBack)
                 }
-                if (deleteEnded && mediaId != null) deletePlayedDownload(mediaId)
             }
         }
     }
@@ -1976,94 +1967,73 @@ constructor(
         val startOver = loopsAfter(mediaId)
         val upNext =
             (if (
-                    autoplay &&
-                        !loopVideo &&
-                        _uiState.value.sleepTimer != SleepTimer.EndOfVideo &&
-                        mediaId != null &&
-                        mediaId != upNextCancelledFor &&
-                        rolledOfferFor(mediaId) == null &&
-                        (player.hasNextMediaItem() || startOver) &&
-                        duration > 0 &&
-                        remaining in 0..UP_NEXT_MS
-                ) {
-                    if (player.hasNextMediaItem()) {
-                        val next = player.getMediaItemAt(player.nextMediaItemIndex)
-                        UpNext(
-                            title = next.mediaMetadata.title?.toString().orEmpty(),
-                            secondsLeft = ceil(remaining / 1000.0).toInt(),
-                            image = upNextImage(next.mediaId),
-                        )
-                    } else {
-                        UpNext(
-                            title = playlistManager.firstTaTitle.orEmpty(),
-                            secondsLeft = ceil(remaining / 1000.0).toInt(),
-                        )
-                    }
+                autoplay &&
+                    !loopVideo &&
+                    _uiState.value.sleepTimer != SleepTimer.EndOfVideo &&
+                    mediaId != null &&
+                    mediaId != upNextCancelledFor &&
+                    rolledOfferFor(mediaId) == null &&
+                    (player.hasNextMediaItem() || startOver) &&
+                    duration > 0 &&
+                    remaining in 0..UP_NEXT_MS
+            ) {
+                if (player.hasNextMediaItem()) {
+                    val next = player.getMediaItemAt(player.nextMediaItemIndex)
+                    UpNext(
+                        title = next.mediaMetadata.title?.toString().orEmpty(),
+                        secondsLeft = ceil(remaining / 1000.0).toInt(),
+                        image = upNextImage(next.mediaId),
+                    )
                 } else {
-                    null
-                })
-                ?.let { card ->
-                    val canDelete =
-                        !isJrwiAudio(mediaId) &&
-                            items.firstOrNull { it.itemId.toString() == mediaId }?.isLocal == true
-                    card.copy(
-                        canDelete = canDelete,
-                        deleteAfter = canDelete && mediaId == deleteAfterFor,
+                    UpNext(
+                        title = playlistManager.firstTaTitle.orEmpty(),
+                        secondsLeft = ceil(remaining / 1000.0).toInt(),
                     )
                 }
+            } else {
+                null
+            })
         if (upNext != _uiState.value.upNext) _uiState.update { it.copy(upNext = upNext) }
     }
 
     /**
-     * Whether the download of the video playing is deleted once it has played: when it ends, or
-     * when the next one is played from the Up next card. Asked on that card, and off unless ticked.
+     * Offers to delete the download of [mediaId] once it has played: at its end, or when it's left
+     * most of the way through. A JRWI episode's audio offers its own download.
      */
-    fun setDeleteAfter(delete: Boolean) {
-        val mediaId = player.currentMediaItem?.mediaId ?: return
-        deleteAfterFor = if (delete) mediaId else null
-        _uiState.update { state ->
-            state.copy(upNext = state.upNext?.copy(deleteAfter = delete && state.upNext.canDelete))
+    private fun offerPlayedDownload(
+        mediaId: String?,
+        position: Long? = null,
+        duration: Long? = null,
+    ) {
+        if (mediaId == null || mediaId == offeredDownloadFor) return
+        if (
+            position != null &&
+                (duration == null || duration <= 0 || position < duration * WATCHED_PART)
+        ) {
+            return
         }
+        offeredDownloadFor = mediaId
+        if (isJrwiAudio(mediaId)) {
+            jrwiItem?.let { playedDownloads.playedJrwiAudio(it.id, it.title) }
+            return
+        }
+        val itemId = runCatching { UUID.fromString(mediaId) }.getOrNull() ?: return
+        val item = items.firstOrNull { it.itemId == itemId } ?: return
+        if (!item.isLocal) return
+        playedDownloads.playedVideo(itemId, item.name, jrwi = if (jrwiItem != null) true else null)
     }
 
+    // The video whose download was last offered for deleting, so it's asked about once
+    private var offeredDownloadFor: String? = null
+
     /**
-     * Deletes the download of the video [mediaId] once it has played, with what's kept with it,
-     * such as a JRWI episode's item and transcript. It finishes even when the player closes. The
-     * video then streams from the server if it's played again from the player's queue.
+     * A download deleted from the popup while its video is still in the player's queue: played
+     * again from there, it streams from the server, or else it leaves the queue.
      */
-    private fun deletePlayedDownload(mediaId: String) {
-        deleteAfterFor = null
+    private fun onDownloadDeleted(offer: PlayedDownload) {
         val itemId =
-            try {
-                UUID.fromString(mediaId)
-            } catch (e: IllegalArgumentException) {
-                return
-            }
-        val title = items.firstOrNull { it.itemId == itemId }?.name
+            offer.jellyfinItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return
         viewModelScope.launch {
-            val deleted =
-                withContext(NonCancellable + Dispatchers.IO) {
-                    val deleted =
-                        try {
-                            downloadRemover.deleteDownload(itemId)
-                        } catch (e: Exception) {
-                            Timber.e(e, "Could not delete the played download of $mediaId")
-                            false
-                        }
-                    if (deleted) {
-                        jrwiDownloads.savedVideoForEpisode(mediaId)?.let {
-                            jrwiDownloader.forgetVideo(it.item.id)
-                        }
-                    }
-                    deleted
-                }
-            if (!deleted) return@launch
-            Toast.makeText(
-                    application,
-                    application.getString(R.string.player_download_deleted, title.orEmpty()),
-                    Toast.LENGTH_SHORT,
-                )
-                .show()
             val item = items.firstOrNull { it.itemId == itemId } ?: return@launch
             val reloaded =
                 try {
@@ -2116,6 +2086,7 @@ constructor(
     private fun reportLeaving() {
         val mediaId = player.currentMediaItem?.mediaId
         val duration = player.duration
+        offerPlayedDownload(mediaId, player.currentPosition, duration)
         // Paused while another player moved the video on: leaving it doesn't put it back
         val newer = newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
         val position =
@@ -2160,7 +2131,6 @@ constructor(
             player.seekToNextMediaItem()
             player.play()
         }
-        if (mediaId != null && mediaId == deleteAfterFor) deletePlayedDownload(mediaId)
     }
 
     /**
@@ -2218,7 +2188,6 @@ constructor(
     /** Lets this video end without the next one playing after it. */
     fun cancelUpNext() {
         upNextCancelledFor = player.currentMediaItem?.mediaId
-        deleteAfterFor = null
         _uiState.update { it.copy(upNext = null) }
     }
 

@@ -134,6 +134,7 @@ import dev.jdtech.jellyfin.audio.AudioUpNext
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.presentation.jrwi.JRWI_BAR_HEIGHT
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiBarTrack
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
@@ -165,7 +166,11 @@ import kotlinx.coroutines.withContext
 @HiltViewModel
 class AudioViewModel
 @Inject
-constructor(val player: AudioPlayer, val transcripts: JrwiTranscripts) : ViewModel()
+constructor(
+    val player: AudioPlayer,
+    val transcripts: JrwiTranscripts,
+    val playedDownloads: PlayedDownloads,
+) : ViewModel()
 
 /**
  * The player's colours and shapes: for JRWI audio the archiver's colours, its yellow buttons with
