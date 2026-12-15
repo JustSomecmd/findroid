@@ -37,9 +37,9 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
  * The switch between the app's TubeArchivist mode and its JRWI mode, at the start of the bottom
  * bar. Bigger than the page switches, and unlike them: its track is split in the two modes'
  * colours, the app's on the left and JRWI's purple on the right, and a wide knob in the open mode's
- * colour sits on that mode's half, carrying its icon (Tubedroid's head or JRWI's d20). The other
- * mode's icon shows faintly in its own half. Round in TubeArchivist mode, square-cornered in JRWI
- * mode. The bar's item flips it with a tap; a swipe along it to the other end flips it too.
+ * colour sits on that mode's half, carrying its icon (TubeArchivist's ring or JRWI's d20). The
+ * other mode's icon shows faintly in its own half. Round in TubeArchivist mode, square-cornered in
+ * JRWI mode. The bar's item flips it with a tap; a swipe along it to the other end flips it too.
  */
 @Composable
 fun ModeSwitch(jrwi: Boolean, onSwitch: (jrwi: Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -97,7 +97,7 @@ fun ModeSwitch(jrwi: Boolean, onSwitch: (jrwi: Boolean) -> Unit, modifier: Modif
         Icon(
             painter =
                 painterResource(
-                    if (jrwi) CoreR.drawable.ic_tubedroid_head else CoreR.drawable.ic_dice
+                    if (jrwi) CoreR.drawable.ic_ta_logo_ring else CoreR.drawable.ic_dice
                 ),
             contentDescription = null,
             tint = (if (jrwi) taColour else jrwiColour).copy(alpha = OTHER_ICON_ALPHA),
@@ -119,7 +119,7 @@ fun ModeSwitch(jrwi: Boolean, onSwitch: (jrwi: Boolean) -> Unit, modifier: Modif
             Icon(
                 painter =
                     painterResource(
-                        if (jrwi) CoreR.drawable.ic_dice else CoreR.drawable.ic_tubedroid_head
+                        if (jrwi) CoreR.drawable.ic_dice else CoreR.drawable.ic_ta_logo_ring
                     ),
                 contentDescription = null,
                 tint = onKnob,
