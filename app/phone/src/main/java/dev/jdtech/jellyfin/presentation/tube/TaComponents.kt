@@ -60,6 +60,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -82,6 +83,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
@@ -116,6 +118,7 @@ import java.time.format.FormatStyle
 import kotlin.math.abs
 import kotlin.math.round
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -604,6 +607,48 @@ fun relativeDate(iso: String?): String? {
         )
         .toString()
 }
+
+/**
+ * The time now, in milliseconds, moving on every half minute while shown, for times given as how
+ * long ago they were.
+ */
+@Composable
+fun rememberNowMillis(): Long {
+    val now by
+        produceState(System.currentTimeMillis()) {
+            while (true) {
+                delay(NOW_TICK_MS)
+                value = System.currentTimeMillis()
+            }
+        }
+    return now
+}
+
+/**
+ * How long ago [epochSeconds] was, from [nowMillis]: "just now" in its first minute, then the
+ * minutes in its first hour, the hours in its first day, the days in its first month, and after
+ * that the date.
+ */
+@Composable
+fun timeAgo(epochSeconds: Long, nowMillis: Long): String {
+    val seconds = (nowMillis / 1000 - epochSeconds).coerceAtLeast(0)
+    val minutes = (seconds / 60).toInt()
+    val hours = minutes / 60
+    val days = hours / 24
+    return when {
+        minutes < 1 -> stringResource(CoreR.string.ta_just_now)
+        hours < 1 -> pluralStringResource(CoreR.plurals.ta_minutes_ago, minutes, minutes)
+        days < 1 -> pluralStringResource(CoreR.plurals.ta_hours_ago, hours, hours)
+        days < 30 -> pluralStringResource(CoreR.plurals.ta_days_ago, days, days)
+        else ->
+            java.time.Instant.ofEpochSecond(epochSeconds)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+                .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    }
+}
+
+private const val NOW_TICK_MS = 30_000L
 
 /** "18 Nov 2026" in the phone's own format. */
 fun fullDate(iso: String?): String? {

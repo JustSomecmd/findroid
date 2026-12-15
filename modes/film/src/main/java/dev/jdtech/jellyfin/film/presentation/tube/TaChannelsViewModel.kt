@@ -3,17 +3,24 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import timber.log.Timber
 
 enum class TaChannelsTab {
     SUBSCRIBED,
@@ -21,10 +28,26 @@ enum class TaChannelsTab {
     PLAYLISTS,
 }
 
+/** How the channel tabs are ordered: by their newest download, or by name. */
+enum class TaChannelSort {
+    NEWEST,
+    NAME,
+}
+
+/**
+ * What a channel's row shows besides the channel: how many of its videos aren't watched yet, and
+ * when its newest video was downloaded, in seconds since 1970, or null without any.
+ */
+data class TaChannelActivity(val unwatched: Int, val newestDownloaded: Long?)
+
 @HiltViewModel
 class TaChannelsViewModel
 @Inject
-constructor(private val taApi: TaApi, private val playlistCache: TaPlaylistCache) : ViewModel() {
+constructor(
+    private val taApi: TaApi,
+    private val playlistCache: TaPlaylistCache,
+    private val appPreferences: AppPreferences,
+) : ViewModel() {
     private val _tab = MutableStateFlow(TaChannelsTab.SUBSCRIBED)
     val tab = _tab.asStateFlow()
 
@@ -36,6 +59,23 @@ constructor(private val taApi: TaApi, private val playlistCache: TaPlaylistCache
 
     private val _playlists = MutableStateFlow(TaListState<TaPlaylist>())
     val playlists = _playlists.asStateFlow()
+
+    private val _sort =
+        MutableStateFlow(
+            TaChannelSort.entries.firstOrNull {
+                it.name == appPreferences.getValue(appPreferences.taChannelSort)
+            } ?: TaChannelSort.NEWEST
+        )
+    /** The channel tabs' order, as picked on the page and remembered. */
+    val sort = _sort.asStateFlow()
+
+    private val _activity = MutableStateFlow<Map<String, TaChannelActivity>>(emptyMap())
+    /** Each channel's unwatched count and newest download, by ID, as they come in. */
+    val activity = _activity.asStateFlow()
+
+    // Those being looked up, and a limit on how many at once, as each takes two requests
+    private val activityLoading = mutableSetOf<String>()
+    private val activityLimit = Semaphore(ACTIVITY_AT_ONCE)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -94,7 +134,52 @@ constructor(private val taApi: TaApi, private val playlistCache: TaPlaylistCache
         }
     }
 
+    /** Orders the channel tabs by [sort], remembered for next time. */
+    fun setSort(sort: TaChannelSort) {
+        _sort.value = sort
+        appPreferences.setValue(appPreferences.taChannelSort, sort.name)
+    }
+
+    /**
+     * Looks up the unwatched count and newest download of each of [channelIds] not looked up yet.
+     * One that fails is tried again the next time it's asked for.
+     */
+    fun loadActivity(channelIds: List<String>) {
+        for (id in channelIds) {
+            if (id in _activity.value || !activityLoading.add(id)) continue
+            viewModelScope.launch {
+                try {
+                    val activity = activityLimit.withPermit {
+                        coroutineScope {
+                            val unwatched = async {
+                                taApi.getVideos(channel = id, watch = "unwatched").let {
+                                    it.paginate?.totalHits ?: it.data.size
+                                }
+                            }
+                            val newest = async {
+                                taApi
+                                    .getVideos(channel = id, sort = "downloaded", order = "desc")
+                                    .data
+                                    .firstOrNull()
+                                    ?.dateDownloaded
+                            }
+                            TaChannelActivity(unwatched.await(), newest.await())
+                        }
+                    }
+                    _activity.update { it + (id to activity) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not look up channel $id's videos")
+                } finally {
+                    activityLoading.remove(id)
+                }
+            }
+        }
+    }
+
     fun refresh() {
+        _activity.value = emptyMap()
         _subscribed.value = TaListState()
         _all.value = TaListState()
         _playlists.value = TaListState()
@@ -139,3 +224,6 @@ object TaMessages {
     const val PLAYLIST_CREATED = "ta:playlist_created"
     const val ERRORS_CLEARED = "ta:errors_cleared"
 }
+
+// How many channels' videos are looked up at once
+private const val ACTIVITY_AT_ONCE = 4

@@ -665,9 +665,10 @@ private fun TaVideoServerSide(
                     TaInfoRow(stringResource(CoreR.string.ta_info_size), formatBytes(it))
                 }
                 video.dateDownloaded?.let {
+                    // The date and time, and how long ago that was
                     TaInfoRow(
                         stringResource(CoreR.string.ta_info_downloaded),
-                        formatEpochSeconds(it),
+                        formatEpochSeconds(it) + " · " + timeAgo(it, rememberNowMillis()),
                     )
                 }
                 video.type?.let { TaInfoRow(stringResource(CoreR.string.ta_info_type), it) }

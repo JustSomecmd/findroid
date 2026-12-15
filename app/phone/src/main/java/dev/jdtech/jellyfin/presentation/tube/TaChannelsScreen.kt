@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -24,14 +27,19 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,15 +62,22 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.tube.TaChannelActivity
+import dev.jdtech.jellyfin.film.presentation.tube.TaChannelSort
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsViewModel
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
+import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.launch
 
@@ -260,10 +275,36 @@ private fun TaChannelsPage(
     val subscribed by viewModel.subscribed.collectAsStateWithLifecycle()
     val all by viewModel.all.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val sort by viewModel.sort.collectAsStateWithLifecycle()
+    val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val channels =
+        when (tab) {
+            TaChannelsTab.SUBSCRIBED -> subscribed
+            TaChannelsTab.ALL -> all
+            TaChannelsTab.PLAYLISTS -> null
+        }
+    val now = rememberNowMillis()
 
     // Also loads the first page when the tab is first shown
     val gridState = rememberLazyGridState()
     LoadMoreEffect(gridState) { viewModel.loadMore(tab) }
+
+    if (channels != null) {
+        // Each channel's unwatched count and newest download, as its row comes in
+        LaunchedEffect(channels.items) { viewModel.loadActivity(channels.items.map { it.id }) }
+        // Ordered by their newest downloads, every channel is loaded, so none is left out
+        LaunchedEffect(sort, channels.hasMore, channels.loading, channels.error) {
+            if (
+                sort == TaChannelSort.NEWEST &&
+                    channels.items.isNotEmpty() &&
+                    channels.hasMore &&
+                    !channels.loading &&
+                    channels.error == null
+            ) {
+                viewModel.loadMore(tab)
+            }
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = false,
@@ -271,11 +312,7 @@ private fun TaChannelsPage(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns =
-                GridCells.Adaptive(
-                    minSize =
-                        if (tab == TaChannelsTab.PLAYLISTS) TA_PLAYLIST_ROW_MIN_WIDTH else 120.dp
-                ),
+            columns = GridCells.Adaptive(minSize = TA_PLAYLIST_ROW_MIN_WIDTH),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(MaterialTheme.spacings.medium),
@@ -288,9 +325,36 @@ private fun TaChannelsPage(
             when (tab) {
                 TaChannelsTab.SUBSCRIBED,
                 TaChannelsTab.ALL -> {
-                    val list = if (tab == TaChannelsTab.SUBSCRIBED) subscribed else all
-                    items(list.items, key = { it.id }) { channel ->
-                        TaChannelItem(channel = channel, onClick = { onChannelClick(channel.id) })
+                    val list = channels ?: return@LazyVerticalGrid
+                    val ordered =
+                        when (sort) {
+                            TaChannelSort.NAME -> list.items.sortedBy { it.name.lowercase() }
+                            // Those not looked up yet after the rest, by name
+                            TaChannelSort.NEWEST ->
+                                list.items.sortedWith(
+                                    compareByDescending<TaChannel> {
+                                            activity[it.id]?.newestDownloaded ?: Long.MIN_VALUE
+                                        }
+                                        .thenBy { it.name.lowercase() }
+                                )
+                        }
+                    if (list.items.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "sort") {
+                            TaChannelSortBar(
+                                count = list.total,
+                                sort = sort,
+                                onSort = { viewModel.setSort(it) },
+                            )
+                        }
+                    }
+                    items(ordered, key = { it.id }) { channel ->
+                        TaChannelRow(
+                            channel = channel,
+                            activity = activity[channel.id],
+                            nowMillis = now,
+                            onClick = { onChannelClick(channel.id) },
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                     item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                         TaListFooter(
@@ -320,6 +384,137 @@ private fun TaChannelsPage(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** How many channels there are, and the button that picks their order. */
+@Composable
+private fun TaChannelSortBar(count: Int?, sort: TaChannelSort, onSort: (TaChannelSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        if (count != null) {
+            Text(
+                text = pluralStringResource(CoreR.plurals.ta_channel_count, count, count),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Box {
+            OutlinedButton(
+                onClick = { open = true },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_arrow_down_up),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(sortLabel(sort))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                TaChannelSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(sortLabel(option)) },
+                        leadingIcon = {
+                            if (option == sort) {
+                                Icon(
+                                    painter = painterResource(CoreR.drawable.ic_check),
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        onClick = {
+                            open = false
+                            onSort(option)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun sortLabel(sort: TaChannelSort): String =
+    stringResource(
+        when (sort) {
+            TaChannelSort.NEWEST -> CoreR.string.ta_sort_newest
+            TaChannelSort.NAME -> CoreR.string.ta_sort_name
+        }
+    )
+
+/**
+ * A channel as a row: its avatar, its name, its subscribers and how long ago its newest video was
+ * downloaded, and on the right how many of its videos aren't watched yet.
+ */
+@Composable
+private fun TaChannelRow(
+    channel: TaChannel,
+    activity: TaChannelActivity?,
+    nowMillis: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val details =
+        listOfNotNull(
+                channel.subs?.let { stringResource(CoreR.string.ta_subscribers, formatCount(it)) },
+                activity?.let { found ->
+                    found.newestDownloaded?.let {
+                        stringResource(CoreR.string.ta_channel_newest, timeAgo(it, nowMillis))
+                    } ?: stringResource(CoreR.string.ta_channel_no_videos)
+                },
+            )
+            .joinToString(" · ")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        TaAvatar(path = channel.thumbUrl, size = 48.dp)
+        Spacer(Modifier.width(MaterialTheme.spacings.medium))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val unwatched = activity?.unwatched ?: 0
+        if (unwatched > 0) {
+            val description = stringResource(CoreR.string.ta_channel_new_videos, unwatched)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    Modifier.padding(start = MaterialTheme.spacings.small).clearAndSetSemantics {
+                        contentDescription = description
+                    },
+            ) {
+                Text(
+                    text = if (unwatched > 99) "99+" else unwatched.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
         }
     }

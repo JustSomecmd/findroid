@@ -830,4 +830,12 @@
     <string name="ta_day_this_week">Earlier this week</string>
     <string name="ta_day_last_week">Last week</string>
     <string name="ta_day_this_month">Earlier this month</string>
+    <string name="ta_just_now">just now</string>
+    <string name="ta_downloaded_ago">Downloaded %1$s</string>
+    <string name="ta_channel_newest">newest %1$s</string>
+    <string name="ta_channel_no_videos">no videos yet</string>
+    <string name="ta_channel_new_videos">%1$d not watched</string>
+    <string name="ta_sort_newest">Newest video first</string>
+    <string name="ta_sort_name">Name</string>
+    <string name="ta_sort_by">Sort channels</string>
 </resources>

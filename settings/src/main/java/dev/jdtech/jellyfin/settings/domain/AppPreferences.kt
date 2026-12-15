@@ -140,6 +140,9 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     /** Latest videos on Home leaves out the watched ones. Switched on Home itself. */
     val taHomeUnwatchedOnly = Preference("pref_ta_home_unwatched_only", false)
 
+    /** How the Channels page orders its channels: NEWEST or NAME. Picked on the page itself. */
+    val taChannelSort = Preference("pref_ta_channel_sort", "NEWEST")
+
     // Downloads
     val downloadOverMobileData = Preference("pref_downloads_mobile_data", false)
     val downloadWhenRoaming = Preference("pref_downloads_roaming", false)

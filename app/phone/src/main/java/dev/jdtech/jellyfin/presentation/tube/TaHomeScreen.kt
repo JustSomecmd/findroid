@@ -146,6 +146,8 @@ fun TaHomeScreen(
     val unwatchedOnly by viewModel.unwatchedOnly.collectAsStateWithLifecycle()
     // Latest videos under the days they were downloaded
     val latestDays = remember(latest.items) { taLatestDays(latest.items) }
+    // For how long ago each was downloaded
+    val now = rememberNowMillis()
 
     LifecycleResumeEffect(Unit) {
         viewModel.onShown()
@@ -337,6 +339,7 @@ fun TaHomeScreen(
                                 items(day.videos, key = { it.youtubeId }) { video ->
                                     TaVideoRow(
                                         video = video,
+                                        nowMillis = now,
                                         onClick = { onVideoClick(video.youtubeId) },
                                         modifier = Modifier.animateItem(),
                                     )
@@ -578,9 +581,17 @@ private fun TaDayHeader(day: TaLatestDay, modifier: Modifier = Modifier) {
     }
 }
 
-/** A video as a row: its thumbnail on the left, and its title and channel beside it. */
+/**
+ * A video as a row: its thumbnail on the left, and beside it its title, its channel and how long
+ * ago it was downloaded.
+ */
 @Composable
-private fun TaVideoRow(video: TaVideo, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TaVideoRow(
+    video: TaVideo,
+    nowMillis: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         verticalAlignment = Alignment.Top,
         modifier =
@@ -603,6 +614,14 @@ private fun TaVideoRow(video: TaVideo, onClick: () -> Unit, modifier: Modifier =
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            video.dateDownloaded?.let {
+                Text(
+                    text = stringResource(CoreR.string.ta_downloaded_ago, timeAgo(it, nowMillis)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
