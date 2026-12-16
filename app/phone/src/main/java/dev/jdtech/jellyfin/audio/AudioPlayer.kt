@@ -1774,6 +1774,24 @@ constructor(
         serviceHeldUntil = SystemClock.elapsedRealtime() + CARD_HANDOVER_MS
     }
 
+    /**
+     * The video player closed. Android keeps its card as one for carrying on, still naming the
+     * video, while a play there reaches this player's session and plays what this player holds.
+     * When this player holds something and isn't playing it, its own card is put up again once
+     * Android has made that card, so it takes that card's place rather than leaving the video's.
+     */
+    fun reclaimMediaCard() {
+        scope.launch {
+            delay(CARD_HANDOVER_MS)
+            val player = session?.player ?: return@launch
+            if (player.currentMediaItem == null || player.isPlaying) return@launch
+            // The service lets go of the session as it ends, which takes its card down
+            context.stopService(Intent(context, AudioService::class.java))
+            takeOverMediaCard()
+            startService()
+        }
+    }
+
     private fun startService() {
         val wait = serviceHeldUntil - SystemClock.elapsedRealtime()
         if (wait > 0) {

@@ -836,6 +836,7 @@ class PlayerActivity : BasePlayerActivity() {
         // and the audio player's card comes once Android has taken the video's down, so it takes
         // the place of what Android keeps of it rather than sitting beside it
         releaseSession()
+        handedToAudio = true
         audioPlayer.takeOverMediaCard()
         when (page) {
             is PlayerViewModel.ItemPage.Jrwi ->
@@ -1840,7 +1841,12 @@ class PlayerActivity : BasePlayerActivity() {
 
     private var pipControlReceiverRegistered = false
 
+    // The video went on in the audio player, whose card takes the video's place by itself
+    private var handedToAudio = false
+
     override fun onDestroy() {
+        // Closed for good: Android keeps the video's card, so the audio player's comes back over it
+        if (isFinishing && !handedToAudio) audioPlayer.reclaimMediaCard()
         if (backgroundPlayer?.get() === this) backgroundPlayer = null
         if (pipControlReceiverRegistered) {
             unregisterReceiver(pipControlReceiver)
