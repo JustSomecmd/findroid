@@ -109,6 +109,9 @@ class TaOfflineStore(
         videoId?.let { file(it).delete() }
     }
 
+    /** Whether a place made on the phone for [videoId] still waits to be sent. */
+    fun hasPendingProgress(videoId: String): Boolean = prefs.contains(PROGRESS_PREFIX + videoId)
+
     /**
      * Keeps a position that couldn't be sent, to send later with the time it was made, so the
      * coordinator can tell it from a newer save on another device.

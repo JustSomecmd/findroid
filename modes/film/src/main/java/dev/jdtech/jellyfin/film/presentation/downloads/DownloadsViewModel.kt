@@ -3,6 +3,8 @@ package dev.jdtech.jellyfin.film.presentation.downloads
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.core.Constants
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.collection.CollectionState
@@ -15,6 +17,7 @@ import dev.jdtech.jellyfin.models.FindroidSeason
 import dev.jdtech.jellyfin.models.FindroidShow
 import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.models.isDownloading
+import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -25,6 +28,7 @@ import dev.jdtech.jellyfin.utils.Downloader
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,6 +40,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 /**
  * A download that hasn't finished. [inQueue] is true while it waits in the queue, paused or not.
@@ -65,7 +70,12 @@ constructor(
     private val downloader: Downloader,
     private val jrwiDownloads: JrwiDownloads,
     private val taOfflineStore: TaOfflineStore,
+    private val coordinatorApi: CoordinatorApi,
+    private val progressSync: CoordinatorProgressSync,
 ) : ViewModel() {
+    // When the downloads' marks were last compared with the coordinator's
+    private var marksCheckedAt = 0L
+
     private val _channelBanners = MutableStateFlow<Map<Int, String>>(emptyMap())
 
     /**
@@ -121,6 +131,62 @@ constructor(
                 delay(CHANGE_SETTLE_MS)
                 if (loaded) loadItems(quietly = true)
             }
+        }
+    }
+
+    /**
+     * Brings the watched marks and places of downloaded TubeArchivist videos on the phone in step
+     * with the media coordinator's, while it writes progress (`progress_writes` `on`). A mark
+     * changed on a video's page, on another device or in Jellyfin then only reached the
+     * coordinator, which writes it to TubeArchivist and Jellyfin but not to the phone's copy, so
+     * Downloads kept showing the old one (reported by the user on 2026-12-17). A place made on the
+     * phone that still waits to be sent is left as it is. True when anything changed.
+     */
+    private suspend fun followCoordinatorMarks(episodes: List<FindroidEpisode>): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - marksCheckedAt < MARKS_EVERY_MS) return false
+        marksCheckedAt = now
+        return try {
+            if (
+                appPreferences.getValue(appPreferences.offlineMode) ||
+                    !coordinatorApi.isConfigured ||
+                    progressSync.appWrites() ||
+                    coordinatorApi.has(CoordinatorFeature.PROGRESS) != true
+            ) {
+                return false
+            }
+            val byVideo =
+                withContext(Dispatchers.IO) {
+                    episodes
+                        .mapNotNull { episode ->
+                            taOfflineStore
+                                .videoIdForItem(episode.id)
+                                ?.takeIf { !taOfflineStore.hasPendingProgress(it) }
+                                ?.let { it to episode }
+                        }
+                        .toMap()
+                }
+            if (byVideo.isEmpty()) return false
+            var changed = false
+            coordinatorApi.getProgress(youtubeIds = byVideo.keys.toList()).forEach { saved ->
+                val episode = saved.youtubeId?.let { byVideo[it] } ?: return@forEach
+                val ticks =
+                    if (saved.finished) 0L
+                    else ((saved.position ?: 0.0) * TICKS_PER_SECOND).toLong()
+                val moved =
+                    abs(ticks - episode.playbackPositionTicks) >
+                        PLACE_SLACK_SECONDS * TICKS_PER_SECOND
+                if (saved.finished != episode.played || moved) {
+                    repository.setPlayedOnPhone(episode.id, saved.finished, ticks)
+                    changed = true
+                }
+            }
+            changed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not compare the downloads' marks with the coordinator")
+            false
         }
     }
 
@@ -184,6 +250,11 @@ constructor(
                 }
 
                 _state.emit(_state.value.copy(isLoading = false, sections = sections))
+                // Marks changed elsewhere since: shown again once they're on the phone
+                if (followCoordinatorMarks(downloadedEpisodes)) {
+                    loadItems(quietly = true)
+                    return@launch
+                }
                 _channelBanners.value =
                     withContext(Dispatchers.IO) {
                         sections
@@ -329,6 +400,11 @@ constructor(
     companion object {
         // Keeps per-show section ids apart from the fixed movie/show section ids
         private const val EPISODE_SECTION_ID_START = 1000
+        // How often the downloads' marks are compared with the coordinator's, at most
+        private const val MARKS_EVERY_MS = 30_000L
+        private const val TICKS_PER_SECOND = 10_000_000L
+        // A place this close to the phone's isn't worth changing
+        private const val PLACE_SLACK_SECONDS = 15L
     }
 }
 

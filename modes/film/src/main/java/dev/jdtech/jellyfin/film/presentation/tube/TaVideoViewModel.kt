@@ -151,6 +151,13 @@ constructor(
                     _state.value.jrwiItemId ?: jrwiProgress.itemIdForYoutube(video.youtubeId)
                 if (jrwiId != null) jrwiProgress.setWatchedById(jrwiId, watched)
             }
+            // The coordinator writes Jellyfin, but not the phone's download of it: its mark
+            // goes on the phone here, so Downloads shows it
+            if (!appWrites) {
+                _state.value.episode?.let { episode ->
+                    repository.setPlayedOnPhone(episode.id, watched, 0L)
+                }
+            }
             // Keep Jellyfin in step, unless the coordinator does
             _state.value.episode
                 ?.takeIf { appWrites }

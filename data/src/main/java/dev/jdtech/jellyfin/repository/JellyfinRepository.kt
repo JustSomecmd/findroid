@@ -157,6 +157,12 @@ interface JellyfinRepository {
 
     suspend fun markAsUnplayed(itemId: UUID)
 
+    /**
+     * Sets a downloaded item's watched mark and place on the phone only, as the media coordinator
+     * has them, with nothing sent to Jellyfin (the coordinator writes there itself).
+     */
+    suspend fun setPlayedOnPhone(itemId: UUID, played: Boolean, positionTicks: Long)
+
     fun getBaseUrl(): String
 
     suspend fun updateDeviceName(name: String)

@@ -353,6 +353,14 @@ class JellyfinRepositoryOfflineImpl(
         MediaChanges.watched(itemId = itemId)
     }
 
+    override suspend fun setPlayedOnPhone(itemId: UUID, played: Boolean, positionTicks: Long) {
+        withContext(Dispatchers.IO) {
+            val userId = jellyfinApi.userId ?: return@withContext
+            database.setPlayed(userId, itemId, played)
+            database.setPlaybackPositionTicks(itemId, userId, positionTicks)
+        }
+    }
+
     override suspend fun markAsUnplayed(itemId: UUID) {
         withContext(Dispatchers.IO) {
             database.setPlayed(jellyfinApi.userId!!, itemId, false)
