@@ -10,6 +10,7 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.AudioAttributes
@@ -36,6 +37,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.MainActivity
 import dev.jdtech.jellyfin.MediaButtons
+import dev.jdtech.jellyfin.PlayerActivity
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiApi
@@ -43,6 +45,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
+import dev.jdtech.jellyfin.jrwi.JrwiVersion
 import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
@@ -955,21 +958,47 @@ constructor(
         }
     }
 
+    /** Whether the app is on screen, so the video player may open. */
+    private fun inFront(): Boolean =
+        ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
     /** An episode this player can go on to: its audio, or else its video's sound. */
     private fun playable(item: JrwiItem): Boolean = item.audio != null || item.video != null
 
     /**
-     * Plays [next], a show's next episode, from where it was left: its audio, or, for an episode
-     * with only a video (such as one only on YouTube), its video's sound through Jellyfin, as
-     * playing a video's sound does. Nothing when Jellyfin doesn't have that video.
+     * Plays [next], a show's next episode, from where it was left, in the version it goes on in: a
+     * downloaded one first, else the one picked in the settings (video unless changed). Its audio
+     * plays here. Its video opens in the video player, which takes over, while the app is in front;
+     * in the background, where Android doesn't let an app open a screen, its video's sound plays
+     * here instead. A version Jellyfin or the archive doesn't have falls back to the other.
      */
     private suspend fun playNextEpisode(next: JrwiItem) {
-        next.audio?.let {
-            loadJrwi(it.postId, fromStart = false, startAt = null)
+        val preferAudio = appPreferences.getValue(appPreferences.playerJrwiNextVersion) == "audio"
+        val version = showNext.versionFor(next, preferAudio) ?: return
+        val audio = next.audio
+        val video = next.video
+        val episodeId = video?.let { showNext.videoEpisodeId(next) }
+        if (audio != null && (version == JrwiVersion.AUDIO || episodeId == null)) {
+            loadJrwi(audio.postId, fromStart = false, startAt = null)
             return
         }
-        val video = next.video ?: return
-        val episodeId = showNext.videoEpisodeId(next) ?: return
+        if (video == null || episodeId == null) return
+        if (inFront()) {
+            // The video player takes over, from the episode's own place
+            stop()
+            val intent =
+                Intent(context, PlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("itemId", episodeId.toString())
+                    .putExtra("itemKind", BaseItemKind.EPISODE.serialName)
+                    .putExtra("startFromBeginning", false)
+            try {
+                context.startActivity(intent)
+                return
+            } catch (e: Exception) {
+                Timber.w(e, "Could not open the video player for the next episode")
+            }
+        }
         loadVideo(
             itemId = episodeId,
             kind = BaseItemKind.EPISODE,

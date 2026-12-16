@@ -574,6 +574,7 @@ class PlayerActivity : BasePlayerActivity() {
                     viewModel.eventsChannelFlow.collect { event ->
                         when (event) {
                             is PlayerEvents.NavigateBack -> finishPlayback()
+                            is PlayerEvents.ContinueInAudio -> continueInAudio(event.postId)
                             is PlayerEvents.SleepTimerPaused ->
                                 Toast.makeText(
                                         this@PlayerActivity,
@@ -1840,6 +1841,19 @@ class PlayerActivity : BasePlayerActivity() {
         }
 
     private var pipControlReceiverRegistered = false
+
+    /**
+     * The show's next episode goes on in its audio, in the app's audio player, which opens over the
+     * app when it's in front; this player closes.
+     */
+    private fun continueInAudio(postId: Long) {
+        releaseSession()
+        handedToAudio = true
+        audioPlayer.takeOverMediaCard()
+        audioPlayer.playJrwi(postId)
+        audioPlayer.requestOpen()
+        finishPlayback()
+    }
 
     // The video went on in the audio player, whose card takes the video's place by itself
     private var handedToAudio = false

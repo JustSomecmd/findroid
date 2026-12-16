@@ -151,6 +151,14 @@
         <item>COMMERCIAL</item>
         <item>UNKNOWN</item>
     </string-array>
+    <string-array name="jrwi_next_version">
+        <item>@string/jrwi_next_version_video</item>
+        <item>@string/jrwi_next_version_audio</item>
+    </string-array>
+    <string-array name="jrwi_next_version_values">
+        <item>video</item>
+        <item>audio</item>
+    </string-array>
     <string-array name="after_rolled">
         <item>@string/after_rolled_rolled</item>
         <item>@string/after_rolled_next</item>

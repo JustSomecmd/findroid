@@ -429,6 +429,17 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                     options = R.array.at_rolled_end,
                                                     optionValues = R.array.at_rolled_end_values,
                                                 ),
+                                                PreferenceSelect(
+                                                    nameStringResource =
+                                                        R.string.pref_player_jrwi_next_version,
+                                                    descriptionStringRes =
+                                                        R.string
+                                                            .pref_player_jrwi_next_version_summary,
+                                                    backendPreference =
+                                                        appPreferences.playerJrwiNextVersion,
+                                                    options = R.array.jrwi_next_version,
+                                                    optionValues = R.array.jrwi_next_version_values,
+                                                ),
                                                 PreferenceSwitch(
                                                     nameStringResource =
                                                         R.string.pref_player_offer_delete_downloads,

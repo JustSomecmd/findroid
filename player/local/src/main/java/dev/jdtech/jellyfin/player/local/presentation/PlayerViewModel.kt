@@ -30,6 +30,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
+import dev.jdtech.jellyfin.jrwi.JrwiVersion
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.links.jellyfinUuid
 import dev.jdtech.jellyfin.models.FindroidSegment
@@ -377,6 +378,13 @@ constructor(
      * with; null at the show's end, or before an episode without a video.
      */
     private var jrwiNext: Pair<String, PlayerItem?>? = null
+
+    /**
+     * The JRWI show's next episode when it goes on in its audio, by the media ID of the episode
+     * playing: the app's audio player takes over once this one ends, as its audio is downloaded and
+     * its video isn't, or the settings pick audio.
+     */
+    private var jrwiAudioNext: Pair<String, JrwiItem>? = null
 
     /**
      * The Just Rolled With It to offer once the episode playing as the key ends, and from where.
@@ -739,8 +747,15 @@ constructor(
                     showNext.afterRolled(item, video = true, episodeAfter = afterThis?.second)
                 } else if (afterThis != null) null else showNext.rolledAfter(item, video = true)
             val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = true)
+            // A downloaded version first, else the version picked in the settings
+            val preferAudio =
+                appPreferences.getValue(appPreferences.playerJrwiNextVersion) == "audio"
+            val inAudio = next?.takeIf {
+                showNext.versionFor(it, preferAudio) == JrwiVersion.AUDIO && it.audio != null
+            }
             val playerItem =
                 next
+                    ?.takeIf { inAudio == null }
                     ?.let { showNext.videoEpisodeId(it) }
                     ?.let { episodeId ->
                         try {
@@ -766,13 +781,14 @@ constructor(
                     // the next episode alone, when Jellyfin has that
                     else ->
                         offerFor(rolled)
-                            ?: if (rolled.nextRolled && playerItem != null) {
+                            ?: if (rolled.nextRolled && (playerItem != null || inAudio != null)) {
                                 RolledOffer(null, null, null, rolled.next, true)
                             } else null
                 }
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
             jrwiRolled = rolledOffer?.let { mediaId to it }
             jrwiNext = mediaId to playerItem
+            jrwiAudioNext = inAudio?.let { mediaId to it }
             jrwiStartAt =
                 if (playerItem != null && startMs != null) playerItem.itemId.toString() to startMs
                 else null
@@ -801,6 +817,17 @@ constructor(
         return RolledOffer(rolled, playerItem, startMs, after.next, after.nextRolled)
     }
 
+    /** The next episode to go on to in the audio player once [mediaId] ends. */
+    private fun audioNextFor(mediaId: String?): JrwiItem? =
+        jrwiAudioNext?.takeIf { it.first == mediaId }?.second
+
+    /** Hands the next episode to the app's audio player, which plays its audio, and closes. */
+    private fun continueInAudio(next: JrwiItem): Boolean {
+        val audio = next.audio ?: return false
+        eventsChannel.trySend(PlayerEvents.ContinueInAudio(audio.postId))
+        return true
+    }
+
     /** The Rolled to offer once [mediaId] ends, when autoplay would go on. */
     private fun rolledOfferFor(mediaId: String?): RolledOffer? =
         jrwiRolled?.takeIf { it.first == mediaId }?.second
@@ -814,16 +841,19 @@ constructor(
         val nextItem =
             if (player.hasNextMediaItem()) player.getMediaItemAt(player.nextMediaItemIndex)
             else null
+        // Or the next episode in the audio player
+        val audioNext = if (nextItem == null) audioNextFor(mediaId) else null
         val setting =
             if (offer.nextRolled) appPreferences.playerAtRolledEnd
             else appPreferences.playerAfterRolled
         val rolled = offer.rolled
         val rolledItem = offer.playerItem
-        if ((rolled == null || rolledItem == null) && nextItem == null) return
+        if ((rolled == null || rolledItem == null) && nextItem == null && audioNext == null) return
         val rolledFirst =
             rolled != null &&
                 rolledItem != null &&
-                (nextItem == null || appPreferences.getValue(setting) == "rolled")
+                ((nextItem == null && audioNext == null) ||
+                    appPreferences.getValue(setting) == "rolled")
         choiceJob = viewModelScope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -836,8 +866,14 @@ constructor(
                                 rolledImage =
                                     rolledItem?.let { r -> upNextImage(r.itemId.toString()) },
                                 rolledWatched = rolled?.progress?.finished == true,
-                                nextTitle = nextItem?.mediaMetadata?.title?.toString(),
-                                nextImage = nextItem?.let { item -> upNextImage(item.mediaId) },
+                                nextTitle =
+                                    nextItem?.mediaMetadata?.title?.toString() ?: audioNext?.title,
+                                nextImage =
+                                    nextItem?.let { item -> upNextImage(item.mediaId) }
+                                        ?: audioNext?.let { n ->
+                                            jrwiDownloads.thumbnailUri(n.id)
+                                                ?: jrwiApi.fileUrlWithToken(n.thumbnail)
+                                        },
                                 rolledFirst = rolledFirst,
                                 secondsLeft = left,
                                 nextRolled = offer.nextRolled,
@@ -878,10 +914,11 @@ constructor(
         choiceJob?.cancel()
         _uiState.update { it.copy(afterChoice = null) }
         jrwiRolled = null
+        val audioNext = audioNextFor(player.currentMediaItem?.mediaId)
         if (player.hasNextMediaItem()) {
             player.seekToNextMediaItem()
             player.play()
-        } else {
+        } else if (audioNext == null || !continueInAudio(audioNext)) {
             eventsChannel.trySend(PlayerEvents.NavigateBack)
         }
     }
@@ -1700,6 +1737,13 @@ constructor(
                 } else if (autoplay && !cancelled && !sleep && player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.play()
+                } else if (
+                    autoplay &&
+                        !cancelled &&
+                        !sleep &&
+                        audioNextFor(mediaId)?.let { continueInAudio(it) } == true
+                ) {
+                    // The app's audio player goes on with the next episode
                 } else if (startOver) {
                     restartTaPlaylist()
                 } else {
@@ -2801,6 +2845,9 @@ constructor(
 
 sealed interface PlayerEvents {
     data object NavigateBack : PlayerEvents
+
+    /** The show's next episode goes on in the app's audio player, from its audio [postId]. */
+    data class ContinueInAudio(val postId: Long) : PlayerEvents
 
     data class IsPlayingChanged(val isPlaying: Boolean) : PlayerEvents
 

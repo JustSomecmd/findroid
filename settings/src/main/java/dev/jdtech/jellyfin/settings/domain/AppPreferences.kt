@@ -127,6 +127,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
      */
     val playerAtRolledEnd = Preference<String?>("pref_player_at_rolled_end", "next")
     /**
+     * Which version of a JRWI show's next episode the players go on to when neither is downloaded:
+     * `video` or `audio`. A downloaded version always comes first.
+     */
+    val playerJrwiNextVersion = Preference<String?>("pref_player_jrwi_next_version", "video")
+    /**
      * Once something downloaded has played, a small popup over the app asks whether to delete its
      * download.
      */

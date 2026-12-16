@@ -171,6 +171,36 @@ class JrwiShowNext(
     }
 
     /**
+     * Which version of [item], a show's next episode, a player goes on to: one downloaded to the
+     * phone first (when only one is), else the user's pick ([preferAudio]), else the version it
+     * has. Null when it has neither.
+     */
+    suspend fun versionFor(item: JrwiItem, preferAudio: Boolean): JrwiVersion? {
+        val video = item.video
+        val audio = item.audio
+        if (video == null && audio == null) return null
+        val videoKept =
+            video != null &&
+                withContext(Dispatchers.IO) {
+                    downloads.savedVideo(item.id) != null ||
+                        video.youtubeId
+                            ?.takeIf { video.isYoutube }
+                            ?.let { taOfflineStore.savedItemId(it) } != null
+                }
+        val audioKept =
+            audio != null &&
+                withContext(Dispatchers.IO) { downloads.forAudio(audio.postId)?.done == true }
+        return when {
+            videoKept && !audioKept -> JrwiVersion.VIDEO
+            audioKept && !videoKept -> JrwiVersion.AUDIO
+            preferAudio && audio != null -> JrwiVersion.AUDIO
+            !preferAudio && video != null -> JrwiVersion.VIDEO
+            video != null -> JrwiVersion.VIDEO
+            else -> JrwiVersion.AUDIO
+        }
+    }
+
+    /**
      * Jellyfin's copy of [item]'s video, for the video player: its archived video, or
      * TubeArchivist's copy when it's on YouTube (only there, or handed over), as its page plays
      * them. A download's first, which also plays without a connection. Null when Jellyfin doesn't
@@ -228,6 +258,12 @@ class JrwiShowNext(
         const val MAX_PAGES = 10
         const val ROLLED_TAB = "aftershow"
     }
+}
+
+/** A version of a JRWI episode a player goes on to. */
+enum class JrwiVersion {
+    VIDEO,
+    AUDIO,
 }
 
 /**
