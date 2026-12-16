@@ -433,7 +433,11 @@ class PlayerActivity : BasePlayerActivity() {
                             upNextCard.isVisible = upNext != null && !isInPictureInPictureMode
                             upNext?.let { next ->
                                 upNextLabel.text =
-                                    getString(PlayerR.string.player_up_next_in, next.secondsLeft)
+                                    getString(
+                                        if (next.inAudio) PlayerR.string.player_up_next_in_audio
+                                        else PlayerR.string.player_up_next_in,
+                                        next.secondsLeft,
+                                    )
                                 upNextTitle.text = next.title
                                 if (next.image != upNextImage) {
                                     upNextImage = next.image

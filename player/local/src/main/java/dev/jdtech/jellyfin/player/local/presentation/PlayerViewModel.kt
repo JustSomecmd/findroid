@@ -186,7 +186,13 @@ constructor(
      * The video that's about to play, in how many seconds, and a picture of it to load: a
      * downloaded copy or one on the server.
      */
-    data class UpNext(val title: String, val secondsLeft: Int, val image: String? = null)
+    /** [inAudio]: the next episode goes on in the app's audio player rather than this one. */
+    data class UpNext(
+        val title: String,
+        val secondsLeft: Int,
+        val image: String? = null,
+        val inAudio: Boolean = false,
+    )
 
     /**
      * Where to go once an episode a Just Rolled With It is about has ended: the Rolled, already
@@ -2009,6 +2015,8 @@ constructor(
         val remaining = duration - player.currentPosition
         // A looping playlist's first video comes after its last
         val startOver = loopsAfter(mediaId)
+        // Or the JRWI show's next episode, in the audio player
+        val audioNext = if (player.hasNextMediaItem()) null else audioNextFor(mediaId)
         val upNext =
             (if (
                 autoplay &&
@@ -2017,7 +2025,7 @@ constructor(
                     mediaId != null &&
                     mediaId != upNextCancelledFor &&
                     rolledOfferFor(mediaId) == null &&
-                    (player.hasNextMediaItem() || startOver) &&
+                    (player.hasNextMediaItem() || startOver || audioNext != null) &&
                     duration > 0 &&
                     remaining in 0..UP_NEXT_MS
             ) {
@@ -2027,6 +2035,15 @@ constructor(
                         title = next.mediaMetadata.title?.toString().orEmpty(),
                         secondsLeft = ceil(remaining / 1000.0).toInt(),
                         image = upNextImage(next.mediaId),
+                    )
+                } else if (audioNext != null) {
+                    UpNext(
+                        title = audioNext.title,
+                        secondsLeft = ceil(remaining / 1000.0).toInt(),
+                        image =
+                            jrwiDownloads.thumbnailUri(audioNext.id)
+                                ?: jrwiApi.fileUrlWithToken(audioNext.thumbnail),
+                        inAudio = true,
                     )
                 } else {
                     UpNext(
@@ -2167,7 +2184,11 @@ constructor(
         _uiState.update { it.copy(upNext = null) }
         val mediaId = player.currentMediaItem?.mediaId
         val startOver = loopsAfter(mediaId)
-        if (!player.hasNextMediaItem() && !startOver) return
+        if (!player.hasNextMediaItem() && !startOver) {
+            // The show's next episode, in the audio player
+            audioNextFor(mediaId)?.let { continueInAudio(it) }
+            return
+        }
         reportLeaving()
         if (startOver) {
             restartTaPlaylist()
