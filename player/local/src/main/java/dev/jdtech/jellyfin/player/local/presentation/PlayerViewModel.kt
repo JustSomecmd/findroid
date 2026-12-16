@@ -28,9 +28,9 @@ import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiNextVersion
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
-import dev.jdtech.jellyfin.jrwi.JrwiVersion
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.links.jellyfinUuid
 import dev.jdtech.jellyfin.models.FindroidSegment
@@ -751,7 +751,7 @@ constructor(
             val preferAudio =
                 appPreferences.getValue(appPreferences.playerJrwiNextVersion) == "audio"
             val inAudio = next?.takeIf {
-                showNext.versionFor(it, preferAudio) == JrwiVersion.AUDIO && it.audio != null
+                showNext.versionFor(it, preferAudio) == JrwiNextVersion.AUDIO && it.audio != null
             }
             val playerItem =
                 next

@@ -43,9 +43,9 @@ import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiNextVersion
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
-import dev.jdtech.jellyfin.jrwi.JrwiVersion
 import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
@@ -978,7 +978,7 @@ constructor(
         val audio = next.audio
         val video = next.video
         val episodeId = video?.let { showNext.videoEpisodeId(next) }
-        if (audio != null && (version == JrwiVersion.AUDIO || episodeId == null)) {
+        if (audio != null && (version == JrwiNextVersion.AUDIO || episodeId == null)) {
             loadJrwi(audio.postId, fromStart = false, startAt = null)
             return
         }

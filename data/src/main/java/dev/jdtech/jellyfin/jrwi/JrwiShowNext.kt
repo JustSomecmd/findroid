@@ -175,7 +175,7 @@ class JrwiShowNext(
      * phone first (when only one is), else the user's pick ([preferAudio]), else the version it
      * has. Null when it has neither.
      */
-    suspend fun versionFor(item: JrwiItem, preferAudio: Boolean): JrwiVersion? {
+    suspend fun versionFor(item: JrwiItem, preferAudio: Boolean): JrwiNextVersion? {
         val video = item.video
         val audio = item.audio
         if (video == null && audio == null) return null
@@ -191,12 +191,12 @@ class JrwiShowNext(
             audio != null &&
                 withContext(Dispatchers.IO) { downloads.forAudio(audio.postId)?.done == true }
         return when {
-            videoKept && !audioKept -> JrwiVersion.VIDEO
-            audioKept && !videoKept -> JrwiVersion.AUDIO
-            preferAudio && audio != null -> JrwiVersion.AUDIO
-            !preferAudio && video != null -> JrwiVersion.VIDEO
-            video != null -> JrwiVersion.VIDEO
-            else -> JrwiVersion.AUDIO
+            videoKept && !audioKept -> JrwiNextVersion.VIDEO
+            audioKept && !videoKept -> JrwiNextVersion.AUDIO
+            preferAudio && audio != null -> JrwiNextVersion.AUDIO
+            !preferAudio && video != null -> JrwiNextVersion.VIDEO
+            video != null -> JrwiNextVersion.VIDEO
+            else -> JrwiNextVersion.AUDIO
         }
     }
 
@@ -261,7 +261,7 @@ class JrwiShowNext(
 }
 
 /** A version of a JRWI episode a player goes on to. */
-enum class JrwiVersion {
+enum class JrwiNextVersion {
     VIDEO,
     AUDIO,
 }
