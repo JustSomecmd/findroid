@@ -48,8 +48,13 @@ import timber.log.Timber
  *
  * The file is written to its `.download` path. When the worker is stopped (paused by the user,
  * network lost, app killed), the bytes already written stay on disk and the next run asks the
- * server for the rest with an HTTP Range request. When everything has arrived, the `.download`
- * suffix is removed and the database is updated.
+ * server for the rest with an HTTP Range request. The rest is asked for only if the file on the
+ * server is still the one the first bytes came from (`If-Range` with its `ETag` or
+ * `Last-Modified`): a file rewritten on the server meanwhile, as TubeArchivist does when it
+ * reindexes a video and writes its tags in again, would otherwise leave a download whose start and
+ * end are from two different files, which plays up to the point where it was resumed and no
+ * further. The server then sends the whole file again, and the download starts over. When
+ * everything has arrived, the `.download` suffix is removed and the database is updated.
  */
 @HiltWorker
 class MediaDownloadWorker
@@ -222,8 +227,11 @@ constructor(
                 .url(url)
                 // Compressed responses would make byte offsets meaningless for resuming
                 .header("Accept-Encoding", "identity")
+        val validator = getValidator(appContext, sourceId)
         if (existingBytes > 0) {
             requestBuilder.header("Range", "bytes=$existingBytes-")
+            // Only the rest of the same file; a changed file comes whole
+            if (validator != null) requestBuilder.header("If-Range", validator)
         }
 
         client.newCall(requestBuilder.build()).execute().use { response ->
@@ -248,6 +256,20 @@ constructor(
                     Outcome.Failed(appContext.getString(CoreR.string.download_error_http, code))
                 }
             }
+
+            val served =
+                response.header("ETag")?.takeIf { !it.startsWith("W/") }
+                    ?: response.header("Last-Modified")
+            if (code == 206 && existingBytes > 0 && served != validator) {
+                // The rest of a file that can't be shown to be the one the first bytes came from: a
+                // server that ignored If-Range, or a download started before this check. A server
+                // that gives neither ETag nor Last-Modified resumes as before
+                Timber.w("Download of $sourceId resumed against another file, starting over")
+                file.delete()
+                saveValidator(appContext, sourceId, null)
+                return Outcome.Retry(madeProgress = false)
+            }
+            saveValidator(appContext, sourceId, served)
 
             val body = response.body
             val contentLength = body.contentLength()
@@ -565,6 +587,14 @@ constructor(
         fun getExpectedBytes(context: Context, sourceId: String): Long =
             prefs(context).getLong("total_$sourceId", -1L)
 
+        // What tells the file on the server apart from a rewritten one: its ETag or Last-Modified
+        private fun getValidator(context: Context, sourceId: String): String? =
+            prefs(context).getString("validator_$sourceId", null)
+
+        private fun saveValidator(context: Context, sourceId: String, validator: String?) {
+            prefs(context).edit().putString("validator_$sourceId", validator).apply()
+        }
+
         fun resetFailures(context: Context, sourceId: String) {
             prefs(context).edit().remove("failures_$sourceId").apply()
         }
@@ -576,7 +606,12 @@ constructor(
         }
 
         fun clearDownloadState(context: Context, sourceId: String) {
-            prefs(context).edit().remove("total_$sourceId").remove("failures_$sourceId").apply()
+            prefs(context)
+                .edit()
+                .remove("total_$sourceId")
+                .remove("failures_$sourceId")
+                .remove("validator_$sourceId")
+                .apply()
         }
 
         fun errorMessage(outputData: Data): String? = outputData.getString(KEY_ERROR)
