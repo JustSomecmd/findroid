@@ -49,7 +49,10 @@ class JrwiShowNext(
             if (jrwiApi.has(JrwiFeature.ROLLED) != true) {
                 null
             } else {
-                val after = jrwiApi.getAfter(item.id, kind = if (video) "video" else "audio")
+                // The next episode whatever versions it has: asked for one version, the archiver
+                // passes over episodes without it, so an audio player went from a show's video-only
+                // episodes to the next post with audio (reported by the user on 2026-12-16)
+                val after = jrwiApi.getAfter(item.id)
                 after.rolledNow
                     .firstOrNull { video || it.audio != null }
                     ?.let { JrwiAfterEpisode(rolled = it, next = after.next) }
@@ -80,14 +83,13 @@ class JrwiShowNext(
     }
 
     /**
-     * The episode after the episode [itemId] in the show's Episodes: asked of the archiver where it
-     * has `rolled` (v0.36); without a connection, among the downloads, when that episode is kept on
-     * the phone.
+     * The episode after the episode [itemId] in the show's Episodes, whatever versions it has (the
+     * player decides whether it can play it): asked of the archiver where it has `rolled` (v0.36);
+     * without a connection, among the downloads, when that episode is kept on the phone.
      */
     private suspend fun nextEpisode(itemId: Long, video: Boolean): JrwiItem? =
         try {
-            if (jrwiApi.has(JrwiFeature.ROLLED) != true) null
-            else jrwiApi.getAfter(itemId, kind = if (video) "video" else "audio").next
+            if (jrwiApi.has(JrwiFeature.ROLLED) != true) null else jrwiApi.getAfter(itemId).next
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

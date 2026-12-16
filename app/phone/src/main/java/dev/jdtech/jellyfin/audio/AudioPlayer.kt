@@ -848,12 +848,12 @@ constructor(
         loadJob = scope.launch {
             val known = nextJrwi?.takeIf { it.first == item.id }
             val next = if (known != null) known.second else showNext.after(item, video = false)
-            val audio = next?.audio ?: return@launch
+            if (next == null || !playable(next)) return@launch
             // Asked of the player itself: at the end of an episode this runs before the state
             // says it ended (on the main thread at once, when the next one is already known)
             val ended = exo?.playbackState == Player.STATE_ENDED
             if (_state.value.jrwiItem?.id != item.id || (!now && !ended)) return@launch
-            loadJrwi(audio.postId, fromStart = false, startAt = null)
+            playNextEpisode(next)
         }
     }
 
@@ -876,7 +876,7 @@ constructor(
             if (_state.value.jrwiItem?.id != item.id) return@launch
             rolledAfter = item.id to rolled
             nextJrwi = item.id to next
-            _state.update { it.copy(hasNext = next?.audio != null) }
+            _state.update { it.copy(hasNext = next != null && playable(next)) }
             publish()
         }
     }
@@ -887,7 +887,7 @@ constructor(
      */
     private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode, timed: Boolean) {
         choiceJob?.cancel()
-        val next = after.next?.takeIf { it.audio != null }
+        val next = after.next?.takeIf(::playable)
         val rolled = after.rolled?.takeIf { it.audio != null }
         if (rolled == null && next == null) return
         val setting =
@@ -947,12 +947,38 @@ constructor(
     /** Goes on to [next], the episode after [item], passing over its Rolled. */
     private fun playAfterRolledNext(item: JrwiItem, next: JrwiItem?) {
         clearAfterChoice()
-        val audio = next?.audio ?: return
+        if (next == null || !playable(next)) return
         loadJob?.cancel()
         loadJob = scope.launch {
             if (_state.value.jrwiItem?.id != item.id) return@launch
-            loadJrwi(audio.postId, fromStart = false, startAt = null)
+            playNextEpisode(next)
         }
+    }
+
+    /** An episode this player can go on to: its audio, or else its video's sound. */
+    private fun playable(item: JrwiItem): Boolean = item.audio != null || item.video != null
+
+    /**
+     * Plays [next], a show's next episode, from where it was left: its audio, or, for an episode
+     * with only a video (such as one only on YouTube), its video's sound through Jellyfin, as
+     * playing a video's sound does. Nothing when Jellyfin doesn't have that video.
+     */
+    private suspend fun playNextEpisode(next: JrwiItem) {
+        next.audio?.let {
+            loadJrwi(it.postId, fromStart = false, startAt = null)
+            return
+        }
+        val video = next.video ?: return
+        val episodeId = showNext.videoEpisodeId(next) ?: return
+        loadVideo(
+            itemId = episodeId,
+            kind = BaseItemKind.EPISODE,
+            knownVideoId = video.youtubeId?.takeIf { video.isYoutube },
+            positionMs = null,
+            playlistId = null,
+            fromStart = false,
+            jrwiLook = true,
+        )
     }
 
     /** The Rolled, picked on the question after an episode. */
@@ -995,8 +1021,7 @@ constructor(
     private fun upNextCard(player: ExoPlayer, state: AudioState): AudioUpNext? {
         val item = state.jrwiItem ?: return null
         val next =
-            nextJrwi?.takeIf { it.first == item.id }?.second?.takeIf { it.audio != null }
-                ?: return null
+            nextJrwi?.takeIf { it.first == item.id }?.second?.takeIf(::playable) ?: return null
         if (
             upNextCancelledFor == item.id ||
                 rolledAfter?.takeIf { it.first == item.id }?.second != null ||
