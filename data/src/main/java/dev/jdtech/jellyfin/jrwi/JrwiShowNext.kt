@@ -118,15 +118,16 @@ class JrwiShowNext(
      * `next` (v0.33), else found a page at a time.
      */
     private suspend fun onArchiver(item: JrwiItem): JrwiItem? {
+        val (show, tab) = placeOf(item)
         if (jrwiApi.has(JrwiFeature.NEXT) == true) {
-            return jrwiApi.getNext(item.id, show = item.show, tab = item.tab)
+            return jrwiApi.getNext(item.id, show = show, tab = tab)
         }
         var found = false
         for (page in 1..MAX_PAGES) {
             val result =
                 jrwiApi.getShowItems(
-                    showId = item.show,
-                    tab = item.tab,
+                    showId = show,
+                    tab = tab,
                     page = page,
                     order = "asc",
                     pageSize = PAGE_SIZE,
@@ -142,8 +143,9 @@ class JrwiShowNext(
 
     /** The episode after [item] among the show's downloads, in the show's order. */
     private fun downloaded(item: JrwiItem, video: Boolean): JrwiItem? {
+        val (show, tab) = placeOf(item)
         val order =
-            if (item.tab == "episodes") {
+            if (tab == "episodes") {
                 compareBy<JrwiItem>(
                     { it.season ?: 1 },
                     { it.episode ?: Int.MAX_VALUE },
@@ -162,7 +164,7 @@ class JrwiShowNext(
                     .mapNotNull { downloads.savedItem(it.itemId) }
             }
         return onPhone
-            .filter { it.show == item.show && it.tab == item.tab && order.compare(it, item) > 0 }
+            .filter { placeOf(it) == show to tab && order.compare(it, item) > 0 }
             .minWithOrNull(order)
     }
 
@@ -200,11 +202,29 @@ class JrwiShowNext(
         }
     }
 
+    /**
+     * The show and tab whose order [item] is followed in: a Just Rolled With It's show's Rolled
+     * tab, else its own. A Rolled tagged with its show's plain tag has Episodes as its main tab too
+     * (the archiver's `is_rolled`), so following that tab went on from the Rolled to the next post
+     * in Episodes, which may not be an episode at all (reported by the user on 2026-12-16).
+     */
+    private fun placeOf(item: JrwiItem): Pair<String, String> {
+        val rolled =
+            item.places.firstOrNull { it.tab == ROLLED_TAB }
+                ?: if (
+                    item.tab == ROLLED_TAB || ROLLED_TAB in item.tabs || item.covers.isNotEmpty()
+                )
+                    JrwiPlace(item.show, ROLLED_TAB)
+                else null
+        return if (rolled != null) rolled.show to ROLLED_TAB else item.show to item.tab
+    }
+
     private fun String.toUuid(): UUID? = runCatching { UUID.fromString(this) }.getOrNull()
 
     private companion object {
         const val PAGE_SIZE = 200
         const val MAX_PAGES = 10
+        const val ROLLED_TAB = "aftershow"
     }
 }
 
