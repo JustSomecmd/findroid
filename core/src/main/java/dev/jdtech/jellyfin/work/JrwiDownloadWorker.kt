@@ -487,7 +487,10 @@ class JrwiDownloaderImpl(private val context: Context, private val downloads: Jr
         downloads.put(
             download.copy(
                 title = item.title,
-                showName = showName?.takeIf { it.isNotBlank() } ?: download.showName,
+                showName =
+                    showName?.takeIf { it.isNotBlank() }
+                        ?: download.showName?.takeIf { it.isNotBlank() }
+                        ?: knownShowName(item),
                 mime = audio.mime,
                 failed = false,
                 withFiles = withFiles,
@@ -497,6 +500,20 @@ class JrwiDownloaderImpl(private val context: Context, private val downloads: Jr
         if (!withFiles) downloads.dropUnwantedFiles(item.id)
         JrwiDownloadWorker.enqueue(context, item.id)
     }
+
+    // The show's name from what the phone already keeps: the show kept with its downloads, or the
+    // name kept with the episode's video. Without it, the audio would be listed under Other posts
+    private fun knownShowName(item: JrwiItem): String? =
+        downloads
+            .keptShows()
+            .firstOrNull { it.show.id == item.show }
+            ?.show
+            ?.name
+            ?.takeIf { it.isNotBlank() }
+            ?: item.video
+                ?.postId
+                ?.let { downloads.savedVideo(it)?.showName }
+                ?.takeIf { it.isNotBlank() }
 
     // Its turn in the queue is skipped, or a running download stops where it is: cancelling it
     // would cancel every download queued after it too

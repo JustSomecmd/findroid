@@ -1319,6 +1319,7 @@ constructor(
     /** Downloads the audio, to listen to without a connection, and the post's files if asked. */
     fun downloadAudio(withFiles: Boolean) {
         _state.value.item?.let { item ->
+            // The show may not have loaded yet: the downloader then finds its name itself
             val showName = _state.value.show?.takeIf { it.id == item.show }?.name
             jrwiDownloader.download(item, withFiles, showName)
         }
@@ -1634,15 +1635,26 @@ constructor(
     val videoItems: StateFlow<Map<String, JrwiItem>> = _videoItems.asStateFlow()
 
     val entries: StateFlow<List<JrwiDownloadEntry>> =
-        combine(downloads.downloads, downloads.progress, audioWatch) { list, progress, watch ->
+        combine(downloads.downloads, downloads.progress, audioWatch, _keptShows) {
+                list,
+                progress,
+                watch,
+                shows ->
                 list.map {
+                    val item = keptItem(it.itemId)
+                    // An audio download made without its show's name (from an episode's page whose
+                    // show hadn't loaded yet) goes under its show all the same, not Other posts
+                    val showName =
+                        it.showName?.takeIf(String::isNotBlank)
+                            ?: item?.show?.let { show -> shows[show]?.show?.name }
                     JrwiDownloadEntry(
-                        download = it,
+                        download =
+                            if (showName != it.showName) it.copy(showName = showName) else it,
                         progress = progress[it.itemId],
                         picture = downloads.thumbnailUri(it.itemId),
                         number = numberOf(it.itemId),
                         watch = watch[it.itemId],
-                        item = keptItem(it.itemId),
+                        item = item,
                     )
                 }
             }
