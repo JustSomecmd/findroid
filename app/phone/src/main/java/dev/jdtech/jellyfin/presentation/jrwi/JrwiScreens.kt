@@ -465,6 +465,7 @@ fun JrwiHomeScreen(
                 JrwiHomeList(
                     state = state,
                     onItemClick = onItemClick,
+                    onPlayItem = onPlayItem,
                     onPicture = { pictures = it },
                     onOpen = { openUrl(context, it) },
                     onLoadDetails = viewModel::loadFeedDetails,
