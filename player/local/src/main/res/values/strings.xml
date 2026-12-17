@@ -53,6 +53,9 @@
     <string name="player_after_episode_next">Next episode</string>
     <string name="player_after_episode_watched">Watched</string>
     <string name="player_after_episode_in">in %1$d</string>
+    <string name="player_after_episode_as_audio">As audio instead</string>
+    <string name="player_after_episode_as_video">As video instead</string>
+    <string name="player_after_episode_in_audio">Audio</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_sleep_timer_on">Sleep timer on</string>
     <string name="player_sleep_timer_left">Sleep timer: %1$s left</string>

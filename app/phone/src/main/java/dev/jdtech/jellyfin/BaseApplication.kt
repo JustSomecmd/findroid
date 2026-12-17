@@ -30,7 +30,11 @@ import coil3.svg.SvgDecoder
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.HiltAndroidApp
 import dev.jdtech.jellyfin.account.CoordinatorAccount
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiHandOvers
+import dev.jdtech.jellyfin.held.HeldEvents
+import dev.jdtech.jellyfin.held.HoldingsReport
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
+import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
@@ -65,6 +69,9 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var downloadRemover: DownloadRemover
 
     @Inject lateinit var coordinatorAccount: CoordinatorAccount
+    @Inject lateinit var holdingsReport: HoldingsReport
+    @Inject lateinit var jrwiHandOvers: JrwiHandOvers
+    @Inject lateinit var jrwiTranscripts: JrwiTranscripts
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -107,7 +114,16 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                 downloadRemover.forgetMissingFiles()
                 // The account's shared settings and playlist places, from the same stream
                 launch { coordinatorAccount.run() }
+                // What's downloaded, for the coordinator to tell of changes to it (phase 6)
+                launch { holdingsReport.run() }
                 liveNotifier.run()
+            }
+        }
+        // Changes to downloaded copies, from the stream or a push, for as long as the app runs
+        ProcessLifecycleOwner.get().lifecycleScope.launch {
+            HeldEvents.events.collect { event ->
+                event.heldHandOver?.let { jrwiHandOvers.handedOver(listOf(it.itemId)) }
+                event.heldTranscripts?.let { jrwiTranscripts.checkItems(it.itemIds) }
             }
         }
 

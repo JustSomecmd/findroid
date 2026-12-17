@@ -3,7 +3,9 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorHolder
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
+import dev.jdtech.jellyfin.held.HeldElsewhere
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.links.jellyfinId
@@ -45,6 +47,8 @@ data class TaVideoState(
     val offline: Boolean = false,
     /** The JRWI item the video is an episode's YouTube version of, for a button to its page. */
     val jrwiItemId: Long? = null,
+    /** The other devices with a copy, as the media coordinator knows (phase 6). */
+    val heldElsewhere: List<CoordinatorHolder> = emptyList(),
 )
 
 @HiltViewModel
@@ -59,6 +63,7 @@ constructor(
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
     private val progressSync: CoordinatorProgressSync,
+    private val heldElsewhere: HeldElsewhere,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaVideoState())
     val state = _state.asStateFlow()
@@ -73,7 +78,14 @@ constructor(
         this.videoId = videoId
         viewModelScope.launch {
             // In offline mode the saved copy is all there is
-            if (firstLoad) launch { findJrwiItem(videoId) }
+            if (firstLoad) {
+                launch {
+                    findJrwiItem(videoId)
+                    // Also the JRWI episode's own downloads, once it's known to be one
+                    val held = heldElsewhere.devices(videoId, jrwiItem = _state.value.jrwiItemId)
+                    _state.update { it.copy(heldElsewhere = held) }
+                }
+            }
             if (appPreferences.getValue(appPreferences.offlineMode) && loadSaved(videoId)) {
                 return@launch
             }

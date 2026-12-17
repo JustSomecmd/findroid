@@ -300,6 +300,8 @@ class PlayerActivity : BasePlayerActivity() {
         var afterNextImage: String? = ""
         afterRolledRow.setOnClickListener { viewModel.chooseRolled() }
         afterNextRow.setOnClickListener { viewModel.chooseNextEpisode() }
+        val afterOtherButton = binding.playerView.findViewById<Button>(R.id.after_choice_other)
+        afterOtherButton.setOnClickListener { viewModel.chooseOtherVersion() }
         binding.playerView.findViewById<View>(R.id.after_choice_cancel).setOnClickListener {
             viewModel.dismissAfterChoice()
         }
@@ -495,8 +497,20 @@ class PlayerActivity : BasePlayerActivity() {
                                     label(
                                         PlayerR.string.player_after_episode_next,
                                         !choice.rolledFirst,
-                                        null,
+                                        // Said when it goes on in the audio player
+                                        if (choice.nextAudio) {
+                                            getString(PlayerR.string.player_after_episode_in_audio)
+                                        } else null,
                                     )
+                                afterOtherButton.isVisible = choice.otherVersion != null
+                                choice.otherVersion?.let { version ->
+                                    afterOtherButton.text =
+                                        getString(
+                                            if (version == "audio") {
+                                                PlayerR.string.player_after_episode_as_audio
+                                            } else PlayerR.string.player_after_episode_as_video
+                                        )
+                                }
                                 afterNextTitle.text = choice.nextTitle.orEmpty()
                                 afterNextRow.isSelected =
                                     choice.secondsLeft != null && !choice.rolledFirst

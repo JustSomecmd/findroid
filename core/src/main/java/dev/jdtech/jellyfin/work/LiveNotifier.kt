@@ -6,6 +6,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorEvent
 import dev.jdtech.jellyfin.coordinator.CoordinatorEventType
 import dev.jdtech.jellyfin.coordinator.CoordinatorPushMessage
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
+import dev.jdtech.jellyfin.held.HeldEvents
 import dev.jdtech.jellyfin.push.PushTestNotice
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
@@ -94,6 +95,12 @@ class LiveNotifier(
                 CoordinatorEventType.JELLYFIN_ITEM_ADDED -> itemAdded(event)
                 CoordinatorEventType.VIDEO_REMOVED -> {
                     videoRemoved(event)
+                    false
+                }
+                // A copy this phone holds changed: the app swaps it or fetches it again
+                CoordinatorEventType.HELD_VIDEO_HANDED_OVER,
+                CoordinatorEventType.HELD_TRANSCRIPT_CHANGED -> {
+                    HeldEvents.told(event)
                     false
                 }
                 else -> false

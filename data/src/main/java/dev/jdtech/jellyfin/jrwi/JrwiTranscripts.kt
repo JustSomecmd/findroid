@@ -110,6 +110,22 @@ class JrwiTranscripts(private val jrwiApi: JrwiApi, private val downloads: JrwiD
         }
     }
 
+    /**
+     * Fetches again the kept transcripts of the downloads of [itemIds], whose transcripts the
+     * coordinator says changed (phase 6), and keeps them where they did.
+     */
+    suspend fun checkItems(itemIds: Collection<Long>) {
+        if (!jrwiApi.isConfigured || itemIds.isEmpty()) return
+        val wanted = itemIds.toSet()
+        var state = JrwiTranscriptsCheck()
+        withContext(Dispatchers.IO) {
+            downloads
+                .transcriptTargets()
+                .filter { it.itemId in wanted }
+                .forEach { state = checkOne(it, state) }
+        }
+    }
+
     private suspend fun checkOne(
         target: JrwiTranscriptTarget,
         state: JrwiTranscriptsCheck,

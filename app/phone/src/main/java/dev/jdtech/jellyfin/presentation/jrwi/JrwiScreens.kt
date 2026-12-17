@@ -192,6 +192,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.jrwi.asPostFile
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.audio.averageColor
+import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
 import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
@@ -2671,6 +2672,18 @@ fun JrwiItemScreen(
                             text = stringResource(CoreR.string.jrwi_offline_copy),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier =
+                                Modifier.padding(
+                                    horizontal = MaterialTheme.spacings.medium,
+                                    vertical = MaterialTheme.spacings.small,
+                                ),
+                        )
+                    }
+                }
+                if (state.heldElsewhere.isNotEmpty()) {
+                    item(key = "held_elsewhere") {
+                        AlsoDownloadedOn(
+                            state.heldElsewhere,
                             modifier =
                                 Modifier.padding(
                                     horizontal = MaterialTheme.spacings.medium,

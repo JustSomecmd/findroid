@@ -67,6 +67,7 @@ import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderEvent
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoViewModel
+import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
 import dev.jdtech.jellyfin.presentation.film.components.ItemButtonsBar
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -325,6 +326,7 @@ private fun TaVideoContent(
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
+            AlsoDownloadedOn(state.heldElsewhere)
         }
     }
     val channelRow: @Composable (side: Dp) -> Unit = { side ->

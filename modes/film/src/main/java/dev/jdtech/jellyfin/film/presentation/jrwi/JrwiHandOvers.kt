@@ -2,6 +2,8 @@ package dev.jdtech.jellyfin.film.presentation.jrwi
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
@@ -28,6 +30,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -55,6 +58,7 @@ constructor(
     private val taApi: TaApi,
     private val lookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
+    private val coordinatorApi: CoordinatorApi,
 ) {
     private val mutex = Mutex()
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -87,17 +91,48 @@ constructor(
     }
 
     /**
-     * Takes handed-over archived videos off the phone: true when there were any. Each video is
-     * looked up once a day; in between, one request for the archive's events says which were handed
-     * over since the last look, and only those are looked up.
+     * Swaps the downloaded archived videos of the JRWI items [itemIds], which the media coordinator
+     * says were handed over to TubeArchivist (phase 6), for TubeArchivist's copies, as [check]
+     * does. Waits for a check that's running.
      */
-    private suspend fun removeHandedOver(): Boolean {
+    suspend fun handedOver(itemIds: Collection<Long>) {
+        if (itemIds.isEmpty()) return
+        mutex.withLock {
+            try {
+                withContext(Dispatchers.IO) {
+                    var changed = false
+                    if (jrwiApi.isConfigured) changed = removeHandedOver(itemIds.toSet())
+                    if (taApi.isConfigured) queueWaiting()
+                    if (changed) MediaChanges.downloadsChanged()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not swap the handed-over JRWI videos")
+            }
+        }
+    }
+
+    /**
+     * Takes handed-over archived videos off the phone: true when there were any. Each video is
+     * looked up once a day (once a week when the media coordinator tells the phone of hand-overs
+     * itself); in between, one request for the archive's events says which were handed over since
+     * the last look, and only those are looked up. With [only], just those items are looked up.
+     */
+    private suspend fun removeHandedOver(only: Set<Long>? = null): Boolean {
         // Only the archived videos: TubeArchivist's copies are what's wanted after a hand-over
         val saved = jrwiDownloads.savedVideos().filter { it.youtubeId == null }
         if (saved.isEmpty()) return false
         val started = System.currentTimeMillis()
-        val sweep = started - prefs.getLong(KEY_SWEPT, 0L) >= SWEEP_MILLIS
-        val toCheck = if (sweep) saved else handedOverSince(saved) ?: return false
+        val sweepEvery = if (coordinatorTells()) SWEEP_WITH_COORDINATOR_MILLIS else SWEEP_MILLIS
+        val sweep = only == null && started - prefs.getLong(KEY_SWEPT, 0L) >= sweepEvery
+        val toCheck =
+            when {
+                only != null -> saved.filter { it.item.id in only }
+                sweep -> saved
+                else -> handedOverSince(saved) ?: return false
+            }
+        if (toCheck.isEmpty()) return false
         var removed = false
         var allRead = true
         // The phone's downloaded episodes, read once there's a hand-over
@@ -130,7 +165,7 @@ constructor(
             if (youtubeId != null) addWaiting(youtubeId, storageIndex, video.withFiles)
         }
         // Up to here once every video asked about was read
-        if (allRead) {
+        if (allRead && only == null) {
             prefs
                 .edit()
                 .putLong(KEY_EVENTS_FROM, started)
@@ -163,6 +198,16 @@ constructor(
             events.filter { it.type == EVENT_HANDED_OVER }.mapNotNull { it.postId }.toSet()
         return saved.filter { it.item.id in handedOver }
     }
+
+    // Whether the media coordinator knows this phone's downloads and tells it of hand-overs
+    private suspend fun coordinatorTells(): Boolean =
+        try {
+            coordinatorApi.isConfigured && coordinatorApi.has(CoordinatorFeature.HOLDINGS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
 
     private suspend fun queueWaiting() {
         val waiting = readWaiting()
@@ -362,6 +407,7 @@ constructor(
         const val KEY_EVENTS_FROM = "events_from"
         const val EVENT_HANDED_OVER = "video_handed_over"
         val SWEEP_MILLIS = TimeUnit.DAYS.toMillis(1)
+        val SWEEP_WITH_COORDINATOR_MILLIS = TimeUnit.DAYS.toMillis(7)
         val CLOCK_MARGIN_MILLIS = TimeUnit.HOURS.toMillis(1)
         // A TubeArchivist video Jellyfin still doesn't have after this long isn't waited for
         val GIVE_UP_MILLIS = TimeUnit.DAYS.toMillis(14)

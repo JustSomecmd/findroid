@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.film.domain.VideoMetadataParser
+import dev.jdtech.jellyfin.held.HeldElsewhere
 import dev.jdtech.jellyfin.models.FindroidItemPerson
 import dev.jdtech.jellyfin.models.FindroidMovie
 import dev.jdtech.jellyfin.repository.JellyfinRepository
@@ -13,6 +14,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.PersonKind
@@ -24,6 +26,7 @@ constructor(
     private val repository: JellyfinRepository,
     private val appPreferences: AppPreferences,
     private val videoMetadataParser: VideoMetadataParser,
+    private val heldElsewhere: HeldElsewhere,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MovieState())
     val state = _state.asStateFlow()
@@ -32,6 +35,11 @@ constructor(
 
     fun loadMovie(movieId: UUID) {
         this.movieId = movieId
+        // The other devices with a copy, as the media coordinator knows (phase 6)
+        viewModelScope.launch {
+            val held = heldElsewhere.devices(jellyfinId = movieId.toString())
+            _state.update { it.copy(heldElsewhere = held) }
+        }
         viewModelScope.launch {
             try {
                 val movie = repository.getMovie(movieId)

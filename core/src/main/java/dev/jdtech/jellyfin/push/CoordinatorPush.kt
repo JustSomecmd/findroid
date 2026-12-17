@@ -270,6 +270,9 @@ constructor(
                 CoordinatorEventType.TA_BLOCKED,
                 CoordinatorEventType.JELLYFIN_ITEM_ADDED,
                 CoordinatorEventType.VIDEO_REMOVED,
+                // Phase 6: only ever made for a device holding the copy
+                CoordinatorEventType.HELD_VIDEO_HANDED_OVER,
+                CoordinatorEventType.HELD_TRANSCRIPT_CHANGED,
             )
     }
 }

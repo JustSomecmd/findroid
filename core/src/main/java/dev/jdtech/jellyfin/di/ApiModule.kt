@@ -11,6 +11,8 @@ import dev.jdtech.jellyfin.api.JellyfinApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorConfig
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.held.HeldElsewhere
+import dev.jdtech.jellyfin.held.HoldingsReport
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiConfig
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
@@ -156,6 +158,32 @@ object ApiModule {
         taApi: TaApi,
         coordinatorApi: CoordinatorApi,
     ): LiveNotifier = LiveNotifier(application, streams, appPreferences, taApi, coordinatorApi)
+
+    @Singleton
+    @Provides
+    fun provideHeldElsewhere(
+        coordinatorApi: CoordinatorApi,
+        appPreferences: AppPreferences,
+    ): HeldElsewhere = HeldElsewhere(coordinatorApi, appPreferences)
+
+    // Phase 6: what's downloaded, told to the coordinator
+    @Singleton
+    @Provides
+    fun provideHoldingsReport(
+        coordinatorApi: CoordinatorApi,
+        appPreferences: AppPreferences,
+        // Online or offline, as it is at the time
+        repository: Provider<JellyfinRepository>,
+        jrwiDownloads: JrwiDownloads,
+        taOfflineStore: TaOfflineStore,
+    ): HoldingsReport =
+        HoldingsReport(
+            coordinatorApi,
+            appPreferences,
+            { repository.get() },
+            jrwiDownloads,
+            taOfflineStore,
+        )
 
     @Singleton
     @Provides

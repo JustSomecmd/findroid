@@ -211,6 +211,10 @@ constructor(
         val secondsLeft: Int?,
         /** What ended was a Rolled itself, and the one offered is the next in its tab. */
         val nextRolled: Boolean = false,
+        /** The next episode goes on in its audio, in the app's audio player. */
+        val nextAudio: Boolean = false,
+        /** The next episode's other version to offer, `audio` or `video`; null with none. */
+        val otherVersion: String? = null,
     )
 
     /** When the sleep timer stops playback. */
@@ -391,6 +395,19 @@ constructor(
      * its video isn't, or the settings pick audio.
      */
     private var jrwiAudioNext: Pair<String, JrwiItem>? = null
+
+    /** The JRWI show's next episode after the episode playing, by its media ID. */
+    private var jrwiNextItem: Pair<String, JrwiItem>? = null
+
+    /** The next episode's other version than the one it goes on in, by the playing media ID. */
+    private var jrwiNextOther: Pair<String, NextOther>? = null
+
+    /** A next episode's version picked on the "where to next" card in place of its default. */
+    private sealed interface NextOther {
+        data class AsAudio(val item: JrwiItem) : NextOther
+
+        data class AsVideo(val playerItem: PlayerItem, val startMs: Long?) : NextOther
+    }
 
     /**
      * The Just Rolled With It to offer once the episode playing as the key ends, and from where.
@@ -791,10 +808,36 @@ constructor(
                                 RolledOffer(null, null, null, rolled.next, true)
                             } else null
                 }
+            // The other version, offered on the "where to next" card
+            val other: NextOther? =
+                when {
+                    next == null -> null
+                    inAudio != null ->
+                        showNext.videoEpisodeId(next)?.let { episodeId ->
+                            try {
+                                NextOther.AsVideo(
+                                    playlistManager.episodePlayerItem(episodeId),
+                                    jrwiProgress
+                                        .progress(next, audio = false)
+                                        ?.takeIf { !it.finished && it.position > 0 }
+                                        ?.let { (it.position * 1000).toLong() },
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                        }
+                    playerItem != null && next.audio != null -> NextOther.AsAudio(next)
+                    else -> null
+                }
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
             jrwiRolled = rolledOffer?.let { mediaId to it }
             jrwiNext = mediaId to playerItem
             jrwiAudioNext = inAudio?.let { mediaId to it }
+            jrwiNextItem =
+                next?.takeIf { playerItem != null || inAudio != null }?.let { mediaId to it }
+            jrwiNextOther = other?.let { mediaId to it }
             jrwiStartAt =
                 if (playerItem != null && startMs != null) playerItem.itemId.toString() to startMs
                 else null
@@ -823,6 +866,13 @@ constructor(
         return RolledOffer(rolled, playerItem, startMs, after.next, after.nextRolled)
     }
 
+    /**
+     * Whether a JRWI video [mediaId] ends with the "where to next" card in place of Up next: it has
+     * a next episode to go on to, or a Rolled to offer.
+     */
+    private fun whereToNext(mediaId: String?): Boolean =
+        mediaId != null && (jrwiNextItem?.first == mediaId || rolledOfferFor(mediaId) != null)
+
     /** The next episode to go on to in the audio player once [mediaId] ends. */
     private fun audioNextFor(mediaId: String?): JrwiItem? =
         jrwiAudioNext?.takeIf { it.first == mediaId }?.second
@@ -842,18 +892,19 @@ constructor(
      * Asks, for a few seconds, whether to watch the Rolled or go on to the next episode, then plays
      * what the setting picks.
      */
-    private fun offerAfterChoice(mediaId: String, offer: RolledOffer, timed: Boolean) {
+    private fun offerAfterChoice(mediaId: String, offer: RolledOffer?, timed: Boolean) {
         choiceJob?.cancel()
         val nextItem =
             if (player.hasNextMediaItem()) player.getMediaItemAt(player.nextMediaItemIndex)
             else null
         // Or the next episode in the audio player
         val audioNext = if (nextItem == null) audioNextFor(mediaId) else null
+        val nextRolled = offer?.nextRolled == true
         val setting =
-            if (offer.nextRolled) appPreferences.playerAtRolledEnd
-            else appPreferences.playerAfterRolled
-        val rolled = offer.rolled
-        val rolledItem = offer.playerItem
+            if (nextRolled) appPreferences.playerAtRolledEnd else appPreferences.playerAfterRolled
+        val rolled = offer?.rolled
+        val rolledItem = offer?.playerItem
+        val other = jrwiNextOther?.takeIf { it.first == mediaId }?.second
         if ((rolled == null || rolledItem == null) && nextItem == null && audioNext == null) return
         val rolledFirst =
             rolled != null &&
@@ -882,7 +933,14 @@ constructor(
                                         },
                                 rolledFirst = rolledFirst,
                                 secondsLeft = left,
-                                nextRolled = offer.nextRolled,
+                                nextRolled = nextRolled,
+                                nextAudio = nextItem == null && audioNext != null,
+                                otherVersion =
+                                    when (other) {
+                                        is NextOther.AsAudio -> "audio"
+                                        is NextOther.AsVideo -> "video"
+                                        null -> null
+                                    },
                             )
                     )
                 }
@@ -926,6 +984,29 @@ constructor(
             player.play()
         } else if (audioNext == null || !continueInAudio(audioNext)) {
             eventsChannel.trySend(PlayerEvents.NavigateBack)
+        }
+    }
+
+    /**
+     * The next episode in its other version than the one it would go on in, picked on the "where to
+     * next" card: its audio in the app's audio player, or its video here.
+     */
+    fun chooseOtherVersion() {
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        val other = jrwiNextOther?.takeIf { it.first == mediaId }?.second ?: return
+        choiceJob?.cancel()
+        _uiState.update { it.copy(afterChoice = null) }
+        jrwiRolled = null
+        when (other) {
+            is NextOther.AsAudio -> if (!continueInAudio(other.item)) chooseNextEpisode()
+            is NextOther.AsVideo -> {
+                jrwiAudioNext = null
+                jrwiNext = mediaId to other.playerItem
+                jrwiStartAt = other.startMs?.let { other.playerItem.itemId.toString() to it }
+                applyJrwiNext()
+                player.seekToNextMediaItem()
+                player.play()
+            }
         }
     }
 
@@ -982,6 +1063,19 @@ constructor(
         if (isCurrent() && jrwiItem == null) {
             uploadOfItemId = post.itemId ?: post.id
             if (post.transcript) _uiState.update { it.copy(transcriptPostId = post.id) }
+            // Its episode still asks where to next at the end, as the archived video does
+            val episode =
+                try {
+                    jrwiApi.getItem(post.itemId ?: post.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not get the episode of YouTube video $videoId")
+                    null
+                }
+            if (episode != null && isCurrent() && jrwiItem == null) {
+                queueJrwiNext(episode, itemId.toString())
+            }
         }
     }
 
@@ -1736,9 +1830,10 @@ constructor(
                     it.copy(upNext = null, sleepTimer = if (sleep) null else it.sleepTimer)
                 }
                 val rolled = rolledOfferFor(mediaId)
-                if (!cancelled && !sleep && rolled != null && mediaId != null) {
-                    // Asked first when a Rolled about this episode is meant to be watched now;
-                    // with autoplay off too, only without the seconds running out
+                if (!cancelled && !sleep && mediaId != null && whereToNext(mediaId)) {
+                    // A JRWI episode asks where to next: its Rolled, the next episode, or that
+                    // in its other version; with autoplay off too, only without the seconds
+                    // running out
                     offerAfterChoice(mediaId, rolled, timed = autoplay)
                 } else if (autoplay && !cancelled && !sleep && player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
@@ -2024,7 +2119,8 @@ constructor(
                     _uiState.value.sleepTimer != SleepTimer.EndOfVideo &&
                     mediaId != null &&
                     mediaId != upNextCancelledFor &&
-                    rolledOfferFor(mediaId) == null &&
+                    // A JRWI episode asks where to next at its end instead
+                    !whereToNext(mediaId) &&
                     (player.hasNextMediaItem() || startOver || audioNext != null) &&
                     duration > 0 &&
                     remaining in 0..UP_NEXT_MS

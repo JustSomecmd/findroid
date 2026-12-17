@@ -4,9 +4,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorHolder
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.errorText
 import dev.jdtech.jellyfin.film.presentation.tube.loadNextPage
+import dev.jdtech.jellyfin.held.HeldElsewhere
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiApiException
 import dev.jdtech.jellyfin.jrwi.JrwiCheckRun
@@ -989,6 +991,10 @@ data class JrwiItemState(
      * audio's download, when there is one.
      */
     val show: JrwiShow? = null,
+    /**
+     * The other devices with a copy of either version, as the media coordinator knows (phase 6).
+     */
+    val heldElsewhere: List<CoordinatorHolder> = emptyList(),
 )
 
 /**
@@ -1042,6 +1048,7 @@ constructor(
     private val taApi: TaApi,
     private val taJellyfinLookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
+    private val heldElsewhere: HeldElsewhere,
 ) : ViewModel() {
     private val _state = MutableStateFlow(JrwiItemState())
     val state = _state.asStateFlow()
@@ -1109,6 +1116,7 @@ constructor(
                 // Also tries again what didn't load before
                 showContent(item, _state.value.playsAudio)
                 loadShow(item)
+                if (shown.item == null) loadHeldElsewhere(item)
                 // A download from before the post's files were kept with it gets them now
                 if (!_state.value.offline && jrwiDownloads.savedFiles(item.id) == null) {
                     jrwiDownloader.refresh(item.id)
@@ -1127,6 +1135,15 @@ constructor(
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.errorText()) }
             }
+        }
+    }
+
+    // The other devices with the episode, as the archive's item or TubeArchivist's copy
+    private fun loadHeldElsewhere(item: JrwiItem) {
+        viewModelScope.launch {
+            val youtubeId = item.video?.let { it.youtubeId ?: it.handedOver?.youtubeId }
+            val held = heldElsewhere.devices(youtubeId = youtubeId, jrwiItem = item.id)
+            _state.update { it.copy(heldElsewhere = held) }
         }
     }
 
