@@ -80,6 +80,9 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaContinueItem
 import dev.jdtech.jellyfin.film.presentation.tube.TaHomeViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaServersInfo
 import dev.jdtech.jellyfin.film.presentation.tube.TaStatsViewModel
+import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.heroBleed
+import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
 import dev.jdtech.jellyfin.presentation.film.components.ServerSelectionBottomSheet
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
@@ -238,6 +241,46 @@ fun TaHomeScreen(
                             item(span = { GridItemSpan(maxLineSpan) }, key = "top") {
                                 Spacer(Modifier)
                             }
+                            // The hero: the first of Continue watching, else the newest video
+                            val heroContinue = continueWatching.firstOrNull()
+                            val heroVideo =
+                                when (heroContinue) {
+                                    is TaContinueItem.Video -> heroContinue.video
+                                    is TaContinueItem.Playlist -> heroContinue.video
+                                    null -> latest.items.firstOrNull()
+                                }
+                            if (heroVideo != null) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
+                                    TaHomeHero(
+                                        video = heroVideo,
+                                        playlist = heroContinue as? TaContinueItem.Playlist,
+                                        fromContinue = heroContinue != null,
+                                        onPlay = {
+                                            when (heroContinue) {
+                                                is TaContinueItem.Playlist ->
+                                                    viewModel.resumePlaylist(heroContinue)
+                                                else -> viewModel.playVideo(heroVideo)
+                                            }
+                                        },
+                                        onOpen = {
+                                            when (heroContinue) {
+                                                is TaContinueItem.Playlist ->
+                                                    onPlaylistClick(heroContinue.playlistId)
+                                                else -> onVideoClick(heroVideo.youtubeId)
+                                            }
+                                        },
+                                        modifier =
+                                            Modifier.heroBleed(
+                                                horizontal = MaterialTheme.spacings.medium,
+                                                top =
+                                                    MaterialTheme.spacings.medium +
+                                                        MaterialTheme.spacings.small,
+                                            ),
+                                    )
+                                }
+                            }
+                            // Continue watching's row goes on from the one after the hero's
+                            val continueRest = continueWatching.drop(1)
                             item(span = { GridItemSpan(maxLineSpan) }, key = "shortcuts") {
                                 TaHomeShortcuts(
                                     watchLaterBusy = watchLaterBusy,
@@ -248,7 +291,7 @@ fun TaHomeScreen(
                                         Modifier.padding(bottom = MaterialTheme.spacings.small),
                                 )
                             }
-                            if (continueWatching.isNotEmpty()) {
+                            if (continueRest.isNotEmpty()) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
                                     Column {
                                         TaSectionTitle(
@@ -274,7 +317,7 @@ fun TaHomeScreen(
                                             horizontalArrangement =
                                                 Arrangement.spacedBy(MaterialTheme.spacings.medium),
                                         ) {
-                                            items(continueWatching, key = { it.key }) { item ->
+                                            items(continueRest, key = { it.key }) { item ->
                                                 when (item) {
                                                     is TaContinueItem.Video ->
                                                         TaVideoSmallCard(
@@ -897,6 +940,48 @@ private fun TaPlaylistResumeCard(
             )
         }
     }
+}
+
+/**
+ * Home's hero for a TubeArchivist video: the first of Continue watching ("3 of 8 in <playlist>" for
+ * a playlist), or the newest video when there's nothing to carry on with.
+ */
+@Composable
+private fun TaHomeHero(
+    video: TaVideo,
+    playlist: TaContinueItem.Playlist?,
+    fromContinue: Boolean,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val player = video.player
+    val position = player?.position?.takeIf { it > 0 }
+    val duration = player?.duration?.takeIf { it > 0 }
+    val started = fromContinue && position != null && player?.watched != true
+    MediaHero(
+        picture = { pictureModifier -> TaImage(path = video.thumbUrl, modifier = pictureModifier) },
+        kicker =
+            when {
+                playlist != null ->
+                    stringResource(
+                        CoreR.string.hero_playlist,
+                        playlist.number,
+                        playlist.count,
+                        playlist.name,
+                    )
+                fromContinue -> stringResource(CoreR.string.ta_continue_watching)
+                else -> stringResource(CoreR.string.hero_newest)
+            },
+        title = video.title,
+        subtitle = video.channel?.name ?: playlist?.channelName,
+        progress = if (started && duration != null) (position!! / duration).toFloat() else null,
+        timeLeft = if (started && duration != null) heroTimeLeft(duration - position!!) else null,
+        started = started,
+        onPlay = onPlay,
+        onOpen = onOpen,
+        modifier = modifier,
+    )
 }
 
 // The Continue watching cards' width, and the thumbnails' in Latest videos' rows

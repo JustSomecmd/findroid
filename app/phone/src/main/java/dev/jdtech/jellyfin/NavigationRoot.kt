@@ -1010,6 +1010,12 @@ private fun TaMainPager(
                 JrwiRoute ->
                     JrwiHomeScreen(
                         onItemClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
+                        onPlayItem =
+                            resumedAction<Pair<Long, Boolean>> { (postId, audio) ->
+                                navigator.navigate(
+                                    JrwiItemRoute(postId, playVideo = !audio, playAudio = audio)
+                                )
+                            },
                         onShowClick =
                             resumedAction<String> { navigator.navigate(JrwiShowRoute(it)) },
                         onSearchClick = dropUnlessResumed { navigator.navigate(JrwiSearchRoute) },
@@ -1552,6 +1558,10 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
         if (LocalTaMainPagerShown.current) return@entry
         JrwiHomeScreen(
             onItemClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
+            onPlayItem =
+                resumedAction<Pair<Long, Boolean>> { (postId, audio) ->
+                    navigator.navigate(JrwiItemRoute(postId, playVideo = !audio, playAudio = audio))
+                },
             onShowClick = resumedAction<String> { navigator.navigate(JrwiShowRoute(it)) },
             onSearchClick = dropUnlessResumed { navigator.navigate(JrwiSearchRoute) },
             onSetUp = dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
@@ -1594,6 +1604,7 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
             onOpenAudioPlayer = { navigator.navigate(AudioPlayerRoute) },
             navigateBack = dropUnlessResumed { navigator.goBack() },
             playVideoOnOpen = key.playVideo,
+            playAudioOnOpen = key.playAudio,
         )
     }
     entry<AudioPlayerRoute> {

@@ -205,16 +205,6 @@ constructor(
             is HomeAction.OnRetryClick -> {
                 loadData()
             }
-            is HomeAction.OnMarkPlayed -> {
-                viewModelScope.launch {
-                    try {
-                        repository.markAsPlayed(action.item.id)
-                    } catch (e: Exception) {
-                        Timber.w(e, "Could not mark %s played", action.item.id)
-                    }
-                    loadData()
-                }
-            }
             else -> Unit
         }
     }

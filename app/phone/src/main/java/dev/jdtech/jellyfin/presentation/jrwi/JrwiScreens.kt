@@ -185,6 +185,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiContinue
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiPostFile
 import dev.jdtech.jellyfin.jrwi.JrwiProblem
+import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
 import dev.jdtech.jellyfin.jrwi.JrwiTranscriptsCheck
@@ -193,6 +194,9 @@ import dev.jdtech.jellyfin.jrwi.asPostFile
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.audio.averageColor
 import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
+import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.heroBleed
+import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
 import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
@@ -329,6 +333,8 @@ private val OPENABLE_SCHEMES = setOf("http", "https", "mailto")
 @Composable
 fun JrwiHomeScreen(
     onItemClick: (Long) -> Unit,
+    /** Opens a post's page and plays it: the post ID, and whether it's the audio. */
+    onPlayItem: (Pair<Long, Boolean>) -> Unit,
     onShowClick: (String) -> Unit,
     onSearchClick: () -> Unit,
     onSetUp: () -> Unit,
@@ -480,6 +486,7 @@ fun JrwiHomeScreen(
                         JrwiHomeList(
                             state = state,
                             onItemClick = onItemClick,
+                            onPlayItem = onPlayItem,
                             onPicture = { pictures = it },
                             onOpen = { openUrl(context, it) },
                             onLoadDetails = viewModel::loadFeedDetails,
@@ -596,6 +603,7 @@ internal const val JRWI_ADMIN_PATH = "/admin"
 private fun JrwiHomeList(
     state: JrwiShowsState,
     onItemClick: (Long) -> Unit,
+    onPlayItem: (Pair<Long, Boolean>) -> Unit,
     onPicture: (JrwiPictures) -> Unit,
     onOpen: (String?) -> Unit,
     onLoadDetails: (Long) -> Unit,
@@ -609,6 +617,40 @@ private fun JrwiHomeList(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
         modifier = modifier.fillMaxSize(),
     ) {
+        // The hero: the first of Continue watching, else of Up next, else the newest post with
+        // something to play
+        val heroContinue = state.continueWatching.firstOrNull()
+        val heroUpNext = if (heroContinue == null) state.upNext.firstOrNull() else null
+        val heroItem =
+            heroContinue?.item
+                ?: heroUpNext?.item
+                ?: state.latest.firstOrNull { it.video != null || it.audio != null }
+        if (heroItem != null) {
+            item(key = "hero") {
+                val postId = heroContinue?.progress?.postId ?: heroUpNext?.postId ?: heroItem.id
+                JrwiHomeHero(
+                    item = heroItem,
+                    postId = postId,
+                    progress = heroContinue?.progress,
+                    kicker =
+                        stringResource(
+                            when {
+                                heroContinue != null -> CoreR.string.jrwi_continue_watching
+                                heroUpNext != null -> CoreR.string.jrwi_up_next
+                                else -> CoreR.string.hero_newest
+                            }
+                        ),
+                    showName = showNames[heroItem.show],
+                    onPlay = { audio -> onPlayItem(postId to audio) },
+                    onOpen = { onItemClick(postId) },
+                    modifier =
+                        Modifier.heroBleed(
+                            horizontal = MaterialTheme.spacings.medium,
+                            top = MaterialTheme.spacings.medium,
+                        ),
+                )
+            }
+        }
         if (state.offline && state.continueWatching.isEmpty()) {
             item(key = "offline") {
                 Text(
@@ -621,10 +663,12 @@ private fun JrwiHomeList(
         state.error?.let { error ->
             item { Text(text = error, color = MaterialTheme.colorScheme.error) }
         }
-        if (state.continueWatching.isNotEmpty()) {
+        val continueRest = state.continueWatching.drop(1)
+        val upNextRest = if (heroUpNext != null) state.upNext.drop(1) else state.upNext
+        if (continueRest.isNotEmpty()) {
             item(key = "continue") {
                 JrwiItemRow(title = stringResource(CoreR.string.jrwi_continue_watching)) {
-                    items(state.continueWatching, key = { "continue:" + it.item.id }) { entry ->
+                    items(continueRest, key = { "continue:" + it.item.id }) { entry ->
                         JrwiContinueCard(
                             entry = entry,
                             // On the version it was played in
@@ -636,10 +680,10 @@ private fun JrwiHomeList(
             }
         }
         // Per show, what follows the last episode finished, as the archiver works it out
-        if (state.upNext.isNotEmpty()) {
+        if (upNextRest.isNotEmpty()) {
             item(key = "up_next") {
                 JrwiItemRow(title = stringResource(CoreR.string.jrwi_up_next)) {
-                    items(state.upNext, key = { "up_next:" + it.show }) { entry ->
+                    items(upNextRest, key = { "up_next:" + it.show }) { entry ->
                         JrwiUpNextCard(
                             entry = entry,
                             showName = showNames[entry.show],
@@ -683,6 +727,51 @@ private fun JrwiHomeList(
             }
         }
     }
+}
+
+/**
+ * JRWI Home's hero: [item] on [postId]'s version (the one played last), with how far it got when
+ * it's from Continue watching. Resume plays that version: the video through its page, the audio in
+ * the audio player.
+ */
+@Composable
+private fun JrwiHomeHero(
+    item: JrwiItem,
+    postId: Long,
+    progress: JrwiProgress?,
+    kicker: String,
+    showName: String?,
+    onPlay: (audio: Boolean) -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val audio = item.video == null || (item.audio != null && postId == item.audio?.postId)
+    val length =
+        progress?.duration
+            ?: (if (audio) item.audio?.duration else item.video?.duration)
+            ?: item.duration
+    val position = progress?.position?.takeIf { it > 0 }
+    val started = position != null && length != null && length > position
+    MediaHero(
+        picture = { pictureModifier ->
+            JrwiImage(
+                path = item.thumbnail,
+                contentScale = ContentScale.Crop,
+                modifier = pictureModifier,
+            )
+        },
+        kicker = kicker,
+        title = item.title,
+        subtitle = listOfNotNull(showName, itemDetails(item)).joinToString(" · "),
+        progress = if (started) (position!! / length!!).toFloat() else null,
+        timeLeft = if (started) heroTimeLeft(length!! - position!!) else null,
+        started = started,
+        onPlay = { onPlay(audio) },
+        onOpen = onOpen,
+        accent = JrwiColors.Accent,
+        onAccent = JrwiColors.AccentInk,
+        modifier = modifier,
+    )
 }
 
 // How many posts before the end of the feed the next page is asked for
@@ -2428,6 +2517,8 @@ fun JrwiItemScreen(
     navigateBack: () -> Unit,
     // Opened from the audio player to watch the video from where the audio was
     playVideoOnOpen: Boolean = false,
+    // Opened from Home's hero to carry on with the audio
+    playAudioOnOpen: Boolean = false,
     viewModel: JrwiItemViewModel = hiltViewModel(),
     audioViewModel: AudioViewModel = hiltViewModel(),
     // The video downloads through Jellyfin, as the app's other downloads
@@ -2452,7 +2543,11 @@ fun JrwiItemScreen(
         var autoPlayed by rememberSaveable { mutableStateOf(false) }
         // Loaded again on coming back from the player, for the new position
         LifecycleResumeEffect(postId) {
-            viewModel.load(postId, startVideo = playVideoOnOpen && !autoPlayed)
+            viewModel.load(
+                postId,
+                startVideo = playVideoOnOpen && !autoPlayed,
+                startAudio = playAudioOnOpen && !autoPlayed,
+            )
             autoPlayed = true
             onPauseOrDispose {}
         }

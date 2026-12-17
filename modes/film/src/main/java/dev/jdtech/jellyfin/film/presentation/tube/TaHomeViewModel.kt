@@ -444,10 +444,15 @@ constructor(
         }
 
     /** Starts the player at the playlist's video, with the rest of the playlist after it. */
-    fun resumePlaylist(item: TaContinueItem.Playlist) {
+    fun resumePlaylist(item: TaContinueItem.Playlist) =
+        play(item.video, playlistId = item.playlistId, fromSaved = item.saved)
+
+    /** Plays [video] from where it was left, as Home's hero does, through its Jellyfin copy. */
+    fun playVideo(video: TaVideo) = play(video, playlistId = null, fromSaved = false)
+
+    private fun play(video: TaVideo, playlistId: String?, fromSaved: Boolean) {
         viewModelScope.launch {
             try {
-                val video = item.video
                 val episodeId =
                     withContext(Dispatchers.IO) { taOfflineStore.savedItemId(video.youtubeId) }
                         ?: taJellyfinLookup.findEpisodeId(
@@ -463,8 +468,8 @@ constructor(
                 _play.send(
                     TaPlayRequest(
                         episodeId = episodeId,
-                        positionSeconds = if (item.saved) null else video.player?.position,
-                        playlistId = item.playlistId,
+                        positionSeconds = if (fromSaved) null else video.player?.position,
+                        playlistId = playlistId,
                         videoId = video.youtubeId,
                     )
                 )

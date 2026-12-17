@@ -99,13 +99,11 @@
     <string name="privacy_policy_notice">By using Findroid you agree with the <a href='https://raw.githubusercontent.com/jarnedemeulemeester/findroid/main/PRIVACY'>Privacy Policy</a> which states that we do not collect any data</string>
     <string name="live_tv">Live TV</string>
     <string name="play">Play</string>
-    <string name="home_hero_continue">Continue watching</string>
-    <string name="home_hero_next_up">Next up</string>
-    <string name="home_hero_suggested">Suggested</string>
-    <string name="home_hero_episode">S%1$d · E%2$d · %3$s</string>
-    <string name="home_hero_left">%1$s left</string>
-    <string name="home_hero_resume">Resume</string>
-    <string name="home_hero_details">Details</string>
+    <string name="hero_left">%1$s left</string>
+    <string name="hero_resume">Resume</string>
+    <string name="hero_details">Details</string>
+    <string name="hero_newest">Newest</string>
+    <string name="hero_playlist">Continue watching · %1$d of %2$d in %3$s</string>
     <string name="watch_trailer">Watch trailer</string>
     <string name="mark_as_played">Mark as played</string>
     <string name="unmark_as_played">Unmark as played</string>

@@ -1080,12 +1080,16 @@ constructor(
     // Set when the page was opened to watch the video, which plays once the position is in
     private var videoOnLoad = false
 
+    // Set when Home's hero opened the page to carry on with the audio
+    private var audioOnLoad = false
+
     /**
      * Loads the item, or loads its position again when it's in already. With [startVideo], as from
      * the audio player, the video is picked and plays from where the episode was left.
      */
-    fun load(postId: Long, startVideo: Boolean = false) {
+    fun load(postId: Long, startVideo: Boolean = false, startAudio: Boolean = false) {
         if (startVideo) videoOnLoad = true
+        if (startAudio) audioOnLoad = true
         if (this.postId != postId) {
             this.postId = postId
             _state.value = JrwiItemState()
@@ -1129,6 +1133,13 @@ constructor(
                 if (videoOnLoad) {
                     videoOnLoad = false
                     if (!_state.value.offline) playVideo()
+                }
+                if (audioOnLoad) {
+                    audioOnLoad = false
+                    if (item.audio != null) {
+                        if (!_state.value.playsAudio) choose(audio = true)
+                        playAudio()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
