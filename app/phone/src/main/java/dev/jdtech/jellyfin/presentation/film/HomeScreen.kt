@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.presentation.film
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -30,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.jdtech.jellyfin.PlayerActivity
 import dev.jdtech.jellyfin.core.presentation.dummy.dummyHomeSection
 import dev.jdtech.jellyfin.core.presentation.dummy.dummyHomeSuggestions
 import dev.jdtech.jellyfin.core.presentation.dummy.dummyHomeView
@@ -39,16 +42,20 @@ import dev.jdtech.jellyfin.film.presentation.home.HomeState
 import dev.jdtech.jellyfin.film.presentation.home.HomeViewModel
 import dev.jdtech.jellyfin.models.FindroidCollection
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.FindroidMovie
 import dev.jdtech.jellyfin.presentation.components.ErrorDialog
-import dev.jdtech.jellyfin.presentation.film.components.HomeCarousel
 import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
+import dev.jdtech.jellyfin.presentation.film.components.HomeHero
+import dev.jdtech.jellyfin.presentation.film.components.HomeHeroSource
 import dev.jdtech.jellyfin.presentation.film.components.HomeSection
 import dev.jdtech.jellyfin.presentation.film.components.HomeView
 import dev.jdtech.jellyfin.presentation.film.components.ServerSelectionBottomSheet
+import dev.jdtech.jellyfin.presentation.film.components.heroPlayable
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.rememberSafePadding
 import kotlinx.coroutines.launch
+import org.jellyfin.sdk.model.api.BaseItemKind
 
 @Composable
 fun HomeScreen(
@@ -60,6 +67,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     // Loads when Home comes into view (again), and follows the server's library changes while
     // it is on screen, so new items show up without pulling to refresh
@@ -76,6 +84,24 @@ fun HomeScreen(
         onAction = { action ->
             when (action) {
                 is HomeAction.OnItemClick -> onItemClick(action.item)
+                is HomeAction.OnPlayClick -> {
+                    val item = action.item
+                    if (item.heroPlayable()) {
+                        val intent = Intent(context, PlayerActivity::class.java)
+                        intent.putExtra("itemId", item.id.toString())
+                        intent.putExtra(
+                            "itemKind",
+                            when (item) {
+                                is FindroidMovie -> BaseItemKind.MOVIE.serialName
+                                else -> BaseItemKind.EPISODE.serialName
+                            },
+                        )
+                        intent.putExtra("startFromBeginning", false)
+                        context.startActivity(intent)
+                    } else {
+                        onItemClick(item)
+                    }
+                }
                 is HomeAction.OnLibraryClick -> onLibraryClick(action.library)
                 is HomeAction.OnSearchClick -> onSearchClick()
                 is HomeAction.OnSettingsClick -> onSettingsClick()
@@ -100,7 +126,18 @@ private fun HomeScreenLayout(state: HomeState, onAction: (HomeAction) -> Unit) {
 
     val itemsPadding = PaddingValues(start = paddingStart, end = paddingEnd)
 
-    val contentPaddingTop = safePadding.top + 88.dp
+    // The hero: the first of Continue watching, else of Next up, else a suggestion
+    val resumeItems = state.resumeSection?.homeSection?.items.orEmpty()
+    val nextUpItems = state.nextUpSection?.homeSection?.items.orEmpty()
+    val hero =
+        resumeItems.firstOrNull()?.let { it to HomeHeroSource.CONTINUE_WATCHING }
+            ?: nextUpItems.firstOrNull()?.let { it to HomeHeroSource.NEXT_UP }
+            ?: state.suggestionsSection?.items?.firstOrNull()?.let {
+                it to HomeHeroSource.SUGGESTED
+            }
+
+    // With the hero, the page starts behind the header
+    val contentPaddingTop = if (hero != null) 0.dp else safePadding.top + 88.dp
 
     var showErrorDialog by rememberSaveable { mutableStateOf(false) }
     val showServerSelectionSheetState = rememberModalBottomSheetState()
@@ -113,33 +150,47 @@ private fun HomeScreenLayout(state: HomeState, onAction: (HomeAction) -> Unit) {
                 contentPadding = PaddingValues(top = contentPaddingTop, bottom = paddingBottom),
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
             ) {
-                state.suggestionsSection?.let { section ->
-                    item(key = section.id) {
-                        HomeCarousel(
-                            items = section.items,
-                            itemsPadding = itemsPadding,
-                            onAction = onAction,
+                hero?.let { (item, source) ->
+                    item(key = "hero") {
+                        HomeHero(
+                            item = item,
+                            source = source,
+                            contentPadding = itemsPadding,
+                            onPlay = { onAction(HomeAction.OnPlayClick(item)) },
+                            onOpen = { onAction(HomeAction.OnItemClick(item)) },
+                            onMarkPlayed = { onAction(HomeAction.OnMarkPlayed(item)) },
                         )
                     }
                 }
+                // The rows go on from the one after the hero's
                 state.resumeSection?.let { section ->
-                    item(key = section.id) {
-                        HomeSection(
-                            section = section.homeSection,
-                            itemsPadding = itemsPadding,
-                            onAction = onAction,
-                            modifier = Modifier.animateItem(),
-                        )
+                    val rest =
+                        if (hero?.second == HomeHeroSource.CONTINUE_WATCHING) resumeItems.drop(1)
+                        else resumeItems
+                    if (rest.isNotEmpty()) {
+                        item(key = section.id) {
+                            HomeSection(
+                                section = section.homeSection.copy(items = rest),
+                                itemsPadding = itemsPadding,
+                                onAction = onAction,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
                 state.nextUpSection?.let { section ->
-                    item(key = section.id) {
-                        HomeSection(
-                            section = section.homeSection,
-                            itemsPadding = itemsPadding,
-                            onAction = onAction,
-                            modifier = Modifier.animateItem(),
-                        )
+                    val rest =
+                        if (hero?.second == HomeHeroSource.NEXT_UP) nextUpItems.drop(1)
+                        else nextUpItems
+                    if (rest.isNotEmpty()) {
+                        item(key = section.id) {
+                            HomeSection(
+                                section = section.homeSection.copy(items = rest),
+                                itemsPadding = itemsPadding,
+                                onAction = onAction,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
                 items(state.views, key = { it.id }) { view ->
