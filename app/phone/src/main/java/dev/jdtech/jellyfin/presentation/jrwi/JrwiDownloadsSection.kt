@@ -238,9 +238,31 @@ fun jrwiDownloadsByShow(
     videoWatch: Map<String, JrwiProgress> = emptyMap(),
     tubeArchivist: Map<String, JrwiTaVideo> = emptyMap(),
     videoItems: Map<String, JrwiItem> = emptyMap(),
+    showNames: Map<String, String> = emptyMap(),
 ): List<JrwiShowDownloads> {
     data class Sorted(val number: JrwiEpisodeNumber?, val audio: Boolean, val title: String)
+    // Each card goes under its show's ID, which the archiver gives every item from its post's tags,
+    // so a version's name for the show (Jellyfin's series, the name kept with a download, or none
+    // at all) can't split a show or send it to Other posts. A card known only by a name goes under
+    // the show of that name when one has it, else under the name.
+    val idsByName = showNames.entries.associate { (id, name) -> name.trim().lowercase() to id }
+    val names = mutableMapOf<String, String>()
     val byShow = mutableMapOf<String, MutableList<Pair<Sorted, JrwiDownloadCard>>>()
+    fun add(showId: String?, name: String?, sorted: Sorted, card: JrwiDownloadCard) {
+        val named = name?.trim()?.takeIf { it.isNotEmpty() }
+        val id =
+            showId?.takeIf { it.isNotBlank() && it != OTHER_SHOW }
+                ?: named?.let { idsByName[it.lowercase()] }
+        val key =
+            when {
+                id != null -> "id:$id"
+                named != null -> "name:${named.lowercase()}"
+                else -> OTHER_KEY
+            }
+        val shown = id?.let { showNames[it] } ?: named
+        if (shown != null) names.putIfAbsent(key, shown)
+        byShow.getOrPut(key) { mutableListOf() }.add(sorted to card)
+    }
     videos
         .flatMap { it.items }
         .forEach { item ->
@@ -255,28 +277,24 @@ fun jrwiDownloadsByShow(
                         ?.let { JrwiEpisodeNumber(it.parentIndexNumber, it.indexNumber) }
             val watch = episode?.let { videoWatch[it.id.toString()] }
             val shown = if (episode != null && watch != null) episode.playedAs(watch) else item
-            val show =
-                if (fromTa != null) fromTa.showName?.takeIf { it.isNotBlank() } ?: other
-                else episode?.seriesName ?: other
-            byShow
-                .getOrPut(show) { mutableListOf() }
-                .add(
-                    Sorted(number, false, fromTa?.title ?: item.name) to
-                        JrwiDownloadCard.Video(shown, videoItems[item.id.toString()])
-                )
+            val kept = videoItems[item.id.toString()]
+            add(
+                showId = kept?.show ?: fromTa?.showId,
+                name = if (fromTa != null) fromTa.showName else episode?.seriesName,
+                sorted = Sorted(number, false, fromTa?.title ?: item.name),
+                card = JrwiDownloadCard.Video(shown, kept),
+            )
         }
     // Those still to come are in the queue at the top, until they're on the phone
     audio
         .filter { it.download.done }
         .forEach { entry ->
-            byShow
-                .getOrPut(entry.download.showName?.takeIf { it.isNotBlank() } ?: other) {
-                    mutableListOf()
-                }
-                .add(
-                    Sorted(entry.number, true, entry.download.title) to
-                        JrwiDownloadCard.Audio(entry)
-                )
+            add(
+                showId = entry.item?.show ?: entry.download.showId,
+                name = entry.download.showName,
+                sorted = Sorted(entry.number, true, entry.download.title),
+                card = JrwiDownloadCard.Audio(entry),
+            )
         }
     val order =
         compareBy<Pair<Sorted, JrwiDownloadCard>>(
@@ -287,12 +305,23 @@ fun jrwiDownloadsByShow(
             { it.first.audio },
         )
     return byShow.entries
-        .sortedBy { it.key.lowercase() }
-        .map { (name, cards) ->
+        .map { (key, cards) -> Triple(key, names[key] ?: other, cards) }
+        // Other posts last, the shows by name
+        .sortedWith(compareBy({ it.first == OTHER_KEY }, { it.second.lowercase() }))
+        .map { (key, name, cards) ->
             val sorted = cards.sortedWith(order).map { it.second }
-            JrwiShowDownloads(name, sorted, sorted.firstNotNullOfOrNull { it.jrwi?.show })
+            JrwiShowDownloads(
+                name,
+                sorted,
+                key.removePrefix("id:").takeIf { key.startsWith("id:") }
+                    ?: sorted.firstNotNullOfOrNull { it.jrwi?.show },
+            )
         }
 }
+
+// The archiver's show for items without one
+private const val OTHER_SHOW = "other"
+private const val OTHER_KEY = "other"
 
 /** The episode as far played as [watch] says, in the video's timeline. */
 private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =

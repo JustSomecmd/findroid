@@ -231,6 +231,7 @@ private fun DownloadsScreenLayout(
                 jrwiVideoWatch,
                 jrwiFromTa,
                 jrwiVideoItems,
+                jrwiKeptShows,
                 other,
             ) {
                 if (byShow) {
@@ -241,6 +242,8 @@ private fun DownloadsScreenLayout(
                         jrwiVideoWatch,
                         jrwiFromTa,
                         jrwiVideoItems,
+                        // The shows' names as the archiver gives them, by ID
+                        jrwiKeptShows.mapValues { it.value.show.name },
                     )
                 } else {
                     emptyList()

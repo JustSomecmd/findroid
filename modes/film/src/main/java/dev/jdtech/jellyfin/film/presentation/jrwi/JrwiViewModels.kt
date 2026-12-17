@@ -1702,6 +1702,7 @@ constructor(
                                 showName = saved.showName,
                                 title = item.title,
                                 number = episode?.let { JrwiEpisodeNumber(item.season ?: 1, it) },
+                                showId = item.show,
                             )
                     }
             }
@@ -1784,9 +1785,25 @@ constructor(
                 if (appPreferences.getValue(appPreferences.offlineMode) || !jrwiApi.isConfigured) {
                     return@launch
                 }
+                // A download made before the show's ID was kept with it, and without its item on
+                // the phone, asks the archiver once which show it's in
+                for (download in downloads.downloads.value) {
+                    if (download.showId != null || downloads.savedItem(download.itemId) != null) {
+                        continue
+                    }
+                    try {
+                        val show = jrwiApi.getItem(download.itemId).show
+                        downloads.update(download.itemId) { it.copy(showId = show) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.d(e, "Could not find the show of ${download.itemId}")
+                    }
+                }
                 val showIds =
-                    (downloads.downloads.value.mapNotNull { downloads.savedItem(it.itemId)?.show } +
-                            downloads.savedVideos().map { it.item.show })
+                    (downloads.downloads.value.mapNotNull {
+                            downloads.savedItem(it.itemId)?.show ?: it.showId
+                        } + downloads.savedVideos().map { it.item.show })
                         .toSet()
                 for (showId in showIds) {
                     try {
@@ -1815,6 +1832,8 @@ data class JrwiTaVideo(
     val showName: String?,
     val title: String,
     val number: JrwiEpisodeNumber?,
+    /** The archiver's ID of its show. */
+    val showId: String? = null,
 )
 
 data class JrwiServerState(

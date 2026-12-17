@@ -148,6 +148,7 @@ constructor(
                 audioPostId = audio.postId,
                 title = item.title,
                 showName = showName ?: it.showName,
+                showId = item.show.takeIf { show -> show.isNotBlank() } ?: it.showId,
                 mime = audio.mime,
                 failed = false,
             )
@@ -491,6 +492,7 @@ class JrwiDownloaderImpl(private val context: Context, private val downloads: Jr
                     showName?.takeIf { it.isNotBlank() }
                         ?: download.showName?.takeIf { it.isNotBlank() }
                         ?: knownShowName(item),
+                showId = item.show.takeIf { it.isNotBlank() } ?: download.showId,
                 mime = audio.mime,
                 failed = false,
                 withFiles = withFiles,

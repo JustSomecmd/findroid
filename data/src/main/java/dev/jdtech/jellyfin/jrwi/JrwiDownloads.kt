@@ -24,6 +24,11 @@ data class JrwiDownload(
     val audioPostId: Long,
     val title: String = "",
     val showName: String? = null,
+    /**
+     * The archiver's ID of its show, which the archiver gives every item from its post's tags, so
+     * Downloads files it under its show by that, whatever its name. Null for downloads made before.
+     */
+    val showId: String? = null,
     val mime: String? = null,
     /** The audio's size and ETag as the archiver gave them, to tell when it has a new copy. */
     val size: Long? = null,
