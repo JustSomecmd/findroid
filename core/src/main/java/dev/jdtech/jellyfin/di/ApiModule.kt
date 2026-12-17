@@ -29,6 +29,7 @@ import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
 import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
@@ -158,6 +159,14 @@ object ApiModule {
         taApi: TaApi,
         coordinatorApi: CoordinatorApi,
     ): LiveNotifier = LiveNotifier(application, streams, appPreferences, taApi, coordinatorApi)
+
+    @Singleton
+    @Provides
+    fun provideJrwiTaThumbs(
+        @ApplicationContext application: Context,
+        taApi: TaApi,
+        appPreferences: AppPreferences,
+    ): JrwiTaThumbs = JrwiTaThumbs(application, taApi, appPreferences)
 
     @Singleton
     @Provides

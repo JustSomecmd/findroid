@@ -104,6 +104,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -155,10 +156,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderAction
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderEvent
@@ -216,6 +222,8 @@ import dev.jdtech.jellyfin.presentation.tube.rememberSeparateRowScroll
 import dev.jdtech.jellyfin.presentation.tube.serverSideShown
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
 import dev.jdtech.jellyfin.presentation.tube.switchSide
+import dev.jdtech.jellyfin.presentation.tube.taUrl
+import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.Instant
 import java.time.LocalDate
@@ -263,6 +271,51 @@ internal fun JrwiImage(
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier.background(background),
+    )
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface JrwiTaThumbsEntryPoint {
+    fun jrwiTaThumbs(): JrwiTaThumbs
+}
+
+/**
+ * An item's picture: TubeArchivist's full-size thumbnail when the episode is a YouTube upload
+ * TubeArchivist has, else (and while that's asked for, or when it doesn't load) the archive's.
+ */
+@Composable
+internal fun JrwiItemPicture(
+    item: JrwiItem,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val context = LocalContext.current
+    val thumbs = remember {
+        EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                JrwiTaThumbsEntryPoint::class.java,
+            )
+            .jrwiTaThumbs()
+    }
+    val youtubeId = remember(item) { thumbs.youtubeIdOf(item) }
+    val taPath by
+        produceState(initialValue = youtubeId?.let { thumbs.cached(it) }, youtubeId) {
+            if (youtubeId != null && value == null) value = thumbs.resolve(youtubeId)
+        }
+    val ta = taUrl(taPath)
+    if (ta == null) {
+        JrwiImage(path = item.thumbnail, contentScale = contentScale, modifier = modifier)
+        return
+    }
+    val archive = jrwiUrl(item.thumbnail)
+    AsyncImage(
+        model = ta,
+        contentDescription = null,
+        contentScale = contentScale,
+        // TubeArchivist's can't be reached offline, or has gone: the archive's then
+        error = archive?.let { rememberAsyncImagePainter(it) },
+        modifier = modifier.background(JrwiColors.Picture),
     )
 }
 
@@ -755,8 +808,8 @@ private fun JrwiHomeHero(
     val started = position != null && length != null && length > position
     MediaHero(
         picture = { pictureModifier ->
-            JrwiImage(
-                path = item.thumbnail,
+            JrwiItemPicture(
+                item = item,
                 contentScale = ContentScale.Crop,
                 modifier = pictureModifier,
             )
@@ -1700,8 +1753,8 @@ private fun JrwiThumbnail(
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     Box(modifier = modifier.aspectRatio(16f / 9f).clip(JrwiShape)) {
-        JrwiImage(
-            path = item.thumbnail,
+        JrwiItemPicture(
+            item = item,
             contentScale = contentScale,
             modifier = Modifier.fillMaxSize(),
         )
