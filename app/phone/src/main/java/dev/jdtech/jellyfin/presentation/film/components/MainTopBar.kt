@@ -230,7 +230,8 @@ private fun SearchAndAccount(
                 shape = pill,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.height(44.dp),
+                // Measured after the account, so it's the field that gives way, never the avatar
+                modifier = Modifier.height(44.dp).weight(1f, fill = false),
             ) {
                 Row(
                     modifier = Modifier.padding(end = 2.dp),
