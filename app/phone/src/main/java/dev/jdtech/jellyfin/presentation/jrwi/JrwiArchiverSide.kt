@@ -2,6 +2,9 @@ package dev.jdtech.jellyfin.presentation.jrwi
 
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,17 +18,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,11 +48,11 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiServerState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiServerViewModel
 import dev.jdtech.jellyfin.jrwi.JrwiEvent
 import dev.jdtech.jellyfin.jrwi.JrwiPodcast
+import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TA_CARD_MIN_WIDTH
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
-import dev.jdtech.jellyfin.presentation.tube.TaSideTitle
-import dev.jdtech.jellyfin.presentation.tube.TabTitle
+import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
 import dev.jdtech.jellyfin.presentation.tube.onServerSide
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
 import dev.jdtech.jellyfin.presentation.tube.switchSide
@@ -76,7 +78,6 @@ fun JrwiDownloadsScreen(
     phone: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     // Offline, the downloads alone, as the archiver isn't asked
     val offline = LocalOfflineMode.current
     val adminUrl = jrwiUrl(JRWI_ADMIN_PATH).takeIf { !offline }
@@ -86,35 +87,45 @@ fun JrwiDownloadsScreen(
             topBar = {
                 JrwiSideTheme(sides = sides, serverFirst = false) {
                     // As tall as Home's header, so the bar stays put between the tabs
-                    TopAppBar(
-                        title = {
-                            if (offline) {
-                                TabTitle(stringResource(CoreR.string.title_download))
-                            } else {
-                                TaSideTitle(
-                                    title = stringResource(CoreR.string.title_download),
-                                    onServer = sides.onServerSide,
-                                    onToggle = { sides.switchSide(scope) },
-                                    bold = true,
-                                )
-                            }
-                        },
-                        // The archiver's admin page, which this page follows
-                        actions = {
-                            if (adminUrl != null) {
-                                IconButton(onClick = { openUrl(context, adminUrl) }) {
-                                    Icon(
-                                        painterResource(CoreR.drawable.ic_external_link),
-                                        contentDescription =
-                                            stringResource(CoreR.string.jrwi_open_in_archiver),
-                                    )
-                                }
-                            }
-                        },
-                        expandedHeight = JRWI_BAR_HEIGHT,
-                        windowInsets = TOP_BAR_INSETS,
-                        colors = jrwiTopBarColors(),
-                    )
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                        TabTopBar(
+                            title = stringResource(CoreR.string.title_download),
+                            // On the archiver's side, its admin page, which that side follows
+                            endActions =
+                                if (adminUrl != null) {
+                                    {
+                                        AnimatedVisibility(
+                                            visible = sides.onServerSide,
+                                            enter = fadeIn(),
+                                            exit = fadeOut(),
+                                        ) {
+                                            JrwiHeaderLinkButton(adminUrl)
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                            actions =
+                                if (offline) {
+                                    null
+                                } else {
+                                    {
+                                        TaSideSwitch(
+                                            onServer = sides.onServerSide,
+                                            onToggle = { sides.switchSide(scope) },
+                                            showLabel = false,
+                                        )
+                                    }
+                                },
+                            barKey = sides.onServerSide,
+                            modifier =
+                                Modifier.windowInsetsPadding(TOP_BAR_INSETS)
+                                    .padding(
+                                        horizontal = MaterialTheme.spacings.medium,
+                                        vertical = MaterialTheme.spacings.small,
+                                    ),
+                        )
+                    }
                 }
             },
             contentWindowInsets = WindowInsets(0),

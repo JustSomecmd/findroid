@@ -125,6 +125,11 @@ import dev.jdtech.jellyfin.presentation.film.PlaylistScreen
 import dev.jdtech.jellyfin.presentation.film.PlaylistsScreen
 import dev.jdtech.jellyfin.presentation.film.SeasonScreen
 import dev.jdtech.jellyfin.presentation.film.ShowScreen
+import dev.jdtech.jellyfin.presentation.film.components.LocalMainBarActions
+import dev.jdtech.jellyfin.presentation.film.components.MainBarActions
+import dev.jdtech.jellyfin.presentation.film.components.MainBarHost
+import dev.jdtech.jellyfin.presentation.film.components.MainBarOverlay
+import dev.jdtech.jellyfin.presentation.film.components.MainBarPageBox
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsScreen
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiHomeScreen
@@ -957,98 +962,174 @@ private fun TaMainPager(
     DisposableEffect(Unit) { onDispose { swipeTarget.value = null } }
 
     val lifecycleOwner = rememberGatedLifecycleOwner(active)
+    // The tabs' search fields and accounts, which stay put as the tabs are swiped
+    val barHost = remember { MainBarHost() }
+    val settings = dropUnlessResumed {
+        navigator.navigate(SettingsRoute(indexes = listOf(CoreR.string.title_settings)))
+    }
+    val taBar =
+        MainBarActions(
+            onSearch = dropUnlessResumed { navigator.navigate(TaSearchRoute) },
+            onAccount = settings,
+        )
+    val jrwiBar =
+        MainBarActions(
+            onSearch = dropUnlessResumed { navigator.navigate(JrwiSearchRoute) },
+            onAccount = settings,
+        )
     CompositionLocalProvider(
         LocalLifecycleOwner provides lifecycleOwner,
         LocalInMainPager provides true,
     ) {
-        HorizontalPager(
-            state = pages,
-            // Worked out once here, as the pages move while they slide
-            modifier = Modifier.fillMaxSize().recalculateWindowInsets().pageSwipes(swiper, active),
-            // Swiped by the swiper alone, which also moves the pages' own pages
-            userScrollEnabled = false,
-        ) { page ->
-            when (mainPages.getOrNull(page)) {
-                TaHomeRoute ->
-                    TaHomeScreen(
-                        onVideoClick =
-                            resumedAction<String> { navigator.navigate(TaVideoRoute(it)) },
-                        onChannelClick =
-                            resumedAction<String> { navigator.navigateOrReuse(TaChannelRoute(it)) },
-                        onPlaylistClick =
-                            resumedAction<String> { navigator.navigate(TaPlaylistRoute(it)) },
-                        onPlaylistsClick = {
-                            // Channels, turned to its Playlists tab
-                            pagerScope.launch {
-                                channelTabs.scrollToPage(TaChannelsTab.PLAYLISTS.ordinal)
+        Box(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = pages,
+                // Worked out once here, as the pages move while they slide
+                modifier =
+                    Modifier.fillMaxSize().recalculateWindowInsets().pageSwipes(swiper, active),
+                // Swiped by the swiper alone, which also moves the pages' own pages
+                userScrollEnabled = false,
+            ) { page ->
+                val route = mainPages.getOrNull(page)
+                MainBarPageBox(index = page, host = barHost) {
+                    CompositionLocalProvider(
+                        LocalMainBarActions provides
+                            if (
+                                route == JrwiRoute ||
+                                    route == JrwiShowsRoute ||
+                                    route == JrwiDownloadsRoute
+                            ) {
+                                jrwiBar
+                            } else {
+                                taBar
                             }
-                            turns.turnTo?.invoke(TaChannelsRoute)
-                            navigator.navigate(TaChannelsRoute)
-                        },
-                        onSearchClick = dropUnlessResumed { navigator.navigate(TaSearchRoute) },
-                        onSettingsClick =
-                            dropUnlessResumed {
-                                navigator.navigate(
-                                    SettingsRoute(indexes = listOf(CoreR.string.title_settings))
+                    ) {
+                        when (route) {
+                            TaHomeRoute ->
+                                TaHomeScreen(
+                                    onVideoClick =
+                                        resumedAction<String> {
+                                            navigator.navigate(TaVideoRoute(it))
+                                        },
+                                    onChannelClick =
+                                        resumedAction<String> {
+                                            navigator.navigateOrReuse(TaChannelRoute(it))
+                                        },
+                                    onPlaylistClick =
+                                        resumedAction<String> {
+                                            navigator.navigate(TaPlaylistRoute(it))
+                                        },
+                                    onPlaylistsClick = {
+                                        // Channels, turned to its Playlists tab
+                                        pagerScope.launch {
+                                            channelTabs.scrollToPage(
+                                                TaChannelsTab.PLAYLISTS.ordinal
+                                            )
+                                        }
+                                        turns.turnTo?.invoke(TaChannelsRoute)
+                                        navigator.navigate(TaChannelsRoute)
+                                    },
+                                    onSearchClick =
+                                        dropUnlessResumed { navigator.navigate(TaSearchRoute) },
+                                    onSettingsClick =
+                                        dropUnlessResumed {
+                                            navigator.navigate(
+                                                SettingsRoute(
+                                                    indexes = listOf(CoreR.string.title_settings)
+                                                )
+                                            )
+                                        },
+                                    onManageServers =
+                                        dropUnlessResumed { navigator.navigate(ServersRoute) },
+                                    onTubeArchivistSettings =
+                                        dropUnlessResumed { navigator.navigate(TaSettingsRoute) },
+                                    onRemovedVideosClick =
+                                        dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
+                                    sides = homeSides,
                                 )
-                            },
-                        onManageServers = dropUnlessResumed { navigator.navigate(ServersRoute) },
-                        onTubeArchivistSettings =
-                            dropUnlessResumed { navigator.navigate(TaSettingsRoute) },
-                        onRemovedVideosClick =
-                            dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
-                        sides = homeSides,
-                    )
-                TaChannelsRoute ->
-                    TaChannelsScreen(
-                        onChannelClick =
-                            resumedAction<String> { navigator.navigateOrReuse(TaChannelRoute(it)) },
-                        onPlaylistClick =
-                            resumedAction<String> { navigator.navigate(TaPlaylistRoute(it)) },
-                        tabsPagerState = channelTabs,
-                    )
-                JrwiRoute ->
-                    JrwiHomeScreen(
-                        onItemClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
-                        onPlayItem =
-                            resumedAction<Pair<Long, Boolean>> { (postId, audio) ->
-                                navigator.navigate(
-                                    JrwiItemRoute(postId, playVideo = !audio, playAudio = audio)
+                            TaChannelsRoute ->
+                                TaChannelsScreen(
+                                    onChannelClick =
+                                        resumedAction<String> {
+                                            navigator.navigateOrReuse(TaChannelRoute(it))
+                                        },
+                                    onPlaylistClick =
+                                        resumedAction<String> {
+                                            navigator.navigate(TaPlaylistRoute(it))
+                                        },
+                                    tabsPagerState = channelTabs,
                                 )
-                            },
-                        onShowClick =
-                            resumedAction<String> { navigator.navigate(JrwiShowRoute(it)) },
-                        onSearchClick = dropUnlessResumed { navigator.navigate(JrwiSearchRoute) },
-                        onSetUp = dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
-                        sides = jrwiHomeSides,
-                    )
-                JrwiShowsRoute ->
-                    JrwiShowsScreen(
-                        onShowClick =
-                            resumedAction<String> { navigator.navigate(JrwiShowRoute(it)) },
-                        onSetUp = dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
-                    )
-                JrwiDownloadsRoute ->
-                    JrwiDownloads(
-                        onItemClick =
-                            resumedAction<FindroidItem> { item -> navigateToItem(navigator, item) },
-                        onJrwiItemClick =
-                            resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
-                        sides = jrwiDownloadSides,
-                    )
-                else ->
-                    TaDownloadsScreen(
-                        onItemClick =
-                            resumedAction<FindroidItem> { item -> navigateToItem(navigator, item) },
-                        onChannelClick =
-                            resumedAction<String> { navigator.navigateOrReuse(TaChannelRoute(it)) },
-                        onJrwiItemClick =
-                            resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
-                        sides = downloadSides,
-                        downloadsScope =
-                            if (hideJrwiDownloads) DownloadsScope.NOT_JRWI else DownloadsScope.ALL,
-                    )
+                            JrwiRoute ->
+                                JrwiHomeScreen(
+                                    onItemClick =
+                                        resumedAction<Long> {
+                                            navigator.navigate(JrwiItemRoute(it))
+                                        },
+                                    onPlayItem =
+                                        resumedAction<Pair<Long, Boolean>> { (postId, audio) ->
+                                            navigator.navigate(
+                                                JrwiItemRoute(
+                                                    postId,
+                                                    playVideo = !audio,
+                                                    playAudio = audio,
+                                                )
+                                            )
+                                        },
+                                    onShowClick =
+                                        resumedAction<String> {
+                                            navigator.navigate(JrwiShowRoute(it))
+                                        },
+                                    onSearchClick =
+                                        dropUnlessResumed { navigator.navigate(JrwiSearchRoute) },
+                                    onSetUp =
+                                        dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
+                                    sides = jrwiHomeSides,
+                                )
+                            JrwiShowsRoute ->
+                                JrwiShowsScreen(
+                                    onShowClick =
+                                        resumedAction<String> {
+                                            navigator.navigate(JrwiShowRoute(it))
+                                        },
+                                    onSetUp =
+                                        dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
+                                )
+                            JrwiDownloadsRoute ->
+                                JrwiDownloads(
+                                    onItemClick =
+                                        resumedAction<FindroidItem> { item ->
+                                            navigateToItem(navigator, item)
+                                        },
+                                    onJrwiItemClick =
+                                        resumedAction<Long> {
+                                            navigator.navigate(JrwiItemRoute(it))
+                                        },
+                                    sides = jrwiDownloadSides,
+                                )
+                            else ->
+                                TaDownloadsScreen(
+                                    onItemClick =
+                                        resumedAction<FindroidItem> { item ->
+                                            navigateToItem(navigator, item)
+                                        },
+                                    onChannelClick =
+                                        resumedAction<String> {
+                                            navigator.navigateOrReuse(TaChannelRoute(it))
+                                        },
+                                    onJrwiItemClick =
+                                        resumedAction<Long> {
+                                            navigator.navigate(JrwiItemRoute(it))
+                                        },
+                                    sides = downloadSides,
+                                    downloadsScope =
+                                        if (hideJrwiDownloads) DownloadsScope.NOT_JRWI
+                                        else DownloadsScope.ALL,
+                                )
+                        }
+                    }
+                }
             }
+            MainBarOverlay(host = barHost, pages = pages, modifier = Modifier.matchParentSize())
         }
     }
 }

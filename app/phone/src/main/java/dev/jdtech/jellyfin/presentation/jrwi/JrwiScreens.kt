@@ -207,7 +207,9 @@ import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
 import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
+import dev.jdtech.jellyfin.presentation.film.components.LocalMainBarActions
 import dev.jdtech.jellyfin.presentation.film.components.StorageSelectionDialog
+import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TA_CARD_MIN_WIDTH
@@ -215,7 +217,6 @@ import dev.jdtech.jellyfin.presentation.tube.TaSectionTitle
 import dev.jdtech.jellyfin.presentation.tube.TaServerCard
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
-import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.fullDate
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
@@ -477,8 +478,9 @@ fun JrwiHomeScreen(
                                 onErrorClick = { serverSheet = true },
                                 onRetryClick = { viewModel.load(force = true) },
                                 onSearchClick = onSearchClick,
-                                // The app's settings are on TubeArchivist's Home
-                                onUserClick = null,
+                                // The app's settings, as on every main tab
+                                onUserClick = LocalMainBarActions.current?.onAccount,
+                                barKey = onServer,
                                 // On the archive's numbers, the archiver's admin page, as from
                                 // JRWI's Downloads
                                 endActions =
@@ -647,7 +649,7 @@ private fun JrwiServerSheet(
 
 /** A square button in Home's header that opens [url], a page of the archiver's web app. */
 @Composable
-private fun JrwiHeaderLinkButton(url: String?) {
+internal fun JrwiHeaderLinkButton(url: String?) {
     val context = LocalContext.current
     Surface(
         onClick = { openUrl(context, url) },
@@ -1371,13 +1373,17 @@ fun JrwiShowsScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
                 // As tall as Home's header, so the bar stays put between the tabs
-                TopAppBar(
-                    title = { TabTitle(stringResource(CoreR.string.jrwi_shows)) },
-                    expandedHeight = JRWI_BAR_HEIGHT,
-                    windowInsets = TOP_BAR_INSETS,
-                    scrollBehavior = scrollBehavior,
-                    colors = jrwiTopBarColors(),
-                )
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    TabTopBar(
+                        title = stringResource(CoreR.string.jrwi_shows),
+                        modifier =
+                            Modifier.windowInsetsPadding(TOP_BAR_INSETS)
+                                .padding(
+                                    horizontal = MaterialTheme.spacings.medium,
+                                    vertical = MaterialTheme.spacings.small,
+                                ),
+                    )
+                }
             },
             contentWindowInsets = TOP_BAR_INSETS,
         ) { innerPadding ->

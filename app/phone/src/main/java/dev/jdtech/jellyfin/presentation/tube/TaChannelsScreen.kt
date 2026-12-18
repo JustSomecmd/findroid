@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -44,7 +45,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -77,6 +77,8 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaChannelSort
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistSort
+import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
+import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
@@ -125,12 +127,19 @@ fun TaChannelsScreen(
         topBar = {
             Column {
                 // One grey header, the same as on Home and Downloads, whether scrolled or not
-                TopAppBar(
-                    title = { TabTitle(text = stringResource(CoreR.string.ta_channels)) },
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
-                    scrollBehavior = scrollBehavior,
-                    colors = alwaysShownTopAppBarColors(),
-                )
+                Surface(color = sideTopBarColor()) {
+                    TabTopBar(
+                        title = stringResource(CoreR.string.ta_channels),
+                        modifier =
+                            Modifier.windowInsetsPadding(
+                                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                                )
+                                .padding(
+                                    horizontal = MaterialTheme.spacings.medium,
+                                    vertical = MaterialTheme.spacings.small,
+                                ),
+                    )
+                }
                 // The bar's grey with a touch of the accent, to set the tabs apart from the bar
                 // in a way that follows the chosen accent color
                 PrimaryTabRow(

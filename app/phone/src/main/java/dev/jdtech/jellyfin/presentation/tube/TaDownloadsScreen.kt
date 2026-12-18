@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +29,10 @@ import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsScope
 import dev.jdtech.jellyfin.film.presentation.tube.TaQueueViewModel
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.presentation.film.DownloadsScreen
+import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
+import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
+import dev.jdtech.jellyfin.presentation.theme.spacings
 
 /**
  * Downloads with TubeArchivist: the downloads on this phone and the download queue on the server,
@@ -59,29 +64,37 @@ fun TaDownloadsScreen(
                     .recalculateWindowInsetsUnlessPaged()
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
-                TopAppBar(
-                    title = {
-                        TaSideTitle(
-                            title = stringResource(CoreR.string.title_download),
-                            onServer = sides.onServerSide,
-                            onToggle = { sides.switchSide(scope) },
-                            bold = true,
-                        )
-                    },
-                    actions = {
-                        // The queue's buttons, only while the queue is in view
-                        AnimatedVisibility(
-                            visible = sides.onServerSide,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                        ) {
-                            Row { TaQueueActions() }
-                        }
-                    },
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
-                    scrollBehavior = scrollBehavior,
-                    colors = alwaysShownTopAppBarColors(),
-                )
+                Surface(color = sideTopBarColor()) {
+                    TabTopBar(
+                        title = stringResource(CoreR.string.title_download),
+                        // The queue's buttons before the search field, only while it's in view
+                        endActions = {
+                            AnimatedVisibility(
+                                visible = sides.onServerSide,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                            ) {
+                                Row { TaQueueActions() }
+                            }
+                        },
+                        actions = {
+                            TaSideSwitch(
+                                onServer = sides.onServerSide,
+                                onToggle = { sides.switchSide(scope) },
+                                showLabel = false,
+                            )
+                        },
+                        barKey = sides.onServerSide,
+                        modifier =
+                            Modifier.windowInsetsPadding(
+                                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                                )
+                                .padding(
+                                    horizontal = MaterialTheme.spacings.medium,
+                                    vertical = MaterialTheme.spacings.small,
+                                ),
+                    )
+                }
             },
             contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
         ) { innerPadding ->

@@ -194,6 +194,7 @@ fun TaHomeScreen(
                         },
                         onSearchClick = onSearchClick,
                         onUserClick = onSettingsClick,
+                        barKey = onServer,
                         actions = {
                             TaSideSwitch(
                                 onServer = onServer,
