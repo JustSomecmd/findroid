@@ -465,58 +465,62 @@ private fun MainBarCluster(key: Any?, content: @Composable () -> Unit) {
 fun MainBarOverlay(host: MainBarHost, pages: PagerState, modifier: Modifier = Modifier) {
     Box(modifier = modifier) {
         host.entries.keys.sorted().forEach { index ->
-            key(index) {
-                val entry = host.entries[index] ?: return@key
-                // Only those of the tabs in sight, so one out of sight takes no taps
-                val inSight by remember {
-                    derivedStateOf {
-                        abs(index - (pages.currentPage + pages.currentPageOffsetFraction)) < 1f
-                    }
+            key(index) { host.entries[index]?.let { MainBarOverlayEntry(host, pages, index, it) } }
+        }
+    }
+}
+
+/** One tab's search field and account in [MainBarOverlay], while its tab is in sight. */
+@Composable
+private fun MainBarOverlayEntry(
+    host: MainBarHost,
+    pages: PagerState,
+    index: Int,
+    entry: MainBarEntry,
+) {
+    // Only those of the tabs in sight, so one out of sight takes no taps
+    val inSight by remember {
+        derivedStateOf { abs(index - (pages.currentPage + pages.currentPageOffsetFraction)) < 1f }
+    }
+    val colors = entry.colors
+    if (!inSight || entry.size == IntSize.Zero || colors == null) return
+    Box(
+        modifier =
+            Modifier.offset { entry.offset }
+                .layout { measurable, _ ->
+                    val size = entry.size
+                    val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
-                if (!inSight || entry.size == IntSize.Zero) return@key
-                val colors = entry.colors ?: return@key
-                Box(
-                    modifier =
-                        Modifier.offset { entry.offset }
-                            .layout { measurable, _ ->
-                                val size = entry.size
-                                val placeable =
-                                    measurable.measure(Constraints.fixed(size.width, size.height))
-                                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                            }
-                            .graphicsLayer {
-                                val position =
-                                    index - (pages.currentPage + pages.currentPageOffsetFraction)
-                                val distance = abs(position)
-                                val other =
-                                    when {
-                                        position > 0f -> index - 1
-                                        position < 0f -> index + 1
-                                        else -> null
-                                    }
-                                val same = other == null || host.entries[other]?.key == entry.key
-                                alpha =
-                                    when {
-                                        distance >= 1f -> 0f
-                                        same -> 1f
-                                        else -> 1f - distance
-                                    }
-                            }
-                ) {
-                    MaterialTheme(
-                        colorScheme = colors,
-                        typography = entry.typography ?: MaterialTheme.typography,
-                        shapes = entry.shapes ?: MaterialTheme.shapes,
-                    ) {
-                        CompositionLocalProvider(
-                            LocalPillShape provides entry.pill,
-                            LocalOfflineMode provides entry.offline,
-                            LocalContentColor provides entry.contentColor,
-                        ) {
-                            entry.content()
+                .graphicsLayer {
+                    val position = index - (pages.currentPage + pages.currentPageOffsetFraction)
+                    val distance = abs(position)
+                    val other =
+                        when {
+                            position > 0f -> index - 1
+                            position < 0f -> index + 1
+                            else -> null
                         }
-                    }
+                    val same = other == null || host.entries[other]?.key == entry.key
+                    alpha =
+                        when {
+                            distance >= 1f -> 0f
+                            same -> 1f
+                            else -> 1f - distance
+                        }
                 }
+    ) {
+        MaterialTheme(
+            colorScheme = colors,
+            typography = entry.typography ?: MaterialTheme.typography,
+            shapes = entry.shapes ?: MaterialTheme.shapes,
+        ) {
+            CompositionLocalProvider(
+                LocalPillShape provides entry.pill,
+                LocalOfflineMode provides entry.offline,
+                LocalContentColor provides entry.contentColor,
+            ) {
+                entry.content()
             }
         }
     }
