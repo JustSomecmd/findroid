@@ -26,6 +26,7 @@ constructor(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
+        if (appPreferences.getValue(appPreferences.offlineMode)) return Result.success()
         val jellyfinApi =
             JellyfinApi(
                 androidContext = context.applicationContext,

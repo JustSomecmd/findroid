@@ -51,7 +51,12 @@ fun BaseItemDto.tubeArchivistId(): String? {
  * downloaded through Jellyfin, and the other way around. Asks the media coordinator's link table
  * first, where it has one; searches Jellyfin itself otherwise. Results are kept for the session.
  */
-class TaJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: ServerLinks) {
+class TaJellyfinLookup(
+    private val jellyfinApi: JellyfinApi,
+    private val links: ServerLinks,
+    /** False in offline mode: then only what's already known is answered, Jellyfin isn't asked. */
+    private val online: () -> Boolean = { true },
+) {
     private val episodeIds = ConcurrentHashMap<String, UUID>()
     private val seriesIds = ConcurrentHashMap<String, UUID>()
     private val videoIds = ConcurrentHashMap<UUID, String>()
@@ -72,6 +77,7 @@ class TaJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: 
                 videoIds[it] = videoId
                 return@withContext it
             }
+            if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
 
             // A search by title is usually enough
@@ -126,6 +132,7 @@ class TaJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: 
             seriesIds[channelId]?.let {
                 return@withContext it
             }
+            if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
             val byName =
                 channelName
@@ -171,6 +178,7 @@ class TaJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: 
      */
     suspend fun recentlyPlayedVideoIds(limit: Int = 100): List<String> =
         withContext(Dispatchers.IO) {
+            if (!online()) return@withContext emptyList()
             val userId = jellyfinApi.userId ?: return@withContext emptyList()
             val items =
                 jellyfinApi.libraryApi
@@ -221,6 +229,7 @@ class TaJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: 
                     episodeIds[it] = itemId
                     return@withContext it
                 }
+            if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
             val item = jellyfinApi.libraryApi.getItem(itemId, userId).content
             val videoId = item.tubeArchivistId() ?: return@withContext null

@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
+import dev.jdtech.jellyfin.utils.OfflineMode
 import java.util.concurrent.TimeUnit
 
 /**
@@ -23,12 +24,17 @@ import java.util.concurrent.TimeUnit
 class JrwiProgressWorker
 @AssistedInject
 constructor(
-    @Assisted appContext: Context,
+    @Assisted private val appContext: Context,
     @Assisted params: WorkerParameters,
     private val jrwiProgress: JrwiProgressSync,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result =
-        if (jrwiProgress.sendPending()) Result.success() else Result.retry()
+        when {
+            // Kept until offline mode is off
+            OfflineMode.isOn(appContext) -> Result.retry()
+            jrwiProgress.sendPending() -> Result.success()
+            else -> Result.retry()
+        }
 
     companion object {
         private const val WORK_NAME = "jrwi_progress"

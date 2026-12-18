@@ -93,13 +93,23 @@ object ApiModule {
 
                 override val token: String?
                     get() = appPreferences.getValue(appPreferences.tubeArchivistToken)
+
+                // Offline mode: none of its requests are sent
+                override val online: Boolean
+                    get() = !appPreferences.getValue(appPreferences.offlineMode)
             }
         )
 
     @Singleton
     @Provides
-    fun provideTaJellyfinLookup(jellyfinApi: JellyfinApi, links: ServerLinks): TaJellyfinLookup =
-        TaJellyfinLookup(jellyfinApi, links)
+    fun provideTaJellyfinLookup(
+        jellyfinApi: JellyfinApi,
+        links: ServerLinks,
+        appPreferences: AppPreferences,
+    ): TaJellyfinLookup =
+        TaJellyfinLookup(jellyfinApi, links) {
+            !appPreferences.getValue(appPreferences.offlineMode)
+        }
 
     @Singleton
     @Provides
@@ -111,6 +121,10 @@ object ApiModule {
 
                 override val token: String?
                     get() = appPreferences.getValue(appPreferences.jrwiToken)
+
+                // Offline mode: none of its requests are sent
+                override val online: Boolean
+                    get() = !appPreferences.getValue(appPreferences.offlineMode)
             }
         )
 
@@ -124,6 +138,10 @@ object ApiModule {
 
                 override val token: String?
                     get() = appPreferences.getValue(appPreferences.coordinatorToken)
+
+                // Offline mode: none of its requests are sent
+                override val online: Boolean
+                    get() = !appPreferences.getValue(appPreferences.offlineMode)
             }
         )
 
@@ -199,7 +217,11 @@ object ApiModule {
     fun provideJrwiJellyfinLookup(
         jellyfinApi: JellyfinApi,
         links: ServerLinks,
-    ): JrwiJellyfinLookup = JrwiJellyfinLookup(jellyfinApi, links)
+        appPreferences: AppPreferences,
+    ): JrwiJellyfinLookup =
+        JrwiJellyfinLookup(jellyfinApi, links) {
+            !appPreferences.getValue(appPreferences.offlineMode)
+        }
 
     // The coordinator's lists: removed videos and Watch Later (phase 4)
     @Singleton
@@ -304,13 +326,16 @@ object ApiModule {
         @ApplicationContext application: Context,
         jellyfinApi: JellyfinApi,
         coordinatorApi: CoordinatorApi,
+        appPreferences: AppPreferences,
     ): TaPlaylistSessions =
         TaPlaylistSessions(
             application,
             // The coordinator's list when it has one (phase 5), else Jellyfin's as before
             CoordinatorPlaylistSessionStore(
                 coordinatorApi,
-                JellyfinPlaylistSessionStore(jellyfinApi),
+                JellyfinPlaylistSessionStore(jellyfinApi) {
+                    !appPreferences.getValue(appPreferences.offlineMode)
+                },
             ),
         )
 

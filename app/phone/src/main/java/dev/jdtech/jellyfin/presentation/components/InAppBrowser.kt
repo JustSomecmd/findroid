@@ -6,6 +6,8 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
+import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.utils.OfflineMode
 
 /**
  * Opens a web page inside the app, as Gmail opens links: a Custom Tab of the phone's own browser,
@@ -19,6 +21,11 @@ fun openInApp(context: Context, url: String) {
     val outside =
         uri.scheme?.lowercase() !in setOf("http", "https") ||
             YOUTUBE_HOSTS.any { host == it || host.endsWith(".$it") }
+    // The servers' own pages aren't opened in offline mode
+    if (!outside && OfflineMode.isOn(context)) {
+        Toast.makeText(context, CoreR.string.offline_mode_not_fetched, Toast.LENGTH_LONG).show()
+        return
+    }
     if (!outside) {
         try {
             CustomTabsIntent.Builder()

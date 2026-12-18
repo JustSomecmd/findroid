@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiPostFile
+import dev.jdtech.jellyfin.utils.OfflineMode
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -111,6 +112,10 @@ internal fun enqueueJrwiDownload(
     directory: String,
     subPath: String,
 ) {
+    if (OfflineMode.isOn(context)) {
+        Toast.makeText(context, CoreR.string.offline_mode_not_fetched, Toast.LENGTH_LONG).show()
+        return
+    }
     val parsed = url.toHttpUrlOrNull()
     val token = parsed?.queryParameter("token")
     val address =

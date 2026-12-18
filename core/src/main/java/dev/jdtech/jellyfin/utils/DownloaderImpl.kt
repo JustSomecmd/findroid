@@ -86,6 +86,7 @@ class DownloaderImpl(
 
     private val client =
         OkHttpClient.Builder()
+            .addInterceptor(OfflineMode.gate(context))
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()

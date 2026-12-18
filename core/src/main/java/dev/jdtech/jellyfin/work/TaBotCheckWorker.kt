@@ -49,7 +49,10 @@ constructor(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
-        if (!appPreferences.getValue(appPreferences.tubeArchivistBotNotifications)) {
+        if (
+            !appPreferences.getValue(appPreferences.tubeArchivistBotNotifications) ||
+                appPreferences.getValue(appPreferences.offlineMode)
+        ) {
             return Result.success()
         }
         // The coordinator watches TubeArchivist's tasks and pushes a stop as it happens

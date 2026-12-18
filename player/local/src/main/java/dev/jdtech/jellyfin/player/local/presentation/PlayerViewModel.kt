@@ -48,6 +48,7 @@ import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.SYNC_WATCH_MS
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.player.local.domain.TrickplaySheets
+import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
@@ -523,6 +524,12 @@ constructor(
                 .build()
         player =
             ExoPlayer.Builder(application, renderersFactory)
+                // Offline, only what's on the phone plays
+                .setMediaSourceFactory(
+                    offlineAwareMediaSources(application) {
+                        appPreferences.getValue(appPreferences.offlineMode)
+                    }
+                )
                 .setAudioAttributes(audioAttributes, true)
                 .setTrackSelector(trackSelector)
                 .setLoadControl(loadControl)
@@ -1181,6 +1188,8 @@ constructor(
 
     /** The item's picture in Jellyfin; none for a download played without the server. */
     private fun PlayerItem.artworkUri(): android.net.Uri? {
+        // Offline, the controls go without a picture rather than ask the server for one
+        if (appPreferences.getValue(appPreferences.offlineMode)) return null
         val base = repository.getBaseUrl().trimEnd('/').takeIf { it.startsWith("http") }
         return base?.let { "$it/Items/$itemId/Images/Primary?maxWidth=720&quality=90".toUri() }
     }

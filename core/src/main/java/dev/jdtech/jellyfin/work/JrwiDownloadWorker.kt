@@ -33,6 +33,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.jrwi.openImage
+import dev.jdtech.jellyfin.utils.OfflineMode
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -74,6 +75,8 @@ constructor(
     private var foreground = true
 
     override suspend fun doWork(): Result {
+        // Nothing is fetched in offline mode; it waits for it to be turned off
+        if (OfflineMode.isOn(appContext)) return Result.retry()
         val itemId = inputData.getLong(KEY_ITEM_ID, -1L)
         if (inputData.getBoolean(KEY_FILES_ONLY, false)) return keepFilesForVideo(itemId)
         // Taken off the phone before it could start

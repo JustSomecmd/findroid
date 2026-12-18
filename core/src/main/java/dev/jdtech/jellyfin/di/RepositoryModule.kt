@@ -11,6 +11,8 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.JellyfinRepositoryImpl
 import dev.jdtech.jellyfin.repository.JellyfinRepositoryOfflineImpl
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import javax.inject.Singleton
 
 @Module
@@ -52,10 +54,24 @@ object RepositoryModule {
         jellyfinRepositoryOfflineImpl: JellyfinRepositoryOfflineImpl,
         appPreferences: AppPreferences,
     ): JellyfinRepository {
-        println("Creating new JellyfinRepository")
-        return when (appPreferences.getValue(appPreferences.offlineMode)) {
-            true -> jellyfinRepositoryOfflineImpl
-            false -> jellyfinRepositoryImpl
-        }
+        // Online or offline as it is at each call, not as it was when this was made: what's kept
+        // for the whole run, such as the downloader, would otherwise go on asking the server after
+        // offline mode is turned on (which restarts the screens, not the app)
+        return Proxy.newProxyInstance(
+            JellyfinRepository::class.java.classLoader,
+            arrayOf(JellyfinRepository::class.java),
+        ) { _, method, args ->
+            val target =
+                if (appPreferences.getValue(appPreferences.offlineMode)) {
+                    jellyfinRepositoryOfflineImpl
+                } else {
+                    jellyfinRepositoryImpl
+                }
+            try {
+                method.invoke(target, *(args ?: emptyArray()))
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+        } as JellyfinRepository
     }
 }

@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.tubearchivist
 
 import dev.jdtech.jellyfin.api.JellyfinApi
+import dev.jdtech.jellyfin.net.OfflineModeException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,7 +11,11 @@ import org.jellyfin.sdk.api.client.extensions.displayPreferenceApi
  * The playlists being watched, kept in the Jellyfin user's display settings, where Winchivist sees
  * them too when it's signed in as the same user.
  */
-class JellyfinPlaylistSessionStore(private val jellyfinApi: JellyfinApi) : TaPlaylistSessionStore {
+class JellyfinPlaylistSessionStore(
+    private val jellyfinApi: JellyfinApi,
+    /** False in offline mode, when Jellyfin isn't asked. */
+    private val online: () -> Boolean = { true },
+) : TaPlaylistSessionStore {
     override suspend fun read(): String? =
         withContext(Dispatchers.IO) { preferences(userId()).customPrefs[TaPlaylistSessionSync.KEY] }
 
@@ -30,7 +35,10 @@ class JellyfinPlaylistSessionStore(private val jellyfinApi: JellyfinApi) : TaPla
         }
     }
 
-    private fun userId(): UUID = jellyfinApi.userId ?: error("Not signed in to Jellyfin")
+    private fun userId(): UUID {
+        if (!online()) throw OfflineModeException()
+        return jellyfinApi.userId ?: error("Not signed in to Jellyfin")
+    }
 
     private suspend fun preferences(userId: UUID) =
         jellyfinApi.api.displayPreferenceApi

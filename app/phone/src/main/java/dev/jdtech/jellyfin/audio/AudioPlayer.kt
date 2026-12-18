@@ -58,6 +58,7 @@ import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
+import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
@@ -1765,6 +1766,12 @@ constructor(
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         val player =
             ExoPlayer.Builder(context, renderers)
+                // Offline, only what's on the phone plays
+                .setMediaSourceFactory(
+                    offlineAwareMediaSources(context) {
+                        appPreferences.getValue(appPreferences.offlineMode)
+                    }
+                )
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA)

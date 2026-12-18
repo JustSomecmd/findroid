@@ -37,7 +37,12 @@ fun BaseItemDto.jrwiPostId(): Long? {
  * and the other way around. Asks the media coordinator's link table first, where it has one;
  * searches Jellyfin itself otherwise. Results are kept for the session.
  */
-class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links: ServerLinks) {
+class JrwiJellyfinLookup(
+    private val jellyfinApi: JellyfinApi,
+    private val links: ServerLinks,
+    /** False in offline mode: then only what's already known is answered, Jellyfin isn't asked. */
+    private val online: () -> Boolean = { true },
+) {
     private val episodeIds = ConcurrentHashMap<Long, UUID>()
     private val postIds = ConcurrentHashMap<UUID, Long>()
 
@@ -56,6 +61,7 @@ class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links
                 postIds[it] = postId
                 return@withContext it
             }
+            if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
             val shows =
                 jellyfinApi.libraryApi
@@ -113,6 +119,7 @@ class JrwiJellyfinLookup(private val jellyfinApi: JellyfinApi, private val links
                     episodeIds[it] = itemId
                     return@withContext it
                 }
+            if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
             val item = jellyfinApi.libraryApi.getItem(itemId, userId).content
             val postId = item.jrwiPostId() ?: return@withContext null

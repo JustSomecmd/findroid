@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import dev.jdtech.jellyfin.utils.OfflineMode
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -25,6 +26,7 @@ constructor(
     private val repository: JellyfinRepository,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (OfflineMode.isOn(appContext)) return Result.retry()
         val itemId = UUID.fromString(params.inputData.getString(KEY_ITEM_ID))
         downloadImages(itemId = itemId)
         return Result.success()
@@ -41,7 +43,7 @@ constructor(
             // Do not download images if they are already present
             if (baseDir.exists()) return@withContext
 
-            val client = OkHttpClient()
+            val client = OkHttpClient.Builder().addInterceptor(OfflineMode.gate(appContext)).build()
             val uris = mapOf("primary" to item.images.primary, "backdrop" to item.images.backdrop)
 
             try {

@@ -26,7 +26,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.net.OfflineModeException
 import dev.jdtech.jellyfin.repository.MediaChanges
+import dev.jdtech.jellyfin.utils.OfflineMode
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -81,6 +83,10 @@ constructor(
     private data class ContentRange(val start: Long, val total: Long?)
 
     override suspend fun doWork(): Result {
+        // Nothing is fetched in offline mode; the download keeps its place for when it's off
+        if (OfflineMode.isOn(appContext)) return Result.retry()
+        // And if it's turned on part way, the rest isn't asked for
+        gateContext = appContext.applicationContext
         val result =
             try {
                 download()
@@ -567,8 +573,14 @@ constructor(
         private val CONTENT_RANGE_REGEX = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""")
         private val UNSATISFIED_RANGE_REGEX = Regex("""bytes\s+\*/(\d+)""")
 
+        private var gateContext: Context? = null
+
         private val client: OkHttpClient by lazy {
             OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    gateContext?.let { if (OfflineMode.isOn(it)) throw OfflineModeException() }
+                    chain.proceed(chain.request())
+                }
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .build()

@@ -39,6 +39,7 @@ import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.utils.DownloadRemover
+import dev.jdtech.jellyfin.utils.OfflineMode
 import dev.jdtech.jellyfin.work.JrwiDownloadWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
 import dev.jdtech.jellyfin.work.NewItemsWorker
@@ -169,6 +170,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     // Images from TubeArchivist and the JRWI archiver need their API tokens
     private val imageClient by lazy {
         OkHttpClient.Builder()
+            // Offline, only what's cached or on the phone shows
+            .addInterceptor(OfflineMode.gate(this))
             .addInterceptor { chain ->
                 val request = chain.request()
                 val token =
