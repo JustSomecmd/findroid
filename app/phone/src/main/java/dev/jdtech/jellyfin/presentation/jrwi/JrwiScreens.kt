@@ -71,6 +71,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -134,6 +135,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -664,6 +667,33 @@ internal fun JrwiHeaderLinkButton(url: String?) {
                 contentDescription = stringResource(CoreR.string.jrwi_open_in_archiver),
             )
         }
+    }
+}
+
+/** A small outlined button at a card's top right that opens [url], a page of the archiver's. */
+@Composable
+private fun JrwiCardLinkButton(url: String) {
+    val context = LocalContext.current
+    val label = stringResource(CoreR.string.jrwi_open_in_archiver)
+    OutlinedButton(
+        onClick = { openUrl(context, url) },
+        shape = LocalPillShape.current,
+        border = BorderStroke(1.dp, JrwiPurple.Line),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = JrwiColors.Text),
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        modifier = Modifier.height(36.dp).semantics { contentDescription = label },
+    ) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_external_link),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(CoreR.string.jrwi_open_short),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
@@ -3761,8 +3791,16 @@ internal fun FollowArchiver(
  * lines. [lastRun] is the last finished check from the archive's stats, for what it saved.
  */
 @Composable
-internal fun JrwiStatusCard(status: JrwiStatus, lastRun: JrwiCheckRun? = null) {
-    JrwiStatsCard(title = stringResource(CoreR.string.jrwi_stats_status)) {
+internal fun JrwiStatusCard(
+    status: JrwiStatus,
+    lastRun: JrwiCheckRun? = null,
+    /** The archiver's admin page, at the card's top right. */
+    linkUrl: String? = null,
+) {
+    JrwiStatsCard(
+        title = stringResource(CoreR.string.jrwi_stats_status),
+        action = linkUrl?.let { url -> { JrwiCardLinkButton(url) } },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
             JrwiStatePill(running = status.running)
             if (status.running) {

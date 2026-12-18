@@ -39,9 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.round
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
 import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.OfflineModeButton
@@ -135,6 +138,9 @@ fun MainTopBar(
     val gap = MaterialTheme.spacings.small
     val offline = LocalOfflineMode.current
     val fieldColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val page = LocalMainBarPage.current
+    // Where the search field starts, for the title to be cut off there while the tabs move
+    val fieldStart = remember { IntArray(1) }
     val clusterKey =
         listOf(
             barKey,
@@ -166,7 +172,11 @@ fun MainTopBar(
                     }
                 },
             ),
-        modifier = modifier.fillMaxWidth().height(56.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .then(if (page != null) Modifier.swipedTitle(page, fieldStart) else Modifier),
     ) { (titles, middles, clusters), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
@@ -191,6 +201,7 @@ fun MainTopBar(
         layout(width, height) {
             titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
             val clusterX = width - cluster.width
+            fieldStart[0] = clusterX
             cluster.placeRelative(clusterX, (height - cluster.height) / 2)
             if (middle.width > 0) {
                 middle.placeRelative(clusterX - gapPx - middle.width, (height - middle.height) / 2)
@@ -237,7 +248,16 @@ private fun SearchAndAccount(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.height(44.dp).weight(1f, fill = false),
                         ) {
-                            SearchLabel(modifier = Modifier.padding(start = 13.dp, end = 9.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SearchLabel(
+                                    modifier =
+                                        Modifier.weight(1f, fill = false)
+                                            .padding(start = 13.dp, end = 9.dp)
+                                )
+                                // Without the switch, its room kept as part of search, so the
+                                // field is as long on every tab
+                                if (actions == null) SwitchRoom()
+                            }
                         }
                     }
                     if (actions != null) {
@@ -378,16 +398,28 @@ internal class MainBarEntry {
 }
 
 /** One of the main pager's tabs, by its page. */
-class MainBarPage(val index: Int, val host: MainBarHost) {
+class MainBarPage(val index: Int, val host: MainBarHost, private val pages: PagerState) {
     internal var coordinates: LayoutCoordinates? = null
+
+    /** Where the page is, in pages from where it's settled: 0 there, 1 a page to the right. */
+    internal val position: Float
+        get() = index - (pages.currentPage + pages.currentPageOffsetFraction)
+
+    internal val width: Int
+        get() = coordinates?.takeIf { it.isAttached }?.size?.width ?: 0
 }
 
 val LocalMainBarPage = staticCompositionLocalOf<MainBarPage?> { null }
 
 /** A main pager's page [index], whose bar's search field and account [MainBarOverlay] draws. */
 @Composable
-fun MainBarPageBox(index: Int, host: MainBarHost, content: @Composable BoxScope.() -> Unit) {
-    val page = remember(index, host) { MainBarPage(index, host) }
+fun MainBarPageBox(
+    index: Int,
+    host: MainBarHost,
+    pages: PagerState,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val page = remember(index, host, pages) { MainBarPage(index, host, pages) }
     CompositionLocalProvider(LocalMainBarPage provides page) {
         Box(modifier = Modifier.fillMaxSize().onPlaced { page.coordinates = it }, content = content)
     }
@@ -523,5 +555,48 @@ private fun MainBarOverlayEntry(
                 entry.content()
             }
         }
+    }
+}
+
+/**
+ * While the tabs are swiped, the bar's title and the buttons before the search field fade out by
+ * 40% of the way and are cut off at the search field's start, so they come out from behind it,
+ * never sliding under it or the account.
+ */
+private fun Modifier.swipedTitle(page: MainBarPage, fieldStart: IntArray): Modifier =
+    graphicsLayer {
+        alpha = (1f - abs(page.position) / TITLE_GONE_AT).coerceIn(0f, 1f)
+    }
+    .drawWithContent {
+        val position = page.position
+        if (position <= 0f) {
+            drawContent()
+        } else {
+            // The field stays put while the tab moves right by this much
+            clipRect(right = fieldStart[0] - position * page.width) {
+                this@drawWithContent.drawContent()
+            }
+        }
+    }
+
+/** How far into a swipe, in pages, the title is gone. */
+private const val TITLE_GONE_AT = 0.4f
+
+/** The room the side switch and its divider take, kept empty: measured, never placed. */
+@Composable
+private fun SwitchRoom() {
+    Layout(
+        content = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clearAndSetSemantics {},
+            ) {
+                Box(modifier = Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp))
+                TaSideSwitch(onServer = true, onToggle = {}, showLabel = false)
+            }
+        }
+    ) { measurables, constraints ->
+        val room = measurables.first().measure(constraints.copy(minWidth = 0))
+        layout(room.width, room.height) {}
     }
 }

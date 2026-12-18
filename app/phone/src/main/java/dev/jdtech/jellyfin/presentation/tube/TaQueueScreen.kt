@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.recalculateWindowInsets
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -70,6 +71,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaDownloading
 import dev.jdtech.jellyfin.film.presentation.tube.TaQueueFilter
 import dev.jdtech.jellyfin.film.presentation.tube.TaQueueViewModel
+import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
 import dev.jdtech.jellyfin.tubearchivist.TaNotification
@@ -140,6 +142,8 @@ fun TaQueueScreen(
             onRefresh = { viewModel.refresh() },
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
         ) {
+            // The queue's page in TubeArchivist's web app
+            val webUrl = taUrl("/downloads/")
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -177,6 +181,37 @@ fun TaQueueScreen(
                             selected = adding,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
+                    }
+                }
+                webUrl?.let { url ->
+                    item(key = "web") {
+                        // As wide as the three, and lower
+                        val context = LocalContext.current
+                        Surface(
+                            onClick = { openInApp(context, url) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        MaterialTheme.spacings.small,
+                                        Alignment.CenterHorizontally,
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painter = painterResource(CoreR.drawable.ic_external_link),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(CoreR.string.ta_open_in_web),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
                     }
                 }
                 if (adding) {
@@ -244,8 +279,8 @@ fun TaQueueScreen(
 }
 
 /**
- * The queue's buttons for the top bar: its web page, and a menu to show the ignored videos or clear
- * the list.
+ * The queue's menu for the top bar, to show the ignored videos or clear the list. Its web page is a
+ * button under the queue's three.
  */
 @Composable
 fun TaQueueActions(viewModel: TaQueueViewModel = hiltViewModel()) {
@@ -254,7 +289,6 @@ fun TaQueueActions(viewModel: TaQueueViewModel = hiltViewModel()) {
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    TaOpenInWebButton(path = "/downloads/")
     Box {
         IconButton(onClick = { menuOpen = true }) {
             Icon(

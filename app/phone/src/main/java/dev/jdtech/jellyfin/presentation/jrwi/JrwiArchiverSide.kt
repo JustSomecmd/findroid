@@ -2,9 +2,6 @@ package dev.jdtech.jellyfin.presentation.jrwi
 
 import android.widget.Toast
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,7 +77,6 @@ fun JrwiDownloadsScreen(
     val scope = rememberCoroutineScope()
     // Offline, the downloads alone, as the archiver isn't asked
     val offline = LocalOfflineMode.current
-    val adminUrl = jrwiUrl(JRWI_ADMIN_PATH).takeIf { !offline }
     JrwiTheme {
         JrwiScaffold(
             modifier = Modifier.fillMaxSize().recalculateWindowInsetsUnlessPaged(),
@@ -90,21 +86,7 @@ fun JrwiDownloadsScreen(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                         TabTopBar(
                             title = stringResource(CoreR.string.title_download),
-                            // On the archiver's side, its admin page, which that side follows
-                            endActions =
-                                if (adminUrl != null) {
-                                    {
-                                        AnimatedVisibility(
-                                            visible = sides.onServerSide,
-                                            enter = fadeIn(),
-                                            exit = fadeOut(),
-                                        ) {
-                                            JrwiHeaderLinkButton(adminUrl)
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
+                            // The archiver's admin page is at the Status card's top right
                             actions =
                                 if (offline) {
                                     null
@@ -197,7 +179,10 @@ internal fun JrwiArchiverContent(
                 }
             }
             val status = state.status ?: return@LazyVerticalGrid
-            item(key = "status") { JrwiStatusCard(status, state.lastRun) }
+            item(key = "status") {
+                // With the archiver's admin page, which this side follows, at its top right
+                JrwiStatusCard(status, state.lastRun, linkUrl = jrwiUrl(JRWI_ADMIN_PATH))
+            }
             item(key = "actions") {
                 JrwiArchiverActions(
                     state = state,

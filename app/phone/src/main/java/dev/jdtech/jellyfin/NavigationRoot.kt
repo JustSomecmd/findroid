@@ -991,7 +991,7 @@ private fun TaMainPager(
                 userScrollEnabled = false,
             ) { page ->
                 val route = mainPages.getOrNull(page)
-                MainBarPageBox(index = page, host = barHost) {
+                MainBarPageBox(index = page, host = barHost, pages = pages) {
                     CompositionLocalProvider(
                         LocalMainBarActions provides
                             if (

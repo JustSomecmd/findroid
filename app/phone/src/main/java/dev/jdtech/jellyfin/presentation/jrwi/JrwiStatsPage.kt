@@ -804,7 +804,12 @@ private fun JrwiCommentersCard(comments: JrwiCommentStats) {
 
 /** A card of numbers with a title, on the server side's purple. */
 @Composable
-internal fun JrwiStatsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun JrwiStatsCard(
+    title: String,
+    /** At the title's end, such as a link. */
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = JrwiPurple.Card,
@@ -813,12 +818,18 @@ internal fun JrwiStatsCard(title: String, content: @Composable ColumnScope.() ->
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(MaterialTheme.spacings.medium)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(bottom = MaterialTheme.spacings.small),
-            )
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                action?.invoke()
+            }
             content()
         }
     }
