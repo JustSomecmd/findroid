@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -519,6 +520,7 @@ fun JrwiHomeScreen(
                     state = state,
                     onItemClick = onItemClick,
                     onPlayItem = onPlayItem,
+                    listState = viewModel.homeListState,
                     onPicture = { pictures = it },
                     onOpen = { openUrl(context, it) },
                     onLoadDetails = viewModel::loadFeedDetails,
@@ -541,6 +543,7 @@ fun JrwiHomeScreen(
                             state = state,
                             onItemClick = onItemClick,
                             onPlayItem = onPlayItem,
+                            listState = viewModel.homeListState,
                             onPicture = { pictures = it },
                             onOpen = { openUrl(context, it) },
                             onLoadDetails = viewModel::loadFeedDetails,
@@ -658,6 +661,7 @@ private fun JrwiHomeList(
     state: JrwiShowsState,
     onItemClick: (Long) -> Unit,
     onPlayItem: (Pair<Long, Boolean>) -> Unit,
+    listState: LazyListState,
     onPicture: (JrwiPictures) -> Unit,
     onOpen: (String?) -> Unit,
     onLoadDetails: (Long) -> Unit,
@@ -667,6 +671,7 @@ private fun JrwiHomeList(
 ) {
     val showNames = remember(state.shows) { state.shows.associate { it.id to it.name } }
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(MaterialTheme.spacings.medium),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
         modifier = modifier.fillMaxSize(),
@@ -1369,6 +1374,8 @@ fun JrwiShowsScreen(
                 val showColors = rememberJrwiShowColors()
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(JRWI_SPREAD_MIN_WIDTH),
+                    // Kept by the view model, so it's where it was left after a show's page
+                    state = viewModel.showsGridState,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     state.error?.let { error ->

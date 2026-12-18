@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -293,7 +292,8 @@ private fun TaChannelsPage(
     val now = rememberNowMillis()
 
     // Also loads the first page when the tab is first shown
-    val gridState = rememberLazyGridState()
+    // Kept by the view model, so it's where it was left after a channel's page
+    val gridState = viewModel.gridState(tab)
     LoadMoreEffect(gridState) { viewModel.loadMore(tab) }
 
     if (channels != null) {

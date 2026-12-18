@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
@@ -142,6 +143,7 @@ fun DownloadsScreen(
         embedded = embedded,
         topBarHeight = topBarHeight,
         byShow = scope == DownloadsScope.JRWI,
+        gridState = viewModel.gridState(scope.name),
         onAction = { action ->
             when (action) {
                 is CollectionAction.OnItemClick -> onItemClick(action.item)
@@ -182,9 +184,10 @@ private fun DownloadsScreenLayout(
     channelBanners: Map<Int, String> = emptyMap(),
     onJrwiItemClick: (Long) -> Unit = {},
     onJrwiRemove: (Long) -> Unit = {},
+    // Kept by the view model, so it's where it was left after an item's page
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val gridState = rememberLazyGridState()
 
     Scaffold(
         // Insets worked out from where this is on screen would change while it slides in a pager

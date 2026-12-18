@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
@@ -157,7 +156,8 @@ fun TaHomeScreen(
         onPauseOrDispose {}
     }
 
-    val gridState = rememberLazyGridState()
+    // Kept by the view model, so it's where it was left after a video's page
+    val gridState = viewModel.gridState
     LoadMoreEffect(gridState) { viewModel.loadMore() }
 
     // The stats load a moment after Home, so they're there before a swipe rather than arriving

@@ -1,6 +1,8 @@
 package dev.jdtech.jellyfin.film.presentation.jrwi
 
 import android.net.Uri
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -250,6 +252,13 @@ constructor(
     private var job: Job? = null
     private var continueJob: Job? = null
     private var upNextJob: Job? = null
+
+    /**
+     * Where JRWI Home's list and the Shows page are scrolled to, kept here so coming back from a
+     * post's or a show's page finds them where they were left.
+     */
+    val homeListState = LazyListState()
+    val showsGridState = LazyGridState()
     private var feedJob: Job? = null
     private var feedPage = 0
     // The feed's posts whose text and comments are being loaded

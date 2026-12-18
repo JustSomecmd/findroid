@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.film.presentation.tube
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -124,6 +125,12 @@ constructor(
     }
 
     /** Loads the page the first time, and refreshes it when coming back after a while. */
+    /**
+     * Where Home's list is scrolled to. Kept here rather than on the page, so coming back from a
+     * video's page finds it where it was left, even when the page was taken down meanwhile.
+     */
+    val gridState = LazyGridState()
+
     fun onShown() {
         // Anything that couldn't be sent before
         viewModelScope.launch { taOfflineStore.sync() }
@@ -135,11 +142,53 @@ constructor(
             loadContinueWatching()
             loadWatchLater()
         } else if (now - lastLoad > STALE_AFTER_MS) {
-            refresh()
+            freshen()
         } else {
             // Progress may have changed while watching, and videos may have been saved for later
             loadContinueWatching()
             loadWatchLater()
+        }
+    }
+
+    /**
+     * Brings Latest videos up to date without starting it again: videos downloaded since go on top,
+     * those of the first page take their new marks and progress, and the rest stay, so the list
+     * stays where it was scrolled to. A pull to refresh starts it again instead.
+     */
+    private fun freshen() {
+        lastLoad = System.currentTimeMillis()
+        loadContinueWatching()
+        loadWatchLater()
+        if (latestJob?.isActive == true) return
+        val unwatchedOnly = _unwatchedOnly.value
+        latestJob = viewModelScope.launch {
+            try {
+                val first =
+                    taApi.getVideos(
+                        page = 1,
+                        watch = if (unwatchedOnly) "unwatched" else null,
+                        sort = "downloaded",
+                        order = "desc",
+                    )
+                _latest.update { state ->
+                    val fresh = first.data.associateBy { it.youtubeId }
+                    val known = state.items.map { it.youtubeId }.toSet()
+                    val added = first.data.filter { it.youtubeId !in known }
+                    val kept =
+                        state.items
+                            .map { fresh[it.youtubeId] ?: it }
+                            // Watched elsewhere meanwhile, while only unwatched ones are shown
+                            .filterNot { unwatchedOnly && it.player?.watched == true }
+                    state.copy(
+                        items = (added + kept).distinctBy { it.youtubeId },
+                        total = first.paginate?.totalHits ?: state.total,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.d(e, "Could not bring Latest videos up to date")
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.film.presentation.downloads
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -73,6 +74,14 @@ constructor(
     private val coordinatorApi: CoordinatorApi,
     private val progressSync: CoordinatorProgressSync,
 ) : ViewModel() {
+    private val gridStates = mutableMapOf<String, LazyGridState>()
+
+    /**
+     * Where the downloads list of [key] (its scope) is scrolled to, kept here so coming back from
+     * an item's page finds it where it was left.
+     */
+    fun gridState(key: String): LazyGridState = gridStates.getOrPut(key) { LazyGridState() }
+
     // When the downloads' marks were last compared with the coordinator's
     private var marksCheckedAt = 0L
 

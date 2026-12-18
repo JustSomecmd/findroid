@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.film.presentation.tube
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -177,6 +178,14 @@ constructor(
         _sort.value = sort
         appPreferences.setValue(appPreferences.taChannelSort, sort.name)
     }
+
+    private val gridStates = mutableMapOf<TaChannelsTab, LazyGridState>()
+
+    /**
+     * Where [tab]'s list is scrolled to, kept here so coming back from a channel's or playlist's
+     * page finds it where it was left.
+     */
+    fun gridState(tab: TaChannelsTab): LazyGridState = gridStates.getOrPut(tab) { LazyGridState() }
 
     /** Orders the Playlists tab by [sort], remembered for next time. */
     fun setPlaylistSort(sort: TaPlaylistSort) {
