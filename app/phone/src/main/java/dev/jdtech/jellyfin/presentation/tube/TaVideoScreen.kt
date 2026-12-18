@@ -53,11 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -310,143 +307,121 @@ private fun TaVideoContent(
             }
         }
     }
-    // The channel, title, details and play buttons in one card, the other buttons as tiles under
-    // it (C of the video page mockups)
-    val card: @Composable (side: Dp, top: Dp) -> Unit = { side, top ->
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth().padding(start = side, end = side, top = top),
+    // L of the video page mockups: the title on its own, the channel, then play with watched and
+    // like beside it, and adding to a playlist and downloading under them
+    val info: @Composable (side: Dp, top: Dp) -> Unit = { side, top ->
+        Column(
+            modifier = Modifier.padding(start = side, end = side, top = top, bottom = padding / 2)
         ) {
-            Column(modifier = Modifier.padding(padding)) {
-                video.channel?.let { channel ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onChannelClick(channel.id) }
-                                .padding(vertical = 4.dp),
-                    ) {
-                        TaAvatar(path = channel.thumbUrl, size = 28.dp)
-                        Spacer(Modifier.width(MaterialTheme.spacings.small))
-                        Text(
-                            text =
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                                        append(channel.name)
-                                    }
-                                    channel.subs?.let { subs ->
-                                        withStyle(
-                                            SpanStyle(
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        ) {
-                                            append(" · ")
-                                            append(
-                                                stringResource(
-                                                    CoreR.string.ta_subscribers,
-                                                    formatCount(subs),
-                                                )
-                                            )
-                                        }
-                                    }
-                                },
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(MaterialTheme.spacings.small))
-                }
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(MaterialTheme.spacings.extraSmall))
+            Text(
+                text = videoDetails(video),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.offline) {
                 Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    text = stringResource(CoreR.string.ta_offline_copy),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
-                Spacer(Modifier.height(MaterialTheme.spacings.extraSmall))
-                Text(
-                    text = videoDetails(video),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.offline) {
+            }
+            AlsoDownloadedOn(state.heldElsewhere)
+        }
+    }
+    val channelRow: @Composable (side: Dp) -> Unit = { side ->
+        video.channel?.let { channel ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable { onChannelClick(channel.id) }
+                        .padding(horizontal = side, vertical = padding / 2),
+            ) {
+                TaAvatar(path = channel.thumbUrl, size = 40.dp)
+                Spacer(Modifier.width(MaterialTheme.spacings.medium))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(CoreR.string.ta_offline_copy),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        text = channel.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                AlsoDownloadedOn(state.heldElsewhere)
-                Spacer(Modifier.height(MaterialTheme.spacings.medium))
-                when {
-                    shownEpisode != null ->
-                        TaVideoPlayRow(
-                            item = shownEpisode,
-                            onPlay = onPlay,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    state.lookingUp ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(MaterialTheme.spacings.small))
-                            Text(
-                                text = stringResource(CoreR.string.ta_finding_in_jellyfin),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    else ->
+                    channel.subs?.let { subs ->
                         Text(
-                            text = stringResource(CoreR.string.ta_not_in_jellyfin),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = stringResource(CoreR.string.ta_subscribers, formatCount(subs)),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
                 }
             }
         }
     }
     val buttons: @Composable (side: Dp) -> Unit = { side ->
         Column(modifier = Modifier.padding(horizontal = side, vertical = padding / 2)) {
-            if (episode != null && shownEpisode != null) {
-                TaVideoTiles(
-                    item = shownEpisode,
-                    downloaderState = downloaderState,
-                    onToggleWatched = onToggleWatched,
-                    onToggleFavorite = onToggleFavorite,
-                    onPlaylistClick = onPlaylistClick,
-                    onDownload = { storageIndex ->
-                        onDownloaderAction(DownloaderAction.Download(episode, storageIndex))
-                    },
-                    onDownloadCancel = {
-                        onDownloaderAction(DownloaderAction.CancelDownload(episode))
-                    },
-                    onDownloadDelete = {
-                        onDownloaderAction(DownloaderAction.DeleteDownload(episode))
-                    },
-                    onDownloadPause = {
-                        onDownloaderAction(DownloaderAction.PauseDownload(episode))
-                    },
-                    onDownloadResume = {
-                        onDownloaderAction(DownloaderAction.ResumeDownload(episode))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (!state.lookingUp) {
-                Row {
-                    TextButton(onClick = onToggleWatched) {
+            when {
+                episode != null && shownEpisode != null ->
+                    TaVideoButtons(
+                        item = shownEpisode,
+                        downloaderState = downloaderState,
+                        onPlay = { onPlay(false) },
+                        onToggleWatched = onToggleWatched,
+                        onToggleFavorite = onToggleFavorite,
+                        onPlaylistClick = onPlaylistClick,
+                        onDownload = { storageIndex ->
+                            onDownloaderAction(DownloaderAction.Download(episode, storageIndex))
+                        },
+                        onDownloadCancel = {
+                            onDownloaderAction(DownloaderAction.CancelDownload(episode))
+                        },
+                        onDownloadDelete = {
+                            onDownloaderAction(DownloaderAction.DeleteDownload(episode))
+                        },
+                        onDownloadPause = {
+                            onDownloaderAction(DownloaderAction.PauseDownload(episode))
+                        },
+                        onDownloadResume = {
+                            onDownloaderAction(DownloaderAction.ResumeDownload(episode))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                state.lookingUp ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(MaterialTheme.spacings.small))
                         Text(
-                            stringResource(
-                                if (video.player?.watched == true) {
-                                    CoreR.string.ta_mark_unwatched
-                                } else {
-                                    CoreR.string.ta_mark_watched
-                                }
-                            )
+                            text = stringResource(CoreR.string.ta_finding_in_jellyfin),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    onPlaylistClick?.let { onClick ->
-                        TextButton(onClick = onClick) {
-                            Text(stringResource(CoreR.string.ta_save_to_playlist))
+                else -> {
+                    Text(
+                        text = stringResource(CoreR.string.ta_not_in_jellyfin),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row {
+                        TextButton(onClick = onToggleWatched) {
+                            Text(
+                                stringResource(
+                                    if (video.player?.watched == true) {
+                                        CoreR.string.ta_mark_unwatched
+                                    } else {
+                                        CoreR.string.ta_mark_watched
+                                    }
+                                )
+                            )
+                        }
+                        onPlaylistClick?.let { onClick ->
+                            TextButton(onClick = onClick) {
+                                Text(stringResource(CoreR.string.ta_save_to_playlist))
+                            }
                         }
                     }
                 }
@@ -464,14 +439,16 @@ private fun TaVideoContent(
                     thumbnail(Modifier.weight(0.42f))
                     Spacer(Modifier.width(padding))
                     Column(modifier = Modifier.weight(0.58f)) {
-                        card(0.dp, 0.dp)
+                        info(0.dp, 0.dp)
+                        channelRow(0.dp)
                         buttons(0.dp)
                     }
                 }
             }
         } else {
             item(key = "thumbnail") { thumbnail(Modifier.padding(horizontal = padding)) }
-            item(key = "card") { card(padding, padding * 3 / 4) }
+            item(key = "info") { info(padding, padding * 3 / 4) }
+            if (video.channel != null) item(key = "channel") { channelRow(padding) }
             item(key = "buttons") { buttons(padding) }
         }
         video.description

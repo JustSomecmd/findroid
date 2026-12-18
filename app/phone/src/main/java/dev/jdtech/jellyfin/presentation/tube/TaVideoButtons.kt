@@ -10,16 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,66 +47,16 @@ import dev.jdtech.jellyfin.presentation.film.components.StorageSelectionDialog
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 /**
- * The video's play buttons, for the details card (C of the video page mockups): a wide play button
- * saying how much is left, and once it's been started, "From start" with its word.
+ * The video's buttons (L of the video page mockups): a wide play button saying how much is left,
+ * with watched and like as squares beside it, lit in the accent colour while on; under them, adding
+ * to a playlist and downloading (or deleting what's on the phone) as two wide labelled buttons.
+ * While it downloads, its card shows under them, as on the other pages.
  */
 @Composable
-fun TaVideoPlayRow(
-    item: FindroidItem,
-    onPlay: (startFromBeginning: Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val started = item.playbackPositionTicks.div(600000000) > 0
-    val minutesLeft = (item.runtimeTicks - item.playbackPositionTicks) / 600000000
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-        modifier = modifier,
-    ) {
-        Button(
-            onClick = { onPlay(false) },
-            enabled = item.canPlay,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).height(48.dp),
-        ) {
-            Icon(painter = painterResource(CoreR.drawable.ic_play), contentDescription = null)
-            Spacer(Modifier.width(MaterialTheme.spacings.small))
-            Text(
-                text =
-                    if (item.playbackPositionTicks > 0) {
-                        stringResource(CoreR.string.runtime_minutes_left, minutesLeft)
-                    } else {
-                        stringResource(CoreR.string.play)
-                    },
-                maxLines = 1,
-            )
-        }
-        if (started) {
-            FilledTonalButton(
-                onClick = { onPlay(true) },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.height(48.dp),
-            ) {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_rotate_ccw),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(MaterialTheme.spacings.small))
-                Text(stringResource(CoreR.string.ta_from_start), maxLines = 1)
-            }
-        }
-    }
-}
-
-/**
- * The video's other buttons as a row of labelled tiles under the details card: watched, liked, add
- * to a playlist, and download or delete what's on the phone. While it downloads, its card shows
- * under them, as on the other pages.
- */
-@Composable
-fun TaVideoTiles(
+fun TaVideoButtons(
     item: FindroidItem,
     downloaderState: DownloaderState,
+    onPlay: () -> Unit,
     onToggleWatched: () -> Unit,
     onToggleFavorite: () -> Unit,
     onPlaylistClick: (() -> Unit)?,
@@ -128,20 +77,42 @@ fun TaVideoTiles(
     var deleteDialog by remember { mutableStateOf(false) }
     var storageIndex by remember { mutableIntStateOf(0) }
     var storageLocations = remember { context.getExternalFilesDirs(null) }
+    val minutesLeft = (item.runtimeTicks - item.playbackPositionTicks) / 600000000
 
     Column(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         modifier = modifier,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
-            TaVideoTile(
+            Button(
+                onClick = onPlay,
+                enabled = item.canPlay,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Icon(painter = painterResource(CoreR.drawable.ic_play), contentDescription = null)
+                Spacer(Modifier.width(MaterialTheme.spacings.small))
+                Text(
+                    text =
+                        if (item.playbackPositionTicks > 0) {
+                            stringResource(CoreR.string.runtime_minutes_left, minutesLeft)
+                        } else {
+                            stringResource(CoreR.string.play)
+                        },
+                    maxLines = 1,
+                )
+            }
+            TaVideoSquare(
                 icon = CoreR.drawable.ic_check,
-                label = stringResource(CoreR.string.ta_watched),
+                label =
+                    stringResource(
+                        if (item.played) CoreR.string.ta_mark_unwatched
+                        else CoreR.string.ta_mark_watched
+                    ),
                 on = item.played,
                 onClick = onToggleWatched,
-                modifier = Modifier.weight(1f),
             )
-            TaVideoTile(
+            TaVideoSquare(
                 icon =
                     if (item.favorite) CoreR.drawable.ic_heart_filled else CoreR.drawable.ic_heart,
                 label =
@@ -150,10 +121,11 @@ fun TaVideoTiles(
                     ),
                 on = item.favorite,
                 onClick = onToggleFavorite,
-                modifier = Modifier.weight(1f),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
             if (onPlaylistClick != null) {
-                TaVideoTile(
+                TaVideoWide(
                     icon = CoreR.drawable.ic_list_plus,
                     label = stringResource(CoreR.string.ta_add_to_list),
                     onClick = onPlaylistClick,
@@ -162,23 +134,22 @@ fun TaVideoTiles(
             }
             when {
                 downloaderState.isDownloading ->
-                    TaVideoTile(
+                    TaVideoWide(
                         icon = CoreR.drawable.ic_download,
                         label = stringResource(CoreR.string.ta_downloading_video),
-                        on = true,
                         enabled = false,
                         onClick = {},
                         modifier = Modifier.weight(1f),
                     )
                 item.isDownloaded() ->
-                    TaVideoTile(
+                    TaVideoWide(
                         icon = CoreR.drawable.ic_trash,
                         label = stringResource(CoreR.string.ta_delete_download),
                         onClick = { deleteDialog = true },
                         modifier = Modifier.weight(1f),
                     )
                 item.canDownload ->
-                    TaVideoTile(
+                    TaVideoWide(
                         icon = CoreR.drawable.ic_download,
                         label = stringResource(CoreR.string.ta_download_video),
                         onClick = {
@@ -259,14 +230,40 @@ fun TaVideoTiles(
     }
 }
 
-/** One of the video's tiles: an icon over its word, in the accent colour while [on]. */
+/** A square icon button beside play, lit in the accent colour while [on]. */
 @Composable
-private fun TaVideoTile(
+private fun TaVideoSquare(
+    @DrawableRes icon: Int,
+    label: String,
+    on: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor =
+            if (on) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.size(52.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = label,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/** A wide button with its icon and word side by side, under play. */
+@Composable
+private fun TaVideoWide(
     @DrawableRes icon: Int,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    on: Boolean = false,
     enabled: Boolean = true,
 ) {
     Surface(
@@ -274,25 +271,23 @@ private fun TaVideoTile(
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor =
-            if (on) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = modifier.height(64.dp),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier.height(44.dp),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacings.small),
         ) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.width(MaterialTheme.spacings.small))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
