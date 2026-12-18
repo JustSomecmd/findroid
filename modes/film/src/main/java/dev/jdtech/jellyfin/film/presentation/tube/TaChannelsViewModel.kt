@@ -4,6 +4,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorChannelSize
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
@@ -11,6 +14,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -67,6 +71,7 @@ constructor(
     private val taApi: TaApi,
     private val playlistCache: TaPlaylistCache,
     private val appPreferences: AppPreferences,
+    private val coordinatorApi: CoordinatorApi,
 ) : ViewModel() {
     private val _tab = MutableStateFlow(TaChannelsTab.SUBSCRIBED)
     val tab = _tab.asStateFlow()
@@ -203,6 +208,46 @@ constructor(
      * Looks up the unwatched count and newest download of each of [channelIds] not looked up yet.
      * One that fails is tried again the next time it's asked for.
      */
+    private val _channelSizes = MutableStateFlow<List<CoordinatorChannelSize>?>(null)
+    /**
+     * Every channel with its size on the server, largest first, from the media coordinator in one
+     * request (`channel_sizes`), or null without it, when each channel's size is asked of
+     * TubeArchivist on its own.
+     */
+    val channelSizes = _channelSizes.asStateFlow()
+    private var sizesJob: Deferred<Map<String, Long>?>? = null
+
+    // The coordinator's sizes by channel, asked once (and again after a refresh), or null without
+    private fun sizesAsync(): Deferred<Map<String, Long>?> =
+        sizesJob
+            ?: viewModelScope
+                .async {
+                    try {
+                        if (
+                            !coordinatorApi.isConfigured ||
+                                !coordinatorApi.has(CoordinatorFeature.CHANNEL_SIZES)
+                        ) {
+                            return@async null
+                        }
+                        val sizes = coordinatorApi.getChannelSizes(sort = "size", order = "desc")
+                        // Not read whole yet: each channel is asked of TubeArchivist instead
+                        if (sizes.indexed == null) return@async null
+                        _channelSizes.value = sizes.channels
+                        sizes.channels.associate { it.channelId to it.mediaSize }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.d(e, "Could not read the channels' sizes from the coordinator")
+                        null
+                    }
+                }
+                .also { sizesJob = it }
+
+    /** Asks the coordinator for every channel's size, for ordering by size. */
+    fun loadChannelSizes() {
+        sizesAsync()
+    }
+
     fun loadActivity(channelIds: List<String>) {
         if (!metricSizesRead) {
             metricSizesRead = true
@@ -226,10 +271,12 @@ constructor(
                                     .firstOrNull()
                                     ?.dateDownloaded
                             }
-                            // How much its videos take up on the server
+                            // How much its videos take up on the server: from the coordinator's
+                            // list of every channel, else asked of TubeArchivist
                             val size = async {
                                 try {
-                                    taApi.getChannelTotals(id).mediaSize
+                                    sizesAsync().await()?.let { sizes -> sizes[id] ?: 0L }
+                                        ?: taApi.getChannelTotals(id).mediaSize
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -254,6 +301,8 @@ constructor(
 
     fun refresh() {
         _activity.value = emptyMap()
+        sizesJob = null
+        _channelSizes.value = null
         _subscribed.value = TaListState()
         _all.value = TaListState()
         _playlists.value = TaListState()

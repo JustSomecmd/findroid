@@ -283,6 +283,16 @@ private fun TaChannelsPage(
     val playlistSort by viewModel.playlistSort.collectAsStateWithLifecycle()
     val customApart by viewModel.customApart.collectAsStateWithLifecycle()
     val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
+    val channelSizes by viewModel.channelSizes.collectAsStateWithLifecycle()
+    // By size, every channel's size comes from the coordinator in one request when it has them
+    LaunchedEffect(sort) { if (sort == TaChannelSort.SIZE) viewModel.loadChannelSizes() }
+    val sizedChannels =
+        remember(channelSizes, tab, sort) {
+            channelSizes
+                ?.takeIf { sort == TaChannelSort.SIZE }
+                ?.mapNotNull { it.channel }
+                ?.filter { tab != TaChannelsTab.SUBSCRIBED || it.subscribed }
+        }
     val channels =
         when (tab) {
             TaChannelsTab.SUBSCRIBED -> subscribed
@@ -299,10 +309,16 @@ private fun TaChannelsPage(
     if (channels != null) {
         // Each channel's unwatched count and newest download, as its row comes in
         LaunchedEffect(channels.items) { viewModel.loadActivity(channels.items.map { it.id }) }
-        // Ordered by their newest downloads or size, every channel is loaded, so none is left out
-        LaunchedEffect(sort, channels.hasMore, channels.loading, channels.error) {
+        // The coordinator's list by size has every channel, whose rows want their details too
+        LaunchedEffect(sizedChannels) {
+            sizedChannels?.let { list -> viewModel.loadActivity(list.map { it.id }) }
+        }
+        // Ordered by their newest downloads or size, every channel is loaded, so none is left out,
+        // unless the coordinator gave them all by size
+        LaunchedEffect(sort, sizedChannels, channels.hasMore, channels.loading, channels.error) {
             if (
                 sort != TaChannelSort.NAME &&
+                    sizedChannels == null &&
                     channels.items.isNotEmpty() &&
                     channels.hasMore &&
                     !channels.loading &&
@@ -365,14 +381,16 @@ private fun TaChannelsPage(
                                         }
                                         .thenBy { it.name.lowercase() }
                                 )
-                            // Largest first, those not looked up yet after the rest, by name
+                            // Largest first: the coordinator's order, else those not looked up
+                            // yet after the rest, by name
                             TaChannelSort.SIZE ->
-                                list.items.sortedWith(
-                                    compareByDescending<TaChannel> {
-                                            activity[it.id]?.mediaSize ?: Long.MIN_VALUE
-                                        }
-                                        .thenBy { it.name.lowercase() }
-                                )
+                                sizedChannels
+                                    ?: list.items.sortedWith(
+                                        compareByDescending<TaChannel> {
+                                                activity[it.id]?.mediaSize ?: Long.MIN_VALUE
+                                            }
+                                            .thenBy { it.name.lowercase() }
+                                    )
                         }
                     if (list.items.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "sort") {
