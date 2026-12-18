@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.presentation.tube
 
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,6 +39,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -292,20 +295,43 @@ private fun TaQueueOptions(viewModel: TaQueueViewModel) {
     val showIgnored = filter == TaQueueFilter.IGNORED
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Outlined in the page's muted teal, with light labels; Clear queue's in red
+    val teal = MaterialTheme.colorScheme.surfaceContainerHighest
+    val label = MaterialTheme.colorScheme.onSurface
+    val border = BorderStroke(1.dp, teal)
+    val chipColors = AssistChipDefaults.assistChipColors(labelColor = label)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
         FilterChip(
             selected = showIgnored,
             onClick = { viewModel.toggleIgnored() },
             label = { Text(stringResource(CoreR.string.ta_show_ignored_short)) },
+            colors =
+                FilterChipDefaults.filterChipColors(
+                    labelColor = label,
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    selectedLabelColor = label,
+                ),
+            border =
+                FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = showIgnored,
+                    borderColor = teal,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary,
+                    selectedBorderWidth = 1.dp,
+                ),
         )
         if (!showIgnored) {
             AssistChip(
                 onClick = { viewModel.clearErrors() },
                 label = { Text(stringResource(CoreR.string.ta_clear_errors)) },
+                colors = chipColors,
+                border = border,
             )
         }
         AssistChip(
             onClick = { showClearDialog = true },
+            colors = chipColors,
+            border = border,
             label = {
                 Text(
                     // The dialog says which list it clears
