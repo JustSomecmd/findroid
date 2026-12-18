@@ -1,10 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -98,11 +95,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.TaMessages
+import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -681,13 +678,8 @@ fun TaOpenInWebButton(path: String) {
     val url = taUrl(path)
     if (url != null) {
         IconButton(
-            onClick = {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(context, url, Toast.LENGTH_LONG).show()
-                }
-            }
+            // Inside the app, as Gmail opens links
+            onClick = { openInApp(context, url) }
         ) {
             Icon(
                 painter = painterResource(CoreR.drawable.ic_external_link),

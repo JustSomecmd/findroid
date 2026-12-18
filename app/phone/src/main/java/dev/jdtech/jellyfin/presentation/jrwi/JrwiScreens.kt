@@ -2,7 +2,6 @@ package dev.jdtech.jellyfin.presentation.jrwi
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -204,6 +203,7 @@ import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
 import dev.jdtech.jellyfin.presentation.components.MediaHero
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
+import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
 import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
@@ -366,11 +366,8 @@ internal fun openUrl(context: Context, url: String?) {
         Toast.makeText(context, url, Toast.LENGTH_LONG).show()
         return
     }
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    } catch (_: Exception) {
-        Toast.makeText(context, url, Toast.LENGTH_LONG).show()
-    }
+    // Inside the app, as Gmail opens links; YouTube's in its app
+    openInApp(context, url)
 }
 
 private val OPENABLE_SCHEMES = setOf("http", "https", "mailto")
