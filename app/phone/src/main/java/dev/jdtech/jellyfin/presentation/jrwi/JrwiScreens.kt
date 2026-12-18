@@ -206,7 +206,7 @@ import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.components.pageSwipes
 import dev.jdtech.jellyfin.presentation.components.rememberPageSwiper
-import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
+import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
 import dev.jdtech.jellyfin.presentation.film.components.StorageSelectionDialog
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -441,7 +441,13 @@ fun JrwiHomeScreen(
                 val header =
                     @Composable {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                            HomeHeader(
+                            // The archiver's name and a short search field over the page's title
+                            HomeTitleHeader(
+                                title =
+                                    stringResource(
+                                        if (onServer) CoreR.string.ta_side_server
+                                        else CoreR.string.ta_side_home
+                                    ),
                                 serverName = stringResource(CoreR.string.jrwi_tab),
                                 isLoading =
                                     state.configured &&
@@ -460,7 +466,7 @@ fun JrwiHomeScreen(
                                         painter = painterResource(CoreR.drawable.ic_dice),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 },
                                 // On the archive's numbers, the archiver's admin page, as from

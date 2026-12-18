@@ -82,7 +82,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaStatsViewModel
 import dev.jdtech.jellyfin.presentation.components.MediaHero
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
-import dev.jdtech.jellyfin.presentation.film.components.HomeHeader
+import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
 import dev.jdtech.jellyfin.presentation.film.components.ServerSelectionBottomSheet
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
@@ -179,7 +179,14 @@ fun TaHomeScreen(
                 // Findroid's own header with TubeArchivist's logo, its background always shown: the
                 // bar's own color, or the page's on the server side, as JRWI Home's
                 Surface(color = sideTopBarColor()) {
-                    HomeHeader(
+                    // The server's name and a short search field over the page's title
+                    val onServer = sides.serverSideShown(serverFirst = true)
+                    HomeTitleHeader(
+                        title =
+                            stringResource(
+                                if (onServer) CoreR.string.ta_side_server
+                                else CoreR.string.ta_side_home
+                            ),
                         serverName =
                             servers.jellyfinName ?: stringResource(CoreR.string.ta_tubearchivist),
                         isLoading = servers.taVersion == null && servers.taError == null,
@@ -192,10 +199,10 @@ fun TaHomeScreen(
                         },
                         onSearchClick = onSearchClick,
                         onUserClick = onSettingsClick,
-                        logo = { TubedroidLogo(modifier = Modifier.size(32.dp)) },
+                        logo = { TubedroidLogo(modifier = Modifier.size(20.dp)) },
                         actions = {
                             TaSideSwitch(
-                                onServer = sides.serverSideShown(serverFirst = true),
+                                onServer = onServer,
                                 onToggle = { sides.switchSide(scope) },
                                 localIcon = CoreR.drawable.ic_home,
                                 localLabel = stringResource(CoreR.string.ta_side_home),
