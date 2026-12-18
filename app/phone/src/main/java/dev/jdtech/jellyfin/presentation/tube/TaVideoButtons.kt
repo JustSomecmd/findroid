@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -104,6 +105,8 @@ fun TaVideoButtons(
             }
             TaVideoSquare(
                 icon = CoreR.drawable.ic_check,
+                // Red while watched, as the checkmark is on the other pages
+                onColor = Color.Red,
                 label =
                     stringResource(
                         if (item.played) CoreR.string.ta_mark_unwatched
@@ -230,21 +233,20 @@ fun TaVideoButtons(
     }
 }
 
-/** A square icon button beside play, lit in the accent colour while [on]. */
+/** A square icon button beside play, lit in [onColor] while [on]. */
 @Composable
 private fun TaVideoSquare(
     @DrawableRes icon: Int,
     label: String,
     on: Boolean,
     onClick: () -> Unit,
+    onColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor =
-            if (on) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSecondaryContainer,
+        contentColor = if (on) onColor else MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.size(52.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {

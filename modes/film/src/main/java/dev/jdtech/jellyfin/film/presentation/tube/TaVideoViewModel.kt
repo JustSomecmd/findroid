@@ -120,7 +120,18 @@ constructor(
         val player = video.player ?: return
         val watched = !player.watched
         _state.update {
-            it.copy(video = video.copy(player = player.copy(watched = watched, progress = null)))
+            // Unwatched starts over, as it's saved below, so the play button says so at once
+            it.copy(
+                video =
+                    video.copy(
+                        player =
+                            player.copy(
+                                watched = watched,
+                                progress = null,
+                                position = if (watched) player.position else 0.0,
+                            )
+                    )
+            )
         }
         viewModelScope.launch {
             // The coordinator keeps the mark too (phase 3), and writes it itself once it writes
