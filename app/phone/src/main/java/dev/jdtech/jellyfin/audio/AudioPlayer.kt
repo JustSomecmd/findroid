@@ -891,7 +891,8 @@ constructor(
     private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode, timed: Boolean) {
         choiceJob?.cancel()
         val next = after.next?.takeIf(::playable)
-        val rolled = after.rolled?.takeIf { it.audio != null }
+        // Whatever versions it has, as an episode: most are audio, some only a video
+        val rolled = after.rolled?.takeIf(::playable)
         if (rolled == null && next == null) return
         val setting =
             if (after.nextRolled) appPreferences.playerAtRolledEnd
@@ -932,18 +933,20 @@ constructor(
         }
     }
 
-    /** Plays the Rolled offered once [item] ended, and the episode after [item] once it ends. */
+    /**
+     * Plays the Rolled offered once [item] ended, and the episode after [item] once it ends: in the
+     * version a show's next episode goes on in, its audio here or its video in the video player.
+     */
     private fun playRolledAfter(item: JrwiItem, after: JrwiAfterEpisode) {
         clearAfterChoice()
-        val rolled = after.rolled ?: return
-        val audio = rolled.audio ?: return
+        val rolled = after.rolled?.takeIf(::playable) ?: return
         // A Rolled played after an episode goes on to that episode's next; the next Rolled in the
         // tab goes on to the episode after those it's about, found when it starts
         afterRolled = if (after.nextRolled) null else rolled.id to after.next
         loadJob?.cancel()
         loadJob = scope.launch {
             if (_state.value.jrwiItem?.id != item.id) return@launch
-            loadJrwi(audio.postId, fromStart = false, startAt = null)
+            playNextEpisode(rolled)
         }
     }
 

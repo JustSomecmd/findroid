@@ -483,9 +483,21 @@ class PlayerActivity : BasePlayerActivity() {
                                             PlayerR.string.player_after_episode_next_rolled
                                         } else PlayerR.string.player_after_episode_rolled,
                                         choice.rolledFirst,
-                                        if (choice.rolledWatched) {
-                                            getString(PlayerR.string.player_after_episode_watched)
-                                        } else null,
+                                        listOfNotNull(
+                                                if (choice.rolledWatched) {
+                                                    getString(
+                                                        PlayerR.string.player_after_episode_watched
+                                                    )
+                                                } else null,
+                                                // Said when it plays in the audio player
+                                                if (choice.rolledAudio) {
+                                                    getString(
+                                                        PlayerR.string.player_after_episode_in_audio
+                                                    )
+                                                } else null,
+                                            )
+                                            .joinToString(" · ")
+                                            .ifEmpty { null },
                                     )
                                 afterRolledTitle.text = choice.rolledTitle.orEmpty()
                                 // No Rolled row after the last Rolled in its tab
@@ -519,6 +531,8 @@ class PlayerActivity : BasePlayerActivity() {
                                     afterRolledThumbnail.setImageDrawable(null)
                                     choice.rolledImage?.let { afterRolledThumbnail.load(it) }
                                 }
+                                // A Rolled without a picture: no empty box
+                                afterRolledThumbnail.isVisible = choice.rolledImage != null
                                 if (choice.nextImage != afterNextImage) {
                                     afterNextImage = choice.nextImage
                                     afterNextThumbnail.setImageDrawable(null)

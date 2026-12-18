@@ -40,9 +40,11 @@ class JrwiShowNext(
     /**
      * The Just Rolled With It about [item] that's meant to be watched now, [item] being the last
      * episode it's about, with the episode after [item] to go on to after it; null when there's
-     * none, or none the player can play (a video with [video], which the caller finds in Jellyfin,
-     * else audio). Asked of the archiver where it has `rolled` (v0.36); without a connection, among
-     * the Rolled on the phone that were kept with their episodes.
+     * none. Whatever versions it has, as the player picks one with [versionFor] and plays the other
+     * when it can't play that: most Rolled are audio only, and one without a video Jellyfin has
+     * went unoffered in the video player (reported by the user on 2026-12-18). [video] is for the
+     * downloads only. Asked of the archiver where it has `rolled` (v0.36); without a connection,
+     * among the Rolled on the phone that were kept with their episodes.
      */
     suspend fun rolledAfter(item: JrwiItem, video: Boolean): JrwiAfterEpisode? =
         try {
@@ -54,7 +56,7 @@ class JrwiShowNext(
                 // episodes to the next post with audio (reported by the user on 2026-12-16)
                 val after = jrwiApi.getAfter(item.id)
                 after.rolledNow
-                    .firstOrNull { video || it.audio != null }
+                    .firstOrNull { it.video != null || it.audio != null }
                     ?.let { JrwiAfterEpisode(rolled = it, next = after.next) }
             }
         } catch (e: CancellationException) {
@@ -77,7 +79,7 @@ class JrwiShowNext(
         episodeAfter: JrwiItem? = null,
     ): JrwiAfterEpisode? {
         val last = rolled.covers.lastOrNull() ?: return null
-        val nextRolled = after(rolled, video)?.takeIf { video || it.audio != null }
+        val nextRolled = after(rolled, video)?.takeIf { it.video != null || it.audio != null }
         val next = episodeAfter ?: nextEpisode(last, video) ?: return null
         return JrwiAfterEpisode(rolled = nextRolled, next = next, nextRolled = true)
     }
