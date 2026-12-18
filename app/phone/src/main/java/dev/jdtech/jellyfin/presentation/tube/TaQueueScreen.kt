@@ -296,7 +296,7 @@ private fun TaQueueOptions(viewModel: TaQueueViewModel) {
         FilterChip(
             selected = showIgnored,
             onClick = { viewModel.toggleIgnored() },
-            label = { Text(stringResource(CoreR.string.ta_show_ignored)) },
+            label = { Text(stringResource(CoreR.string.ta_show_ignored_short)) },
         )
         if (!showIgnored) {
             AssistChip(
@@ -308,10 +308,8 @@ private fun TaQueueOptions(viewModel: TaQueueViewModel) {
             onClick = { showClearDialog = true },
             label = {
                 Text(
-                    stringResource(
-                        if (showIgnored) CoreR.string.ta_clear_ignored
-                        else CoreR.string.ta_clear_pending
-                    ),
+                    // The dialog says which list it clears
+                    stringResource(CoreR.string.ta_clear_queue),
                     color = MaterialTheme.colorScheme.error,
                 )
             },

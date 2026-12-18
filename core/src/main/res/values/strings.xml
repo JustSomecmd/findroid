@@ -216,6 +216,7 @@
     <string name="ta_add_back">Add back to the queue</string>
     <string name="ta_clear_pending">Remove all pending</string>
     <string name="ta_clear_errors">Clear errors</string>
+    <string name="ta_clear_queue">Clear queue</string>
     <string name="ta_now_playing">Now playing</string>
     <string name="ta_now_paused">Paused</string>
     <string name="ta_errors_cleared">Errors cleared, they\'ll be tried again next time</string>
@@ -335,6 +336,7 @@
     <string name="also_downloaded_as_audio">%1$s (audio)</string>
     <string name="ta_offline_copy">Saved with the download. TubeArchivist can\'t be reached right now.</string>
     <string name="ta_show_ignored">Show ignored videos</string>
+    <string name="ta_show_ignored_short">Show ignored</string>
     <string name="ta_ignored_count">%1$d ignored videos</string>
     <string name="ta_pending_count">%1$d videos in the queue</string>
     <string name="ta_fast_add">Fast add, with fewer details</string>
