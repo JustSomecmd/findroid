@@ -862,6 +862,12 @@
     <string name="ta_channel_new_videos">%1$d not watched</string>
     <string name="ta_sort_newest">Newest video first</string>
     <string name="ta_sort_name">Name</string>
+    <string name="ta_sort_size">Size on the server</string>
+    <string name="ta_sort_server">As TubeArchivist lists them</string>
+    <string name="ta_sort_subscribed">Subscribed first</string>
+    <string name="ta_playlists_custom_apart">Custom playlists apart</string>
+    <string name="ta_playlists_custom">Your playlists</string>
+    <string name="ta_playlists_youtube">YouTube playlists</string>
     <string name="ta_sort_by">Sort channels</string>
     <string name="jrwi_resume_left">Resume · %1$d min left</string>
     <string name="jrwi_from_start">From the start</string>

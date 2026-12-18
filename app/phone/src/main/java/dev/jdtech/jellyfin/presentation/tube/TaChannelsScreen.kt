@@ -29,10 +29,12 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -75,9 +77,11 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaChannelActivity
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelSort
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsViewModel
+import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistSort
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.launch
 
@@ -277,6 +281,9 @@ private fun TaChannelsPage(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val playlistSort by viewModel.playlistSort.collectAsStateWithLifecycle()
+    val customApart by viewModel.customApart.collectAsStateWithLifecycle()
+    val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
     val channels =
         when (tab) {
             TaChannelsTab.SUBSCRIBED -> subscribed
@@ -292,14 +299,35 @@ private fun TaChannelsPage(
     if (channels != null) {
         // Each channel's unwatched count and newest download, as its row comes in
         LaunchedEffect(channels.items) { viewModel.loadActivity(channels.items.map { it.id }) }
-        // Ordered by their newest downloads, every channel is loaded, so none is left out
+        // Ordered by their newest downloads or size, every channel is loaded, so none is left out
         LaunchedEffect(sort, channels.hasMore, channels.loading, channels.error) {
             if (
-                sort == TaChannelSort.NEWEST &&
+                sort != TaChannelSort.NAME &&
                     channels.items.isNotEmpty() &&
                     channels.hasMore &&
                     !channels.loading &&
                     channels.error == null
+            ) {
+                viewModel.loadMore(tab)
+            }
+        }
+    }
+
+    if (tab == TaChannelsTab.PLAYLISTS) {
+        // Ordered or grouped on the phone, every playlist is loaded, so none is left out
+        LaunchedEffect(
+            playlistSort,
+            customApart,
+            playlists.hasMore,
+            playlists.loading,
+            playlists.error,
+        ) {
+            if (
+                (playlistSort != TaPlaylistSort.SERVER || customApart) &&
+                    playlists.items.isNotEmpty() &&
+                    playlists.hasMore &&
+                    !playlists.loading &&
+                    playlists.error == null
             ) {
                 viewModel.loadMore(tab)
             }
@@ -337,6 +365,14 @@ private fun TaChannelsPage(
                                         }
                                         .thenBy { it.name.lowercase() }
                                 )
+                            // Largest first, those not looked up yet after the rest, by name
+                            TaChannelSort.SIZE ->
+                                list.items.sortedWith(
+                                    compareByDescending<TaChannel> {
+                                            activity[it.id]?.mediaSize ?: Long.MIN_VALUE
+                                        }
+                                        .thenBy { it.name.lowercase() }
+                                )
                         }
                     if (list.items.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "sort") {
@@ -351,6 +387,7 @@ private fun TaChannelsPage(
                         TaChannelRow(
                             channel = channel,
                             activity = activity[channel.id],
+                            metricSizes = metricSizes,
                             nowMillis = now,
                             onClick = { onChannelClick(channel.id) },
                             modifier = Modifier.animateItem(),
@@ -365,16 +402,33 @@ private fun TaChannelsPage(
                     }
                 }
                 TaChannelsTab.PLAYLISTS -> {
-                    // Watch Later first, as in YouTube's library
-                    val ordered =
-                        playlists.items.sortedByDescending {
-                            it.isCustom && it.name == TA_WATCH_LATER
+                    val groups = taPlaylistGroups(playlists.items, playlistSort, customApart)
+                    if (playlists.items.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "playlist_sort") {
+                            TaPlaylistSortBar(
+                                sort = playlistSort,
+                                customApart = customApart,
+                                onSort = { viewModel.setPlaylistSort(it) },
+                                onCustomApart = { viewModel.setCustomApart(it) },
+                            )
                         }
-                    items(ordered, key = { it.id }) { playlist ->
-                        TaPlaylistRow(
-                            playlist = playlist,
-                            onClick = { onPlaylistClick(playlist.id) },
-                        )
+                    }
+                    groups.forEach { group ->
+                        if (group.title != null) {
+                            item(
+                                span = { GridItemSpan(maxLineSpan) },
+                                key = "playlist_group_" + group.title,
+                            ) {
+                                TaSectionTitle(text = stringResource(group.title))
+                            }
+                        }
+                        items(group.playlists, key = { it.id }) { playlist ->
+                            TaPlaylistRow(
+                                playlist = playlist,
+                                onClick = { onPlaylistClick(playlist.id) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                         TaListFooter(
@@ -444,8 +498,109 @@ private fun sortLabel(sort: TaChannelSort): String =
         when (sort) {
             TaChannelSort.NEWEST -> CoreR.string.ta_sort_newest
             TaChannelSort.NAME -> CoreR.string.ta_sort_name
+            TaChannelSort.SIZE -> CoreR.string.ta_sort_size
         }
     )
+
+@Composable
+private fun playlistSortLabel(sort: TaPlaylistSort): String =
+    stringResource(
+        when (sort) {
+            TaPlaylistSort.SERVER -> CoreR.string.ta_sort_server
+            TaPlaylistSort.NAME -> CoreR.string.ta_sort_name
+            TaPlaylistSort.SUBSCRIBED -> CoreR.string.ta_sort_subscribed
+        }
+    )
+
+/** A run of the Playlists tab, under [title] when custom playlists are listed apart. */
+private data class TaPlaylistGroup(val title: Int?, val playlists: List<TaPlaylist>)
+
+/**
+ * The Playlists tab in [sort]'s order, Watch Later always first as in YouTube's library. With
+ * [customApart], custom playlists and YouTube's each get a run of their own, ordered on their own.
+ */
+private fun taPlaylistGroups(
+    playlists: List<TaPlaylist>,
+    sort: TaPlaylistSort,
+    customApart: Boolean,
+): List<TaPlaylistGroup> {
+    fun ordered(list: List<TaPlaylist>): List<TaPlaylist> {
+        val sorted =
+            when (sort) {
+                TaPlaylistSort.SERVER -> list
+                TaPlaylistSort.NAME -> list.sortedBy { it.name.lowercase() }
+                // Stable, so each half keeps TubeArchivist's order
+                TaPlaylistSort.SUBSCRIBED -> list.sortedByDescending { it.subscribed }
+            }
+        return sorted.sortedByDescending { it.isCustom && it.name == TA_WATCH_LATER }
+    }
+    if (!customApart) return listOf(TaPlaylistGroup(null, ordered(playlists)))
+    val (custom, youtube) = playlists.partition { it.isCustom }
+    return listOfNotNull(
+        custom
+            .takeIf { it.isNotEmpty() }
+            ?.let { TaPlaylistGroup(CoreR.string.ta_playlists_custom, ordered(it)) },
+        youtube
+            .takeIf { it.isNotEmpty() }
+            ?.let { TaPlaylistGroup(CoreR.string.ta_playlists_youtube, ordered(it)) },
+    )
+}
+
+/** The button that picks the Playlists tab's order, and whether custom ones are listed apart. */
+@Composable
+private fun TaPlaylistSortBar(
+    sort: TaPlaylistSort,
+    customApart: Boolean,
+    onSort: (TaPlaylistSort) -> Unit,
+    onCustomApart: (Boolean) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.weight(1f))
+        Box {
+            OutlinedButton(
+                onClick = { open = true },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_arrow_down_up),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(playlistSortLabel(sort))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                TaPlaylistSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(playlistSortLabel(option)) },
+                        leadingIcon = {
+                            if (option == sort) {
+                                Icon(
+                                    painter = painterResource(CoreR.drawable.ic_check),
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        onClick = {
+                            open = false
+                            onSort(option)
+                        },
+                    )
+                }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(CoreR.string.ta_playlists_custom_apart)) },
+                    trailingIcon = { Checkbox(checked = customApart, onCheckedChange = null) },
+                    onClick = {
+                        open = false
+                        onCustomApart(!customApart)
+                    },
+                )
+            }
+        }
+    }
+}
 
 /**
  * A channel as a row: its avatar, its name, its subscribers and how long ago its newest video was
@@ -455,6 +610,7 @@ private fun sortLabel(sort: TaChannelSort): String =
 private fun TaChannelRow(
     channel: TaChannel,
     activity: TaChannelActivity?,
+    metricSizes: Boolean,
     nowMillis: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -467,6 +623,8 @@ private fun TaChannelRow(
                         stringResource(CoreR.string.ta_channel_newest, timeAgo(it, nowMillis))
                     } ?: stringResource(CoreR.string.ta_channel_no_videos)
                 },
+                // How much its videos take up on the server
+                activity?.mediaSize?.takeIf { it > 0 }?.let { formatSize(it, metricSizes) },
             )
             .joinToString(" · ")
     Row(

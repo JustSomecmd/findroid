@@ -28,17 +28,36 @@ enum class TaChannelsTab {
     PLAYLISTS,
 }
 
-/** How the channel tabs are ordered: by their newest download, or by name. */
+/**
+ * How the channel tabs are ordered: by their newest download, by name, or by how much their videos
+ * take up on the server, largest first.
+ */
 enum class TaChannelSort {
     NEWEST,
     NAME,
+    SIZE,
 }
 
 /**
- * What a channel's row shows besides the channel: how many of its videos aren't watched yet, and
- * when its newest video was downloaded, in seconds since 1970, or null without any.
+ * How the Playlists tab is ordered: as TubeArchivist lists them, by name, or the playlists
+ * subscribed to first.
  */
-data class TaChannelActivity(val unwatched: Int, val newestDownloaded: Long?)
+enum class TaPlaylistSort {
+    SERVER,
+    NAME,
+    SUBSCRIBED,
+}
+
+/**
+ * What a channel's row shows besides the channel: how many of its videos aren't watched yet, when
+ * its newest video was downloaded, in seconds since 1970, or null without any, and how much its
+ * videos take up on the server, in bytes, or null when that couldn't be read.
+ */
+data class TaChannelActivity(
+    val unwatched: Int,
+    val newestDownloaded: Long?,
+    val mediaSize: Long? = null,
+)
 
 @HiltViewModel
 class TaChannelsViewModel
@@ -68,6 +87,25 @@ constructor(
         )
     /** The channel tabs' order, as picked on the page and remembered. */
     val sort = _sort.asStateFlow()
+
+    private val _playlistSort =
+        MutableStateFlow(
+            TaPlaylistSort.entries.firstOrNull {
+                it.name == appPreferences.getValue(appPreferences.taPlaylistSort)
+            } ?: TaPlaylistSort.SERVER
+        )
+    /** The Playlists tab's order, as picked on the page and remembered. */
+    val playlistSort = _playlistSort.asStateFlow()
+
+    private val _customApart =
+        MutableStateFlow(appPreferences.getValue(appPreferences.taPlaylistsCustomApart))
+    /** Whether custom playlists are listed apart from YouTube's, each ordered on its own. */
+    val customApart = _customApart.asStateFlow()
+
+    // Whether sizes are in GB rather than GiB, as TubeArchivist's user settings have it
+    private val _metricSizes = MutableStateFlow(false)
+    val metricSizes = _metricSizes.asStateFlow()
+    private var metricSizesRead = false
 
     private val _activity = MutableStateFlow<Map<String, TaChannelActivity>>(emptyMap())
     /** Each channel's unwatched count and newest download, by ID, as they come in. */
@@ -140,11 +178,27 @@ constructor(
         appPreferences.setValue(appPreferences.taChannelSort, sort.name)
     }
 
+    /** Orders the Playlists tab by [sort], remembered for next time. */
+    fun setPlaylistSort(sort: TaPlaylistSort) {
+        _playlistSort.value = sort
+        appPreferences.setValue(appPreferences.taPlaylistSort, sort.name)
+    }
+
+    /** Lists custom playlists apart from YouTube's, or all together, remembered for next time. */
+    fun setCustomApart(apart: Boolean) {
+        _customApart.value = apart
+        appPreferences.setValue(appPreferences.taPlaylistsCustomApart, apart)
+    }
+
     /**
      * Looks up the unwatched count and newest download of each of [channelIds] not looked up yet.
      * One that fails is tried again the next time it's asked for.
      */
     fun loadActivity(channelIds: List<String>) {
+        if (!metricSizesRead) {
+            metricSizesRead = true
+            viewModelScope.launch { _metricSizes.value = taApi.usesMetricSizes() }
+        }
         for (id in channelIds) {
             if (id in _activity.value || !activityLoading.add(id)) continue
             viewModelScope.launch {
@@ -163,7 +217,18 @@ constructor(
                                     .firstOrNull()
                                     ?.dateDownloaded
                             }
-                            TaChannelActivity(unwatched.await(), newest.await())
+                            // How much its videos take up on the server
+                            val size = async {
+                                try {
+                                    taApi.getChannelTotals(id).mediaSize
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Timber.d(e, "Could not read channel $id's size")
+                                    null
+                                }
+                            }
+                            TaChannelActivity(unwatched.await(), newest.await(), size.await())
                         }
                     }
                     _activity.update { it + (id to activity) }

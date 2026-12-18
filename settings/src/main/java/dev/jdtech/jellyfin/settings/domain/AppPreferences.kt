@@ -149,6 +149,8 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
 
     /** How the Channels page orders its channels: NEWEST or NAME. Picked on the page itself. */
     val taChannelSort = Preference("pref_ta_channel_sort", "NEWEST")
+    val taPlaylistSort = Preference("pref_ta_playlist_sort", "SERVER")
+    val taPlaylistsCustomApart = Preference("pref_ta_playlists_custom_apart", false)
 
     // Downloads
     val downloadOverMobileData = Preference("pref_downloads_mobile_data", false)
