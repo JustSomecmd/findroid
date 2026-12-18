@@ -625,6 +625,7 @@ class PlayerActivity : BasePlayerActivity() {
                                     )
                                     .show()
                             is PlayerEvents.IsPlayingChanged -> {
+                                popPlayPause()
                                 if (event.isPlaying) {
                                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                                 } else {
@@ -1742,6 +1743,25 @@ class PlayerActivity : BasePlayerActivity() {
      * accent, when that's turned on in the player settings. The progress bar follows the accent
      * too. A JRWI episode takes JRWI mode's purple in place of the accent.
      */
+    /**
+     * A short pop of the play/pause button as it changes: it dips and springs back. Android's
+     * animation scale applies, so it doesn't move with animations turned off.
+     */
+    private fun popPlayPause() {
+        val button = binding.playerView.findViewById<ImageButton>(R.id.exo_play_pause) ?: return
+        if (!button.isShown) return
+        button.animate().cancel()
+        button.scaleX = 0.82f
+        button.scaleY = 0.82f
+        button
+            .animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(260)
+            .setInterpolator(android.view.animation.OvershootInterpolator(2.2f))
+            .start()
+    }
+
     private fun applyAccentControls() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
         val timeBar = binding.playerView.findViewById<DefaultTimeBar>(R.id.exo_progress)
@@ -1789,8 +1809,11 @@ class PlayerActivity : BasePlayerActivity() {
             listOf(R.id.player_controls, R.id.locked_player_view).forEach { id ->
                 binding.playerView.findViewById<ViewGroup>(id)?.let { tintImageButtons(it, icons) }
             }
+            // A see-through circle, as the layout's white one
             binding.playerView.findViewById<ImageButton>(R.id.exo_play_pause)?.backgroundTintList =
-                ColorStateList.valueOf(scheme.surfaceContainerHighest.toArgb())
+                ColorStateList.valueOf(
+                    ColorUtils.setAlphaComponent(scheme.surfaceContainerHighest.toArgb(), 150)
+                )
         }
         timeBar?.apply {
             setPlayedColor(accent)
