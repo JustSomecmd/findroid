@@ -441,13 +441,9 @@ fun JrwiHomeScreen(
                 val header =
                     @Composable {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                            // The archiver's name and a short search field over the page's title
+                            // The archiver's name as the title, and the search field holding the
+                            // side switch
                             HomeTitleHeader(
-                                title =
-                                    stringResource(
-                                        if (onServer) CoreR.string.ta_side_server
-                                        else CoreR.string.ta_side_home
-                                    ),
                                 serverName = stringResource(CoreR.string.jrwi_tab),
                                 isLoading =
                                     state.configured &&
@@ -461,14 +457,6 @@ fun JrwiHomeScreen(
                                 onSearchClick = onSearchClick,
                                 // The app's settings are on TubeArchivist's Home
                                 onUserClick = null,
-                                logo = {
-                                    Icon(
-                                        painter = painterResource(CoreR.drawable.ic_dice),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
                                 // On the archive's numbers, the archiver's admin page, as from
                                 // JRWI's Downloads
                                 endActions =

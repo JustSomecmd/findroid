@@ -179,14 +179,9 @@ fun TaHomeScreen(
                 // Findroid's own header with TubeArchivist's logo, its background always shown: the
                 // bar's own color, or the page's on the server side, as JRWI Home's
                 Surface(color = sideTopBarColor()) {
-                    // The server's name and a short search field over the page's title
+                    // The server's name as the title, and the search field holding the side switch
                     val onServer = sides.serverSideShown(serverFirst = true)
                     HomeTitleHeader(
-                        title =
-                            stringResource(
-                                if (onServer) CoreR.string.ta_side_server
-                                else CoreR.string.ta_side_home
-                            ),
                         serverName =
                             servers.jellyfinName ?: stringResource(CoreR.string.ta_tubearchivist),
                         isLoading = servers.taVersion == null && servers.taError == null,
@@ -199,7 +194,6 @@ fun TaHomeScreen(
                         },
                         onSearchClick = onSearchClick,
                         onUserClick = onSettingsClick,
-                        logo = { TubedroidLogo(modifier = Modifier.size(20.dp)) },
                         actions = {
                             TaSideSwitch(
                                 onServer = onServer,
