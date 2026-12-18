@@ -2900,9 +2900,13 @@ fun JrwiItemScreen(
                         )
                 }
                 item(key = "comments_title") {
+                    // The archive's comment_count counts replies too, as the feed's cards do;
+                    // the list's total counts only the comments that aren't replies
+                    val count =
+                        (if (item.hasBoth) state.content.post else item)?.commentCount
+                            ?: comments.total
                     JrwiSectionTitle(
-                        stringResource(CoreR.string.jrwi_comments) +
-                            (comments.total?.let { " ($it)" } ?: "")
+                        stringResource(CoreR.string.jrwi_comments) + (count?.let { " ($it)" } ?: "")
                     )
                 }
                 items(
