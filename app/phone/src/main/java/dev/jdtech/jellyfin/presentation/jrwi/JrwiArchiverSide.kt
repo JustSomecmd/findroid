@@ -50,6 +50,7 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TA_CARD_MIN_WIDTH
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
 import dev.jdtech.jellyfin.presentation.tube.TaSideTitle
+import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.tube.onServerSide
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
 import dev.jdtech.jellyfin.presentation.tube.switchSide
@@ -88,12 +89,13 @@ fun JrwiDownloadsScreen(
                     TopAppBar(
                         title = {
                             if (offline) {
-                                Text(stringResource(CoreR.string.title_download))
+                                TabTitle(stringResource(CoreR.string.title_download))
                             } else {
                                 TaSideTitle(
                                     title = stringResource(CoreR.string.title_download),
                                     onServer = sides.onServerSide,
                                     onToggle = { sides.switchSide(scope) },
+                                    bold = true,
                                 )
                             }
                         },

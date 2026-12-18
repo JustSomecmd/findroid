@@ -65,6 +65,7 @@ fun TaDownloadsScreen(
                             title = stringResource(CoreR.string.title_download),
                             onServer = sides.onServerSide,
                             onToggle = { sides.switchSide(scope) },
+                            bold = true,
                         )
                     },
                     actions = {

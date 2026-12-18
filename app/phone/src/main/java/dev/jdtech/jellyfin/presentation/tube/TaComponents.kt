@@ -689,6 +689,19 @@ fun TaOpenInWebButton(path: String) {
     }
 }
 
+/** A main tab's title, in the bold type of Home's header (Channels, Shows, Downloads). */
+@Composable
+fun TabTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
 /**
  * A page title that switches between the side of something the app shows (such as the downloads on
  * this phone) and its side on the TubeArchivist server. Tapping the title or the switch flips it.
@@ -700,6 +713,8 @@ fun TaSideTitle(
     onToggle: () -> Unit,
     @DrawableRes localIcon: Int = CoreR.drawable.ic_smartphone,
     localLabel: String = stringResource(CoreR.string.ta_side_phone),
+    /** In Home's bold type, for the main tabs. */
+    bold: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -708,12 +723,16 @@ fun TaSideTitle(
                 .clickable(onClick = onToggle)
                 .padding(vertical = 4.dp, horizontal = 4.dp),
     ) {
-        Text(
-            text = title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+        if (bold) {
+            TabTitle(text = title, modifier = Modifier.weight(1f, fill = false))
+        } else {
+            Text(
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
         Spacer(Modifier.width(MaterialTheme.spacings.small))
         TaSideSwitch(onServer = onServer, localIcon = localIcon, localLabel = localLabel)
     }

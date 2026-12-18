@@ -81,6 +81,7 @@ import dev.jdtech.jellyfin.presentation.jrwi.jrwiQueued
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalTubeArchivistMode
+import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.tube.alwaysShownTopAppBarColors
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
@@ -201,7 +202,7 @@ private fun DownloadsScreenLayout(
         topBar = {
             if (!embedded) {
                 TopAppBar(
-                    title = { Text(text = stringResource(CoreR.string.title_download)) },
+                    title = { TabTitle(text = stringResource(CoreR.string.title_download)) },
                     expandedHeight = topBarHeight,
                     windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
                     scrollBehavior = scrollBehavior,

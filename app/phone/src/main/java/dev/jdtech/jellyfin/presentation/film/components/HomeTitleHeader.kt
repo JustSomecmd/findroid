@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -69,35 +68,37 @@ fun HomeTitleHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The server's name as the page's title, opening the servers
-        Surface(
-            onClick = onServerClick,
-            shape = pill,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f, fill = false),
-        ) {
-            Row(
-                modifier = Modifier.height(48.dp).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        // The rest of the row is the title's, so the name shows whole while buttons come and go;
+        // only the name and its arrow are tapped
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Surface(
+                onClick = onServerClick,
+                shape = pill,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Text(
-                    text = serverName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                )
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_chevron_down),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                Row(
+                    modifier = Modifier.height(48.dp).padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = serverName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                    )
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_chevron_down),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
         AnimatedVisibility(visible = isError, enter = fadeIn(), exit = fadeOut()) {
             Surface(
                 onClick = onErrorClick,

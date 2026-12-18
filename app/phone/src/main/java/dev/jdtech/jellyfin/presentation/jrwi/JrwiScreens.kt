@@ -215,6 +215,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaSectionTitle
 import dev.jdtech.jellyfin.presentation.tube.TaServerCard
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
+import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.fullDate
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
@@ -391,6 +392,9 @@ fun JrwiHomeScreen(
     onSetUp: () -> Unit,
     sides: PagerState,
     viewModel: JrwiShowsViewModel = hiltViewModel(),
+    // The server side's, loaded ahead from here (the same ones the server side uses)
+    serverViewModel: JrwiServerViewModel = hiltViewModel(),
+    statsViewModel: JrwiStatsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -411,6 +415,24 @@ fun JrwiHomeScreen(
     val scope = rememberCoroutineScope()
     // Offline: Continue watching from what's on the phone, without the feed or the server side
     val offline = state.offline
+    // The server side's numbers and status a moment after Home, and again every so often while
+    // it's open, so turning to it shows them straight away rather than loading them then
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state.configured, offline) {
+        if (!state.configured || offline) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(SERVER_PRELOAD_DELAY_MS)
+            while (true) {
+                statsViewModel.preload(staleAfterMs = SERVER_PRELOAD_EVERY_MS)
+                try {
+                    serverViewModel.refresh()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {}
+                delay(SERVER_PRELOAD_EVERY_MS)
+            }
+        }
+    }
     val onServer = !offline && sides.serverSideShown(serverFirst = true)
     val adminUrl = jrwiUrl(JRWI_ADMIN_PATH)
     // The archiver, from the header's pill, as TubeArchivist's servers from its Home
@@ -563,6 +585,10 @@ fun JrwiHomeScreen(
         }
     }
 }
+
+// JRWI Home loads its server side this long after it shows, and again this often while open
+private const val SERVER_PRELOAD_DELAY_MS = 2_000L
+private const val SERVER_PRELOAD_EVERY_MS = 10 * 60_000L
 
 /** The archiver JRWI mode is connected to, from its Home's pill: its address and version. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1346,7 +1372,7 @@ fun JrwiShowsScreen(
             topBar = {
                 // As tall as Home's header, so the bar stays put between the tabs
                 TopAppBar(
-                    title = { Text(stringResource(CoreR.string.jrwi_shows)) },
+                    title = { TabTitle(stringResource(CoreR.string.jrwi_shows)) },
                     expandedHeight = JRWI_BAR_HEIGHT,
                     windowInsets = TOP_BAR_INSETS,
                     scrollBehavior = scrollBehavior,

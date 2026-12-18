@@ -142,7 +142,13 @@ data class JrwiStatsState(
 @Singleton
 class JrwiStatsCache @Inject constructor() {
     /** For [address]; [check] is when the archiver's last check finished as they were loaded. */
-    data class Entry(val address: String, val stats: JrwiArchiveStats, val check: String?)
+    data class Entry(
+        val address: String,
+        val stats: JrwiArchiveStats,
+        val check: String?,
+        /** When they were loaded, in milliseconds. */
+        val loadedAt: Long = System.currentTimeMillis(),
+    )
 
     @Volatile var entry: Entry? = null
 }
@@ -170,6 +176,21 @@ constructor(private val jrwiApi: JrwiApi, private val cache: JrwiStatsCache) : V
         val kept = cache.entry
         if (kept != null && kept.address == jrwiApi.baseUrl && state.error == null) {
             if (state.stats == null) _state.update { it.copy(stats = kept.stats) }
+            return
+        }
+        refresh()
+    }
+
+    /**
+     * Loads the numbers ahead of the archiver page being turned to, from JRWI Home, so they're in
+     * when it is: when there are none yet for this archiver, or they're older than [staleAfterMs].
+     * What's shown stays while they load again.
+     */
+    fun preload(staleAfterMs: Long) {
+        if (!jrwiApi.isConfigured || _state.value.loading) return
+        val kept = cache.entry?.takeIf { it.address == jrwiApi.baseUrl }
+        if (kept != null && System.currentTimeMillis() - kept.loadedAt < staleAfterMs) {
+            if (_state.value.stats == null) _state.update { it.copy(stats = kept.stats) }
             return
         }
         refresh()

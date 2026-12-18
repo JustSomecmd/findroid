@@ -126,7 +126,7 @@ fun TaChannelsScreen(
             Column {
                 // One grey header, the same as on Home and Downloads, whether scrolled or not
                 TopAppBar(
-                    title = { Text(text = stringResource(CoreR.string.ta_channels)) },
+                    title = { TabTitle(text = stringResource(CoreR.string.ta_channels)) },
                     windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
                     scrollBehavior = scrollBehavior,
                     colors = alwaysShownTopAppBarColors(),
