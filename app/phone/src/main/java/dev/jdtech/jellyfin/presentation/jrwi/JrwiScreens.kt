@@ -826,6 +826,8 @@ private fun JrwiHomeHero(
         onOpen = onOpen,
         accent = JrwiColors.Accent,
         onAccent = JrwiColors.AccentInk,
+        // The site's square corners, as the JRWI pages' other buttons
+        buttonShape = JrwiShape,
         modifier = modifier,
     )
 }

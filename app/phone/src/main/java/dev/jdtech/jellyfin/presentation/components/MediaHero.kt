@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +62,8 @@ fun MediaHero(
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
+    // The buttons' corners: Material's pills, or the square ones of the JRWI pages
+    buttonShape: Shape = ButtonDefaults.shape,
 ) {
     val background = MaterialTheme.colorScheme.background
     BoxWithConstraints(modifier = modifier.fillMaxWidth().clickable(onClick = onOpen)) {
@@ -139,6 +142,7 @@ fun MediaHero(
             ) {
                 Button(
                     onClick = onPlay,
+                    shape = buttonShape,
                     colors =
                         ButtonDefaults.buttonColors(
                             containerColor = accent,
@@ -159,7 +163,11 @@ fun MediaHero(
                         modifier = Modifier.padding(start = MaterialTheme.spacings.small),
                     )
                 }
-                OutlinedButton(onClick = onOpen, modifier = Modifier.height(48.dp)) {
+                OutlinedButton(
+                    onClick = onOpen,
+                    shape = buttonShape,
+                    modifier = Modifier.height(48.dp),
+                ) {
                     Text(text = stringResource(CoreR.string.hero_details))
                 }
             }
