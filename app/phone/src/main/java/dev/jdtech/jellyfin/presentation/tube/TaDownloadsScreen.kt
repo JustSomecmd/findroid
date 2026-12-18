@@ -1,9 +1,5 @@
 package dev.jdtech.jellyfin.presentation.tube
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,16 +63,7 @@ fun TaDownloadsScreen(
                 Surface(color = sideTopBarColor()) {
                     TabTopBar(
                         title = stringResource(CoreR.string.title_download),
-                        // The queue's buttons before the search field, only while it's in view
-                        endActions = {
-                            AnimatedVisibility(
-                                visible = sides.onServerSide,
-                                enter = fadeIn(),
-                                exit = fadeOut(),
-                            ) {
-                                Row { TaQueueActions() }
-                            }
-                        },
+                        // The queue's options are a row over it, so the bar has the room
                         actions = {
                             TaSideSwitch(
                                 onServer = sides.onServerSide,

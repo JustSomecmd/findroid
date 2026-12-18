@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,13 +29,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -83,7 +86,7 @@ fun TaQueueScreen(
     viewModel: TaQueueViewModel = hiltViewModel(),
     /**
      * Shown inside a page that has the top bar, next to the downloads on this phone, so this leaves
-     * out its own bar and the space for the status bar. The bar shows [TaQueueActions] instead.
+     * out its own bar and the space for the status bar.
      */
     embedded: Boolean = false,
     /** Opens the channel of a video in the queue, when it's tapped. */
@@ -126,7 +129,6 @@ fun TaQueueScreen(
             if (!embedded) {
                 TopAppBar(
                     title = { Text(stringResource(CoreR.string.ta_queue)) },
-                    actions = { TaQueueActions(viewModel) },
                     windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
                     scrollBehavior = scrollBehavior,
                     colors = alwaysShownTopAppBarColors(),
@@ -253,6 +255,7 @@ fun TaQueueScreen(
                         modifier = Modifier.padding(top = MaterialTheme.spacings.small),
                     )
                 }
+                item(key = "options") { TaQueueOptions(viewModel) }
                 // The video being downloaded stays in the list until it's done
                 items(items.items, key = { it.youtubeId }) { item ->
                     TaQueueItem(
@@ -279,56 +282,40 @@ fun TaQueueScreen(
 }
 
 /**
- * The queue's menu for the top bar, to show the ignored videos or clear the list. Its web page is a
- * button under the queue's three.
+ * The queue's options as a row of buttons over it, where they used to be a menu in the bar: show
+ * the ignored videos, clear the errors (pending only), and clear the list, which asks first.
  */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun TaQueueActions(viewModel: TaQueueViewModel = hiltViewModel()) {
+private fun TaQueueOptions(viewModel: TaQueueViewModel) {
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val showIgnored = filter == TaQueueFilter.IGNORED
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
 
-    Box {
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_more_vertical),
-                contentDescription = null,
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
+        FilterChip(
+            selected = showIgnored,
+            onClick = { viewModel.toggleIgnored() },
+            label = { Text(stringResource(CoreR.string.ta_show_ignored)) },
+        )
+        if (!showIgnored) {
+            AssistChip(
+                onClick = { viewModel.clearErrors() },
+                label = { Text(stringResource(CoreR.string.ta_clear_errors)) },
             )
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreR.string.ta_show_ignored)) },
-                trailingIcon = { Checkbox(checked = showIgnored, onCheckedChange = null) },
-                onClick = {
-                    menuOpen = false
-                    viewModel.toggleIgnored()
-                },
-            )
-            if (!showIgnored) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(CoreR.string.ta_clear_errors)) },
-                    onClick = {
-                        menuOpen = false
-                        viewModel.clearErrors()
-                    },
+        AssistChip(
+            onClick = { showClearDialog = true },
+            label = {
+                Text(
+                    stringResource(
+                        if (showIgnored) CoreR.string.ta_clear_ignored
+                        else CoreR.string.ta_clear_pending
+                    ),
+                    color = MaterialTheme.colorScheme.error,
                 )
-            }
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (showIgnored) CoreR.string.ta_clear_ignored
-                            else CoreR.string.ta_clear_pending
-                        )
-                    )
-                },
-                onClick = {
-                    menuOpen = false
-                    showClearDialog = true
-                },
-            )
-        }
+            },
+        )
     }
 
     if (showClearDialog) {
