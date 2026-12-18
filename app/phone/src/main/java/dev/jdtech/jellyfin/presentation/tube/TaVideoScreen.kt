@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -288,23 +287,10 @@ private fun TaVideoContent(
 
     // Sideways, the thumbnail sits on the left with the title and buttons beside it
     val wide = isWideLayout()
+    // Tapping the thumbnail still plays; the play button below says so (no button over it)
     val thumbnail: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier = modifier.clickable(enabled = episode != null) { onPlay(false) }) {
             TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
-            if (episode != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                    modifier = Modifier.align(Alignment.Center).size(56.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_play),
-                        contentDescription = stringResource(CoreR.string.ta_play),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(14.dp),
-                    )
-                }
-            }
         }
     }
     // L of the video page mockups: the title on its own, the channel, then play with watched and
