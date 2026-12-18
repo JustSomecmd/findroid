@@ -53,8 +53,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -68,7 +71,6 @@ import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoViewModel
 import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
-import dev.jdtech.jellyfin.presentation.film.components.ItemButtonsBar
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.isWideLayout
@@ -308,102 +310,128 @@ private fun TaVideoContent(
             }
         }
     }
-    val info: @Composable (side: Dp, top: Dp) -> Unit = { side, top ->
-        Column(
-            modifier = Modifier.padding(start = side, end = side, top = top, bottom = padding / 2)
+    // The channel, title, details and play buttons in one card, the other buttons as tiles under
+    // it (C of the video page mockups)
+    val card: @Composable (side: Dp, top: Dp) -> Unit = { side, top ->
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth().padding(start = side, end = side, top = top),
         ) {
-            Text(text = video.title, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(MaterialTheme.spacings.extraSmall))
-            Text(
-                text = videoDetails(video),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (state.offline) {
-                Text(
-                    text = stringResource(CoreR.string.ta_offline_copy),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            AlsoDownloadedOn(state.heldElsewhere)
-        }
-    }
-    val channelRow: @Composable (side: Dp) -> Unit = { side ->
-        video.channel?.let { channel ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .clickable { onChannelClick(channel.id) }
-                        .padding(horizontal = side, vertical = padding / 2),
-            ) {
-                TaAvatar(path = channel.thumbUrl, size = 40.dp)
-                Spacer(Modifier.width(MaterialTheme.spacings.medium))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = channel.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    channel.subs?.let { subs ->
+            Column(modifier = Modifier.padding(padding)) {
+                video.channel?.let { channel ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { onChannelClick(channel.id) }
+                                .padding(vertical = 4.dp),
+                    ) {
+                        TaAvatar(path = channel.thumbUrl, size = 28.dp)
+                        Spacer(Modifier.width(MaterialTheme.spacings.small))
                         Text(
-                            text = stringResource(CoreR.string.ta_subscribers, formatCount(subs)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text =
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                                        append(channel.name)
+                                    }
+                                    channel.subs?.let { subs ->
+                                        withStyle(
+                                            SpanStyle(
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        ) {
+                                            append(" · ")
+                                            append(
+                                                stringResource(
+                                                    CoreR.string.ta_subscribers,
+                                                    formatCount(subs),
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Spacer(Modifier.height(MaterialTheme.spacings.small))
+                }
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(MaterialTheme.spacings.extraSmall))
+                Text(
+                    text = videoDetails(video),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.offline) {
+                    Text(
+                        text = stringResource(CoreR.string.ta_offline_copy),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+                AlsoDownloadedOn(state.heldElsewhere)
+                Spacer(Modifier.height(MaterialTheme.spacings.medium))
+                when {
+                    shownEpisode != null ->
+                        TaVideoPlayRow(
+                            item = shownEpisode,
+                            onPlay = onPlay,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    state.lookingUp ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(MaterialTheme.spacings.small))
+                            Text(
+                                text = stringResource(CoreR.string.ta_finding_in_jellyfin),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    else ->
+                        Text(
+                            text = stringResource(CoreR.string.ta_not_in_jellyfin),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                 }
             }
         }
     }
     val buttons: @Composable (side: Dp) -> Unit = { side ->
         Column(modifier = Modifier.padding(horizontal = side, vertical = padding / 2)) {
-            when {
-                episode != null && shownEpisode != null ->
-                    ItemButtonsBar(
-                        item = shownEpisode,
-                        downloaderState = downloaderState,
-                        onPlayClick = onPlay,
-                        onMarkAsPlayedClick = onToggleWatched,
-                        onMarkAsFavoriteClick = onToggleFavorite,
-                        onTrailerClick = {},
-                        onDownloadClick = { storageIndex ->
-                            onDownloaderAction(DownloaderAction.Download(episode, storageIndex))
-                        },
-                        onDownloadCancelClick = {
-                            onDownloaderAction(DownloaderAction.CancelDownload(episode))
-                        },
-                        onDownloadDeleteClick = {
-                            onDownloaderAction(DownloaderAction.DeleteDownload(episode))
-                        },
-                        onDownloadPauseClick = {
-                            onDownloaderAction(DownloaderAction.PauseDownload(episode))
-                        },
-                        onDownloadResumeClick = {
-                            onDownloaderAction(DownloaderAction.ResumeDownload(episode))
-                        },
-                        onPlaylistClick = onPlaylistClick,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                state.lookingUp ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(MaterialTheme.spacings.small))
-                        Text(
-                            text = stringResource(CoreR.string.ta_finding_in_jellyfin),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                else ->
-                    Text(
-                        text = stringResource(CoreR.string.ta_not_in_jellyfin),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-            }
-            if (episode == null && !state.lookingUp) {
+            if (episode != null && shownEpisode != null) {
+                TaVideoTiles(
+                    item = shownEpisode,
+                    downloaderState = downloaderState,
+                    onToggleWatched = onToggleWatched,
+                    onToggleFavorite = onToggleFavorite,
+                    onPlaylistClick = onPlaylistClick,
+                    onDownload = { storageIndex ->
+                        onDownloaderAction(DownloaderAction.Download(episode, storageIndex))
+                    },
+                    onDownloadCancel = {
+                        onDownloaderAction(DownloaderAction.CancelDownload(episode))
+                    },
+                    onDownloadDelete = {
+                        onDownloaderAction(DownloaderAction.DeleteDownload(episode))
+                    },
+                    onDownloadPause = {
+                        onDownloaderAction(DownloaderAction.PauseDownload(episode))
+                    },
+                    onDownloadResume = {
+                        onDownloaderAction(DownloaderAction.ResumeDownload(episode))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (!state.lookingUp) {
                 Row {
                     TextButton(onClick = onToggleWatched) {
                         Text(
@@ -436,16 +464,14 @@ private fun TaVideoContent(
                     thumbnail(Modifier.weight(0.42f))
                     Spacer(Modifier.width(padding))
                     Column(modifier = Modifier.weight(0.58f)) {
-                        info(0.dp, 0.dp)
-                        channelRow(0.dp)
+                        card(0.dp, 0.dp)
                         buttons(0.dp)
                     }
                 }
             }
         } else {
             item(key = "thumbnail") { thumbnail(Modifier.padding(horizontal = padding)) }
-            item(key = "info") { info(padding, padding / 2) }
-            if (video.channel != null) item(key = "channel") { channelRow(padding) }
+            item(key = "card") { card(padding, padding * 3 / 4) }
             item(key = "buttons") { buttons(padding) }
         }
         video.description

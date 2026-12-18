@@ -188,6 +188,13 @@
     <string name="ta_video_count">%1$d videos</string>
     <string name="ta_playlist_yours">Your playlist</string>
     <string name="ta_watched">Watched</string>
+    <string name="ta_from_start">From start</string>
+    <string name="ta_like">Like</string>
+    <string name="ta_liked">Liked</string>
+    <string name="ta_add_to_list">Add to list</string>
+    <string name="ta_download_video">Download</string>
+    <string name="ta_delete_download">Delete</string>
+    <string name="ta_downloading_video">Downloading</string>
     <string name="ta_play">Play</string>
     <string name="ta_mark_watched">Mark as watched</string>
     <string name="ta_mark_unwatched">Mark as unwatched</string>
