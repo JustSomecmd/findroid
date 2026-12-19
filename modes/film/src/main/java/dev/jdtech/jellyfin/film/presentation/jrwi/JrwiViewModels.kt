@@ -1533,7 +1533,9 @@ constructor(
             val saved = postId == item.audio?.postId || !item.hasBoth
             val comments =
                 TaListState(
-                    items = if (saved) jrwiDownloads.savedComments(item.id) else emptyList(),
+                    items =
+                        if (saved) mostLikedFirst(jrwiDownloads.savedComments(item.id))
+                        else emptyList(),
                     page = 1,
                     hasMore = false,
                     error = if (saved) null else JrwiMessages.NOT_SAVED,
@@ -1543,13 +1545,27 @@ constructor(
         }
         val list = commentLists.getOrPut(postId) { MutableStateFlow(TaListState()) }
         viewModelScope.launch {
-            list.loadNextPage(key = { it.id }) { page ->
-                if (item.hasBoth) jrwiApi.getPostComments(postId, page).asTaPage()
-                else jrwiApi.getComments(postId, page).asTaPage()
+            // All of them, as the archive pages them newest first and they're shown most liked
+            // first, which a page at a time would get wrong
+            repeat(MAX_COMMENT_PAGES) {
+                list.loadNextPage(key = { it.id }) { page ->
+                    if (item.hasBoth) jrwiApi.getPostComments(postId, page).asTaPage()
+                    else jrwiApi.getComments(postId, page).asTaPage()
+                }
+                val loaded = list.value
+                content.update {
+                    it.copy(comments = loaded.copy(items = mostLikedFirst(loaded.items)))
+                }
+                if (!loaded.hasMore || loaded.error != null) return@launch
             }
-            content.update { it.copy(comments = list.value) }
         }
     }
+
+    /** Most liked first; equal ones keep the archive's order. Replies keep theirs. */
+    private fun mostLikedFirst(comments: List<JrwiComment>): List<JrwiComment> =
+        comments.sortedByDescending {
+            it.likeCount ?: 0
+        }
 
     /**
      * Plays the video: from Jellyfin, or from TubeArchivist when it's only on YouTube. With
@@ -2244,3 +2260,6 @@ private suspend fun jrwiCachedCopy(
         }
         target
     }
+
+// The most pages of comments read for one post, to sort them by likes
+private const val MAX_COMMENT_PAGES = 30
