@@ -102,14 +102,14 @@ fun rememberJrwiShowColors(): JrwiShowColors {
 /** A spread's band from a picture's colour: its hue, deep enough for white text on it. */
 internal fun spreadBackground(color: Color): Color =
     withHsv(color) { hsv ->
-        hsv[1] = hsv[1].coerceIn(0.35f, 0.75f)
+        hsv[1] = keptSaturation(hsv[1], 0.35f, 0.75f)
         hsv[2] = 0.32f
     }
 
 /** A spread's number and count from a picture's colour: the same hue, light. */
 internal fun spreadHighlight(color: Color): Color =
     withHsv(color) { hsv ->
-        hsv[1] = hsv[1].coerceIn(0.25f, 0.5f)
+        hsv[1] = keptSaturation(hsv[1], 0.25f, 0.5f)
         hsv[2] = 1f
     }
 
@@ -119,9 +119,20 @@ internal fun spreadHighlight(color: Color): Color =
  */
 internal fun showHeaderColor(accent: Color): Color =
     withHsv(accent) { hsv ->
-        hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
+        hsv[1] = keptSaturation(hsv[1], 0.45f, 0.85f)
         hsv[2] = 0.15f
     }
+
+/**
+ * A colour's saturation kept between [min] and [max], except a near grey one (a black and white
+ * cover, a white accent), which stays grey: raised to [min], its faint and arbitrary hue (usually a
+ * warm one) came out brown.
+ */
+private fun keptSaturation(saturation: Float, min: Float, max: Float): Float =
+    if (saturation < NEAR_GREY) saturation else saturation.coerceIn(min, max)
+
+// Below this saturation a colour counts as grey
+private const val NEAR_GREY = 0.15f
 
 private inline fun withHsv(color: Color, change: (FloatArray) -> Unit): Color {
     val hsv = FloatArray(3)
