@@ -96,6 +96,10 @@
         <item quantity="one">%1$d channel</item>
         <item quantity="other">%1$d channels</item>
     </plurals>
+    <plurals name="ta_playlist_count">
+        <item quantity="one">%1$d playlist</item>
+        <item quantity="other">%1$d playlists</item>
+    </plurals>
     <plurals name="jrwi_download_page_as_audio">
         <item quantity="one">%1$d episode has no video, so it comes as audio.</item>
         <item quantity="other">%1$d episodes have no video, so they come as audio.</item>

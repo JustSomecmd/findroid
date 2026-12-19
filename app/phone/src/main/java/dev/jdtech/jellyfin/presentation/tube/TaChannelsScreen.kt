@@ -433,6 +433,7 @@ private fun TaChannelsPage(
                     if (playlists.items.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "playlist_sort") {
                             TaPlaylistSortBar(
+                                count = playlists.total,
                                 sort = playlistSort,
                                 customApart = customApart,
                                 onSort = { viewModel.setPlaylistSort(it) },
@@ -573,9 +574,13 @@ private fun taPlaylistGroups(
     )
 }
 
-/** The button that picks the Playlists tab's order, and whether custom ones are listed apart. */
+/**
+ * How many playlists there are, and the button that picks the Playlists tab's order and whether
+ * custom ones are listed apart.
+ */
 @Composable
 private fun TaPlaylistSortBar(
+    count: Int?,
     sort: TaPlaylistSort,
     customApart: Boolean,
     onSort: (TaPlaylistSort) -> Unit,
@@ -583,6 +588,14 @@ private fun TaPlaylistSortBar(
 ) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        // How many playlists there are, as the channel tabs have
+        if (count != null) {
+            Text(
+                text = pluralStringResource(CoreR.plurals.ta_playlist_count, count, count),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.weight(1f))
         Box {
             OutlinedButton(
