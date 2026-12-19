@@ -1698,54 +1698,65 @@ private fun JrwiShowBand(
         animateColorAsState(colors.main(show.id) ?: JrwiPurple.Card, label = "show colour")
     val highlight by
         animateColorAsState(colors.accent(show.id) ?: JrwiPurple.Accent, label = "show accent")
-    Row(
+    // The picture in its own shape, as wide as that makes it within limits; square until it has
+    // loaded once, and for the logo
+    val ratio = path?.takeIf { !logo }?.let { showPictureRatios[it] }
+    val pictureWidth by
+        animateDpAsState(
+            ratio?.let { (BAND_HEIGHT * it).coerceIn(BAND_PICTURE_MIN, BAND_PICTURE_MAX) }
+                ?: BAND_HEIGHT,
+            label = "show picture width",
+        )
+    // As tall as its text needs, never less than a band: the text sets the height, and the
+    // picture and stripe fill it
+    Box(
         modifier =
             Modifier.fillMaxWidth()
-                .height(BAND_HEIGHT)
                 .background(background)
                 // The site's pattern in the band's own colour, lined up with the next band's
                 .jrwiPattern(LocalJrwiPattern.current, background)
                 .clickable(onClick = onClick)
     ) {
-        // The picture in its own shape, as wide as that makes it within limits; square until it
-        // has loaded once, and for the logo
-        val ratio = path?.takeIf { !logo }?.let { showPictureRatios[it] }
-        val pictureWidth by
-            animateDpAsState(
-                ratio?.let { (BAND_HEIGHT * it).coerceIn(BAND_PICTURE_MIN, BAND_PICTURE_MAX) }
-                    ?: BAND_HEIGHT,
-                label = "show picture width",
-            )
-        Box(
-            modifier = Modifier.fillMaxHeight().width(pictureWidth).background(JrwiColors.Picture)
-        ) {
-            JrwiImage(
-                path = shown,
-                contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
+        Row(modifier = Modifier.matchParentSize()) {
+            Box(
                 modifier =
-                    Modifier.fillMaxSize()
-                        .then(
-                            if (logo) Modifier.padding(MaterialTheme.spacings.small) else Modifier
-                        ),
-                onLoaded =
-                    if (logo || path == null) null
-                    else
-                        { size ->
-                            if (size.width > 0f && size.height > 0f && size.width.isFinite()) {
-                                showPictureRatios[path] = size.width / size.height
-                            }
-                        },
-            )
+                    Modifier.fillMaxHeight().width(pictureWidth).background(JrwiColors.Picture)
+            ) {
+                JrwiImage(
+                    path = shown,
+                    contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .then(
+                                if (logo) Modifier.padding(MaterialTheme.spacings.small)
+                                else Modifier
+                            ),
+                    onLoaded =
+                        if (logo || path == null) null
+                        else
+                            { size ->
+                                if (size.width > 0f && size.height > 0f && size.width.isFinite()) {
+                                    showPictureRatios[path] = size.width / size.height
+                                }
+                            },
+                )
+            }
+            Box(modifier = Modifier.fillMaxHeight().width(4.dp).background(highlight))
         }
-        Box(modifier = Modifier.fillMaxHeight().width(4.dp).background(highlight))
         Column(
             verticalArrangement = Arrangement.Bottom,
             modifier =
-                Modifier.weight(1f)
-                    .fillMaxHeight()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth()
+                    .heightIn(min = BAND_HEIGHT)
+                    .padding(
+                        start = pictureWidth + 4.dp + 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 12.dp,
+                    ),
         ) {
-            // A long name goes on to a second line, set closer, rather than being cut short
+            // Nothing is cut short: a long name goes on to more lines, set closer, and the band
+            // grows to hold them
             Text(
                 text = show.name,
                 style =
@@ -1755,8 +1766,6 @@ private fun JrwiShowBand(
                         lineHeight = 26.sp,
                     ),
                 color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             val count =
                 pluralStringResource(CoreR.plurals.jrwi_item_count, show.itemCount, show.itemCount)
@@ -1765,19 +1774,19 @@ private fun JrwiShowBand(
             Text(
                 text =
                     buildAnnotatedString {
+                        // Each part kept whole (no-break spaces inside it), so when both don't
+                        // fit on one line the newest post's age goes on to the next as a whole
                         withStyle(SpanStyle(color = highlight, fontWeight = FontWeight.Bold)) {
-                            append(count.uppercase())
+                            append(count.uppercase().keptWhole())
                         }
                         if (newest != null) {
                             withStyle(SpanStyle(color = Color.White.copy(alpha = 0.75f))) {
                                 append(" · ")
-                                append(newest)
+                                append(newest.keptWhole())
                             }
                         }
                     },
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1817,6 +1826,9 @@ internal fun rememberShowColor(path: String?, key: String, colors: JrwiShowColor
 
 // A show's band's height, and the narrowest one gets before two sit side by side
 private val BAND_HEIGHT = 96.dp
+
+/** [this] with its spaces made no-break spaces, so a line isn't broken inside it. */
+private fun String.keptWhole(): String = replace(' ', '\u00A0')
 
 // The narrowest and widest a show's picture gets in its band (a 2:3 poster is 64, 16:9 is 171)
 private val BAND_PICTURE_MIN = 56.dp
