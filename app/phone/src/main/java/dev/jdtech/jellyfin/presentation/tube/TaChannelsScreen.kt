@@ -630,8 +630,8 @@ private fun TaPlaylistSortBar(
 }
 
 /**
- * A channel as a row: its avatar, its name, its subscribers and how long ago its newest video was
- * downloaded, and on the right how many of its videos aren't watched yet.
+ * A channel as a row: its avatar, its name, its subscribers, and under them how long ago its newest
+ * video was downloaded and its size, and on the right how many of its videos aren't watched yet.
  */
 @Composable
 private fun TaChannelRow(
@@ -642,9 +642,11 @@ private fun TaChannelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val subscribers =
+        channel.subs?.let { stringResource(CoreR.string.ta_subscribers, formatCount(it)) }
+    // On a line of its own under the subscribers, so it all fits
     val details =
         listOfNotNull(
-                channel.subs?.let { stringResource(CoreR.string.ta_subscribers, formatCount(it)) },
                 activity?.let { found ->
                     found.newestDownloaded?.let {
                         stringResource(CoreR.string.ta_channel_newest, timeAgo(it, nowMillis))
@@ -673,6 +675,15 @@ private fun TaChannelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            subscribers?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (details.isNotEmpty()) {
                 Text(
                     text = details,
