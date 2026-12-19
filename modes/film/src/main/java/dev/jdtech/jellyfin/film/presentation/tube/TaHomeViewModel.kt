@@ -24,7 +24,10 @@ import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -386,19 +389,43 @@ constructor(
         continueJob?.cancel()
         continueJob = viewModelScope.launch {
             try {
-                val videos = taApi.getVideos(watch = "continue").data
-                // Most recently watched first. TubeArchivist has no order for these, so the
-                // coordinator's is used once it writes progress (phase 3), and until then
-                // Jellyfin's last played dates, with anything Jellyfin doesn't know about after
-                val recent =
-                    try {
-                        progressSync.continueOrder() ?: taJellyfinLookup.recentlyPlayedVideoIds()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e, "Could not get the play order from Jellyfin")
-                        emptyList()
+                // Most recently watched first. The coordinator keeps that order across every
+                // device once it writes progress (phase 3), so its list says which videos to show
+                // and TubeArchivist only fills in each one. Without it, TubeArchivist's own list
+                // (paged newest published first, so every page is read) is put in Jellyfin's last
+                // played order, with anything Jellyfin doesn't know about after
+                val coordinatorOrder = progressSync.continueOrder()
+                val videos: List<TaVideo>
+                val recent: List<String>
+                if (coordinatorOrder != null) {
+                    recent = coordinatorOrder
+                    videos = coroutineScope {
+                        coordinatorOrder
+                            .take(MAX_CONTINUE_LOOKUPS)
+                            .map { id -> async { continueVideo(id) } }
+                            .awaitAll()
+                            .filterNotNull()
                     }
+                } else {
+                    videos = buildList {
+                        var page = 1
+                        while (page <= MAX_CONTINUE_PAGES) {
+                            val found = taApi.getVideos(page = page, watch = "continue")
+                            addAll(found.data)
+                            if (!found.hasMore) break
+                            page++
+                        }
+                    }
+                    recent =
+                        try {
+                            taJellyfinLookup.recentlyPlayedVideoIds()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "Could not get the play order from Jellyfin")
+                            emptyList()
+                        }
+                }
                 fun rank(videoId: String): Int =
                     recent.indexOf(videoId).let { if (it < 0) Int.MAX_VALUE else it }
 
@@ -432,6 +459,21 @@ constructor(
             }
         }
     }
+
+    /**
+     * One video from the coordinator's Continue watching, as TubeArchivist has it. Null when
+     * TubeArchivist doesn't hold it (a JRWI video it never downloaded, say) or already has it
+     * watched.
+     */
+    private suspend fun continueVideo(videoId: String): TaVideo? =
+        try {
+            taApi.getVideo(videoId).takeIf { it.player?.watched != true }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.d(e, "Continue watching: TubeArchivist has no video $videoId")
+            null
+        }
 
     /**
      * A playlist being watched through, from the copies saved on the phone. Only shown when the
@@ -599,3 +641,9 @@ data class TaPlayRequest(
     /** The TubeArchivist video, so Settings' sound-only streaming can play it as audio. */
     val videoId: String? = null,
 )
+
+// The most pages of videos in progress read from TubeArchivist for Continue watching
+private const val MAX_CONTINUE_PAGES = 10
+
+// How many of the coordinator's Continue watching videos are looked up in TubeArchivist (together)
+private const val MAX_CONTINUE_LOOKUPS = 20
