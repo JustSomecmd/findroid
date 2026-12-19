@@ -105,7 +105,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -305,10 +304,13 @@ internal fun JrwiItemPicture(
             .jrwiTaThumbs()
     }
     val youtubeId = remember(item) { thumbs.youtubeIdOf(item) }
-    val taPath by
-        produceState(initialValue = youtubeId?.let { thumbs.cached(it) }, youtubeId) {
-            if (youtubeId != null && value == null) value = thumbs.resolve(youtubeId)
-        }
+    // Held per video: produceState kept its value when the key changed, so a card reused for
+    // another episode (the list moving, a new episode at the top) went on showing the one before's
+    // thumbnail, as it never asked again
+    var taPath by remember(youtubeId) { mutableStateOf(youtubeId?.let { thumbs.cached(it) }) }
+    LaunchedEffect(youtubeId) {
+        if (youtubeId != null && taPath == null) taPath = thumbs.resolve(youtubeId)
+    }
     val ta = taUrl(taPath)
     if (ta == null) {
         JrwiImage(path = item.thumbnail, contentScale = contentScale, modifier = modifier)
