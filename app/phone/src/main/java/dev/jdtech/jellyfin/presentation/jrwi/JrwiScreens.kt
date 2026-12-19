@@ -25,7 +25,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -142,7 +141,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
@@ -1430,7 +1428,7 @@ fun JrwiShowsScreen(
             ) {
                 val showColors = rememberJrwiShowColors()
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(JRWI_SPREAD_MIN_WIDTH),
+                    columns = GridCells.Adaptive(JRWI_BAND_MIN_WIDTH),
                     // Kept by the view model, so it's where it was left after a show's page
                     state = viewModel.showsGridState,
                     modifier = Modifier.fillMaxSize(),
@@ -1444,16 +1442,11 @@ fun JrwiShowsScreen(
                             )
                         }
                     }
-                    itemsIndexed(
-                        state.shows,
-                        key = { _, show -> show.id },
-                        contentType = { _, _ -> "show" },
-                    ) { index, show ->
-                        JrwiShowSpread(
+                    items(state.shows, key = { show -> show.id }, contentType = { "show" }) { show
+                        ->
+                        JrwiShowBand(
                             show = show,
-                            number = index + 1,
                             picture = state.showPictures[show.id],
-                            pictureOnLeft = index % 2 == 1,
                             colors = showColors,
                             onClick = { onShowClick(show.id) },
                         )
@@ -1637,20 +1630,16 @@ private fun JrwiContinueCard(entry: JrwiContinue, onClick: () -> Unit, modifier:
 }
 
 /**
- * A show as a band across the page in its own colours: its main colour behind it and its accent on
- * its number and count, each picked in settings or taken from its picture. The picture sits tilted
- * at one side, running off the edge; the other side, the larger, has its number, its name in up to
- * three lines, and how many posts it has and when its newest came. The sides swap from one show to
- * the next, the text set towards the outer edge. The text keeps to its own side, so the picture
- * never runs under it. [picture] stands in on archivers older than 0.6.0, which give neither of the
- * show's own.
+ * A show as a band across the page in its own colour (F of the Shows mockups): its cover filling
+ * the band's height at the start, a stripe of its accent, then its name in large type and how many
+ * posts it has and when its newest came. The colours are picked in settings or taken from the
+ * cover; a show without a cover of its own has the JRWI logo, shown whole, on the default colours.
+ * [picture] stands in on archivers older than 0.6.0, which give neither of the show's own.
  */
 @Composable
-private fun JrwiShowSpread(
+private fun JrwiShowBand(
     show: JrwiShow,
-    number: Int,
     picture: String?,
-    pictureOnLeft: Boolean,
     colors: JrwiShowColors,
     onClick: () -> Unit,
 ) {
@@ -1663,28 +1652,14 @@ private fun JrwiShowSpread(
         animateColorAsState(colors.main(show.id) ?: JrwiPurple.Card, label = "show colour")
     val highlight by
         animateColorAsState(colors.accent(show.id) ?: JrwiPurple.Accent, label = "show accent")
-    val textAlign = if (pictureOnLeft) TextAlign.End else TextAlign.Start
-    BoxWithConstraints(
+    Row(
         modifier =
             Modifier.fillMaxWidth()
-                .height(JRWI_SPREAD_HEIGHT)
-                .clipToBounds()
+                .height(BAND_HEIGHT)
                 .background(background)
                 .clickable(onClick = onClick)
     ) {
-        val pictureWidth = maxWidth * SPREAD_PICTURE_SHARE
-        // The picture, past the outer edge and tilted away from the text
-        Box(
-            modifier =
-                Modifier.align(if (pictureOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
-                    .offset(x = if (pictureOnLeft) -SPREAD_BLEED else SPREAD_BLEED)
-                    .width(pictureWidth)
-                    .aspectRatio(16f / 9f)
-                    .graphicsLayer { rotationZ = if (pictureOnLeft) -SPREAD_TILT else SPREAD_TILT }
-                    .shadow(10.dp, JrwiShape)
-                    .clip(JrwiShape)
-                    .background(JrwiColors.Picture)
-        ) {
+        Box(modifier = Modifier.fillMaxHeight().aspectRatio(1f).background(JrwiColors.Picture)) {
             JrwiImage(
                 path = path,
                 contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
@@ -1695,43 +1670,25 @@ private fun JrwiShowSpread(
                         ),
             )
         }
-        // The text, in the rest of the width with a gap before the picture
+        Box(modifier = Modifier.fillMaxHeight().width(4.dp).background(highlight))
         Column(
-            horizontalAlignment = if (pictureOnLeft) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.Bottom,
             modifier =
-                Modifier.align(if (pictureOnLeft) Alignment.CenterEnd else Alignment.CenterStart)
+                Modifier.weight(1f)
                     .fillMaxHeight()
-                    .width(maxWidth - pictureWidth + SPREAD_BLEED - SPREAD_GAP)
-                    .padding(
-                        start = if (pictureOnLeft) 0.dp else SPREAD_EDGE,
-                        end = if (pictureOnLeft) SPREAD_EDGE else 0.dp,
-                        top = 12.dp,
-                        bottom = 12.dp,
-                    ),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         ) {
-            Text(
-                text = number.toString().padStart(2, '0'),
-                style =
-                    MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                color = highlight,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
             Text(
                 text = show.name,
                 style =
-                    MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 25.sp,
+                    MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
                     ),
                 color = Color.White,
-                textAlign = textAlign,
-                maxLines = 3,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
             val count =
                 pluralStringResource(CoreR.plurals.jrwi_item_count, show.itemCount, show.itemCount)
             val newest =
@@ -1750,7 +1707,6 @@ private fun JrwiShowSpread(
                         }
                     },
                 style = MaterialTheme.typography.labelMedium,
-                textAlign = textAlign,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1790,16 +1746,9 @@ internal fun rememberShowColor(path: String?, key: String, colors: JrwiShowColor
     }
 }
 
-// A spread's height, the narrowest it gets before two sit side by side, and its picture's share
-// of the width, how far it runs off the edge, its tilt in degrees, the gap between it and the text
-// and the text's margin from the edge
-private val JRWI_SPREAD_HEIGHT = 176.dp
-private val JRWI_SPREAD_MIN_WIDTH = 360.dp
-private const val SPREAD_PICTURE_SHARE = 0.46f
-private val SPREAD_BLEED = 24.dp
-private const val SPREAD_TILT = 3f
-private val SPREAD_GAP = 12.dp
-private val SPREAD_EDGE = 16.dp
+// A show's band's height, and the narrowest one gets before two sit side by side
+private val BAND_HEIGHT = 96.dp
+private val JRWI_BAND_MIN_WIDTH = 360.dp
 private const val SHOW_COLOR_SAMPLE = 64
 
 /**
