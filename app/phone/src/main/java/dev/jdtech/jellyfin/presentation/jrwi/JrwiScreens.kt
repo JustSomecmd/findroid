@@ -231,6 +231,7 @@ import dev.jdtech.jellyfin.presentation.tube.serverSideShown
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
 import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.tube.taUrl
+import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.Instant
@@ -292,6 +293,31 @@ internal fun JrwiImage(
 @InstallIn(SingletonComponent::class)
 internal interface JrwiTaThumbsEntryPoint {
     fun jrwiTaThumbs(): JrwiTaThumbs
+
+    fun jrwiShowPictures(): JrwiShowPictures
+}
+
+/**
+ * Show [showId]'s picture at [path] as kept on the phone, so it shows at once and offline: the kept
+ * copy while there is one, read again from the archiver in the background and swapped when it has
+ * changed; the archiver's address until a copy is kept.
+ */
+@Composable
+internal fun rememberShowPicture(showId: String, path: String?): String? {
+    val context = LocalContext.current
+    val pictures = remember {
+        EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                JrwiTaThumbsEntryPoint::class.java,
+            )
+            .jrwiShowPictures()
+    }
+    val changes by pictures.changes.collectAsStateWithLifecycle()
+    // A picture kept on the phone with a download, or another server's, is shown as it is
+    val ours = path?.takeIf { !it.startsWith("file:") }
+    LaunchedEffect(showId, ours) { if (ours != null) pictures.refresh(showId, ours) }
+    val saved = remember(showId, changes) { pictures.saved(showId) }
+    return if (ours != null) saved ?: ours else path
 }
 
 /**
@@ -1656,6 +1682,7 @@ private fun JrwiShowBand(
 ) {
     val ownPicture = show.poster ?: show.banner
     val path = show.image ?: ownPicture ?: picture
+    val shown = rememberShowPicture(show.id, path)
     // The logo is shown whole, as the web app does
     val logo = ownPicture == null && show.image != null
     rememberShowColor(path?.takeIf { !logo }, show.id, colors)
@@ -1683,7 +1710,7 @@ private fun JrwiShowBand(
             modifier = Modifier.fillMaxHeight().width(pictureWidth).background(JrwiColors.Picture)
         ) {
             JrwiImage(
-                path = path,
+                path = shown,
                 contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
                 modifier =
                     Modifier.fillMaxSize()
@@ -2085,7 +2112,7 @@ private fun JrwiShowHeader(
     background: Color = JrwiColors.Header,
 ) {
     val ownPicture = show.poster ?: show.banner
-    val picture = show.image ?: ownPicture
+    val picture = rememberShowPicture(show.id, show.image ?: ownPicture)
     // The logo is shown whole, as on the show tiles
     val logo = ownPicture == null
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -2264,7 +2291,7 @@ private fun JrwiShowBar(
             if (show != null) {
                 val ownPicture = show.poster ?: show.banner
                 JrwiImage(
-                    path = show.image ?: ownPicture,
+                    path = rememberShowPicture(show.id, show.image ?: ownPicture),
                     contentScale = if (ownPicture == null) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.size(32.dp).clip(JrwiShape),
                 )
@@ -3234,7 +3261,7 @@ private fun JrwiItemHeader(
                         // The logo is shown whole, as on the show's spread
                         val logo = ownPicture == null && show.image != null
                         JrwiImage(
-                            path = show.image ?: ownPicture,
+                            path = rememberShowPicture(show.id, show.image ?: ownPicture),
                             contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
                             modifier = Modifier.width(40.dp).aspectRatio(16f / 9f).clip(JrwiShape),
                         )

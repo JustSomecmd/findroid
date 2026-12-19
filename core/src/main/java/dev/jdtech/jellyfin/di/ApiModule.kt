@@ -29,6 +29,7 @@ import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
 import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
@@ -185,6 +186,14 @@ object ApiModule {
         taApi: TaApi,
         appPreferences: AppPreferences,
     ): JrwiTaThumbs = JrwiTaThumbs(application, taApi, appPreferences)
+
+    @Singleton
+    @Provides
+    fun provideJrwiShowPictures(
+        @ApplicationContext application: Context,
+        jrwiApi: JrwiApi,
+        appPreferences: AppPreferences,
+    ): JrwiShowPictures = JrwiShowPictures(application, jrwiApi, appPreferences)
 
     @Singleton
     @Provides

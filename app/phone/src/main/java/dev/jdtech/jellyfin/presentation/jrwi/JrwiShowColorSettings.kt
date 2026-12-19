@@ -87,7 +87,11 @@ fun JrwiShowColorSettings(viewModel: JrwiShowsViewModel = hiltViewModel()) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             ) {
                 JrwiImage(
-                    path = show.image ?: own ?: state.showPictures[show.id],
+                    path =
+                        rememberShowPicture(
+                            show.id,
+                            show.image ?: own ?: state.showPictures[show.id],
+                        ),
                     contentScale = if (own == null) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.width(56.dp).aspectRatio(16f / 9f).clip(JrwiShape),
                 )
