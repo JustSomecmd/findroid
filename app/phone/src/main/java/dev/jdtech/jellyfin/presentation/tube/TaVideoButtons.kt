@@ -124,6 +124,8 @@ fun TaVideoButtons(
                     ),
                 on = item.favorite,
                 onClick = onToggleFavorite,
+                // Red while liked, as on the other pages
+                onColor = Color.Red,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
