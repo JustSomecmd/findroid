@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -151,7 +152,7 @@ private class JrwiPatternNode(
         val root = coordinates.findRootCoordinates()
         val at = root.localPositionOf(coordinates, Offset.Zero)
         val rootWidth = root.size.width.toFloat()
-        val tileWidth =
+        val tileWidth: Float =
             when (pattern.size) {
                 "contain",
                 "cover",
@@ -170,9 +171,9 @@ private class JrwiPatternNode(
         fun tiles(from: Float, to: Float, tint: Color) {
             val filter = shiftFor(tint)
             clipRect(top = from, bottom = to) {
-                var y = firstY + floor((from - firstY) / tileHeight) * tileHeight
+                var y: Float = firstY + floor((from - firstY) / tileHeight) * tileHeight
                 while (y < to) {
-                    var x = firstX
+                    var x: Float = firstX
                     while (x < size.width) {
                         drawImage(
                             image = image,
