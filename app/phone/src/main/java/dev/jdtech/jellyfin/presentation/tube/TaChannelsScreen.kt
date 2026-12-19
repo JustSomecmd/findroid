@@ -294,11 +294,24 @@ private fun TaChannelsPage(
     val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
     val channelSizes by viewModel.channelSizes.collectAsStateWithLifecycle()
     // By size, every channel's size comes from the coordinator in one request when it has them
-    LaunchedEffect(sort) { if (sort == TaChannelSort.SIZE) viewModel.loadChannelSizes() }
+    // By subscribers too: the same list has every channel's count
+    LaunchedEffect(sort) {
+        if (sort == TaChannelSort.SIZE || sort == TaChannelSort.SUBSCRIBERS) {
+            viewModel.loadChannelSizes()
+        }
+    }
     val sizedChannels =
         remember(channelSizes, tab, sort) {
             channelSizes
-                ?.takeIf { sort == TaChannelSort.SIZE }
+                ?.let { list ->
+                    when (sort) {
+                        TaChannelSort.SIZE -> list
+                        // Most first, those without a count last
+                        TaChannelSort.SUBSCRIBERS ->
+                            list.sortedByDescending { it.subscribers ?: it.channel?.subs ?: -1L }
+                        else -> null
+                    }
+                }
                 ?.mapNotNull { it.channel }
                 ?.filter { tab != TaChannelsTab.SUBSCRIBED || it.subscribed }
         }
@@ -398,6 +411,14 @@ private fun TaChannelsPage(
                                         compareByDescending<TaChannel> {
                                                 activity[it.id]?.mediaSize ?: Long.MIN_VALUE
                                             }
+                                            .thenBy { it.name.lowercase() }
+                                    )
+                            // Most first: the coordinator's list, else TubeArchivist's counts,
+                            // those without one last
+                            TaChannelSort.SUBSCRIBERS ->
+                                sizedChannels
+                                    ?: list.items.sortedWith(
+                                        compareByDescending<TaChannel> { it.subs ?: -1L }
                                             .thenBy { it.name.lowercase() }
                                     )
                         }
@@ -527,6 +548,7 @@ private fun sortLabel(sort: TaChannelSort): String =
             TaChannelSort.NEWEST -> CoreR.string.ta_sort_newest
             TaChannelSort.NAME -> CoreR.string.ta_sort_name
             TaChannelSort.SIZE -> CoreR.string.ta_sort_size
+            TaChannelSort.SUBSCRIBERS -> CoreR.string.ta_sort_subscribers
         }
     )
 

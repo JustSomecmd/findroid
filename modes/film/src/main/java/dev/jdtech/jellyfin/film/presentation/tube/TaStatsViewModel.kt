@@ -3,6 +3,8 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestChannel
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestOrder
@@ -42,7 +44,9 @@ data class TaServerStats(
 
 /** The server's stats, for the server side of Home. */
 @HiltViewModel
-class TaStatsViewModel @Inject constructor(private val taApi: TaApi) : ViewModel() {
+class TaStatsViewModel
+@Inject
+constructor(private val taApi: TaApi, private val coordinatorApi: CoordinatorApi) : ViewModel() {
     private val _stats = MutableStateFlow(TaServerStats())
     val stats = _stats.asStateFlow()
 
@@ -70,9 +74,16 @@ class TaStatsViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
                 val playlists = async { part("playlists") { taApi.getPlaylistStats() } }
                 val downloads = async { part("downloads") { taApi.getDownloadStats() } }
                 val history = async { part("history") { taApi.getDownloadHistory() } }
+                // The biggest channels: every order from the coordinator's list of every channel
+                // in one request, else TubeArchivist's ten per order, one request each
+                val fromCoordinator = biggestFromCoordinator()
                 val biggest =
                     TaBiggestOrder.entries.map { order ->
-                        async { order to part("biggest") { taApi.getBiggestChannels(order) } }
+                        async {
+                            order to
+                                (fromCoordinator?.get(order)?.let { Result.success(it) }
+                                    ?: part("biggest") { taApi.getBiggestChannels(order) })
+                        }
                     }
                 val metric = async { taApi.usesMetricSizes() }
 
@@ -103,6 +114,53 @@ class TaStatsViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
         }
     }
 
+    /**
+     * The ten biggest channels in each order, from the coordinator's list of every channel's size
+     * (`channel_sizes`), or null without it or before it has added them up.
+     */
+    private suspend fun biggestFromCoordinator(): Map<TaBiggestOrder, List<TaBiggestChannel>>? =
+        try {
+            if (
+                !coordinatorApi.isConfigured ||
+                    !coordinatorApi.has(CoordinatorFeature.CHANNEL_SIZES)
+            ) {
+                null
+            } else {
+                val sizes = coordinatorApi.getChannelSizes()
+                if (sizes.indexed == null) {
+                    null
+                } else {
+                    val channels =
+                        sizes.channels.map {
+                            TaBiggestChannel(
+                                id = it.channelId,
+                                name = it.name ?: it.channel?.name.orEmpty(),
+                                count = it.videos.toLong(),
+                                duration = it.duration.toLong(),
+                                mediaSize = it.mediaSize,
+                            )
+                        }
+                    TaBiggestOrder.entries.associateWith { order ->
+                        channels
+                            .sortedByDescending {
+                                when (order) {
+                                    TaBiggestOrder.VIDEOS -> it.count
+                                    TaBiggestOrder.DURATION -> it.duration
+                                    TaBiggestOrder.SIZE -> it.mediaSize
+                                }
+                            }
+                            .filter { it.count > 0 }
+                            .take(BIGGEST_SHOWN)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.d(e, "Could not read the biggest channels from the coordinator")
+            null
+        }
+
     private suspend fun <T> part(name: String, load: suspend () -> T): Result<T> =
         try {
             Result.success(load())
@@ -115,5 +173,7 @@ class TaStatsViewModel @Inject constructor(private val taApi: TaApi) : ViewModel
 
     companion object {
         private const val STALE_AFTER_MS = 60_000L
+        // As many as TubeArchivist's own list has
+        private const val BIGGEST_SHOWN = 10
     }
 }

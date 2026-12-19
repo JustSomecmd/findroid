@@ -34,13 +34,14 @@ enum class TaChannelsTab {
 }
 
 /**
- * How the channel tabs are ordered: by their newest download, by name, or by how much their videos
- * take up on the server, largest first.
+ * How the channel tabs are ordered: by their newest download, by name, by how much their videos
+ * take up on the server, largest first, or by their YouTube subscribers, most first.
  */
 enum class TaChannelSort {
     NEWEST,
     NAME,
     SIZE,
+    SUBSCRIBERS,
 }
 
 /**
@@ -243,7 +244,7 @@ constructor(
                 }
                 .also { sizesJob = it }
 
-    /** Asks the coordinator for every channel's size, for ordering by size. */
+    /** Asks the coordinator for every channel's size, for ordering by size or subscribers. */
     fun loadChannelSizes() {
         sizesAsync()
     }
