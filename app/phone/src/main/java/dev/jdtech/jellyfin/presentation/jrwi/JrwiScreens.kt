@@ -1472,7 +1472,8 @@ fun JrwiShowsScreen(
             ) {
                 val showColors = rememberJrwiShowColors()
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(JRWI_BAND_MIN_WIDTH),
+                    // One band a row, wider in landscape
+                    columns = GridCells.Fixed(1),
                     // Kept by the view model, so it's where it was left after a show's page
                     state = viewModel.showsGridState,
                     modifier = Modifier.fillMaxSize(),
@@ -1744,15 +1745,17 @@ private fun JrwiShowBand(
                     .fillMaxHeight()
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         ) {
+            // A long name goes on to a second line, set closer, rather than being cut short
             Text(
                 text = show.name,
                 style =
                     MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
+                        lineHeight = 26.sp,
                     ),
                 color = Color.White,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             val count =
@@ -1814,7 +1817,6 @@ internal fun rememberShowColor(path: String?, key: String, colors: JrwiShowColor
 
 // A show's band's height, and the narrowest one gets before two sit side by side
 private val BAND_HEIGHT = 96.dp
-private val JRWI_BAND_MIN_WIDTH = 360.dp
 
 // The narrowest and widest a show's picture gets in its band (a 2:3 poster is 64, 16:9 is 171)
 private val BAND_PICTURE_MIN = 56.dp
@@ -1956,7 +1958,7 @@ fun JrwiShowScreen(
         val fadeEnd = heroHeight(topInset, screenHeight) * PAGE_FADE_END
         val fadeEndPx = with(LocalDensity.current) { fadeEnd.toPx() }
         // The page's colour where the picture ends, which the picture fades into
-        val heroFade = lerp(accentColor, mainColor, 1f / PAGE_FADE_END)
+        val heroFade = lerp(accentColor, mainColor, pageFade(1f / PAGE_FADE_END))
 
         JrwiScaffold(contentWindowInsets = WindowInsets(0)) { innerPadding ->
             Box(
@@ -1967,9 +1969,13 @@ fun JrwiShowScreen(
                             if (tinted)
                                 Modifier.drawBehind {
                                         drawRect(
+                                            // Eased, so it settles into the main colour
+                                            // with no edge where it ends
                                             Brush.verticalGradient(
-                                                0f to accentColor,
-                                                1f to mainColor,
+                                                *Array(PAGE_FADE_STOPS + 1) { i ->
+                                                    val at = i / PAGE_FADE_STOPS.toFloat()
+                                                    at to lerp(accentColor, mainColor, pageFade(at))
+                                                },
                                                 startY = 0f,
                                                 endY = fadeEnd.toPx(),
                                             )
@@ -1981,6 +1987,7 @@ fun JrwiShowScreen(
                                         mainColor,
                                         fadeFrom = accentColor,
                                         fadeEnd = { fadeEndPx },
+                                        fadeEasing = ::pageFade,
                                     )
                             else Modifier
                         )
@@ -2364,7 +2371,17 @@ private val JRWI_SHOW_BAR_HEIGHT = 64.dp
 private val JRWI_HERO_HEIGHT = 300.dp
 
 // How far down a show's page its accent has faded into its main colour, in hero heights
-private const val PAGE_FADE_END = 1.35f
+private const val PAGE_FADE_END = 1.8f
+private const val PAGE_FADE_STOPS = 16
+
+/**
+ * How far a show's page has faded from its accent to its main colour, [at] of the way down the
+ * fade: smoothly in and out, so neither end shows as a line.
+ */
+private fun pageFade(at: Float): Float {
+    val t = at.coerceIn(0f, 1f)
+    return t * t * t * (t * (t * 6f - 15f) + 10f)
+}
 
 /** A show page's picture's height: its own plus the status bar's, at most half the screen. */
 private fun heroHeight(topInset: Dp, screenHeight: Dp): Dp =

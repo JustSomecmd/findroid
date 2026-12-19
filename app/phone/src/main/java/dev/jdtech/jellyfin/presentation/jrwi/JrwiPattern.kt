@@ -100,29 +100,33 @@ internal fun rememberJrwiPattern(): JrwiPatternImage? {
  * apart (the Shows tab's bands, each in its own colour) meet as one pattern.
  *
  * With [fadeFrom], the page fades from that colour at the top to [color] at [fadeEnd] (given the
- * element's height, in pixels), and the pattern follows it.
+ * element's height, in pixels), along [fadeEasing], and the pattern follows it.
  */
 internal fun Modifier.jrwiPattern(
     pattern: JrwiPatternImage?,
     color: Color,
     fadeFrom: Color? = null,
     fadeEnd: (Float) -> Float = { 0f },
+    fadeEasing: (Float) -> Float = { it },
 ): Modifier =
-    if (pattern == null) this else this then JrwiPatternElement(pattern, color, fadeFrom, fadeEnd)
+    if (pattern == null) this
+    else this then JrwiPatternElement(pattern, color, fadeFrom, fadeEnd, fadeEasing)
 
 private data class JrwiPatternElement(
     val pattern: JrwiPatternImage,
     val color: Color,
     val fadeFrom: Color?,
     val fadeEnd: (Float) -> Float,
+    val fadeEasing: (Float) -> Float,
 ) : ModifierNodeElement<JrwiPatternNode>() {
-    override fun create() = JrwiPatternNode(pattern, color, fadeFrom, fadeEnd)
+    override fun create() = JrwiPatternNode(pattern, color, fadeFrom, fadeEnd, fadeEasing)
 
     override fun update(node: JrwiPatternNode) {
         node.pattern = pattern
         node.color = color
         node.fadeFrom = fadeFrom
         node.fadeEnd = fadeEnd
+        node.fadeEasing = fadeEasing
         node.invalidateDraw()
     }
 }
@@ -132,6 +136,7 @@ private class JrwiPatternNode(
     var color: Color,
     var fadeFrom: Color?,
     var fadeEnd: (Float) -> Float,
+    var fadeEasing: (Float) -> Float,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var coordinates: LayoutCoordinates? = null
 
@@ -198,7 +203,11 @@ private class JrwiPatternNode(
             var y = 0f
             while (y < end) {
                 val next = (y + step).coerceAtMost(end)
-                tiles(y, next, lerp(from, color, ((y + next) / 2 / end).coerceIn(0f, 1f)))
+                tiles(
+                    y,
+                    next,
+                    lerp(from, color, fadeEasing(((y + next) / 2 / end).coerceIn(0f, 1f))),
+                )
                 y = next
             }
         }
