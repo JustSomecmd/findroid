@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -103,6 +104,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,10 +119,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -156,6 +160,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -268,12 +273,18 @@ internal fun JrwiImage(
     contentScale: ContentScale = ContentScale.Crop,
     /** Behind the picture, before it loads and around it when it's fitted. */
     background: Color = JrwiColors.Picture,
+    /** Told the picture's own size once it has loaded. */
+    onLoaded: ((Size) -> Unit)? = null,
 ) {
     AsyncImage(
         model = jrwiUrl(path),
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier.background(background),
+        onSuccess =
+            onLoaded?.let { told ->
+                { state: AsyncImagePainter.State.Success -> told(state.painter.intrinsicSize) }
+            },
     )
 }
 
@@ -1659,7 +1670,18 @@ private fun JrwiShowBand(
                 .background(background)
                 .clickable(onClick = onClick)
     ) {
-        Box(modifier = Modifier.fillMaxHeight().aspectRatio(1f).background(JrwiColors.Picture)) {
+        // The picture in its own shape, as wide as that makes it within limits; square until it
+        // has loaded once, and for the logo
+        val ratio = path?.takeIf { !logo }?.let { showPictureRatios[it] }
+        val pictureWidth by
+            animateDpAsState(
+                ratio?.let { (BAND_HEIGHT * it).coerceIn(BAND_PICTURE_MIN, BAND_PICTURE_MAX) }
+                    ?: BAND_HEIGHT,
+                label = "show picture width",
+            )
+        Box(
+            modifier = Modifier.fillMaxHeight().width(pictureWidth).background(JrwiColors.Picture)
+        ) {
             JrwiImage(
                 path = path,
                 contentScale = if (logo) ContentScale.Fit else ContentScale.Crop,
@@ -1668,6 +1690,14 @@ private fun JrwiShowBand(
                         .then(
                             if (logo) Modifier.padding(MaterialTheme.spacings.small) else Modifier
                         ),
+                onLoaded =
+                    if (logo || path == null) null
+                    else
+                        { size ->
+                            if (size.width > 0f && size.height > 0f && size.width.isFinite()) {
+                                showPictureRatios[path] = size.width / size.height
+                            }
+                        },
             )
         }
         Box(modifier = Modifier.fillMaxHeight().width(4.dp).background(highlight))
@@ -1749,6 +1779,14 @@ internal fun rememberShowColor(path: String?, key: String, colors: JrwiShowColor
 // A show's band's height, and the narrowest one gets before two sit side by side
 private val BAND_HEIGHT = 96.dp
 private val JRWI_BAND_MIN_WIDTH = 360.dp
+
+// The narrowest and widest a show's picture gets in its band (a 2:3 poster is 64, 16:9 is 171)
+private val BAND_PICTURE_MIN = 56.dp
+private val BAND_PICTURE_MAX = 200.dp
+
+// Each show picture's width over its height, by path, once it has loaded, so a band reused while
+// scrolling is the right width at once
+private val showPictureRatios = mutableStateMapOf<String, Float>()
 private const val SHOW_COLOR_SAMPLE = 64
 
 /**
@@ -1869,9 +1907,40 @@ fun JrwiShowScreen(
                     ?: JrwiColors.Header,
                 label = "show header colour",
             )
+        // The whole page in the show's main colour, fading up into its accent behind the
+        // picture, once both are known
+        val pageMain = show?.let { showColors.main(it.id) }
+        val pageAccent = show?.let { showColors.accent(it.id) }
+        val tinted = pageMain != null && pageAccent != null
+        val mainColor by
+            animateColorAsState(pageMain ?: JrwiColors.Background, label = "show page colour")
+        val accentColor by
+            animateColorAsState(pageAccent ?: JrwiColors.Background, label = "show page accent")
+        val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+        val fadeEnd = heroHeight(topInset, screenHeight) * PAGE_FADE_END
+        // The page's colour where the picture ends, which the picture fades into
+        val heroFade = lerp(accentColor, mainColor, 1f / PAGE_FADE_END)
 
         JrwiScaffold(contentWindowInsets = WindowInsets(0)) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+            Box(
+                modifier =
+                    Modifier.padding(innerPadding)
+                        .fillMaxSize()
+                        .then(
+                            if (tinted)
+                                Modifier.drawBehind {
+                                    drawRect(
+                                        Brush.verticalGradient(
+                                            0f to accentColor,
+                                            1f to mainColor,
+                                            startY = 0f,
+                                            endY = fadeEnd.toPx(),
+                                        )
+                                    )
+                                }
+                            else Modifier
+                        )
+            ) {
                 Column(modifier = Modifier.fillMaxSize().nestedScroll(collapse.connection)) {
                     show?.let { shown ->
                         JrwiShowHeader(
@@ -1879,9 +1948,15 @@ fun JrwiShowScreen(
                             collapse = collapse,
                             topInset = topInset,
                             barHeight = barHeight,
-                            // The picture fades into the tabs' colour when they follow it
-                            fadeTo = if (tabs.size > 1) headerColor else JrwiColors.Background,
-                            background = headerColor,
+                            // The picture fades into the page's colour, or the tabs' when they
+                            // follow it
+                            fadeTo =
+                                when {
+                                    tinted -> heroFade
+                                    tabs.size > 1 -> headerColor
+                                    else -> JrwiColors.Background
+                                },
+                            background = if (tinted) Color.Transparent else headerColor,
                         )
                     } ?: Spacer(Modifier.height(barHeight))
                     if (tabs.size > 1) {
@@ -1889,7 +1964,7 @@ fun JrwiShowScreen(
                             tabs = tabs,
                             selected = shownTab,
                             onSelect = { swiper.turnTo(it) },
-                            color = headerColor,
+                            color = if (tinted) Color.Transparent else headerColor,
                         )
                     }
                     when {
@@ -2014,7 +2089,7 @@ private fun JrwiShowHeader(
     // The logo is shown whole, as on the show tiles
     val logo = ownPicture == null
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val heroHeight = (JRWI_HERO_HEIGHT + topInset).coerceAtMost(screenHeight * 0.5f)
+    val heroHeight = heroHeight(topInset, screenHeight)
     Column(
         modifier =
             Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
@@ -2243,6 +2318,13 @@ private fun JrwiShowBarButton(
 // The show page's bar, under the status bar, and its picture's height under that
 private val JRWI_SHOW_BAR_HEIGHT = 64.dp
 private val JRWI_HERO_HEIGHT = 300.dp
+
+// How far down a show's page its accent has faded into its main colour, in hero heights
+private const val PAGE_FADE_END = 1.35f
+
+/** A show page's picture's height: its own plus the status bar's, at most half the screen. */
+private fun heroHeight(topInset: Dp, screenHeight: Dp): Dp =
+    (JRWI_HERO_HEIGHT + topInset).coerceAtMost(screenHeight * 0.5f)
 
 /**
  * A page's name: its tab's, or for one season "Season 2: Empty Graves" and "Just Rolled With It:
