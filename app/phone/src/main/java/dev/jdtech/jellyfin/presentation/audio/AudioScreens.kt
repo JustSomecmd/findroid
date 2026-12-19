@@ -1123,7 +1123,14 @@ private fun PlayerScaffold(
         }
     }
     if (look.jrwi) {
-        JrwiScaffold(topBar = topBar, contentWindowInsets = PLAYER_TOP_INSETS, content = tinted)
+        // The wash goes under the site's pattern, which takes its colours from it
+        JrwiScaffold(
+            topBar = topBar,
+            contentWindowInsets = PLAYER_TOP_INSETS,
+            fadeFrom = lerp(base, tint, ARTWORK_TINT),
+            fadeReach = ARTWORK_REACH,
+            content = content,
+        )
     } else {
         Scaffold(
             topBar = topBar,

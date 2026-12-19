@@ -244,8 +244,10 @@ fun jrwiTopBarColors() =
     )
 
 /**
- * A page on the site's dark navy, with its purple glow at the top. [glow] is how much of the glow
- * shows, read only while drawing, for a page that fades it out.
+ * A page on the site's dark navy, with the site's background pattern (when the archiver has one)
+ * and its purple glow at the top. [glow] is how much of the glow shows, read only while drawing,
+ * for a page that fades it out. With [fadeFrom], the page fades from that colour at the top to the
+ * navy at [fadeReach] of its height, and the pattern takes its colours from it.
  */
 @Composable
 fun JrwiScaffold(
@@ -253,19 +255,40 @@ fun JrwiScaffold(
     topBar: @Composable () -> Unit = {},
     contentWindowInsets: WindowInsets,
     glow: () -> Float = { 1f },
+    fadeFrom: Color? = null,
+    fadeReach: Float = 0f,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val pattern = rememberJrwiPattern()
+    val background = MaterialTheme.colorScheme.background
     Scaffold(
         modifier =
-            modifier.background(MaterialTheme.colorScheme.background).drawBehind {
-                drawGlow(glow())
-            },
+            modifier
+                .background(background)
+                .then(
+                    if (fadeFrom != null)
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                0f to fadeFrom,
+                                fadeReach to background.copy(alpha = 0f),
+                            )
+                        )
+                    else Modifier
+                )
+                .jrwiPattern(
+                    pattern,
+                    background,
+                    fadeFrom = fadeFrom,
+                    fadeEnd = { height -> height * fadeReach },
+                )
+                .drawBehind { drawGlow(glow()) },
         topBar = topBar,
         containerColor = Color.Transparent,
         contentColor = JrwiColors.BodyText,
         contentWindowInsets = contentWindowInsets,
-        content = content,
-    )
+    ) { padding ->
+        CompositionLocalProvider(LocalJrwiPattern provides pattern) { content(padding) }
+    }
 }
 
 /**

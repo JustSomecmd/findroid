@@ -132,6 +132,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -232,6 +233,7 @@ import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
 import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.tube.taUrl
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
+import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.Instant
@@ -295,6 +297,8 @@ internal interface JrwiTaThumbsEntryPoint {
     fun jrwiTaThumbs(): JrwiTaThumbs
 
     fun jrwiShowPictures(): JrwiShowPictures
+
+    fun jrwiSiteLook(): JrwiSiteLook
 }
 
 /**
@@ -946,7 +950,10 @@ private fun JrwiFeedCard(
         modifier =
             Modifier.fillMaxWidth()
                 .clip(JrwiShape)
-                .background(JrwiColors.Card)
+                // See-through over the site's pattern, as the site's posts are
+                .background(
+                    if (LocalJrwiPattern.current != null) Color.Transparent else JrwiColors.Card
+                )
                 .border(1.dp, JrwiColors.Line, JrwiShape)
                 .clickable(onClick = onClick)
     ) {
@@ -1695,6 +1702,8 @@ private fun JrwiShowBand(
             Modifier.fillMaxWidth()
                 .height(BAND_HEIGHT)
                 .background(background)
+                // The site's pattern in the band's own colour, lined up with the next band's
+                .jrwiPattern(LocalJrwiPattern.current, background)
                 .clickable(onClick = onClick)
     ) {
         // The picture in its own shape, as wide as that makes it within limits; square until it
@@ -1945,6 +1954,7 @@ fun JrwiShowScreen(
             animateColorAsState(pageAccent ?: JrwiColors.Background, label = "show page accent")
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         val fadeEnd = heroHeight(topInset, screenHeight) * PAGE_FADE_END
+        val fadeEndPx = with(LocalDensity.current) { fadeEnd.toPx() }
         // The page's colour where the picture ends, which the picture fades into
         val heroFade = lerp(accentColor, mainColor, 1f / PAGE_FADE_END)
 
@@ -1956,15 +1966,22 @@ fun JrwiShowScreen(
                         .then(
                             if (tinted)
                                 Modifier.drawBehind {
-                                    drawRect(
-                                        Brush.verticalGradient(
-                                            0f to accentColor,
-                                            1f to mainColor,
-                                            startY = 0f,
-                                            endY = fadeEnd.toPx(),
+                                        drawRect(
+                                            Brush.verticalGradient(
+                                                0f to accentColor,
+                                                1f to mainColor,
+                                                startY = 0f,
+                                                endY = fadeEnd.toPx(),
+                                            )
                                         )
+                                    }
+                                    // The site's pattern over it, in the page's colours
+                                    .jrwiPattern(
+                                        LocalJrwiPattern.current,
+                                        mainColor,
+                                        fadeFrom = accentColor,
+                                        fadeEnd = { fadeEndPx },
                                     )
-                                }
                             else Modifier
                         )
             ) {

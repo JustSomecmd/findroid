@@ -30,6 +30,7 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
+import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
 import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
@@ -194,6 +195,14 @@ object ApiModule {
         jrwiApi: JrwiApi,
         appPreferences: AppPreferences,
     ): JrwiShowPictures = JrwiShowPictures(application, jrwiApi, appPreferences)
+
+    @Singleton
+    @Provides
+    fun provideJrwiSiteLook(
+        @ApplicationContext application: Context,
+        jrwiApi: JrwiApi,
+        appPreferences: AppPreferences,
+    ): JrwiSiteLook = JrwiSiteLook(application, jrwiApi, appPreferences)
 
     @Singleton
     @Provides
