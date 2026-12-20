@@ -1,6 +1,8 @@
 package dev.jdtech.jellyfin.presentation.film.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,11 +43,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints.Companion.Infinity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import kotlin.math.roundToInt
 
 /**
  * A folding section's heading: [name] with [detail] under it, such as how many downloads there are,
@@ -65,8 +69,14 @@ fun FoldingSectionHeader(
     banner: Any? = null,
     bannerFit: Boolean = false,
     bannerHeight: Dp = 72.dp,
+    modifier: Modifier = Modifier,
 ) {
-    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val turn by
+        animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
+            label = "chevron",
+        )
     val state =
         stringResource(if (expanded) CoreR.string.section_expanded else CoreR.string.section_folded)
     val toggle =
@@ -75,7 +85,7 @@ fun FoldingSectionHeader(
                 if (canExpand) Modifier.clickable(role = Role.Button, onClick = onToggle)
                 else Modifier
             )
-    val top = Modifier.padding(top = if (first) 0.dp else MaterialTheme.spacings.medium)
+    val top = modifier.padding(top = if (first) 0.dp else MaterialTheme.spacings.medium)
     if (banner != null) {
         Box(
             modifier =
@@ -186,54 +196,79 @@ fun downloadsRowSize(width: Dp, padding: Dp, spacing: Dp): Int {
 }
 
 /**
- * The top of a folded section's next card, under the row it shows: [content] drawn at its full
- * height, cut to [PEEK_HEIGHT] and faded out downwards to whatever is behind it, so there's plainly
- * more below. A tap opens the section, rather than the card.
+ * A card in a folding section. [peeked] is for the row under a folded section's first: the card's
+ * top cut to [PEEK_HEIGHT] and faded out downwards to whatever is behind it, so there's plainly
+ * more below, and a tap opens the section rather than the card. When the section opens, the same
+ * card grows to its full height and its fade lifts, rather than a new card taking its place, so its
+ * picture stays as it is.
  */
 @Composable
-fun FoldingPeek(
+fun FoldingCard(
+    peeked: Boolean,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val shown by
+        animateFloatAsState(
+            targetValue = if (peeked) 0f else 1f,
+            animationSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
+            label = "fold_card",
+        )
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(PEEK_HEIGHT)
+                .layout { measurable, constraints ->
+                    // Measured at its full height, and only as much of it shown as it's open
+                    val placeable =
+                        measurable.measure(constraints.copy(minHeight = 0, maxHeight = Infinity))
+                    val peek = PEEK_HEIGHT.roundToPx().coerceAtMost(placeable.height)
+                    val height = (peek + (placeable.height - peek) * shown).roundToInt()
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }
                 .clipToBounds()
                 // Faded by its own alpha, so the page's background (and the JRWI pattern) shows
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .graphicsLayer(
+                    compositingStrategy =
+                        if (shown < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                )
                 .drawWithContent {
                     drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.55f),
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    if (shown < 1f) {
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.55f + 0.45f * shown),
+                                1f to Color.Black.copy(alpha = shown),
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                 }
     ) {
-        Box(
-            modifier =
-                Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true)
-        ) {
-            content()
-        }
+        content()
         // Over the card, so a tap opens the section
-        Box(
-            modifier =
-                Modifier.matchParentSize()
-                    .clickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClick = onOpen,
-                    )
-                    .clearAndSetSemantics {}
-        )
+        if (peeked) {
+            Box(
+                modifier =
+                    Modifier.matchParentSize()
+                        .clickable(interactionSource = null, indication = null, onClick = onOpen)
+                        .clearAndSetSemantics {}
+            )
+        }
     }
 }
+
+/** How long a folding section takes to open or close. */
+const val FOLD_MILLIS = 450
+
+/** How a folding section's items fade in and out and move as it opens or closes. */
+fun LazyGridItemScope.foldingItem(): Modifier =
+    Modifier.animateItem(
+        fadeInSpec = tween(FOLD_MILLIS, delayMillis = FOLD_MILLIS / 4),
+        placementSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
+        fadeOutSpec = tween(FOLD_MILLIS / 2),
+    )
 
 /** "3 more", under a folded section's peeking cards, opening it. */
 @Composable

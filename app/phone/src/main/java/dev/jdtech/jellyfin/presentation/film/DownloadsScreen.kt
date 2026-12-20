@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
@@ -68,12 +68,13 @@ import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.CollectionGrid
 import dev.jdtech.jellyfin.presentation.film.components.Direction
+import dev.jdtech.jellyfin.presentation.film.components.FoldingCard
 import dev.jdtech.jellyfin.presentation.film.components.FoldingMore
-import dev.jdtech.jellyfin.presentation.film.components.FoldingPeek
 import dev.jdtech.jellyfin.presentation.film.components.FoldingSectionHeader
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
 import dev.jdtech.jellyfin.presentation.film.components.downloadsRowSize
+import dev.jdtech.jellyfin.presentation.film.components.foldingItem
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadCard
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsSection
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
@@ -371,6 +372,7 @@ private fun DownloadsScreenLayout(
                                 contentType = "fold_header",
                             ) {
                                 FoldingSectionHeader(
+                                    modifier = foldingItem(),
                                     name = show.name,
                                     detail =
                                         downloadsDetail(
@@ -397,8 +399,10 @@ private fun DownloadsScreenLayout(
                                             kept.show.banner == null,
                                 )
                             }
+                            // Folded with more, the next row's cards show only their tops, fading
+                            // out, then how many more there are. Opening it grows those same cards
                             jrwiDownloadCards(
-                                cards = if (open) show.cards else show.cards.take(rowSize),
+                                cards = if (open) show.cards else show.cards.take(rowSize * 2),
                                 onVideoClick = { item ->
                                     val fromTa = jrwiFromTa[item.id.toString()]
                                     if (fromTa != null) onJrwiItemClick(fromTa.itemId)
@@ -406,22 +410,17 @@ private fun DownloadsScreenLayout(
                                 },
                                 onAudioClick = onJrwiItemClick,
                                 onAudioRemove = onJrwiRemove,
+                                peekFrom = if (open) Int.MAX_VALUE else rowSize,
+                                onOpen = { toggle(key) },
                             )
-                            // Folded with more: the top of the next row, fading out, and how many
                             if (!open && show.cards.size > rowSize) {
-                                jrwiDownloadCards(
-                                    cards = show.cards.drop(rowSize).take(rowSize),
-                                    onVideoClick = {},
-                                    onAudioClick = {},
-                                    onAudioRemove = {},
-                                    peek = { toggle(key) },
-                                )
                                 item(
                                     key = "more:$key",
                                     span = { GridItemSpan(maxLineSpan) },
                                     contentType = "fold_more",
                                 ) {
                                     FoldingMore(
+                                        modifier = foldingItem(),
                                         hidden = show.cards.size - rowSize,
                                         onOpen = { toggle(key) },
                                         gap = spacing,
@@ -448,6 +447,7 @@ private fun DownloadsScreenLayout(
                                 contentType = "fold_header",
                             ) {
                                 FoldingSectionHeader(
+                                    modifier = foldingItem(),
                                     name = section.name.asString(),
                                     detail =
                                         downloadsDetail(
@@ -468,41 +468,35 @@ private fun DownloadsScreenLayout(
                                             },
                                 )
                             }
-                            items(
-                                items = if (open) section.items else section.items.take(rowSize),
-                                key = { it.id },
-                            ) { item ->
-                                ItemCard(
-                                    item = item,
-                                    direction =
-                                        if (item is FindroidEpisode) Direction.HORIZONTAL
-                                        else Direction.VERTICAL,
-                                    onClick = { onAction(CollectionAction.OnItemClick(item)) },
-                                    modifier = Modifier.animateItem(),
-                                )
-                            }
-                            // Folded with more: the top of the next row, fading out, and how many
-                            if (!open && section.items.size > rowSize) {
-                                items(
-                                    items = section.items.drop(rowSize).take(rowSize),
-                                    key = { "peek:" + it.id },
-                                ) { item ->
-                                    FoldingPeek(onOpen = { toggle(key) }) {
-                                        ItemCard(
-                                            item = item,
-                                            direction =
-                                                if (item is FindroidEpisode) Direction.HORIZONTAL
-                                                else Direction.VERTICAL,
-                                            onClick = {},
-                                        )
-                                    }
+                            // Folded with more, the next row's cards show only their tops, fading
+                            // out, then how many more there are. Opening it grows those same cards
+                            itemsIndexed(
+                                items =
+                                    if (open) section.items else section.items.take(rowSize * 2),
+                                key = { _, item -> item.id },
+                            ) { itemIndex, item ->
+                                FoldingCard(
+                                    peeked = !open && itemIndex >= rowSize,
+                                    onOpen = { toggle(key) },
+                                    modifier = foldingItem(),
+                                ) {
+                                    ItemCard(
+                                        item = item,
+                                        direction =
+                                            if (item is FindroidEpisode) Direction.HORIZONTAL
+                                            else Direction.VERTICAL,
+                                        onClick = { onAction(CollectionAction.OnItemClick(item)) },
+                                    )
                                 }
+                            }
+                            if (!open && section.items.size > rowSize) {
                                 item(
                                     key = "more:$key",
                                     span = { GridItemSpan(maxLineSpan) },
                                     contentType = "fold_more",
                                 ) {
                                     FoldingMore(
+                                        modifier = foldingItem(),
                                         hidden = section.items.size - rowSize,
                                         onOpen = { toggle(key) },
                                         gap = spacing,

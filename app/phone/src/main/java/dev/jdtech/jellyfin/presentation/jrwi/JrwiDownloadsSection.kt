@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -55,9 +55,10 @@ import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.film.components.BaseBadge
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadedBadge
-import dev.jdtech.jellyfin.presentation.film.components.FoldingPeek
+import dev.jdtech.jellyfin.presentation.film.components.FoldingCard
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
 import dev.jdtech.jellyfin.presentation.film.components.PlayedBadge
+import dev.jdtech.jellyfin.presentation.film.components.foldingItem
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.utils.LocalEpisodeTitleFirst
@@ -334,29 +335,22 @@ private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =
 
 private const val TICKS_PER_SECOND = 10_000_000.0
 
-/** A show's downloads as cards, in a grid: its videos as Jellyfin's cards, its audio as theirs. */
+/**
+ * A show's downloads as cards, in a grid: its videos as Jellyfin's cards, its audio as theirs. The
+ * cards from [peekFrom] on are a folded show's next row, only their tops showing, opening the show
+ * with [onOpen].
+ */
 fun LazyGridScope.jrwiDownloadCards(
     cards: List<JrwiDownloadCard>,
     onVideoClick: (FindroidItem) -> Unit,
     onAudioClick: (postId: Long) -> Unit,
     onAudioRemove: (itemId: Long) -> Unit,
-    peek: (() -> Unit)? = null,
+    peekFrom: Int = Int.MAX_VALUE,
+    onOpen: () -> Unit = {},
 ) {
-    // With [peek], the cards are a folded show's next row, only their tops showing, opening the
-    // show
-    items(cards, key = { if (peek != null) "peek:" + it.key else it.key }) { card ->
-        if (peek != null) {
-            FoldingPeek(onOpen = peek) {
-                JrwiDownloadCardContent(card, onVideoClick, onAudioClick, onAudioRemove, Modifier)
-            }
-        } else {
-            JrwiDownloadCardContent(
-                card,
-                onVideoClick,
-                onAudioClick,
-                onAudioRemove,
-                Modifier.animateItem(),
-            )
+    itemsIndexed(cards, key = { _, card -> card.key }) { index, card ->
+        FoldingCard(peeked = index >= peekFrom, onOpen = onOpen, modifier = foldingItem()) {
+            JrwiDownloadCardContent(card, onVideoClick, onAudioClick, onAudioRemove, Modifier)
         }
     }
 }
