@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -418,7 +420,13 @@ private fun TaVideoContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = MaterialTheme.spacings.large),
+        // Clear of the system's navigation buttons at the end
+        contentPadding =
+            PaddingValues(
+                bottom =
+                    MaterialTheme.spacings.large +
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
     ) {
         if (wide) {
             item(key = "header") {
@@ -638,7 +646,10 @@ private fun TaVideoServerSide(
             PaddingValues(
                 start = MaterialTheme.spacings.medium,
                 end = MaterialTheme.spacings.medium,
-                bottom = MaterialTheme.spacings.large,
+                // Clear of the system's navigation buttons at the end
+                bottom =
+                    MaterialTheme.spacings.large +
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
     ) {
         if (offline) {
