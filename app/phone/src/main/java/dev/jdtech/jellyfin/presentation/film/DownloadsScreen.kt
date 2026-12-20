@@ -424,6 +424,7 @@ private fun DownloadsScreenLayout(
                                     FoldingMore(
                                         hidden = show.cards.size - rowSize,
                                         onOpen = { toggle(key) },
+                                        gap = spacing,
                                     )
                                 }
                             }
@@ -504,6 +505,7 @@ private fun DownloadsScreenLayout(
                                     FoldingMore(
                                         hidden = section.items.size - rowSize,
                                         onOpen = { toggle(key) },
+                                        gap = spacing,
                                     )
                                 }
                             }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -32,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -237,7 +237,13 @@ fun FoldingPeek(
 
 /** "3 more", under a folded section's peeking cards, opening it. */
 @Composable
-fun FoldingMore(hidden: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun FoldingMore(
+    hidden: Int,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    // The grid's gap above it, taken back too
+    gap: Dp = 0.dp,
+) {
     val text = pluralStringResource(CoreR.plurals.section_more, hidden, hidden)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -245,8 +251,14 @@ fun FoldingMore(hidden: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) 
         modifier =
             modifier
                 .fillMaxWidth()
-                // Up over the fade, so it reads as part of the peek
-                .offset(y = -PEEK_HEIGHT / 2)
+                // Up over the bottom of the fade, so it reads as part of the peek, and taking no
+                // room of its own, so the next group follows as close as after any row
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, 0) {
+                        placeable.place(0, -placeable.height - gap.roundToPx())
+                    }
+                }
                 .height(32.dp)
                 .clickable(role = Role.Button, onClick = onOpen),
     ) {
