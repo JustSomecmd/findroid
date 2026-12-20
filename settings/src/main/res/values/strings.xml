@@ -232,5 +232,5 @@
     <string name="discard_changes_dialog_text">You have unsaved changes.</string>
     <string name="bottom_bar">Bottom bar</string>
     <string name="bar_gestures_swapped">Swap double tap and hold</string>
-    <string name="bar_gestures_swapped_summary">Double tap a tab to turn it to its server side, and hold it to open its match in the other mode</string>
+    <string name="bar_gestures_swapped_summary">Double tap a tab to turn it to its other side (server or phone), and hold it to open its match in the other mode. A single tap on the open tab then only opens it</string>
 </resources>

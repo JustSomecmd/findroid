@@ -543,15 +543,16 @@ private fun MainNavigation(
     val barScope = rememberCoroutineScope()
     val pendingSide = remember { mutableStateOf<Job?>(null) }
     val haptics = LocalHapticFeedback.current
-    // The bar's two gestures on a tab: to its match in the other mode, and to its other side
-    val otherMode: (NavKey) -> Unit = { route ->
+    // The bar's two gestures on a tab: to its match in the other mode, and to its other side. A
+    // hold buzzes when it's taken; a double tap doesn't
+    val otherMode: (NavKey, Boolean) -> Unit = { route, held ->
         if (jrwiShown) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (held) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             switchModeFrom(!jrwiMode, route)
         }
     }
-    val otherSide: (NavKey) -> Unit = { route ->
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    val otherSide: (NavKey, Boolean) -> Unit = { route, held ->
+        if (held) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         mainPagerTurns.turnTo?.invoke(route)
         navigator.navigate(route)
         tabSides.show(route, server = null)
@@ -580,12 +581,15 @@ private fun MainNavigation(
                         if (doubleTap) {
                             // A double tap goes to the tab's match in the other mode, or with the
                             // gestures swapped turns it to its other side
-                            if (barGesturesSwapped) otherSide(item.route) else otherMode(item.route)
+                            if (barGesturesSwapped) otherSide(item.route, false)
+                            else otherMode(item.route, false)
                         } else {
                             // A tap on the open tab, once it's at rest, turns it to its other side
-                            // once no second tap follows
+                            // once no second tap follows; not with the gestures swapped, as a
+                            // double tap does that then
                             if (
-                                item.route == topLevelRoute &&
+                                !barGesturesSwapped &&
+                                    item.route == topLevelRoute &&
                                     atTabRoot &&
                                     swipeTarget.value == null
                             ) {
@@ -613,8 +617,8 @@ private fun MainNavigation(
                                     modifier =
                                         Modifier.onHold {
                                             pendingSide.value?.cancel()
-                                            if (barGesturesSwapped) otherMode(item.route)
-                                            else otherSide(item.route)
+                                            if (barGesturesSwapped) otherMode(item.route, true)
+                                            else otherSide(item.route, true)
                                         },
                                 )
                             }
