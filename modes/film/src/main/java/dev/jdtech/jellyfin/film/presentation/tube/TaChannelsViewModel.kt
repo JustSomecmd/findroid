@@ -124,6 +124,23 @@ constructor(
     /** The videos whose page was opened, for which of a channel's recent videos are unseen. */
     val seen = seenVideos.seen
 
+    /**
+     * Each channel's unseen count from the coordinator, or null without it, when [seen] counts each
+     * channel's [TaChannelActivity.recent] instead.
+     */
+    val unseenCounts = seenVideos.unseenCounts
+
+    // Whether the coordinator gives the unseen counts, asked once (and again on a refresh)
+    private var countsJob: Deferred<Boolean>? = null
+
+    private fun countsAsync(): Deferred<Boolean> =
+        countsJob ?: viewModelScope.async { seenVideos.refreshCounts() }.also { countsJob = it }
+
+    init {
+        // Other devices' opened videos and new downloads, while Channels is open
+        viewModelScope.launch { seenVideos.changes.collect {} }
+    }
+
     // Those being looked up, and a limit on how many at once, as each takes two requests
     private val activityLoading = mutableSetOf<String>()
     private val activityLimit = Semaphore(ACTIVITY_AT_ONCE)
@@ -269,6 +286,8 @@ constructor(
                             // Its videos downloaded since seen videos were first kept, newest
                             // first, a page at a time, and the newest one's date
                             val recent = async {
+                                // The coordinator counts them itself: only the newest is read
+                                val counted = countsAsync().await()
                                 val ids = mutableListOf<String>()
                                 var newest: Long? = null
                                 var page = 1
@@ -287,8 +306,12 @@ constructor(
                                         videos.data.takeWhile {
                                             (it.dateDownloaded ?: 0L) > seenVideos.since
                                         }
-                                    ids += fresh.map { it.youtubeId }
-                                    if (fresh.size < videos.data.size || !videos.hasMore) break
+                                    if (!counted) ids += fresh.map { it.youtubeId }
+                                    if (
+                                        counted || fresh.size < videos.data.size || !videos.hasMore
+                                    ) {
+                                        break
+                                    }
                                     page++
                                 }
                                 ids to newest
@@ -326,6 +349,7 @@ constructor(
     fun refresh() {
         _activity.value = emptyMap()
         sizesJob = null
+        countsJob = null
         _channelSizes.value = null
         _subscribed.value = TaListState()
         _all.value = TaListState()

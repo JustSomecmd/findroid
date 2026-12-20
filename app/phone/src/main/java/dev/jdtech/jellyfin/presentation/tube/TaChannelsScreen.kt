@@ -303,6 +303,7 @@ private fun TaChannelsPage(
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val seen by viewModel.seen.collectAsStateWithLifecycle()
+    val unseenCounts by viewModel.unseenCounts.collectAsStateWithLifecycle()
     val playlistSort by viewModel.playlistSort.collectAsStateWithLifecycle()
     val customApart by viewModel.customApart.collectAsStateWithLifecycle()
     val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
@@ -450,6 +451,7 @@ private fun TaChannelsPage(
                             channel = channel,
                             activity = activity[channel.id],
                             seen = seen,
+                            unseenCount = unseenCounts?.let { it[channel.id] ?: 0 },
                             metricSizes = metricSizes,
                             nowMillis = now,
                             onClick = { onChannelClick(channel.id) },
@@ -695,6 +697,8 @@ private fun TaChannelRow(
     channel: TaChannel,
     activity: TaChannelActivity?,
     seen: Set<String>,
+    // From the coordinator, or null to count [activity]'s recent videos against [seen]
+    unseenCount: Int?,
     metricSizes: Boolean,
     nowMillis: Long,
     onClick: () -> Unit,
@@ -753,7 +757,7 @@ private fun TaChannelRow(
             }
         }
         // Its videos whose page hasn't been opened
-        val unseen = activity?.recent?.count { it !in seen } ?: 0
+        val unseen = unseenCount ?: activity?.recent?.count { it !in seen } ?: 0
         if (unseen > 0) {
             val description = stringResource(CoreR.string.ta_channel_new_videos, unseen)
             Surface(

@@ -350,8 +350,11 @@ object ApiModule {
 
     @Singleton
     @Provides
-    fun provideTaSeenVideos(@ApplicationContext application: Context): TaSeenVideos =
-        TaSeenVideos(application)
+    fun provideTaSeenVideos(
+        @ApplicationContext application: Context,
+        coordinatorApi: CoordinatorApi,
+        streams: ServerStreams,
+    ): TaSeenVideos = TaSeenVideos(application, coordinatorApi, streams)
 
     @Singleton
     @Provides
