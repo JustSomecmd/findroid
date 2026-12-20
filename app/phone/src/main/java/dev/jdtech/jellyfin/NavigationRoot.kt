@@ -168,6 +168,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaRemovedScreen
 import dev.jdtech.jellyfin.presentation.tube.TaSearchScreen
 import dev.jdtech.jellyfin.presentation.tube.TaSettingsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaVideoScreen
+import dev.jdtech.jellyfin.presentation.tube.WatchHistoryScreen
 import dev.jdtech.jellyfin.presentation.tube.onServerSide
 import dev.jdtech.jellyfin.presentation.tube.rememberSidePagerState
 import dev.jdtech.jellyfin.presentation.tube.requestOwnSide
@@ -1115,6 +1116,8 @@ private fun TaMainPager(
                                         dropUnlessResumed { navigator.navigate(TaSettingsRoute) },
                                     onRemovedVideosClick =
                                         dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
+                                    onHistoryClick =
+                                        dropUnlessResumed { navigator.navigate(WatchHistoryRoute) },
                                     sides = homeSides,
                                 )
                             TaChannelsRoute ->
@@ -1675,6 +1678,7 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
             onManageServers = dropUnlessResumed { navigator.navigate(ServersRoute) },
             onTubeArchivistSettings = dropUnlessResumed { navigator.navigate(TaSettingsRoute) },
             onRemovedVideosClick = dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
+            onHistoryClick = dropUnlessResumed { navigator.navigate(WatchHistoryRoute) },
         )
     }
     entry<TaChannelsRoute>(metadata = MAIN_PAGE_ENTRY) {
@@ -1697,6 +1701,14 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
     }
     entry<TaSettingsRoute> {
         TaSettingsScreen(navigateBack = dropUnlessResumed { navigator.goBack() })
+    }
+    entry<WatchHistoryRoute> {
+        WatchHistoryScreen(
+            onVideoClick = resumedAction<String> { openVideo(it) },
+            onJrwiClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
+            onJellyfinClick = resumedAction<FindroidItem> { navigateToItem(navigator, it) },
+            navigateBack = dropUnlessResumed { navigator.goBack() },
+        )
     }
     entry<TaRemovedRoute> {
         TaRemovedScreen(

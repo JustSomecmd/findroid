@@ -897,4 +897,14 @@
     <string name="ta_removed_channel">Videos removed from YouTube</string>
     <string name="ta_removed_title">Removed from YouTube</string>
     <string name="ta_removed_text">%1$s · %2$s</string>
+    <string name="watch_history">Watch history</string>
+    <string name="watch_history_none">Nothing was watched on this day.</string>
+    <string name="watch_history_unavailable">Watch history needs a media coordinator (0.15.0 or newer), set up in Settings.</string>
+    <string name="watch_history_jrwi">JRWI</string>
+    <string name="watch_history_jellyfin">Jellyfin</string>
+    <string name="watch_history_ta">TubeArchivist</string>
+    <string name="watch_history_first_played">First played %1$s</string>
+    <string name="watch_history_short">History</string>
+    <string name="watch_history_today">Today</string>
+    <string name="watch_history_yesterday">Yesterday</string>
 </resources>

@@ -112,6 +112,7 @@ fun TaHomeScreen(
     onTubeArchivistSettings: () -> Unit,
     /** Opens every video gone from YouTube, from the stats' Video types. */
     onRemovedVideosClick: () -> Unit,
+    onHistoryClick: () -> Unit = {},
     /**
      * The server's stats and Home, in that order, when the main pager needs to turn them. The stats
      * are to the left, out of the way of a swipe to Channels.
@@ -289,6 +290,7 @@ fun TaHomeScreen(
                                     watchLaterUnwatched = watchLaterUnwatched,
                                     onWatchLater = { viewModel.openWatchLater() },
                                     onPlaylists = onPlaylistsClick,
+                                    onHistory = onHistoryClick.takeIf { viewModel.historyShown },
                                     modifier =
                                         Modifier.padding(bottom = MaterialTheme.spacings.small),
                                 )
@@ -502,6 +504,7 @@ private fun TaHomeShortcuts(
     watchLaterUnwatched: Int?,
     onWatchLater: () -> Unit,
     onPlaylists: () -> Unit,
+    onHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val count = watchLaterUnwatched?.takeIf { it > 0 }
@@ -548,6 +551,23 @@ private fun TaHomeShortcuts(
             },
             modifier = Modifier.weight(1f),
         )
+        // What was watched each day, with a coordinator
+        if (onHistory != null) {
+            TaShortcut(
+                label = stringResource(CoreR.string.watch_history_short),
+                description = stringResource(CoreR.string.watch_history),
+                onClick = onHistory,
+                icon = {
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_history),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

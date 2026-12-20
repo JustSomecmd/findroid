@@ -80,6 +80,8 @@ data class CollectionRoute(val collectionId: String, val collectionName: String)
 /** Every video gone from YouTube, from Video types on Home's server side. */
 @Serializable data object TaRemovedRoute : NavKey
 
+@Serializable data object WatchHistoryRoute : NavKey
+
 // The JRWI archiver: its mode's Home, Shows and Downloads tabs, and its pages
 @Serializable data object JrwiRoute : NavKey
 

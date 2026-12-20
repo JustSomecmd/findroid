@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.lists.CoordinatorLists
@@ -51,7 +52,11 @@ constructor(
     private val playlistCache: TaPlaylistCache,
     private val progressSync: CoordinatorProgressSync,
     private val lists: CoordinatorLists,
+    coordinatorApi: CoordinatorApi,
 ) : ViewModel() {
+    /** Whether Home offers the watch history, which the coordinator keeps. */
+    val historyShown = coordinatorApi.isConfigured
+
     private val _servers = MutableStateFlow(TaServersInfo())
     /** The Jellyfin and TubeArchivist servers the app is connected to. */
     val servers = _servers.asStateFlow()
