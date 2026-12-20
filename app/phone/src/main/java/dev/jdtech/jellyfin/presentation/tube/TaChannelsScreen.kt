@@ -39,10 +39,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -60,7 +61,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -141,24 +141,34 @@ fun TaChannelsScreen(
                                 ),
                     )
                 }
-                // The bar's grey with a touch of the accent, to set the tabs apart from the bar
-                // in a way that follows the chosen accent color
-                PrimaryTabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    containerColor =
-                        lerp(
-                            MaterialTheme.colorScheme.surfaceContainer,
-                            MaterialTheme.colorScheme.primary,
-                            0.1f,
-                        ),
+                // The three lists as one segmented switch on the page, under the header
+                SingleChoiceSegmentedButtonRow(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .padding(
+                                start = MaterialTheme.spacings.medium,
+                                end = MaterialTheme.spacings.medium,
+                                top = MaterialTheme.spacings.medium,
+                            )
                 ) {
                     TaChannelsTab.entries.forEach { entry ->
-                        Tab(
+                        SegmentedButton(
                             selected = pagerState.currentPage == entry.ordinal,
                             onClick = {
                                 scope.launch { pagerState.animateScrollToPage(entry.ordinal) }
                             },
-                            text = {
+                            shape =
+                                SegmentedButtonDefaults.itemShape(
+                                    index = entry.ordinal,
+                                    count = TaChannelsTab.entries.size,
+                                ),
+                            colors =
+                                SegmentedButtonDefaults.colors(
+                                    activeContainerColor = MaterialTheme.colorScheme.primary,
+                                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            icon = {},
+                            label = {
                                 Text(
                                     stringResource(
                                         when (entry) {
@@ -166,7 +176,8 @@ fun TaChannelsScreen(
                                             TaChannelsTab.ALL -> CoreR.string.ta_all_channels
                                             TaChannelsTab.PLAYLISTS -> CoreR.string.ta_playlists
                                         }
-                                    )
+                                    ),
+                                    maxLines = 1,
                                 )
                             },
                         )
