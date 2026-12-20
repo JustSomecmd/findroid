@@ -36,8 +36,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -500,24 +501,13 @@ private fun TaChannelSortBar(count: Int?, sort: TaChannelSort, onSort: (TaChanne
         if (count != null) {
             Text(
                 text = pluralStringResource(CoreR.plurals.ta_channel_count, count, count),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.weight(1f))
         Box {
-            OutlinedButton(
-                onClick = { open = true },
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_arrow_down_up),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(sortLabel(sort))
-            }
+            TaSortChip(label = sortLabel(sort), onClick = { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 TaChannelSort.entries.forEach { option ->
                     DropdownMenuItem(
@@ -536,6 +526,35 @@ private fun TaChannelSortBar(count: Int?, sort: TaChannelSort, onSort: (TaChanne
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The small button that opens a list's order: the arrows and the order's name in a 32 dp pill,
+ * which takes no more height than it shows.
+ */
+@Composable
+private fun TaSortChip(label: String, onClick: () -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.height(32.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_arrow_down_up),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -614,24 +633,13 @@ private fun TaPlaylistSortBar(
         if (count != null) {
             Text(
                 text = pluralStringResource(CoreR.plurals.ta_playlist_count, count, count),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.weight(1f))
         Box {
-            OutlinedButton(
-                onClick = { open = true },
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_arrow_down_up),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(playlistSortLabel(sort))
-            }
+            TaSortChip(label = playlistSortLabel(sort), onClick = { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 TaPlaylistSort.entries.forEach { option ->
                     DropdownMenuItem(
