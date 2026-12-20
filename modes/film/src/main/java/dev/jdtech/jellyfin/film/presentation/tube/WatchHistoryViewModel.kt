@@ -115,7 +115,12 @@ constructor(
                     _state.update { it.copy(loading = false, unavailable = true) }
                     return@launch
                 }
-                val history = coordinatorApi.getHistory(date)
+                // With TubeArchivist's videos where the coordinator can give them (v0.14)
+                val history =
+                    coordinatorApi.getHistory(
+                        date,
+                        video = coordinatorApi.has(CoordinatorFeature.VIDEO_OBJECTS),
+                    )
                 val entries = coroutineScope {
                     history.items.map { async { entry(it) } }.awaitAll()
                 }
@@ -161,6 +166,8 @@ constructor(
             }
             else -> {
                 val id = item.youtubeId.orEmpty()
+                // The coordinator's copy when it gave one, else asked of TubeArchivist
+                item.video?.let { taVideos[id] = Optional(it) }
                 val found = taVideos.getOrPut(id) { Optional(lookUp { taApi.getVideo(id) }) }.value
                 WatchHistoryEntry.Ta(id, found, first, last, item.device)
             }

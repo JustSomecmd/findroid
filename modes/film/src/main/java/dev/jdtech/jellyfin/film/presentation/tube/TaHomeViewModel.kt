@@ -403,11 +403,18 @@ constructor(
                 val videos: List<TaVideo>
                 val recent: List<String>
                 if (coordinatorOrder != null) {
-                    recent = coordinatorOrder
+                    recent = coordinatorOrder.map { (id, _) -> id }
+                    // The coordinator gives TubeArchivist's video where it could ask for it; only
+                    // the others are asked here
                     videos = coroutineScope {
                         coordinatorOrder
                             .take(MAX_CONTINUE_LOOKUPS)
-                            .map { id -> async { continueVideo(id) } }
+                            .map { (id, given) ->
+                                async {
+                                    if (given != null) given.takeIf { it.player?.watched != true }
+                                    else continueVideo(id)
+                                }
+                            }
                             .awaitAll()
                             .filterNotNull()
                     }

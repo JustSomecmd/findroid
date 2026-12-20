@@ -247,10 +247,10 @@ constructor(
      * TubeArchivist on its own.
      */
     val channelSizes = _channelSizes.asStateFlow()
-    private var sizesJob: Deferred<Map<String, Long>?>? = null
+    private var sizesJob: Deferred<Map<String, CoordinatorChannelSize>?>? = null
 
-    // The coordinator's sizes by channel, asked once (and again after a refresh), or null without
-    private fun sizesAsync(): Deferred<Map<String, Long>?> =
+    // The coordinator's list by channel, asked once (and again after a refresh), or null without
+    private fun sizesAsync(): Deferred<Map<String, CoordinatorChannelSize>?> =
         sizesJob
             ?: viewModelScope
                 .async {
@@ -265,7 +265,7 @@ constructor(
                         // Not read whole yet: each channel is asked of TubeArchivist instead
                         if (sizes.indexed == null) return@async null
                         _channelSizes.value = sizes.channels
-                        sizes.channels.associate { it.channelId to it.mediaSize }
+                        sizes.channels.associateBy { it.channelId }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -296,6 +296,12 @@ constructor(
                             val recent = async {
                                 // The coordinator counts them itself: only the newest is read
                                 val counted = countsAsync().await()
+                                // And its list of every channel has each one's newest download
+                                // (v0.14): then nothing is asked of TubeArchivist at all
+                                val sizes = sizesAsync().await()
+                                if (counted && sizes != null && sizes.newestKnown()) {
+                                    return@async emptyList<String>() to sizes[id]?.newestDownload
+                                }
                                 val ids = mutableListOf<String>()
                                 var newest: Long? = null
                                 var page = 1
@@ -328,8 +334,9 @@ constructor(
                             // list of every channel, else asked of TubeArchivist
                             val size = async {
                                 try {
-                                    sizesAsync().await()?.let { sizes -> sizes[id] ?: 0L }
-                                        ?: taApi.getChannelTotals(id).mediaSize
+                                    sizesAsync().await()?.let { sizes ->
+                                        sizes[id]?.mediaSize ?: 0L
+                                    } ?: taApi.getChannelTotals(id).mediaSize
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -408,6 +415,12 @@ object TaMessages {
 
 // How many channels' videos are looked up at once
 private const val ACTIVITY_AT_ONCE = 4
+
+// Whether the coordinator's list says when each channel's newest video was downloaded (contract
+// v0.14); an older coordinator's has none at all
+private fun Map<String, CoordinatorChannelSize>.newestKnown(): Boolean = values.any {
+    it.newestDownload != null
+}
 
 // How many pages of a channel's newest videos are read for its unseen ones, at most
 private const val RECENT_PAGES = 5

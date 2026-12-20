@@ -324,12 +324,9 @@ private fun TaChannelsPage(
     val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
     val channelSizes by viewModel.channelSizes.collectAsStateWithLifecycle()
     // By size, every channel's size comes from the coordinator in one request when it has them
-    // By subscribers too: the same list has every channel's count
-    LaunchedEffect(sort) {
-        if (sort == TaChannelSort.SIZE || sort == TaChannelSort.SUBSCRIBERS) {
-            viewModel.loadChannelSizes()
-        }
-    }
+    // By subscribers and newest download too: the same list has every channel's count, and (since
+    // the coordinator's contract v0.14) its newest download
+    LaunchedEffect(sort) { if (sort != TaChannelSort.NAME) viewModel.loadChannelSizes() }
     val sizedChannels =
         remember(channelSizes, tab, sort) {
             channelSizes
@@ -339,6 +336,11 @@ private fun TaChannelsPage(
                         // Most first, those without a count last
                         TaChannelSort.SUBSCRIBERS ->
                             list.sortedByDescending { it.subscribers ?: it.channel?.subs ?: -1L }
+                        // Newest first, from a coordinator that says so; else looked up per row
+                        TaChannelSort.NEWEST ->
+                            list
+                                .takeIf { sizes -> sizes.any { it.newestDownload != null } }
+                                ?.sortedByDescending { it.newestDownload ?: Long.MIN_VALUE }
                         else -> null
                     }
                 }

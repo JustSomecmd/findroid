@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.progress
 
+import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgress
@@ -122,20 +123,26 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
     }
 
     /**
-     * TubeArchivist's videos started and not finished, last played first, as the coordinator keeps
-     * them across every device: their YouTube IDs. Null unless it writes progress, as until then it
-     * only knows the saves made since the apps' phase 3, and Jellyfin's order stays.
+     * The coordinator's Continue watching, last played first, while it writes progress (phase 3),
+     * or null for TubeArchivist's own list: each video's ID, with TubeArchivist's video when the
+     * coordinator gives it (`video_objects`, contract v0.14), so only the others are asked of
+     * TubeArchivist.
      */
-    suspend fun continueOrder(): List<String>? {
+    suspend fun continueOrder(): List<Pair<String, TaVideo?>>? {
         if (!coordinatorApi.isConfigured || !coordinatorApi.writesProgress()) return null
         return try {
-            coordinatorApi.getContinue(limit = CONTINUE_MAX).mapNotNull { it.youtubeId }
+            val withVideos = coordinatorApi.has(CoordinatorFeature.VIDEO_OBJECTS)
+            coordinatorApi.getContinue(limit = CONTINUE_MAX, video = withVideos).mapNotNull {
+                entry ->
+                entry.youtubeId?.let { it to entry.video }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Timber.w(e, "Could not get Continue watching from the coordinator")
             null
         }
+    }
     }
 
     /**
