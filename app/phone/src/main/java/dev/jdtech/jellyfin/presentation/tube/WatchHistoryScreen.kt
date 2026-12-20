@@ -275,13 +275,14 @@ private fun WatchHistoryDays(shown: String?, kept: List<String>, onPick: (String
         if (selected !in quick) {
             FilterChip(selected = true, onClick = {}, label = { Text(dayLabel(selected, today)) })
         }
+        // Only the calendar's icon, so the four fit across a phone
         AssistChip(
             onClick = { picking = true },
-            label = { Text(stringResource(CoreR.string.watch_history_pick_day)) },
-            leadingIcon = {
+            label = {
                 Icon(
                     painter = painterResource(CoreR.drawable.ic_calendar),
-                    contentDescription = null,
+                    contentDescription = stringResource(CoreR.string.watch_history_pick_day),
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(AssistChipDefaults.IconSize),
                 )
             },

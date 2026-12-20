@@ -549,7 +549,9 @@ private fun TaHomeShortcuts(
                     modifier = Modifier.size(20.dp),
                 )
             },
-            modifier = Modifier.weight(1f),
+            // With History beside it, as wide as its name, so Watch Later keeps room for its
+            // name and count
+            modifier = if (onHistory == null) Modifier.weight(1f) else Modifier,
         )
         // What was watched each day, with a coordinator: a square with only its icon, so the two
         // beside it keep room for their names
