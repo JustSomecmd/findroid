@@ -14,6 +14,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -62,7 +65,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -174,12 +180,15 @@ import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.setup.presentation.permission.PermissionAction
 import dev.jdtech.jellyfin.setup.presentation.permission.PermissionViewModel
 import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 
 private val TOP_LEVEL_ROUTES =
@@ -284,6 +293,7 @@ fun NavigationRoot(
     val jrwiBaseUrl by jrwiNavViewModel.baseUrl.collectAsStateWithLifecycle()
     // JRWI mode whenever the archiver is set up; offline it has only what's on the phone
     val jrwiShown = jrwiBaseUrl != null
+    val barGesturesSwapped by jrwiNavViewModel.barGesturesSwapped.collectAsStateWithLifecycle()
 
     val setupStartRoute: NavKey =
         when {
@@ -368,6 +378,7 @@ fun NavigationRoot(
                     isOfflineMode = LocalOfflineMode.current,
                     tubeArchivistMode = tubeArchivistMode,
                     jrwiShown = jrwiShown,
+                    barGesturesSwapped = barGesturesSwapped,
                     searchExpanded = searchExpanded,
                     permissionViewModel = permissionViewModel,
                     permissionApplicable = permissionState.currentRequest != null,
@@ -398,6 +409,7 @@ private fun MainNavigation(
     isOfflineMode: Boolean,
     tubeArchivistMode: Boolean,
     jrwiShown: Boolean,
+    barGesturesSwapped: Boolean,
     searchExpanded: MutableState<Boolean>,
     permissionViewModel: PermissionViewModel,
     permissionApplicable: Boolean,
@@ -509,19 +521,40 @@ private fun MainNavigation(
         )
     }
 
-    // Flips between the modes, to the open tab's match there: Home to Home, Channels to Shows,
-    // Downloads to Downloads. From a tab with no match, the last one that had one is taken as open.
-    // Home and Downloads stay on their server side when they're on it.
-    val switchMode: (Boolean) -> Unit = { toJrwi ->
+    // Flips between the modes, to the open tab's match there (or [tapped]'s, from the bar): Home to
+    // Home, Channels to Shows, Downloads to Downloads. From a tab with no match, the last one that
+    // had one is taken as open. Home and Downloads stay on their server side when they're on it.
+    val switchModeFrom: (Boolean, NavKey?) -> Unit = { toJrwi, tapped ->
         val from = if (toJrwi) otherTabs else jrwiTabs
         val to = if (toJrwi) jrwiTabs else otherTabs
         val open =
-            topLevelRoute.takeIf { it in from } ?: if (toJrwi) lastTabs.other else lastTabs.jrwi
+            tapped?.takeIf { it in from }
+                ?: topLevelRoute.takeIf { it in from }
+                ?: if (toJrwi) lastTabs.other else lastTabs.jrwi
         val route = to.getOrNull(from.indexOf(open)) ?: to.first()
         mainPagerTurns.startOnServer = route.takeIf {
             mainPagerTurns.serverSideShown?.invoke() == true
         }
         navigator.navigate(route)
+    }
+    val switchMode: (Boolean) -> Unit = { switchModeFrom(it, null) }
+    // A tap on the open tab turns it to its other side, but only once it's clear the tap isn't the
+    // first of a double tap, which does something else
+    val barScope = rememberCoroutineScope()
+    val pendingSide = remember { mutableStateOf<Job?>(null) }
+    val haptics = LocalHapticFeedback.current
+    // The bar's two gestures on a tab: to its match in the other mode, and to its other side
+    val otherMode: (NavKey) -> Unit = { route ->
+        if (jrwiShown) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            switchModeFrom(!jrwiMode, route)
+        }
+    }
+    val otherSide: (NavKey) -> Unit = { route ->
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        mainPagerTurns.turnTo?.invoke(route)
+        navigator.navigate(route)
+        tabSides.show(route, server = null)
     }
     // In JRWI mode the bar is in the archiver's colours, and lights up in its purple
     val jrwiColors = jrwiItemColors()
@@ -542,27 +575,47 @@ private fun MainNavigation(
                     selected = barRoute == item.route,
                     onClick = {
                         val doubleTap = lastTap.isSecond(item.route, doubleTapMillis)
-                        when {
-                            // A double tap opens the tab on its server side
-                            doubleTap -> tabSides.show(item.route, server = true)
+                        pendingSide.value?.cancel()
+                        pendingSide.value = null
+                        if (doubleTap) {
+                            // A double tap goes to the tab's match in the other mode, or with the
+                            // gestures swapped turns it to its other side
+                            if (barGesturesSwapped) otherSide(item.route) else otherMode(item.route)
+                        } else {
                             // A tap on the open tab, once it's at rest, turns it to its other side
-                            item.route == topLevelRoute && atTabRoot && swipeTarget.value == null ->
-                                tabSides.show(item.route, server = null)
+                            // once no second tap follows
+                            if (
+                                item.route == topLevelRoute &&
+                                    atTabRoot &&
+                                    swipeTarget.value == null
+                            ) {
+                                pendingSide.value = barScope.launch {
+                                    delay(doubleTapMillis)
+                                    tabSides.show(item.route, server = null)
+                                }
+                            }
+                            if (item.route == MediaRoute && topLevelRoute == MediaRoute) {
+                                searchExpanded.value = true
+                            }
+                            // Straight away, over a swipe still going
+                            mainPagerTurns.turnTo?.invoke(item.route)
+                            navigator.navigate(item.route)
                         }
-                        if (item.route == MediaRoute && topLevelRoute == MediaRoute) {
-                            searchExpanded.value = true
-                        }
-
-                        // Straight away, over a swipe still going
-                        mainPagerTurns.turnTo?.invoke(item.route)
-                        navigator.navigate(item.route)
                     },
                     icon = {
+                        // Holding the tab turns it to its other side, or with the gestures swapped
+                        // goes to its match in the other mode
                         val icon =
                             @Composable {
                                 Icon(
                                     painter = painterResource(item.icon),
                                     contentDescription = stringResource(item.title),
+                                    modifier =
+                                        Modifier.onHold {
+                                            pendingSide.value?.cancel()
+                                            if (barGesturesSwapped) otherMode(item.route)
+                                            else otherSide(item.route)
+                                        },
                                 )
                             }
                         // JRWI mode's highlight has small corners, as its pages
@@ -809,6 +862,29 @@ private class TabSides {
 private data class SideRequest(val route: NavKey, val server: Boolean?)
 
 private val LocalTabSides = staticCompositionLocalOf<TabSides> { error("No tab sides") }
+
+/**
+ * Calls [onHold] when the pointer is held down on this element for the long-press time. Until then
+ * nothing is consumed, so a tap still reaches the bar's item; after a hold, the rest of the press
+ * is consumed, so the item doesn't take it as a tap too.
+ */
+private fun Modifier.onHold(onHold: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            val released =
+                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    waitForUpOrCancellation()
+                }
+            if (released == null) {
+                onHold()
+                do {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
 
 /** The bottom bar's last tap, to tell a double tap on one tab from two single taps. */
 private class LastTap {

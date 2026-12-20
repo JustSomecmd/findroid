@@ -120,6 +120,16 @@ class JrwiNavViewModel @Inject constructor(appPreferences: AppPreferences, jrwiA
                 SharingStarted.Eagerly,
                 jrwiApi.baseUrl.takeIf { jrwiApi.isConfigured },
             )
+
+    /** Whether the bottom bar's double tap and hold are swapped (Settings > Interface). */
+    val barGesturesSwapped =
+        appPreferences
+            .observe(appPreferences.barGesturesSwapped)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                appPreferences.getValue(appPreferences.barGesturesSwapped),
+            )
 }
 
 /** Messages the JRWI pages show as a short note. */

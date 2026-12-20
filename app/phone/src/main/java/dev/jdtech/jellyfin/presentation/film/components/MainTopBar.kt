@@ -27,6 +27,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -58,6 +61,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -68,7 +72,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import dagger.hilt.android.EntryPointAccessors
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiTaThumbsEntryPoint
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
@@ -290,16 +298,46 @@ private fun SearchAndAccount(
                 border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
                 modifier = Modifier.size(40.dp).semantics { contentDescription = account },
             ) {
+                // The signed-in Jellyfin account's picture, kept on the phone; the icon without one
+                val picture = rememberJellyfinUserPicture()
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_user),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    if (picture != null) {
+                        AsyncImage(
+                            model = picture,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(CoreR.drawable.ic_user),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * The signed-in Jellyfin account's profile picture as kept on the phone (a `file:` address), read
+ * again from Jellyfin in the background once per run; null while it has none.
+ */
+@Composable
+private fun rememberJellyfinUserPicture(): String? {
+    val context = LocalContext.current
+    val pictures = remember {
+        EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                JrwiTaThumbsEntryPoint::class.java,
+            )
+            .jellyfinUserPicture()
+    }
+    LaunchedEffect(pictures) { pictures.refresh() }
+    val changes by pictures.changes.collectAsStateWithLifecycle()
+    return remember(changes) { pictures.saved() }
 }
 
 /** Search's icon and word, the word left out when there isn't room for it. */

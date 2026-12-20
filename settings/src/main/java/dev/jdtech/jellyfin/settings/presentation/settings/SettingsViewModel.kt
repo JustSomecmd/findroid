@@ -199,6 +199,21 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                             ),
                                     ),
                                     PreferenceGroup(
+                                        nameStringResource = R.string.bottom_bar,
+                                        preferences =
+                                            listOf(
+                                                PreferenceSwitch(
+                                                    nameStringResource =
+                                                        R.string.bar_gestures_swapped,
+                                                    descriptionStringRes =
+                                                        R.string.bar_gestures_swapped_summary,
+                                                    supportedDeviceTypes = listOf(DeviceType.PHONE),
+                                                    backendPreference =
+                                                        appPreferences.barGesturesSwapped,
+                                                )
+                                            ),
+                                    ),
+                                    PreferenceGroup(
                                         nameStringResource = R.string.home,
                                         preferences =
                                             listOf(

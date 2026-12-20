@@ -43,6 +43,9 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val theme = Preference("pref_theme", "system")
     val dynamicColors = Preference("pref_dynamic_colors", true)
     val homeSuggestions = Preference<Boolean>("home_suggestions", true)
+    // The bottom bar's double tap turns a tab to its server side, and holding it changes mode, in
+    // place of the other way round
+    val barGesturesSwapped = Preference<Boolean>("bar_gestures_swapped", false)
     val homeContinueWatching = Preference<Boolean>("home_continue_watching", true)
     val homeNextUp = Preference<Boolean>("home_next_up", true)
     val homeLatest = Preference<Boolean>("home_latest", true)

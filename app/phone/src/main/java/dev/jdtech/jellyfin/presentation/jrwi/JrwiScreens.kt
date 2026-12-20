@@ -232,6 +232,7 @@ import dev.jdtech.jellyfin.presentation.tube.serverSideShown
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
 import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.tube.taUrl
+import dev.jdtech.jellyfin.thumbs.JellyfinUserPicture
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
@@ -299,6 +300,8 @@ internal interface JrwiTaThumbsEntryPoint {
     fun jrwiShowPictures(): JrwiShowPictures
 
     fun jrwiSiteLook(): JrwiSiteLook
+
+    fun jellyfinUserPicture(): JellyfinUserPicture
 }
 
 /**

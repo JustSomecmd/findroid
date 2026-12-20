@@ -29,6 +29,7 @@ import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.thumbs.JellyfinUserPicture
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
@@ -203,6 +204,14 @@ object ApiModule {
         jrwiApi: JrwiApi,
         appPreferences: AppPreferences,
     ): JrwiSiteLook = JrwiSiteLook(application, jrwiApi, appPreferences)
+
+    @Singleton
+    @Provides
+    fun provideJellyfinUserPicture(
+        @ApplicationContext application: Context,
+        jellyfinApi: JellyfinApi,
+        appPreferences: AppPreferences,
+    ): JellyfinUserPicture = JellyfinUserPicture(application, jellyfinApi, appPreferences)
 
     @Singleton
     @Provides
