@@ -504,6 +504,12 @@
     <string name="ta_info_category">Category</string>
     <string name="ta_info_comments_saved">Comments saved</string>
     <string name="ta_info_segments">%1$d segments</string>
+    <string name="ta_info_no_segments">No segments</string>
+    <string name="ta_server_unseen">Unseen</string>
+    <string name="ta_server_youtube">YouTube</string>
+    <string name="ta_type_video">Video</string>
+    <string name="ta_type_stream">Live stream</string>
+    <string name="ta_type_short">Short</string>
     <string name="ta_info_tags">Tags</string>
     <string name="ta_open_on_youtube">Open on YouTube</string>
     <string name="ta_mark_unseen">Mark as unseen</string>

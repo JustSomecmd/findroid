@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,7 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -54,10 +55,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -74,6 +84,7 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import dev.jdtech.jellyfin.tubearchivist.TaComment
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
+import dev.jdtech.jellyfin.tubearchivist.TaStream
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 
@@ -631,7 +642,11 @@ private fun videoDetails(video: TaVideo): String {
 
 private const val TICKS_PER_SECOND = 10_000_000.0
 
-/** The video's side on the server: its file, streams, subtitles and other details. */
+/**
+ * The video's side on the server (option C of the mockups): its actions first, as a row of squares
+ * like the video side's, then its file and details as label-over-value pairs, two to a row, in
+ * cards.
+ */
 @Composable
 private fun TaVideoServerSide(
     video: TaVideo,
@@ -640,6 +655,77 @@ private fun TaVideoServerSide(
     onMarkUnseen: () -> Unit,
 ) {
     val context = LocalContext.current
+    val nowMillis = rememberNowMillis()
+    val video0 = video.streams.firstOrNull { it.type != "audio" }
+    val audio0 = video.streams.firstOrNull { it.type == "audio" }
+    val file = buildList {
+        video.mediaSize?.let { add(stringResource(CoreR.string.ta_info_size) to formatBytes(it)) }
+        video.player
+            ?.takeIf { it.duration > 0 }
+            ?.let {
+                add(stringResource(CoreR.string.ta_info_duration) to formatDuration(it.duration))
+            }
+        video.dateDownloaded?.let {
+            add(stringResource(CoreR.string.ta_info_downloaded) to timeAgo(it, nowMillis))
+        }
+        video.type?.let { add(stringResource(CoreR.string.ta_info_type) to videoTypeName(it)) }
+        video0?.let {
+            add(stringResource(CoreR.string.ta_info_video) to streamText(it, video = true))
+        }
+        audio0?.let {
+            add(stringResource(CoreR.string.ta_info_audio) to streamText(it, video = false))
+        }
+        // Any further streams, as the file has them
+        video.streams
+            .filter { it !== video0 && it !== audio0 }
+            .forEach {
+                add(
+                    stringResource(
+                        if (it.type == "audio") CoreR.string.ta_info_audio
+                        else CoreR.string.ta_info_video
+                    ) to streamText(it, video = it.type != "audio")
+                )
+            }
+    }
+    val details = buildList {
+        fullDate(video.published)?.let { add(stringResource(CoreR.string.ta_info_published) to it) }
+        formatTaDate(video.lastRefresh)?.let {
+            add(stringResource(CoreR.string.ta_info_last_refreshed) to it)
+        }
+        video.active?.let { active ->
+            add(
+                stringResource(CoreR.string.ta_info_on_youtube) to
+                    stringResource(
+                        if (active) CoreR.string.ta_info_available else CoreR.string.ta_info_removed
+                    )
+            )
+        }
+        if (video.category.isNotEmpty()) {
+            add(stringResource(CoreR.string.ta_info_category) to video.category.joinToString(", "))
+        }
+        video.commentCount?.let {
+            add(stringResource(CoreR.string.ta_info_comments_saved) to it.toString())
+        }
+        video.sponsorblock?.let { sponsorBlock ->
+            add(
+                stringResource(CoreR.string.ta_sponsorblock) to
+                    when {
+                        !sponsorBlock.isEnabled -> stringResource(CoreR.string.ta_off)
+                        sponsorBlock.segments.isEmpty() ->
+                            stringResource(CoreR.string.ta_info_no_segments)
+                        else ->
+                            stringResource(
+                                CoreR.string.ta_info_segments,
+                                sponsorBlock.segments.size,
+                            )
+                    }
+            )
+        }
+        if (video.playlist.isNotEmpty()) {
+            add(stringResource(CoreR.string.ta_playlists) to video.playlist.size.toString())
+        }
+        add(stringResource(CoreR.string.ta_info_video_id) to video.youtubeId)
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding =
@@ -652,6 +738,51 @@ private fun TaVideoServerSide(
                         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
     ) {
+        item(key = "actions") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+            ) {
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_eye_off,
+                    label = stringResource(CoreR.string.ta_server_unseen),
+                    description = stringResource(CoreR.string.ta_mark_unseen),
+                    onClick = onMarkUnseen,
+                )
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_external_link,
+                    label = stringResource(CoreR.string.ta_server_youtube),
+                    description = stringResource(CoreR.string.ta_open_on_youtube),
+                    onClick = {
+                        val url = "https://www.youtube.com/watch?v=${video.youtubeId}"
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_refresh,
+                    label = stringResource(CoreR.string.ta_action_reindex),
+                    onClick = { onAction(TaVideoAction.REINDEX) },
+                    enabled = !offline,
+                )
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_download,
+                    label = stringResource(CoreR.string.ta_action_redownload),
+                    onClick = { onAction(TaVideoAction.REDOWNLOAD) },
+                    enabled = !offline,
+                )
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_trash,
+                    label = stringResource(CoreR.string.ta_action_delete),
+                    onClick = { onAction(TaVideoAction.DELETE) },
+                    enabled = !offline,
+                    danger = true,
+                )
+            }
+        }
         if (offline) {
             item(key = "offline") {
                 Text(
@@ -661,47 +792,23 @@ private fun TaVideoServerSide(
                 )
             }
         }
-        item(key = "file") {
-            Column {
-                TaInfoHeading(stringResource(CoreR.string.ta_info_file))
-                video.mediaUrl?.let { TaInfoRow(stringResource(CoreR.string.ta_info_path), it) }
-                video.mediaSize?.let {
-                    TaInfoRow(stringResource(CoreR.string.ta_info_size), formatBytes(it))
-                }
-                video.dateDownloaded?.let {
-                    // The date and time, and how long ago that was
-                    TaInfoRow(
-                        stringResource(CoreR.string.ta_info_downloaded),
-                        formatEpochSeconds(it) + " · " + timeAgo(it, rememberNowMillis()),
-                    )
-                }
-                video.type?.let { TaInfoRow(stringResource(CoreR.string.ta_info_type), it) }
-                video.player
-                    ?.takeIf { it.duration > 0 }
-                    ?.let {
-                        TaInfoRow(
-                            stringResource(CoreR.string.ta_info_duration),
-                            formatDuration(it.duration),
-                        )
-                    }
-            }
-        }
-        if (video.streams.isNotEmpty()) {
-            item(key = "streams") {
+        if (file.isNotEmpty() || video.mediaUrl != null) {
+            item(key = "file") {
                 Column {
-                    TaInfoHeading(stringResource(CoreR.string.ta_info_streams))
-                    video.streams.forEach { stream ->
-                        val parts = mutableListOf(codecName(stream.codec))
-                        if (stream.width != null && stream.height != null) {
-                            parts.add("${stream.width}×${stream.height}")
-                        }
-                        stream.bitrate?.takeIf { it > 0 }?.let { parts.add(formatBitrate(it)) }
-                        TaInfoRow(
-                            stringResource(
-                                if (stream.type == "audio") CoreR.string.ta_info_audio
-                                else CoreR.string.ta_info_video
-                            ),
-                            parts.joinToString(" · "),
+                    TaServerLabel(stringResource(CoreR.string.ta_info_file))
+                    if (file.isNotEmpty()) TaServerCard(file)
+                    video.mediaUrl?.let { path ->
+                        Text(
+                            text = path,
+                            style =
+                                MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    // Wraps anywhere, not only at the slashes
+                                    lineBreak = LineBreak.Simple,
+                                    hyphens = Hyphens.None,
+                                ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
                         )
                     }
                 }
@@ -710,121 +817,171 @@ private fun TaVideoServerSide(
         if (video.subtitles.isNotEmpty()) {
             item(key = "subtitles") {
                 Column {
-                    TaInfoHeading(stringResource(CoreR.string.ta_info_subtitles))
-                    video.subtitles.forEach { subtitle ->
-                        TaInfoRow(
-                            subtitle.name ?: subtitle.lang,
-                            stringResource(
-                                if (subtitle.source == "auto") CoreR.string.ta_info_subtitle_auto
-                                else CoreR.string.ta_info_subtitle_user
-                            ),
-                        )
-                    }
+                    TaServerLabel(stringResource(CoreR.string.ta_info_subtitles))
+                    TaServerCard(
+                        video.subtitles.map { subtitle ->
+                            (subtitle.name ?: subtitle.lang) to
+                                stringResource(
+                                    if (subtitle.source == "auto") {
+                                        CoreR.string.ta_info_subtitle_auto
+                                    } else {
+                                        CoreR.string.ta_info_subtitle_user
+                                    }
+                                )
+                        }
+                    )
                 }
             }
         }
         item(key = "details") {
             Column {
-                TaInfoHeading(stringResource(CoreR.string.ta_info_details))
-                TaInfoRow(stringResource(CoreR.string.ta_info_video_id), video.youtubeId)
-                fullDate(video.published)?.let {
-                    TaInfoRow(stringResource(CoreR.string.ta_info_published), it)
-                }
-                formatTaDate(video.lastRefresh)?.let {
-                    TaInfoRow(stringResource(CoreR.string.ta_info_last_refreshed), it)
-                }
-                video.active?.let { active ->
-                    TaInfoRow(
-                        stringResource(CoreR.string.ta_info_on_youtube),
-                        stringResource(
-                            if (active) CoreR.string.ta_info_available
-                            else CoreR.string.ta_info_removed
-                        ),
-                    )
-                }
-                if (video.category.isNotEmpty()) {
-                    TaInfoRow(
-                        stringResource(CoreR.string.ta_info_category),
-                        video.category.joinToString(", "),
-                    )
-                }
-                video.commentCount?.let {
-                    TaInfoRow(stringResource(CoreR.string.ta_info_comments_saved), it.toString())
-                }
-                video.sponsorblock?.let { sponsorBlock ->
-                    TaInfoRow(
-                        stringResource(CoreR.string.ta_sponsorblock),
-                        if (sponsorBlock.isEnabled) {
-                            stringResource(
-                                CoreR.string.ta_info_segments,
-                                sponsorBlock.segments.size,
-                            )
-                        } else {
-                            stringResource(CoreR.string.ta_off)
-                        },
-                    )
-                }
-                if (video.playlist.isNotEmpty()) {
-                    TaInfoRow(
-                        stringResource(CoreR.string.ta_playlists),
-                        video.playlist.size.toString(),
-                    )
-                }
+                TaServerLabel(stringResource(CoreR.string.ta_info_details))
+                TaServerCard(details)
                 if (video.tags.isNotEmpty()) {
-                    TaInfoRow(
-                        stringResource(CoreR.string.ta_info_tags),
-                        video.tags.joinToString(", "),
+                    Text(
+                        text = video.tags.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
                     )
-                }
-            }
-        }
-        item(key = "actions") {
-            Column {
-                TaSectionHeading(stringResource(CoreR.string.ta_info_actions))
-                TaVideoActionButtons(
-                    onAction = onAction,
-                    enabled = !offline,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // Back among Channels' new videos, until its page is opened again
-                OutlinedButton(
-                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-                    onClick = onMarkUnseen,
-                ) {
-                    Text(stringResource(CoreR.string.ta_mark_unseen))
-                }
-                OutlinedButton(
-                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-                    onClick = {
-                        val url = "https://www.youtube.com/watch?v=${video.youtubeId}"
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                        } catch (_: android.content.ActivityNotFoundException) {
-                            Toast.makeText(context, url, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                ) {
-                    Text(stringResource(CoreR.string.ta_open_on_youtube))
                 }
             }
         }
     }
 }
 
-/** avc1.640028 as H.264 (avc1.640028). */
-private fun codecName(codec: String): String {
-    val name =
+/** A square action with its name under it, as on the video side; red for one that deletes. */
+@Composable
+private fun RowScope.TaServerSquare(
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    description: String = label,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+) {
+    val content =
         when {
-            codec.startsWith("avc") -> "H.264"
-            codec.startsWith("hev") || codec.startsWith("hvc") -> "H.265"
-            codec.startsWith("vp09") || codec.startsWith("vp9") -> "VP9"
-            codec.startsWith("av01") -> "AV1"
-            codec.startsWith("mp4a") -> "AAC"
-            codec.startsWith("opus") -> "Opus"
-            else -> return codec
+            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            danger -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurface
         }
-    return "$name ($codec)"
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier.weight(1f)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    if (!enabled) disabled()
+                }
+                .padding(vertical = 4.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color =
+                if (danger) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.size(56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
+
+/** A small heading in capitals over a card on the server side. */
+@Composable
+private fun TaServerLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+/** Labels over their values, two to a row, in one card. */
+@Composable
+private fun TaServerCard(rows: List<Pair<String, String>>) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            rows.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    pair.forEach { (label, value) ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** TubeArchivist's video types by name: "videos" as Video. */
+@Composable
+private fun videoTypeName(type: String): String =
+    when (type) {
+        "videos" -> stringResource(CoreR.string.ta_type_video)
+        "streams" -> stringResource(CoreR.string.ta_type_stream)
+        "shorts" -> stringResource(CoreR.string.ta_type_short)
+        else -> type
+    }
+
+/** A stream as "AV1 · 1080p · 1.1 Mbit/s", or "Opus · 111 kbit/s" for audio. */
+private fun streamText(stream: TaStream, video: Boolean): String {
+    val parts = mutableListOf(codecName(stream.codec))
+    if (video) stream.height?.let { parts.add("${it}p") }
+    stream.bitrate?.takeIf { it > 0 }?.let { parts.add(formatBitrate(it)) }
+    return parts.joinToString(" · ")
+}
+
+/** avc1.640028 as H.264, av01 or av1 as AV1, opus as Opus; one it doesn't know as it is. */
+private fun codecName(codec: String): String =
+    when {
+        codec.startsWith("avc") -> "H.264"
+        codec.startsWith("hev") || codec.startsWith("hvc") -> "H.265"
+        codec.startsWith("vp09") || codec.startsWith("vp9") -> "VP9"
+        codec.startsWith("av01") || codec.startsWith("av1") -> "AV1"
+        codec.startsWith("mp4a") || codec == "aac" -> "AAC"
+        codec.startsWith("opus") -> "Opus"
+        else -> codec
+    }
 
 /** Bits per second as 4.5 Mbit/s or 128 kbit/s. */
 private fun formatBitrate(bitsPerSecond: Long): String =
