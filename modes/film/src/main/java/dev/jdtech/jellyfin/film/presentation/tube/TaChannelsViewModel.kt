@@ -12,6 +12,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
+import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Deferred
@@ -55,12 +56,13 @@ enum class TaPlaylistSort {
 }
 
 /**
- * What a channel's row shows besides the channel: how many of its videos aren't watched yet, when
- * its newest video was downloaded, in seconds since 1970, or null without any, and how much its
- * videos take up on the server, in bytes, or null when that couldn't be read.
+ * What a channel's row shows besides the channel: its videos that could be unseen (those downloaded
+ * since [TaSeenVideos] was first used, newest first), when its newest video was downloaded, in
+ * seconds since 1970, or null without any, and how much its videos take up on the server, in bytes,
+ * or null when that couldn't be read.
  */
 data class TaChannelActivity(
-    val unwatched: Int,
+    val recent: List<String>,
     val newestDownloaded: Long?,
     val mediaSize: Long? = null,
 )
@@ -73,6 +75,7 @@ constructor(
     private val playlistCache: TaPlaylistCache,
     private val appPreferences: AppPreferences,
     private val coordinatorApi: CoordinatorApi,
+    private val seenVideos: TaSeenVideos,
 ) : ViewModel() {
     private val _tab = MutableStateFlow(TaChannelsTab.SUBSCRIBED)
     val tab = _tab.asStateFlow()
@@ -115,8 +118,11 @@ constructor(
     private var metricSizesRead = false
 
     private val _activity = MutableStateFlow<Map<String, TaChannelActivity>>(emptyMap())
-    /** Each channel's unwatched count and newest download, by ID, as they come in. */
+    /** Each channel's recent videos and newest download, by ID, as they come in. */
     val activity = _activity.asStateFlow()
+
+    /** The videos whose page was opened, for which of a channel's recent videos are unseen. */
+    val seen = seenVideos.seen
 
     // Those being looked up, and a limit on how many at once, as each takes two requests
     private val activityLoading = mutableSetOf<String>()
@@ -206,8 +212,8 @@ constructor(
     }
 
     /**
-     * Looks up the unwatched count and newest download of each of [channelIds] not looked up yet.
-     * One that fails is tried again the next time it's asked for.
+     * Looks up the recent videos and newest download of each of [channelIds] not looked up yet. One
+     * that fails is tried again the next time it's asked for.
      */
     private val _channelSizes = MutableStateFlow<List<CoordinatorChannelSize>?>(null)
     /**
@@ -260,17 +266,32 @@ constructor(
                 try {
                     val activity = activityLimit.withPermit {
                         coroutineScope {
-                            val unwatched = async {
-                                taApi.getVideos(channel = id, watch = "unwatched").let {
-                                    it.paginate?.totalHits ?: it.data.size
+                            // Its videos downloaded since seen videos were first kept, newest
+                            // first, a page at a time, and the newest one's date
+                            val recent = async {
+                                val ids = mutableListOf<String>()
+                                var newest: Long? = null
+                                var page = 1
+                                while (page <= RECENT_PAGES) {
+                                    val videos =
+                                        taApi.getVideos(
+                                            channel = id,
+                                            sort = "downloaded",
+                                            order = "desc",
+                                            page = page,
+                                        )
+                                    if (page == 1) {
+                                        newest = videos.data.firstOrNull()?.dateDownloaded
+                                    }
+                                    val fresh =
+                                        videos.data.takeWhile {
+                                            (it.dateDownloaded ?: 0L) > seenVideos.since
+                                        }
+                                    ids += fresh.map { it.youtubeId }
+                                    if (fresh.size < videos.data.size || !videos.hasMore) break
+                                    page++
                                 }
-                            }
-                            val newest = async {
-                                taApi
-                                    .getVideos(channel = id, sort = "downloaded", order = "desc")
-                                    .data
-                                    .firstOrNull()
-                                    ?.dateDownloaded
+                                ids to newest
                             }
                             // How much its videos take up on the server: from the coordinator's
                             // list of every channel, else asked of TubeArchivist
@@ -285,7 +306,9 @@ constructor(
                                     null
                                 }
                             }
-                            TaChannelActivity(unwatched.await(), newest.await(), size.await())
+                            recent.await().let { (ids, newest) ->
+                                TaChannelActivity(ids, newest, size.await())
+                            }
                         }
                     }
                     _activity.update { it + (id to activity) }
@@ -351,3 +374,6 @@ object TaMessages {
 
 // How many channels' videos are looked up at once
 private const val ACTIVITY_AT_ONCE = 4
+
+// How many pages of a channel's newest videos are read for its unseen ones, at most
+private const val RECENT_PAGES = 5

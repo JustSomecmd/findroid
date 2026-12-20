@@ -20,6 +20,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaComment
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
+import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import java.util.UUID
 import javax.inject.Inject
@@ -64,6 +65,7 @@ constructor(
     private val jrwiDownloads: JrwiDownloads,
     private val progressSync: CoordinatorProgressSync,
     private val heldElsewhere: HeldElsewhere,
+    private val seenVideos: TaSeenVideos,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaVideoState())
     val state = _state.asStateFlow()
@@ -74,6 +76,8 @@ constructor(
     private var videoId: String? = null
 
     fun load(videoId: String) {
+        // Its page is open, so it's no longer new on Channels
+        seenVideos.markSeen(videoId)
         val firstLoad = this.videoId != videoId
         this.videoId = videoId
         viewModelScope.launch {

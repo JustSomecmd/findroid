@@ -302,6 +302,7 @@ private fun TaChannelsPage(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val seen by viewModel.seen.collectAsStateWithLifecycle()
     val playlistSort by viewModel.playlistSort.collectAsStateWithLifecycle()
     val customApart by viewModel.customApart.collectAsStateWithLifecycle()
     val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
@@ -448,6 +449,7 @@ private fun TaChannelsPage(
                         TaChannelRow(
                             channel = channel,
                             activity = activity[channel.id],
+                            seen = seen,
                             metricSizes = metricSizes,
                             nowMillis = now,
                             onClick = { onChannelClick(channel.id) },
@@ -692,6 +694,7 @@ private fun TaPlaylistSortBar(
 private fun TaChannelRow(
     channel: TaChannel,
     activity: TaChannelActivity?,
+    seen: Set<String>,
     metricSizes: Boolean,
     nowMillis: Long,
     onClick: () -> Unit,
@@ -749,9 +752,10 @@ private fun TaChannelRow(
                 )
             }
         }
-        val unwatched = activity?.unwatched ?: 0
-        if (unwatched > 0) {
-            val description = stringResource(CoreR.string.ta_channel_new_videos, unwatched)
+        // Its videos whose page hasn't been opened
+        val unseen = activity?.recent?.count { it !in seen } ?: 0
+        if (unseen > 0) {
+            val description = stringResource(CoreR.string.ta_channel_new_videos, unseen)
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
@@ -761,7 +765,7 @@ private fun TaChannelRow(
                     },
             ) {
                 Text(
-                    text = if (unwatched > 99) "99+" else unwatched.toString(),
+                    text = if (unseen > 99) "99+" else unseen.toString(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

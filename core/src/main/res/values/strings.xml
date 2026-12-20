@@ -869,7 +869,7 @@
     <string name="ta_downloaded_ago">Downloaded %1$s</string>
     <string name="ta_channel_newest">newest %1$s</string>
     <string name="ta_channel_no_videos">no videos yet</string>
-    <string name="ta_channel_new_videos">%1$d not watched</string>
+    <string name="ta_channel_new_videos">%1$d not seen</string>
     <string name="ta_sort_newest">Newest video first</string>
     <string name="ta_sort_name">Name</string>
     <string name="ta_sort_size">Size on the server</string>

@@ -41,6 +41,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
+import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
 import dev.jdtech.jellyfin.work.JrwiProgressWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
@@ -346,6 +347,11 @@ object ApiModule {
     @Provides
     fun provideCoordinatorProgressSync(coordinatorApi: CoordinatorApi): CoordinatorProgressSync =
         CoordinatorProgressSync(coordinatorApi)
+
+    @Singleton
+    @Provides
+    fun provideTaSeenVideos(@ApplicationContext application: Context): TaSeenVideos =
+        TaSeenVideos(application)
 
     @Singleton
     @Provides
