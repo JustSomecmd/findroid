@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelActivity
@@ -86,6 +87,7 @@ import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -305,6 +307,18 @@ private fun TaChannelsPage(
     val seen by viewModel.seen.collectAsStateWithLifecycle()
     val unseenCounts by viewModel.unseenCounts.collectAsStateWithLifecycle()
     val markedUnseen by viewModel.markedUnseen.collectAsStateWithLifecycle()
+    // While Channels shows, the unseen counts are asked again on coming back and every minute, so a
+    // new download shows even when the coordinator's event was missed (the app was away)
+    val countsScope = rememberCoroutineScope()
+    LifecycleResumeEffect(Unit) {
+        val job = countsScope.launch {
+            while (true) {
+                viewModel.refreshUnseen()
+                delay(UNSEEN_REFRESH_MS)
+            }
+        }
+        onPauseOrDispose { job.cancel() }
+    }
     val playlistSort by viewModel.playlistSort.collectAsStateWithLifecycle()
     val customApart by viewModel.customApart.collectAsStateWithLifecycle()
     val metricSizes by viewModel.metricSizes.collectAsStateWithLifecycle()
@@ -841,3 +855,6 @@ private fun TaChoiceRow(@DrawableRes icon: Int, text: String, onClick: () -> Uni
 
 /** Playlist rows fill the width on a phone, and go two across on a wider screen. */
 private val TA_PLAYLIST_ROW_MIN_WIDTH = 360.dp
+
+// How often Channels asks for the unseen counts again while it shows
+private const val UNSEEN_REFRESH_MS = 60_000L

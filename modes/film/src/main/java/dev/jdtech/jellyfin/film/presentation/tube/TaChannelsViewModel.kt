@@ -139,6 +139,11 @@ constructor(
     private fun countsAsync(): Deferred<Boolean> =
         countsJob ?: viewModelScope.async { seenVideos.refreshCounts() }.also { countsJob = it }
 
+    /** Asks the coordinator for the unseen counts again, for a new download or another device. */
+    suspend fun refreshUnseen() {
+        seenVideos.refreshCounts()
+    }
+
     init {
         // Other devices' opened videos and new downloads, while Channels is open
         viewModelScope.launch { seenVideos.changes.collect {} }
