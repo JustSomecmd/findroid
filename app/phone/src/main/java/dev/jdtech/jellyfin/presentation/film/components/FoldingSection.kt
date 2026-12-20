@@ -241,7 +241,7 @@ fun FoldingMore(
     hidden: Int,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
-    // The grid's gap above it, taken back too
+    // The grid's gap above it, taken back
     gap: Dp = 0.dp,
 ) {
     val text = pluralStringResource(CoreR.plurals.section_more, hidden, hidden)
@@ -251,13 +251,13 @@ fun FoldingMore(
         modifier =
             modifier
                 .fillMaxWidth()
-                // Up over the bottom of the fade, so it reads as part of the peek, and taking no
-                // room of its own, so the next group follows as close as after any row
+                // Under the peek, up into the grid's gap above it, so the peek, it and the next
+                // group sit close together. A row of no height drew without its text, so it keeps
+                // its own height less the gap
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    layout(placeable.width, 0) {
-                        placeable.place(0, -placeable.height - gap.roundToPx())
-                    }
+                    val up = gap.roundToPx().coerceAtMost(placeable.height)
+                    layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
                 }
                 .height(32.dp)
                 .clickable(role = Role.Button, onClick = onOpen),
