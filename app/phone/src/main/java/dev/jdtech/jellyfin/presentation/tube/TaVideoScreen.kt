@@ -222,6 +222,7 @@ fun TaVideoScreen(
                                     video = video,
                                     offline = state.offline,
                                     onAction = { confirming = it },
+                                    onMarkUnseen = { viewModel.markUnseen() },
                                 )
                             },
                         )
@@ -628,6 +629,7 @@ private fun TaVideoServerSide(
     video: TaVideo,
     offline: Boolean,
     onAction: (TaVideoAction) -> Unit,
+    onMarkUnseen: () -> Unit,
 ) {
     val context = LocalContext.current
     LazyColumn(
@@ -773,6 +775,13 @@ private fun TaVideoServerSide(
                     enabled = !offline,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Back among Channels' new videos, until its page is opened again
+                OutlinedButton(
+                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+                    onClick = onMarkUnseen,
+                ) {
+                    Text(stringResource(CoreR.string.ta_mark_unseen))
+                }
                 OutlinedButton(
                     modifier = Modifier.padding(top = MaterialTheme.spacings.small),
                     onClick = {

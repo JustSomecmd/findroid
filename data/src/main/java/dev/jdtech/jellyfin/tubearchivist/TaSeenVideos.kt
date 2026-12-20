@@ -54,6 +54,23 @@ class TaSeenVideos(
     // Opened but not yet told to the coordinator
     private var pending: List<String> = readList(KEY_PENDING)
 
+    // Videos marked unseen by hand that were downloaded before [since], by ID, with their channel,
+    // so they count as their channel's though they're older than the phone's own list
+    private var markedUnseen: Map<String, String> =
+        readList(KEY_MARKED_UNSEEN)
+            .mapNotNull { line ->
+                line.split('|', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
+            }
+            .toMap()
+
+    private val _markedUnseenFlow = MutableStateFlow(markedUnseen)
+
+    /**
+     * Videos downloaded before [since] that were marked unseen by hand, by ID, with their channel's
+     * ID, counted with that channel's recent videos on the phone.
+     */
+    val markedUnseenVideos: StateFlow<Map<String, String>> = _markedUnseenFlow.asStateFlow()
+
     private val _seen = MutableStateFlow(order.toSet())
 
     /** The IDs of the videos whose page was opened on this phone. */
@@ -90,8 +107,45 @@ class TaSeenVideos(
                 pending = (pending + youtubeId).takeLast(MAX_IDS)
                 prefs.edit().putString(KEY_PENDING, pending.joinToString("\n")).apply()
             }
+            if (youtubeId in markedUnseen) {
+                markedUnseen = markedUnseen - youtubeId
+                prefs
+                    .edit()
+                    .putString(
+                        KEY_MARKED_UNSEEN,
+                        markedUnseen.entries.joinToString("\n") { "${it.key}|${it.value}" },
+                    )
+                    .apply()
+                _markedUnseenFlow.value = markedUnseen
+            }
         }
         scope.launch { if (send()) refreshCounts() }
+    }
+
+    /**
+     * Marks [youtubeId] unseen again, so it counts on its channel until its page is opened anew
+     * (here and, through [CoordinatorFeature.SEEN_VIDEOS]'s coordinator when it can take it back).
+     * [channelId] and [dateDownloaded] place a video older than [since] on its channel.
+     */
+    fun markUnseen(youtubeId: String, channelId: String?, dateDownloaded: Long?) {
+        synchronized(this) {
+            order = order - youtubeId
+            pending = pending - youtubeId
+            if (channelId != null && (dateDownloaded ?: 0L) <= since) {
+                markedUnseen = markedUnseen + (youtubeId to channelId)
+            }
+            prefs
+                .edit()
+                .putString(KEY_IDS, order.joinToString("\n"))
+                .putString(KEY_PENDING, pending.joinToString("\n"))
+                .putString(
+                    KEY_MARKED_UNSEEN,
+                    markedUnseen.entries.joinToString("\n") { "${it.key}|${it.value}" },
+                )
+                .apply()
+            _seen.value = order.toSet()
+            _markedUnseenFlow.value = markedUnseen
+        }
     }
 
     /**
@@ -157,6 +211,7 @@ class TaSeenVideos(
         const val KEY_IDS = "ids"
         const val KEY_PENDING = "pending"
         const val KEY_SENT_ALL = "sent_all"
+        const val KEY_MARKED_UNSEEN = "marked_unseen"
         const val MAX_IDS = 5000
         const val SEEN = CoordinatorFeature.SEEN_VIDEOS
     }

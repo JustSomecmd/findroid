@@ -506,6 +506,8 @@
     <string name="ta_info_segments">%1$d segments</string>
     <string name="ta_info_tags">Tags</string>
     <string name="ta_open_on_youtube">Open on YouTube</string>
+    <string name="ta_mark_unseen">Mark as unseen</string>
+    <string name="ta_marked_unseen">Marked as unseen</string>
     <string name="ta_now_downloading">Now downloading</string>
     <string name="ta_stop">Stop</string>
     <string name="ta_signed_in_as">Signed in as %1$s</string>

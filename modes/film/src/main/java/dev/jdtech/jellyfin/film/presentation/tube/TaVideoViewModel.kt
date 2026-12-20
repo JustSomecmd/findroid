@@ -76,10 +76,11 @@ constructor(
     private var videoId: String? = null
 
     fun load(videoId: String) {
-        // Its page is open, so it's no longer new on Channels
-        seenVideos.markSeen(videoId)
         val firstLoad = this.videoId != videoId
         this.videoId = videoId
+        // Its page is open, so it's no longer new on Channels. Only as it opens, so one marked
+        // unseen here stays unseen when the page loads again
+        if (firstLoad) seenVideos.markSeen(videoId)
         viewModelScope.launch {
             // In offline mode the saved copy is all there is
             if (firstLoad) {
@@ -216,6 +217,13 @@ constructor(
     val customPlaylists = _customPlaylists.asStateFlow()
 
     /** Loads the playlists made in TubeArchivist, which videos can be added to. */
+    /** Marks the video unseen again, so it counts on Channels until its page is opened anew. */
+    fun markUnseen() {
+        val video = _state.value.video ?: return
+        seenVideos.markUnseen(video.youtubeId, video.channel?.id, video.dateDownloaded)
+        viewModelScope.launch { _messages.send(TaMessages.MARKED_UNSEEN) }
+    }
+
     fun loadCustomPlaylists() {
         viewModelScope.launch {
             try {

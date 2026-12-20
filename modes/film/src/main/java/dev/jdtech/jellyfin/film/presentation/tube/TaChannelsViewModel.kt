@@ -130,6 +130,9 @@ constructor(
      */
     val unseenCounts = seenVideos.unseenCounts
 
+    /** Older videos marked unseen by hand on this phone, by ID, with their channel's ID. */
+    val markedUnseen = seenVideos.markedUnseenVideos
+
     // Whether the coordinator gives the unseen counts, asked once (and again on a refresh)
     private var countsJob: Deferred<Boolean>? = null
 
@@ -383,6 +386,7 @@ constructor(
 
 /** Fixed messages the screens turn into text. Anything else is shown as it is. */
 object TaMessages {
+    const val MARKED_UNSEEN = "ta:marked_unseen"
     const val SUBSCRIBE_STARTED = "ta:subscribe_started"
     const val PLAYLIST_SUBSCRIBE_STARTED = "ta:playlist_subscribe_started"
     const val ADDED_TO_QUEUE = "ta:added_to_queue"
