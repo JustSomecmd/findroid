@@ -85,7 +85,7 @@ class JrwiSiteLook(
             val bytes =
                 jrwiApi.openFile(background.url).use { response ->
                     if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                    response.body.bytes()
+                    response.body.bytesAtMost()
                 }
             if (bytes.isEmpty()) throw IOException("An empty picture")
             dir.mkdirs()

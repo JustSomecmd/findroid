@@ -83,7 +83,7 @@ class JellyfinUserPicture(
                     // No picture for this account: the icon shows
                     response.code == 404 -> null
                     !response.isSuccessful -> throw IOException("HTTP ${response.code}")
-                    else -> response.body.bytes().takeIf { it.isNotEmpty() }
+                    else -> response.body.bytesAtMost().takeIf { it.isNotEmpty() }
                 }
             }
         val keptName = prefs.getString(account, null)

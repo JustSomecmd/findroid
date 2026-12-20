@@ -106,6 +106,8 @@ class MainActivity : AppCompatActivity() {
     private fun openVideoIfAsked(intent: Intent?) {
         val videoId = intent?.getStringExtra(RemovedVideoNotice.EXTRA_OPEN_TA_VIDEO) ?: return
         intent.removeExtra(RemovedVideoNotice.EXTRA_OPEN_TA_VIDEO)
+        // Any app can start this activity: only a YouTube ID goes into TubeArchivist's addresses
+        if (!YOUTUBE_ID.matches(videoId)) return
         PendingNavigation.request(TaVideoRoute(videoId))
     }
 
@@ -123,3 +125,6 @@ class MainActivity : AppCompatActivity() {
         PlayerActivity.reopenInPictureInPicture(this)
     }
 }
+
+// A YouTube video ID, as TubeArchivist keeps them
+private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{6,20}")

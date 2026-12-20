@@ -53,6 +53,27 @@ internal val LocalJrwiPattern = staticCompositionLocalOf<JrwiPatternImage?> { nu
 private var decoded: Pair<String, ImageBitmap>? = null
 
 /**
+ * The pattern decoded at no more pixels than the window can show: when each tile is drawn as wide
+ * as the window ([fitted], as JRWI's `contain`), a picture wider than the screen's longer side is
+ * decoded at a half, a quarter and so on, which takes a quarter, a sixteenth of the memory.
+ */
+private fun decodeForScreen(
+    path: String,
+    context: android.content.Context,
+    fitted: Boolean,
+): android.graphics.Bitmap? {
+    // A tile at the picture's own size ("auto") needs every pixel
+    if (!fitted) return BitmapFactory.decodeFile(path)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    val metrics = context.resources.displayMetrics
+    val widest = maxOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= widest) sample *= 2
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
+/**
  * The site's background pattern as the archiver gives it (contract v0.39), kept on the phone and
  * asked for again once per run of the app; null while there's none, or the archiver's web app has
  * it switched off.
@@ -80,7 +101,12 @@ internal fun rememberJrwiPattern(): JrwiPatternImage? {
             value =
                 withContext(Dispatchers.IO) {
                     try {
-                        BitmapFactory.decodeFile(File(URI(file)).path)?.asImageBitmap()
+                        decodeForScreen(
+                                File(URI(file)).path,
+                                context,
+                                fitted = pattern?.size in setOf("contain", "cover", "100%"),
+                            )
+                            ?.asImageBitmap()
                     } catch (e: Exception) {
                         Timber.d(e, "Could not read the site's pattern")
                         null

@@ -17,6 +17,11 @@ import dev.jdtech.jellyfin.utils.OfflineMode
  */
 fun openInApp(context: Context, url: String) {
     val uri = url.toUri()
+    // Only web and mail addresses are handed on, whatever page they came from
+    if (uri.scheme?.lowercase() !in setOf("http", "https", "mailto")) {
+        Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+        return
+    }
     val host = uri.host?.lowercase().orEmpty()
     val outside =
         uri.scheme?.lowercase() !in setOf("http", "https") ||

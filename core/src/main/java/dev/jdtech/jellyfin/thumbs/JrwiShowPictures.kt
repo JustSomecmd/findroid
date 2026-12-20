@@ -73,7 +73,7 @@ class JrwiShowPictures(
         val bytes =
             jrwiApi.openFile(path).use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                response.body.bytes()
+                response.body.bytesAtMost()
             }
         if (bytes.isEmpty()) throw IOException("An empty picture")
         val keptName = prefs.getString(fileKey(showId), null)

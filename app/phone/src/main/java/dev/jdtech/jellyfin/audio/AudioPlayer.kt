@@ -388,6 +388,15 @@ constructor(
                 return super.onCustomCommand(session, controller, customCommand, args)
             }
 
+            // Other apps on the phone (media controls, the car, headphones) can control what
+            // plays, but not hand the player addresses of their own to play
+            override fun onAddMediaItems(
+                mediaSession: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                mediaItems: MutableList<MediaItem>,
+            ): ListenableFuture<MutableList<MediaItem>> =
+                Futures.immediateFailedFuture(UnsupportedOperationException())
+
             override fun onPlaybackResumption(
                 mediaSession: MediaSession,
                 controller: MediaSession.ControllerInfo,
