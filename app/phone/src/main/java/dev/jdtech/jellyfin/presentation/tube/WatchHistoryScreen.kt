@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,25 +13,34 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,9 +61,11 @@ import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiImage
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -92,19 +104,12 @@ fun WatchHistoryScreen(
         contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-            if (state.days.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = MaterialTheme.spacings.medium),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                ) {
-                    items(state.days, key = { it }) { day ->
-                        FilterChip(
-                            selected = day == state.date,
-                            onClick = { viewModel.load(day) },
-                            label = { Text(dayLabel(day, state.days.firstOrNull())) },
-                        )
-                    }
-                }
+            if (!state.unavailable) {
+                WatchHistoryDays(
+                    shown = state.date,
+                    kept = state.days,
+                    onPick = { viewModel.load(it) },
+                )
             }
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
@@ -241,24 +246,110 @@ private fun WatchHistoryRow(entry: WatchHistoryEntry, onClick: () -> Unit) {
     }
 }
 
-/** "Today" for the newest day kept, "Yesterday" for the day before, else the date. */
+/**
+ * The days to pick from: Today, Yesterday and the day before as chips, a chip for another day while
+ * it's shown, and a calendar for any day the coordinator keeps something for.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun dayLabel(day: String, newest: String?): String {
-    val date =
-        try {
-            LocalDate.parse(day)
-        } catch (e: Exception) {
-            return day
+private fun WatchHistoryDays(shown: String?, kept: List<String>, onPick: (String) -> Unit) {
+    val today = LocalDate.now()
+    val quick = listOf(today, today.minusDays(1), today.minusDays(2))
+    val selected = shown?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
+    var picking by remember { mutableStateOf(false) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        modifier =
+            Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = MaterialTheme.spacings.medium),
+    ) {
+        quick.forEach { day ->
+            FilterChip(
+                selected = day == selected,
+                onClick = { onPick(day.toString()) },
+                label = { Text(dayLabel(day, today)) },
+            )
         }
-    val today = newest?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
-    return when (date) {
-        LocalDate.now() -> stringResource(CoreR.string.watch_history_today)
-        LocalDate.now().minusDays(1) -> stringResource(CoreR.string.watch_history_yesterday)
+        // A day picked from the calendar, while it's the one shown
+        if (selected !in quick) {
+            FilterChip(selected = true, onClick = {}, label = { Text(dayLabel(selected, today)) })
+        }
+        AssistChip(
+            onClick = { picking = true },
+            label = { Text(stringResource(CoreR.string.watch_history_pick_day)) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_calendar),
+                    contentDescription = null,
+                    modifier = Modifier.size(AssistChipDefaults.IconSize),
+                )
+            },
+        )
+    }
+    if (picking) {
+        // Only days the coordinator keeps something for, and today
+        val days =
+            remember(kept) {
+                kept.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
+            }
+        val pickerState =
+            rememberDatePickerState(
+                initialSelectedDateMillis =
+                    selected.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+                selectableDates =
+                    object : SelectableDates {
+                        override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                            val day =
+                                Instant.ofEpochMilli(utcTimeMillis)
+                                    .atZone(ZoneOffset.UTC)
+                                    .toLocalDate()
+                            return day == today || day in days
+                        }
+
+                        override fun isSelectableYear(year: Int): Boolean = year <= today.year
+                    },
+            )
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picking = false
+                        pickerState.selectedDateMillis?.let { millis ->
+                            onPick(
+                                Instant.ofEpochMilli(millis)
+                                    .atZone(ZoneOffset.UTC)
+                                    .toLocalDate()
+                                    .toString()
+                            )
+                        }
+                    }
+                ) {
+                    Text(stringResource(CoreR.string.watch_history_show_day))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { picking = false }) {
+                    Text(stringResource(CoreR.string.cancel))
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+/** "Today", "Yesterday", else the date, with its year when it isn't this one. */
+@Composable
+private fun dayLabel(date: LocalDate, today: LocalDate): String =
+    when (date) {
+        today -> stringResource(CoreR.string.watch_history_today)
+        today.minusDays(1) -> stringResource(CoreR.string.watch_history_yesterday)
         else ->
             if (date.year == today.year) date.format(DateTimeFormatter.ofPattern("EEE d MMM"))
             else date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     }
-}
 
 /** The phone's clock time of [time], as the phone writes times. */
 private fun clockTime(time: OffsetDateTime): String =
