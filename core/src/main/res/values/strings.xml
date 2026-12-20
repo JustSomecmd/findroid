@@ -904,7 +904,6 @@
     <string name="watch_history_jellyfin">Jellyfin</string>
     <string name="watch_history_ta">TubeArchivist</string>
     <string name="watch_history_first_played">First played %1$s</string>
-    <string name="watch_history_short">History</string>
     <string name="watch_history_today">Today</string>
     <string name="watch_history_yesterday">Yesterday</string>
 </resources>

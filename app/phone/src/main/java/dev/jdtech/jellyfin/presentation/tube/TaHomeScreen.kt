@@ -551,22 +551,26 @@ private fun TaHomeShortcuts(
             },
             modifier = Modifier.weight(1f),
         )
-        // What was watched each day, with a coordinator
+        // What was watched each day, with a coordinator: a square with only its icon, so the two
+        // beside it keep room for their names
         if (onHistory != null) {
-            TaShortcut(
-                label = stringResource(CoreR.string.watch_history_short),
-                description = stringResource(CoreR.string.watch_history),
+            val history = stringResource(CoreR.string.watch_history)
+            Surface(
                 onClick = onHistory,
-                icon = {
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier =
+                    Modifier.size(48.dp).clearAndSetSemantics { contentDescription = history },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = painterResource(CoreR.drawable.ic_history),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
-                },
-                modifier = Modifier.weight(1f),
-            )
+                }
+            }
         }
     }
 }
