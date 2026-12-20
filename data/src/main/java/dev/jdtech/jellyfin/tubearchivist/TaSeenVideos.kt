@@ -28,9 +28,9 @@ import timber.log.Timber
  * With a media coordinator that keeps seen videos (`seen_videos`), the account's list is the
  * coordinator's: each opened page is sent to it (queued while it can't be reached), and every
  * channel's unseen count comes from it in one request, as [unseenCounts], kept up to date by its
- * `seen_changed` events. Without one, the phone keeps its own list, where a video downloaded before
- * this was first used counts as seen, so a channel starts with nothing new rather than every video
- * it ever had.
+ * `seen_changed` events. A video marked unseen is sent too (`seen_unmark`), queued the same way.
+ * Without one, the phone keeps its own list, where a video downloaded before this was first used
+ * counts as seen, so a channel starts with nothing new rather than every video it ever had.
  */
 class TaSeenVideos(
     context: Context,
@@ -53,6 +53,9 @@ class TaSeenVideos(
 
     // Opened but not yet told to the coordinator
     private var pending: List<String> = readList(KEY_PENDING)
+
+    // Marked unseen but not yet told to the coordinator
+    private var pendingUnseen: List<String> = readList(KEY_PENDING_UNSEEN)
 
     // Videos marked unseen by hand that were downloaded before [since], by ID, with their channel,
     // so they count as their channel's though they're older than the phone's own list
@@ -107,6 +110,10 @@ class TaSeenVideos(
                 pending = (pending + youtubeId).takeLast(MAX_IDS)
                 prefs.edit().putString(KEY_PENDING, pending.joinToString("\n")).apply()
             }
+            if (youtubeId in pendingUnseen) {
+                pendingUnseen = pendingUnseen - youtubeId
+                prefs.edit().putString(KEY_PENDING_UNSEEN, pendingUnseen.joinToString("\n")).apply()
+            }
             if (youtubeId in markedUnseen) {
                 markedUnseen = markedUnseen - youtubeId
                 prefs
@@ -131,6 +138,8 @@ class TaSeenVideos(
         synchronized(this) {
             order = order - youtubeId
             pending = pending - youtubeId
+            if (youtubeId !in pendingUnseen)
+                pendingUnseen = (pendingUnseen + youtubeId).takeLast(MAX_IDS)
             if (channelId != null && (dateDownloaded ?: 0L) <= since) {
                 markedUnseen = markedUnseen + (youtubeId to channelId)
             }
@@ -138,6 +147,7 @@ class TaSeenVideos(
                 .edit()
                 .putString(KEY_IDS, order.joinToString("\n"))
                 .putString(KEY_PENDING, pending.joinToString("\n"))
+                .putString(KEY_PENDING_UNSEEN, pendingUnseen.joinToString("\n"))
                 .putString(
                     KEY_MARKED_UNSEEN,
                     markedUnseen.entries.joinToString("\n") { "${it.key}|${it.value}" },
@@ -146,7 +156,23 @@ class TaSeenVideos(
             _seen.value = order.toSet()
             _markedUnseenFlow.value = markedUnseen
         }
+        scope.launch { if (send()) refreshCounts() }
     }
+
+    /**
+     * Whether the coordinator gives the badges but can't take a seen mark back, so a video marked
+     * unseen here still counts as seen there.
+     */
+    suspend fun unseenStaysHere(): Boolean =
+        try {
+            coordinatorApi.isConfigured &&
+                coordinatorApi.has(SEEN) &&
+                !coordinatorApi.has(CoordinatorFeature.SEEN_UNMARK)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
 
     /**
      * Asks the coordinator for every channel's unseen count, sending what's waiting first. Returns
@@ -212,6 +238,7 @@ class TaSeenVideos(
         const val KEY_PENDING = "pending"
         const val KEY_SENT_ALL = "sent_all"
         const val KEY_MARKED_UNSEEN = "marked_unseen"
+        const val KEY_PENDING_UNSEEN = "pending_unseen"
         const val MAX_IDS = 5000
         const val SEEN = CoordinatorFeature.SEEN_VIDEOS
     }

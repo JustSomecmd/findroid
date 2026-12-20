@@ -222,9 +222,9 @@ constructor(
         val video = _state.value.video ?: return
         seenVideos.markUnseen(video.youtubeId, video.channel?.id, video.dateDownloaded)
         viewModelScope.launch {
-            // The coordinator's counts win while it gives them, and it can't take a mark back yet
+            // The coordinator's counts win while it gives them, so say if it can't take it back
             _messages.send(
-                if (seenVideos.unseenCounts.value != null) TaMessages.MARKED_UNSEEN_HERE
+                if (seenVideos.unseenStaysHere()) TaMessages.MARKED_UNSEEN_HERE
                 else TaMessages.MARKED_UNSEEN
             )
         }
