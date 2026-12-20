@@ -552,6 +552,7 @@ private fun TaHomeShortcuts(
             // With History beside it, as wide as its name, so Watch Later keeps room for its
             // name and count
             modifier = if (onHistory == null) Modifier.weight(1f) else Modifier,
+            stretch = onHistory == null,
         )
         // What was watched each day, with a coordinator: a square with only its icon, so the two
         // beside it keep room for their names
@@ -585,6 +586,9 @@ private fun TaShortcut(
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
+    // False for a shortcut only as wide as its name: a name that stretches would make it take the
+    // whole row from the ones beside it
+    stretch: Boolean = true,
 ) {
     Surface(
         onClick = onClick,
@@ -606,7 +610,7 @@ private fun TaShortcut(
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = if (stretch) Modifier.weight(1f) else Modifier,
             )
             if (badge != null) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
