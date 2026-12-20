@@ -96,6 +96,10 @@
         <item quantity="one">%1$d channel</item>
         <item quantity="other">%1$d channels</item>
     </plurals>
+    <plurals name="section_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
     <plurals name="ta_playlist_count">
         <item quantity="one">%1$d playlist</item>
         <item quantity="other">%1$d playlists</item>

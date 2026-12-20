@@ -55,6 +55,7 @@ import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.film.components.BaseBadge
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadedBadge
+import dev.jdtech.jellyfin.presentation.film.components.FoldingPeek
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
 import dev.jdtech.jellyfin.presentation.film.components.PlayedBadge
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -339,39 +340,65 @@ fun LazyGridScope.jrwiDownloadCards(
     onVideoClick: (FindroidItem) -> Unit,
     onAudioClick: (postId: Long) -> Unit,
     onAudioRemove: (itemId: Long) -> Unit,
+    peek: (() -> Unit)? = null,
 ) {
-    items(cards, key = { it.key }) { card ->
-        when (card) {
-            is JrwiDownloadCard.Video ->
-                ItemCard(
-                    item = card.item,
-                    direction = Direction.HORIZONTAL,
-                    onClick = onVideoClick,
-                    modifier = Modifier.animateItem(),
-                    // The version label in the corner says it's on the phone, in yellow
-                    downloadedBadge = card.jrwi == null,
-                ) {
-                    card.jrwi?.let { jrwi ->
-                        val video = card.item
-                        JrwiDownloadLabel(
-                            item = jrwi,
-                            videoOnPhone = video.isDownloaded(),
-                            audioOnPhone = null,
-                            duration = jrwi.video?.duration,
-                            // Over the bar for how far it was played, when it has one
-                            raised = video.runtimeTicks > 0 && video.playbackPositionTicks > 0,
-                        )
-                    }
-                }
-            is JrwiDownloadCard.Audio ->
-                JrwiAudioDownloadCard(
-                    entry = card.entry,
-                    // On the audio, which is what's downloaded
-                    onClick = { onAudioClick(card.entry.download.audioPostId) },
-                    onRemove = { onAudioRemove(card.entry.download.itemId) },
-                    modifier = Modifier.animateItem(),
-                )
+    // With [peek], the cards are a folded show's next row, only their tops showing, opening the
+    // show
+    items(cards, key = { if (peek != null) "peek:" + it.key else it.key }) { card ->
+        if (peek != null) {
+            FoldingPeek(onOpen = peek) {
+                JrwiDownloadCardContent(card, onVideoClick, onAudioClick, onAudioRemove, Modifier)
+            }
+        } else {
+            JrwiDownloadCardContent(
+                card,
+                onVideoClick,
+                onAudioClick,
+                onAudioRemove,
+                Modifier.animateItem(),
+            )
         }
+    }
+}
+
+@Composable
+private fun JrwiDownloadCardContent(
+    card: JrwiDownloadCard,
+    onVideoClick: (FindroidItem) -> Unit,
+    onAudioClick: (postId: Long) -> Unit,
+    onAudioRemove: (itemId: Long) -> Unit,
+    modifier: Modifier,
+) {
+    when (card) {
+        is JrwiDownloadCard.Video ->
+            ItemCard(
+                item = card.item,
+                direction = Direction.HORIZONTAL,
+                onClick = onVideoClick,
+                modifier = modifier,
+                // The version label in the corner says it's on the phone, in yellow
+                downloadedBadge = card.jrwi == null,
+            ) {
+                card.jrwi?.let { jrwi ->
+                    val video = card.item
+                    JrwiDownloadLabel(
+                        item = jrwi,
+                        videoOnPhone = video.isDownloaded(),
+                        audioOnPhone = null,
+                        duration = jrwi.video?.duration,
+                        // Over the bar for how far it was played, when it has one
+                        raised = video.runtimeTicks > 0 && video.playbackPositionTicks > 0,
+                    )
+                }
+            }
+        is JrwiDownloadCard.Audio ->
+            JrwiAudioDownloadCard(
+                entry = card.entry,
+                // On the audio, which is what's downloaded
+                onClick = { onAudioClick(card.entry.download.audioPostId) },
+                onRemove = { onAudioRemove(card.entry.download.itemId) },
+                modifier = modifier,
+            )
     }
 }
 

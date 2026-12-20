@@ -68,6 +68,8 @@ import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.CollectionGrid
 import dev.jdtech.jellyfin.presentation.film.components.Direction
+import dev.jdtech.jellyfin.presentation.film.components.FoldingMore
+import dev.jdtech.jellyfin.presentation.film.components.FoldingPeek
 import dev.jdtech.jellyfin.presentation.film.components.FoldingSectionHeader
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
@@ -405,6 +407,26 @@ private fun DownloadsScreenLayout(
                                 onAudioClick = onJrwiItemClick,
                                 onAudioRemove = onJrwiRemove,
                             )
+                            // Folded with more: the top of the next row, fading out, and how many
+                            if (!open && show.cards.size > rowSize) {
+                                jrwiDownloadCards(
+                                    cards = show.cards.drop(rowSize).take(rowSize),
+                                    onVideoClick = {},
+                                    onAudioClick = {},
+                                    onAudioRemove = {},
+                                    peek = { toggle(key) },
+                                )
+                                item(
+                                    key = "more:$key",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = "fold_more",
+                                ) {
+                                    FoldingMore(
+                                        hidden = show.cards.size - rowSize,
+                                        onOpen = { toggle(key) },
+                                    )
+                                }
+                            }
                         }
                     } else if (jrwiDownloads.any { it.download.done }) {
                         item(key = "jrwi_downloads", span = { GridItemSpan(maxLineSpan) }) {
@@ -457,6 +479,33 @@ private fun DownloadsScreenLayout(
                                     onClick = { onAction(CollectionAction.OnItemClick(item)) },
                                     modifier = Modifier.animateItem(),
                                 )
+                            }
+                            // Folded with more: the top of the next row, fading out, and how many
+                            if (!open && section.items.size > rowSize) {
+                                items(
+                                    items = section.items.drop(rowSize).take(rowSize),
+                                    key = { "peek:" + it.id },
+                                ) { item ->
+                                    FoldingPeek(onOpen = { toggle(key) }) {
+                                        ItemCard(
+                                            item = item,
+                                            direction =
+                                                if (item is FindroidEpisode) Direction.HORIZONTAL
+                                                else Direction.VERTICAL,
+                                            onClick = {},
+                                        )
+                                    }
+                                }
+                                item(
+                                    key = "more:$key",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = "fold_more",
+                                ) {
+                                    FoldingMore(
+                                        hidden = section.items.size - rowSize,
+                                        onOpen = { toggle(key) },
+                                    )
+                                }
                             }
                         }
                     }

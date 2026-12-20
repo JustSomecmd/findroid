@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,13 +23,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -175,3 +184,86 @@ fun downloadsRowSize(width: Dp, padding: Dp, spacing: Dp): Int {
     val available = width - padding * 2
     return maxOf(((available + spacing) / (160.dp + spacing)).toInt(), 2)
 }
+
+/**
+ * The top of a folded section's next card, under the row it shows: [content] drawn at its full
+ * height, cut to [PEEK_HEIGHT] and faded out downwards to whatever is behind it, so there's plainly
+ * more below. A tap opens the section, rather than the card.
+ */
+@Composable
+fun FoldingPeek(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(PEEK_HEIGHT)
+                .clipToBounds()
+                // Faded by its own alpha, so the page's background (and the JRWI pattern) shows
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.55f),
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+    ) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true)
+        ) {
+            content()
+        }
+        // Over the card, so a tap opens the section
+        Box(
+            modifier =
+                Modifier.matchParentSize()
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClick = onOpen,
+                    )
+                    .clearAndSetSemantics {}
+        )
+    }
+}
+
+/** "3 more", under a folded section's peeking cards, opening it. */
+@Composable
+fun FoldingMore(hidden: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val text = pluralStringResource(CoreR.plurals.section_more, hidden, hidden)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                // Up over the fade, so it reads as part of the peek
+                .offset(y = -PEEK_HEIGHT / 2)
+                .height(32.dp)
+                .clickable(role = Role.Button, onClick = onOpen),
+    ) {
+        Text(
+            text = text,
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_chevron_down),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** How much of a folded section's next row shows under the row it shows. */
+val PEEK_HEIGHT = 44.dp
