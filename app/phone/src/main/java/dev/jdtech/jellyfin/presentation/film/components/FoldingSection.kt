@@ -215,18 +215,12 @@ fun FoldingCard(
             animationSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
             label = "fold_card",
         )
+    // The cut and the fade go round the shortened card, so they're the peek's height, not the
+    // card's: what's below it is cut off and the fade is as dark as the peek is short
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .layout { measurable, constraints ->
-                    // Measured at its full height, and only as much of it shown as it's open
-                    val placeable =
-                        measurable.measure(constraints.copy(minHeight = 0, maxHeight = Infinity))
-                    val peek = PEEK_HEIGHT.roundToPx().coerceAtMost(placeable.height)
-                    val height = (peek + (placeable.height - peek) * shown).roundToInt()
-                    layout(placeable.width, height) { placeable.place(0, 0) }
-                }
                 .clipToBounds()
                 // Faded by its own alpha, so the page's background (and the JRWI pattern) shows
                 .graphicsLayer(
@@ -246,7 +240,19 @@ fun FoldingCard(
                     }
                 }
     ) {
-        content()
+        Box(
+            modifier =
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    // Measured at its full height, and only as much of it shown as it's open
+                    val placeable =
+                        measurable.measure(constraints.copy(minHeight = 0, maxHeight = Infinity))
+                    val peek = PEEK_HEIGHT.roundToPx().coerceAtMost(placeable.height)
+                    val height = (peek + (placeable.height - peek) * shown).roundToInt()
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }
+        ) {
+            content()
+        }
         // Over the card, so a tap opens the section
         if (peeked) {
             Box(
