@@ -65,10 +65,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -542,17 +540,10 @@ private fun MainNavigation(
     // first of a double tap, which does something else
     val barScope = rememberCoroutineScope()
     val pendingSide = remember { mutableStateOf<Job?>(null) }
-    val haptics = LocalHapticFeedback.current
-    // The bar's two gestures on a tab: to its match in the other mode, and to its other side. A
-    // hold buzzes when it's taken; a double tap doesn't
-    val otherMode: (NavKey, Boolean) -> Unit = { route, held ->
-        if (jrwiShown) {
-            if (held) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            switchModeFrom(!jrwiMode, route)
-        }
-    }
-    val otherSide: (NavKey, Boolean) -> Unit = { route, held ->
-        if (held) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    // The bar's two gestures on a tab: to its match in the other mode, and to its other side,
+    // without a buzz either way
+    val otherMode: (NavKey) -> Unit = { route -> if (jrwiShown) switchModeFrom(!jrwiMode, route) }
+    val otherSide: (NavKey) -> Unit = { route ->
         mainPagerTurns.turnTo?.invoke(route)
         navigator.navigate(route)
         tabSides.show(route, server = null)
@@ -581,8 +572,7 @@ private fun MainNavigation(
                         if (doubleTap) {
                             // A double tap goes to the tab's match in the other mode, or with the
                             // gestures swapped turns it to its other side
-                            if (barGesturesSwapped) otherSide(item.route, false)
-                            else otherMode(item.route, false)
+                            if (barGesturesSwapped) otherSide(item.route) else otherMode(item.route)
                         } else {
                             // A tap on the open tab, once it's at rest, turns it to its other side
                             // once no second tap follows; not with the gestures swapped, as a
@@ -617,8 +607,8 @@ private fun MainNavigation(
                                     modifier =
                                         Modifier.onHold {
                                             pendingSide.value?.cancel()
-                                            if (barGesturesSwapped) otherMode(item.route, true)
-                                            else otherSide(item.route, true)
+                                            if (barGesturesSwapped) otherMode(item.route)
+                                            else otherSide(item.route)
                                         },
                                 )
                             }
