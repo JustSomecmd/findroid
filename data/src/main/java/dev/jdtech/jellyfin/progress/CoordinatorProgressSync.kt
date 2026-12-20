@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.progress
 
-import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgress
@@ -8,6 +7,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrite
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
 import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
 import dev.jdtech.jellyfin.links.jellyfinId
+import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -132,17 +132,14 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
         if (!coordinatorApi.isConfigured || !coordinatorApi.writesProgress()) return null
         return try {
             val withVideos = coordinatorApi.has(CoordinatorFeature.VIDEO_OBJECTS)
-            coordinatorApi.getContinue(limit = CONTINUE_MAX, video = withVideos).mapNotNull {
-                entry ->
-                entry.youtubeId?.let { it to entry.video }
-            }
+            val entries = coordinatorApi.getContinue(limit = CONTINUE_MAX, video = withVideos)
+            entries.mapNotNull { entry -> entry.youtubeId?.let { it to entry.video } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Timber.w(e, "Could not get Continue watching from the coordinator")
             null
         }
-    }
     }
 
     /**
