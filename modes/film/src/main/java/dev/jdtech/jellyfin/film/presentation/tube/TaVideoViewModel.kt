@@ -221,7 +221,13 @@ constructor(
     fun markUnseen() {
         val video = _state.value.video ?: return
         seenVideos.markUnseen(video.youtubeId, video.channel?.id, video.dateDownloaded)
-        viewModelScope.launch { _messages.send(TaMessages.MARKED_UNSEEN) }
+        viewModelScope.launch {
+            // The coordinator's counts win while it gives them, and it can't take a mark back yet
+            _messages.send(
+                if (seenVideos.unseenCounts.value != null) TaMessages.MARKED_UNSEEN_HERE
+                else TaMessages.MARKED_UNSEEN
+            )
+        }
     }
 
     fun loadCustomPlaylists() {

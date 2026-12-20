@@ -669,6 +669,7 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.REFRESH_STARTED -> context.getString(CoreR.string.ta_refresh_started)
         TaMessages.ERRORS_CLEARED -> context.getString(CoreR.string.ta_errors_cleared)
         TaMessages.MARKED_UNSEEN -> context.getString(CoreR.string.ta_marked_unseen)
+        TaMessages.MARKED_UNSEEN_HERE -> context.getString(CoreR.string.ta_marked_unseen_here)
         else -> message
     }
 

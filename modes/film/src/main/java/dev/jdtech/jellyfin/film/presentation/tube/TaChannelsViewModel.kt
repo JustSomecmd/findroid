@@ -387,6 +387,7 @@ constructor(
 /** Fixed messages the screens turn into text. Anything else is shown as it is. */
 object TaMessages {
     const val MARKED_UNSEEN = "ta:marked_unseen"
+    const val MARKED_UNSEEN_HERE = "ta:marked_unseen_here"
     const val SUBSCRIBE_STARTED = "ta:subscribe_started"
     const val PLAYLIST_SUBSCRIBE_STARTED = "ta:playlist_subscribe_started"
     const val ADDED_TO_QUEUE = "ta:added_to_queue"

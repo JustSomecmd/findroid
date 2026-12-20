@@ -508,6 +508,7 @@
     <string name="ta_open_on_youtube">Open on YouTube</string>
     <string name="ta_mark_unseen">Mark as unseen</string>
     <string name="ta_marked_unseen">Marked as unseen</string>
+    <string name="ta_marked_unseen_here">Marked as unseen on this phone. The media coordinator can\'t take a seen mark back yet, so the badges still count it as seen.</string>
     <string name="ta_now_downloading">Now downloading</string>
     <string name="ta_stop">Stop</string>
     <string name="ta_signed_in_as">Signed in as %1$s</string>
