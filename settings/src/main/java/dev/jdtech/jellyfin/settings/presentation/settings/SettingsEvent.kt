@@ -28,4 +28,7 @@ sealed interface SettingsEvent {
     data class LaunchIntent(val intent: Intent) : SettingsEvent
 
     data object RestartActivity : SettingsEvent
+
+    /** Takes the app's leftover players out of Android's media controls. */
+    data object ClearMediaControls : SettingsEvent
 }

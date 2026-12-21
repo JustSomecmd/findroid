@@ -37,6 +37,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.MainActivity
 import dev.jdtech.jellyfin.MediaButtons
+import dev.jdtech.jellyfin.PlaybackService
 import dev.jdtech.jellyfin.PlayerActivity
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
@@ -293,6 +294,37 @@ constructor(
         if (lastPlayed.get() == null) return null
         ensurePlayer()
         return session
+    }
+
+    /**
+     * The session to give Android's media controls, headphones or the car when they ask for one.
+     *
+     * When Android's media controls make a card, they ask whether the app can carry on with what
+     * played; when they can, the card stays once its player closes. A session made only for being
+     * asked that, with nothing to carry on with any more, is let go of here and none is given, so
+     * the cards made from now on go when their player closes rather than staying with a play that
+     * does nothing.
+     */
+    fun sessionToOffer(): MediaLibraryService.MediaLibrarySession? {
+        val current = session ?: return sessionForResumption()
+        if (holdsSomething() || lastPlayed.get() != null) return current
+        releaseEmptySession()
+        return null
+    }
+
+    /** Whether the player has, or is getting, something to play, rather than only a session. */
+    private fun holdsSomething(): Boolean =
+        _state.value.active ||
+            exo?.currentMediaItem != null ||
+            loadJob?.isActive == true ||
+            resuming != null
+
+    private fun releaseEmptySession() {
+        session?.release()
+        session = null
+        exo?.removeListener(listener)
+        exo?.release()
+        exo = null
     }
 
     /**
@@ -1789,7 +1821,10 @@ constructor(
         return position
     }
 
-    /** Stops and closes the player, keeping the episode's place unless [keepPlace] is false. */
+    /**
+     * Stops and closes the player, keeping the episode's place unless [keepPlace] is false. With
+     * nothing left to carry on with, the card Android keeps of it is taken down too.
+     */
     fun stop(keepPlace: Boolean = true) {
         offerPlayedDownload(ended = false)
         loadedDownload = null
@@ -1806,6 +1841,42 @@ constructor(
         forgetVideo()
         context.stopService(Intent(context, AudioService::class.java))
         _state.update { AudioState(speed = it.speed) }
+        sweepIfDone()
+    }
+
+    /**
+     * Takes the app's leftover players out of Android's media controls, for Settings: closes this
+     * player, forgets what played last so nothing offers to carry on with it, and cancels what's
+     * left of the app's media notifications when no video player is open either.
+     */
+    fun clearMediaControls() {
+        lastPlayed.forget()
+        stop()
+        // After Android has made its card of this player, which the sweep's then takes the place of
+        sweepJob?.cancel()
+        sweepJob = scope.launch {
+            delay(CARD_HANDOVER_MS)
+            if (PlaybackService.currentSession == null) MediaCardSweeper.cancelLeftovers(context)
+            MediaCardSweeper.sweep(context)
+        }
+    }
+
+    private var sweepJob: Job? = null
+
+    /**
+     * Once Android has turned a closed player's card into one for carrying on, takes it down when
+     * there's nothing to carry on with: what played was finished. Not while a player of the app is
+     * open, whose card is in use.
+     */
+    private fun sweepIfDone() {
+        if (lastPlayed.get() != null) return
+        sweepJob?.cancel()
+        sweepJob = scope.launch {
+            delay(CARD_HANDOVER_MS)
+            if (session != null || PlaybackService.currentSession != null) return@launch
+            if (lastPlayed.get() != null) return@launch
+            MediaCardSweeper.sweep(context)
+        }
     }
 
     private fun ensurePlayer(): ExoPlayer {
@@ -1901,8 +1972,18 @@ constructor(
     fun reclaimMediaCard() {
         scope.launch {
             delay(CARD_HANDOVER_MS)
-            val player = session?.player ?: return@launch
-            if (player.currentMediaItem == null || player.isPlaying) return@launch
+            val player = session?.player
+            if (player == null || player.currentMediaItem == null) {
+                // Nothing here to put up instead: with what the video played finished, its card
+                // goes rather than staying with a play that does nothing
+                val done = !holdsSomething() && lastPlayed.get() == null
+                if (done && PlaybackService.currentSession == null) {
+                    releaseEmptySession()
+                    MediaCardSweeper.sweep(context)
+                }
+                return@launch
+            }
+            if (player.isPlaying) return@launch
             // The service lets go of the session as it ends, which takes its card down
             context.stopService(Intent(context, AudioService::class.java))
             takeOverMediaCard()

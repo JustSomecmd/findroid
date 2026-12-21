@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.presentation.settings
 import android.app.Activity
 import android.app.UiModeManager
 import android.os.Build
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.settings.components.SettingsGroupCard
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -66,6 +68,7 @@ fun SettingsScreen(
     navigateToAbout: () -> Unit,
     navigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
+    audioViewModel: AudioViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
 
@@ -125,6 +128,11 @@ fun SettingsScreen(
                 try {
                     (context as Activity).restart()
                 } catch (_: Exception) {}
+            }
+            is SettingsEvent.ClearMediaControls -> {
+                audioViewModel.player.clearMediaControls()
+                Toast.makeText(context, SettingsR.string.media_controls_cleared, Toast.LENGTH_SHORT)
+                    .show()
             }
         }
     }

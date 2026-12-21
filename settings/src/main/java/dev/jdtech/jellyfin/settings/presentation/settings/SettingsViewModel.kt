@@ -1011,6 +1011,49 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                     preferences =
                         listOf(
                             PreferenceCategory(
+                                nameStringResource = R.string.settings_category_debug,
+                                descriptionStringRes = R.string.settings_category_debug_summary,
+                                iconDrawableId = R.drawable.ic_bug,
+                                supportedDeviceTypes = listOf(DeviceType.PHONE),
+                                onClick = {
+                                    viewModelScope.launch {
+                                        eventsChannel.send(
+                                            SettingsEvent.NavigateToSettings(
+                                                listOf(it.nameStringResource)
+                                            )
+                                        )
+                                    }
+                                },
+                                nestedPreferenceGroups =
+                                    listOf(
+                                        PreferenceGroup(
+                                            preferences =
+                                                listOf(
+                                                    PreferenceCategory(
+                                                        nameStringResource =
+                                                            R.string.clear_media_controls,
+                                                        descriptionStringRes =
+                                                            R.string.clear_media_controls_summary,
+                                                        supportedDeviceTypes =
+                                                            listOf(DeviceType.PHONE),
+                                                        onClick = {
+                                                            viewModelScope.launch {
+                                                                eventsChannel.send(
+                                                                    SettingsEvent.ClearMediaControls
+                                                                )
+                                                            }
+                                                        },
+                                                    )
+                                                )
+                                        )
+                                    ),
+                            )
+                        )
+                ),
+                PreferenceGroup(
+                    preferences =
+                        listOf(
+                            PreferenceCategory(
                                 nameStringResource = R.string.about,
                                 iconDrawableId = R.drawable.ic_info,
                                 onClick = {

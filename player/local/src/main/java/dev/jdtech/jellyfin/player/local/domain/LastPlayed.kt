@@ -109,6 +109,14 @@ class LastPlayed @Inject constructor(@ApplicationContext context: Context) {
             }
     }
 
+    /** Forgets what played last, so nothing offers to carry on with it. */
+    fun forget() {
+        prefs.edit {
+            clear()
+            putInt(VERSION, CURRENT_VERSION)
+        }
+    }
+
     private companion object {
         const val PREFS = "last_played"
         const val VERSION = "version"

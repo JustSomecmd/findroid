@@ -917,4 +917,6 @@
     <string name="watch_history_show_day">Show</string>
     <string name="watch_history_today">Today</string>
     <string name="watch_history_yesterday">Yesterday</string>
+    <string name="media_controls_sweep_channel">Clearing media controls</string>
+    <string name="media_controls_sweep_title">Clearing media controls</string>
 </resources>

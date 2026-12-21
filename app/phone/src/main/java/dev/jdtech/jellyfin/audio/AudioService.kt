@@ -35,7 +35,7 @@ class AudioService : MediaLibraryService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
-        audio.session ?: audio.sessionForResumption()
+        audio.sessionToOffer()
 
     override fun onDestroy() {
         // The player and its session outlive the service: let go of the session here, so the next

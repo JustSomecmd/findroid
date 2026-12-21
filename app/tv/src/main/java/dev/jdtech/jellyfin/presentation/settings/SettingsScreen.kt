@@ -63,6 +63,7 @@ fun SettingsScreen(
             is SettingsEvent.NavigateToServers -> navigateToServers()
             is SettingsEvent.NavigateToAbout -> Unit
             is SettingsEvent.UpdateTheme -> Unit
+            is SettingsEvent.ClearMediaControls -> Unit
             is SettingsEvent.LaunchIntent -> {
                 try {
                     context.startActivity(event.intent)

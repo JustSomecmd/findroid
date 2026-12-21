@@ -233,4 +233,9 @@
     <string name="bottom_bar">Bottom bar</string>
     <string name="bar_gestures_swapped">Swap double tap and hold</string>
     <string name="bar_gestures_swapped_summary">Double tap a tab to turn it to its other side (server or phone), and hold it to open its match in the other mode. A single tap on the open tab then only opens it</string>
+    <string name="settings_category_debug">Debug</string>
+    <string name="settings_category_debug_summary">Tools for when something gets stuck</string>
+    <string name="clear_media_controls">Clear media controls</string>
+    <string name="clear_media_controls_summary">Takes Tubedroid\'s leftover players out of Android\'s media controls. Closes the audio player and forgets what played last, so the media controls and headphones can\'t carry on with it until something plays again. A video player that\'s open is left alone</string>
+    <string name="media_controls_cleared">Clearing Tubedroid\'s media controls</string>
 </resources>
