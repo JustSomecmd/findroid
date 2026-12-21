@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -518,6 +519,8 @@ private fun TaHomeShortcuts(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         modifier = modifier.fillMaxWidth(),
     ) {
+        // A share of the row, up to the widest a shortcut gets
+        val shared = Modifier.weight(1f, fill = false).widthIn(max = SHORTCUT_MAX_WIDTH)
         TaShortcut(
             label = stringResource(CoreR.string.ta_watch_later),
             description = watchLaterLabel,
@@ -535,7 +538,7 @@ private fun TaHomeShortcuts(
                 }
             },
             badge = count?.let { if (it > 99) "99+" else it.toString() },
-            modifier = Modifier.weight(1f),
+            modifier = shared,
         )
         TaShortcut(
             label = stringResource(CoreR.string.ta_playlists),
@@ -551,7 +554,7 @@ private fun TaHomeShortcuts(
             },
             // With History beside it, as wide as its name, so Watch Later keeps room for its
             // name and count
-            modifier = if (onHistory == null) Modifier.weight(1f) else Modifier,
+            modifier = if (onHistory == null) shared else Modifier,
             stretch = onHistory == null,
         )
         // What was watched each day, with a coordinator: a square with only its icon, so the two
@@ -577,6 +580,11 @@ private fun TaHomeShortcuts(
         }
     }
 }
+
+// As wide as a shortcut gets: held sideways or on a tablet, the rest of the row is left empty.
+// Shortcuts that weigh without filling take this or the room they get, whichever is less, as their
+// names stretch to fill them.
+private val SHORTCUT_MAX_WIDTH = 280.dp
 
 @Composable
 private fun TaShortcut(

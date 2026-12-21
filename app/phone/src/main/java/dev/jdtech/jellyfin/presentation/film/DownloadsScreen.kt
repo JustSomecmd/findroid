@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.presentation.film
 
 import android.content.res.Resources
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -229,6 +230,18 @@ private fun DownloadsScreenLayout(
 
         // JRWI audio still to come waits in the queue at the top, with the video downloads
         val jrwiQueue = remember(jrwiDownloads) { jrwiQueued(jrwiDownloads) }
+        // With downloads under way the page opens at the top, on the queue, wherever it was left.
+        // The queue showing up later, as it's read just after the page opens or as a download
+        // starts, brings the page up to it only when the page was at the top already: the grid
+        // otherwise keeps to the row it showed, leaving the queue just above.
+        val queueShown = activeDownloads.isNotEmpty() || jrwiQueue.isNotEmpty()
+        val openedAt = remember { SystemClock.elapsedRealtime() }
+        LaunchedEffect(queueShown) {
+            if (!queueShown) return@LaunchedEffect
+            val opening = SystemClock.elapsedRealtime() - openedAt < OPENING_MS
+            val atTop = gridState.firstVisibleItemIndex <= 1 && !gridState.isScrollInProgress
+            if (opening || atTop) gridState.scrollToItem(0)
+        }
         val other = stringResource(CoreR.string.jrwi_downloads_other)
         val shows =
             remember(
@@ -546,3 +559,6 @@ private fun FindroidItem.bytesOnPhone(): Long =
 
 /** The picture of the show or channel an episode is in, for its section's heading. */
 private fun FindroidItem.showBanner(): Uri? = (this as? FindroidEpisode)?.images?.showBackdrop
+
+// How long after the page opens the queue showing up still counts as the page opening on it
+private const val OPENING_MS = 2_000L
