@@ -1063,7 +1063,7 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                 },
                             )
                         )
-                )
+                ),
             )
 
     fun loadPreferences(indexes: List<Int> = emptyList(), deviceType: DeviceType) {
