@@ -122,7 +122,8 @@ class AvSyncGuard(val enabled: Boolean) {
      */
     fun renderersFactory(context: Context): DefaultRenderersFactory =
         if (enabled) WatchedRenderersFactory(context, soundClock)
-        else DefaultRenderersFactory(context)
+        // Opus from an MP4 is put right either way: it's no matter of keeping in step
+        else OpusHeaderRenderersFactory(context)
 
     /** Starts watching [player]. Called once, when the player is made. */
     fun attach(player: ExoPlayer) {
@@ -631,11 +632,14 @@ internal class SoundClock(val log: SyncLog) {
 }
 
 /**
- * The usual renderers, with the sound decoded by an [OpusHeaderRenderer], going through a
- * [WatchedSink] and out through a [WatchedOutput].
+ * The usual renderers, with Opus sound from an MP4 file given to the phone's decoder the right way
+ * round ([OpusHeaderRenderer]). For any player that plays such files, the audio player's too.
  */
-private class WatchedRenderersFactory(context: Context, private val soundClock: SoundClock) :
-    DefaultRenderersFactory(context) {
+open class OpusHeaderRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+    /** Where a header put right goes on record, if anywhere. */
+    internal open val opusLog: SyncLog?
+        get() = null
+
     override fun buildAudioRenderers(
         context: Context,
         extensionRendererMode: Int,
@@ -670,11 +674,21 @@ private class WatchedRenderersFactory(context: Context, private val soundClock: 
                         eventHandler,
                         eventListener,
                         audioSink,
-                        soundClock.log,
+                        opusLog,
                     )
             }
         }
     }
+}
+
+/**
+ * The usual renderers, with the sound decoded by an [OpusHeaderRenderer], going through a
+ * [WatchedSink] and out through a [WatchedOutput].
+ */
+private class WatchedRenderersFactory(context: Context, private val soundClock: SoundClock) :
+    OpusHeaderRenderersFactory(context) {
+    override val opusLog: SyncLog
+        get() = soundClock.log
 
     override fun buildAudioSink(
         context: Context,
@@ -704,12 +718,12 @@ private class WatchedRenderersFactory(context: Context, private val soundClock: 
  * with the low byte first, which is how decoders are given them. The player hands an MP4 file's
  * over as they are. One of them is how many samples to drop from the start of the sound, 312 for
  * nearly all Opus there is, which read the wrong way round is 14337: the decoder then drops the
- * first 0.3 seconds it decodes whenever it's started, rather than 0.0065. What it drops doesn't end
- * where a packet does, and the rest of that packet keeps the packet's timestamp, so from there on
- * the sound runs ahead of its timestamps, and so of the picture, by what was dropped of that
- * packet: 19 ms for 20 ms packets. A skip clears the decoder, which then drops a set 80 ms, whole
- * packets, and the sound is back on its timestamps. So it's off after each start, and right after a
- * skip.
+ * first 0.3 seconds it decodes whenever it's started, rather than 0.0065. On a Pixel 10 the sound
+ * then played 0.3 seconds ahead of the picture, from each start or reload until a skip, which
+ * clears the decoder: it then drops a set 80 ms of packets from before where the skip went, which
+ * the player throws away anyway. Without a picture, the first 0.3 seconds were missing at each
+ * start. media3 itself reads the header right from 1.12 (its issue 3431); a header that's right is
+ * left alone here.
  */
 private class OpusHeaderRenderer(
     context: Context,
@@ -719,7 +733,7 @@ private class OpusHeaderRenderer(
     eventHandler: Handler?,
     eventListener: AudioRendererEventListener?,
     audioSink: AudioSink,
-    private val log: SyncLog,
+    private val log: SyncLog?,
 ) :
     MediaCodecAudioRenderer(
         context,
@@ -745,7 +759,7 @@ private class OpusHeaderRenderer(
                 if (right != null) {
                     MediaFormatUtil.setCsdBuffers(mediaFormat, right)
                     val was = opusPreSkip(data[0])
-                    log.add(
+                    log?.add(
                         "Opus header from an MP4 put right: ${opusPreSkip(right[0])} samples " +
                             "dropped at the start, not $was"
                     )

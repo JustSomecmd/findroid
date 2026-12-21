@@ -55,6 +55,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
+import dev.jdtech.jellyfin.player.local.domain.OpusHeaderRenderersFactory
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
@@ -1811,9 +1812,11 @@ constructor(
         exo?.let {
             return it
         }
-        // The app's FFmpeg decoders too, for videos' sound that the phone can't play itself
+        // The app's FFmpeg decoders too, for videos' sound that the phone can't play itself, and
+        // Opus from an MP4 given to the phone's decoder the right way round, so its first 0.3
+        // seconds aren't lost
         val renderers =
-            DefaultRenderersFactory(context)
+            OpusHeaderRenderersFactory(context)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         val player =
             ExoPlayer.Builder(context, renderers)
