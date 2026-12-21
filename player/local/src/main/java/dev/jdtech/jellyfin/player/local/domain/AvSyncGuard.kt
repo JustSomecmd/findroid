@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaFormat
+import android.os.Handler
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -16,12 +17,15 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
@@ -29,9 +33,13 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import java.lang.reflect.Method
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.text.SimpleDateFormat
 import java.util.Arrays
 import java.util.Date
@@ -54,11 +62,15 @@ import timber.log.Timber
  *   [PictureTiming] measures how late the frames shown were. Left to the player while it catches up
  *   by itself; a picture that stays behind is what [watch] asks a resync for.
  *
- * Both of those take the phone's word for where the sound is. What it can't know, or gets wrong, as
- * with the delay of a Bluetooth headset, neither shows: the picture is then right by the clock and
- * still out of step with what's heard. For telling such a case apart, Playback info also says what
- * the player goes by for the sound's place ([WatchedOutput]) and whether the sound's samples keep
- * to their timestamps ([WatchedSink]). Those two only measure.
+ * Both of those take two things on trust: the phone's word for where the sound is, and the
+ * timestamps the sound and the picture come with. Where either is wrong, neither shows it: the
+ * picture is then right by the clock and still out of step with what's heard. For telling such a
+ * case apart, Playback info also says what the player goes by for the sound's place
+ * ([WatchedOutput]) and whether the sound's samples keep to their timestamps ([WatchedSink]). Those
+ * two only measure.
+ *
+ * One cause of that kind is put right here: the Opus sound of an MP4 file reaching the decoder with
+ * its header misread ([OpusHeaderRenderer]).
  *
  * With tunneled playback the phone's video hardware times the picture itself, so neither the player
  * nor this can see or correct it. There, a resync is asked for after each rebuffer, as that's when
@@ -364,7 +376,7 @@ class AvSyncGuard(val enabled: Boolean) {
                             }
                         }
                         if (!wasReady) {
-                            val at = clockTime(eventTime.currentPlaybackPositionMs)
+                            val at = clockTimeMs(eventTime.currentPlaybackPositionMs)
                             log.add("Loaded, playing from $at")
                         }
                         wasReady = true
@@ -394,7 +406,7 @@ class AvSyncGuard(val enabled: Boolean) {
                         SystemClock.elapsedRealtime() - lastResyncAtMs > OWN_SKIP_AFTER_MS
                 if (ownSkip && wasReady) {
                     val from = clockTime(oldPosition.positionMs)
-                    log.add("Skipped from $from to ${clockTime(newPosition.positionMs)}")
+                    log.add("Skipped from $from to ${clockTimeMs(newPosition.positionMs)}")
                 }
             }
 
@@ -619,11 +631,51 @@ internal class SoundClock(val log: SyncLog) {
 }
 
 /**
- * The usual renderers, with the sound going through a [WatchedSink] and out through a
- * [WatchedOutput].
+ * The usual renderers, with the sound decoded by an [OpusHeaderRenderer], going through a
+ * [WatchedSink] and out through a [WatchedOutput].
  */
 private class WatchedRenderersFactory(context: Context, private val soundClock: SoundClock) :
     DefaultRenderersFactory(context) {
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>,
+    ) {
+        val first = out.size
+        super.buildAudioRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            audioSink,
+            eventHandler,
+            eventListener,
+            out,
+        )
+        // The phone's own decoders are used through the one renderer that's exactly this class.
+        // Its stand-in is made after it, so the sink reports to the stand-in
+        for (i in first until out.size) {
+            if (out[i].javaClass == MediaCodecAudioRenderer::class.java) {
+                out[i] =
+                    OpusHeaderRenderer(
+                        context,
+                        codecAdapterFactory,
+                        mediaCodecSelector,
+                        enableDecoderFallback,
+                        eventHandler,
+                        eventListener,
+                        audioSink,
+                        soundClock.log,
+                    )
+            }
+        }
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -643,6 +695,121 @@ private class WatchedRenderersFactory(context: Context, private val soundClock: 
             soundClock,
         )
 }
+
+/**
+ * The usual renderer for sound the phone decodes, with the Opus header of an MP4 file put right
+ * before the decoder gets it.
+ *
+ * An MP4 file keeps the numbers of its Opus header with the high byte first, an Ogg or WebM file
+ * with the low byte first, which is how decoders are given them. The player hands an MP4 file's
+ * over as they are. One of them is how many samples to drop from the start of the sound, 312 for
+ * nearly all Opus there is, which read the wrong way round is 14337: the decoder then drops the
+ * first 0.3 seconds it decodes whenever it's started, rather than 0.0065. What it drops doesn't end
+ * where a packet does, and the rest of that packet keeps the packet's timestamp, so from there on
+ * the sound runs ahead of its timestamps, and so of the picture, by what was dropped of that
+ * packet: 19 ms for 20 ms packets. A skip clears the decoder, which then drops a set 80 ms, whole
+ * packets, and the sound is back on its timestamps. So it's off after each start, and right after a
+ * skip.
+ */
+private class OpusHeaderRenderer(
+    context: Context,
+    codecAdapterFactory: MediaCodecAdapter.Factory,
+    mediaCodecSelector: MediaCodecSelector,
+    enableDecoderFallback: Boolean,
+    eventHandler: Handler?,
+    eventListener: AudioRendererEventListener?,
+    audioSink: AudioSink,
+    private val log: SyncLog,
+) :
+    MediaCodecAudioRenderer(
+        context,
+        codecAdapterFactory,
+        mediaCodecSelector,
+        enableDecoderFallback,
+        eventHandler,
+        eventListener,
+        audioSink,
+    ) {
+    override fun getMediaFormat(
+        format: Format,
+        codecMimeType: String,
+        codecMaxInputSize: Int,
+        codecOperatingRate: Float,
+    ): MediaFormat {
+        val mediaFormat =
+            super.getMediaFormat(format, codecMimeType, codecMaxInputSize, codecOperatingRate)
+        if (format.sampleMimeType == MimeTypes.AUDIO_OPUS) {
+            try {
+                val data = format.initializationData
+                val right = opusHeaderPutRight(data)
+                if (right != null) {
+                    MediaFormatUtil.setCsdBuffers(mediaFormat, right)
+                    val was = opusPreSkip(data[0])
+                    log.add(
+                        "Opus header from an MP4 put right: ${opusPreSkip(right[0])} samples " +
+                            "dropped at the start, not $was"
+                    )
+                }
+            } catch (e: RuntimeException) {
+                // The decoder then gets what it always got
+                Timber.tag(TAG).w(e, "Left the Opus header as it was")
+            }
+        }
+        return mediaFormat
+    }
+}
+
+/** How many samples an Opus header says to drop from the start, read the way decoders read it. */
+private fun opusPreSkip(header: ByteArray): Int =
+    ((header[11].toInt() and 0xFF) shl 8) or (header[10].toInt() and 0xFF)
+
+/**
+ * What to give an Opus decoder in place of [data], the header and the two numbers the player makes
+ * from it, when the header is an MP4 file's with its numbers the wrong way round for a decoder.
+ * Null when it's fine as it is, or isn't what's expected.
+ *
+ * An MP4 file's header says version 0 where an Ogg one says 1. To be sure, the sample rate has to
+ * make sense read the MP4 way and none read the other way, or where the file gives no rate, the
+ * samples to drop have to come out fewer.
+ */
+internal fun opusHeaderPutRight(data: List<ByteArray>): List<ByteArray>? {
+    if (data.size != 3) return null
+    val header = data[0]
+    if (header.size < OPUS_HEADER_SIZE || data[1].size != 8) return null
+    if (!OPUS_MAGIC.indices.all { header[it] == OPUS_MAGIC[it] } || header[8].toInt() != 0) {
+        return null
+    }
+    val asIs = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+    val swapped = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+    val rate = swapped.getInt(12)
+    val rateAsIs = asIs.getInt(12)
+    val preSkip = swapped.getShort(10).toInt() and 0xFFFF
+    val preSkipAsIs = asIs.getShort(10).toInt() and 0xFFFF
+    val isMp4s =
+        if (rate == 0) preSkip < preSkipAsIs else rate in OPUS_RATES && rateAsIs !in OPUS_RATES
+    if (!isMp4s) return null
+
+    val right = header.copyOf()
+    val out = ByteBuffer.wrap(right).order(ByteOrder.LITTLE_ENDIAN)
+    right[8] = 1
+    out.putShort(10, preSkip.toShort())
+    out.putInt(12, rate)
+    // How much louder or quieter to play it
+    out.putShort(16, swapped.getShort(16))
+    val preSkipNs = preSkip * 1_000_000_000L / OPUS_RATE
+    val delay = ByteBuffer.allocate(8).order(ByteOrder.nativeOrder()).putLong(preSkipNs).array()
+    return listOf(right, delay, data[2])
+}
+
+private val OPUS_MAGIC = "OpusHead".toByteArray(Charsets.US_ASCII)
+
+// The header up to and including how its channels are laid out
+private const val OPUS_HEADER_SIZE = 19
+
+// Opus counts in 48000 samples a second, whatever the sound was recorded at
+private const val OPUS_RATE = 48_000
+
+private val OPUS_RATES = 8_000..192_000
 
 /**
  * Where the decoded sound goes in, before it's handed to the phone. This passes everything on as it
@@ -672,6 +839,14 @@ private class WatchedSink(sink: AudioSink, private val clock: SoundClock) :
 
     // The last difference that went into the record
     private var notedOffUs = 0L
+
+    // What the player has added to the sound's timestamps, to take off for the place in the video
+    private var streamOffsetUs = 0L
+
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
+        streamOffsetUs = outputStreamOffsetUs
+    }
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         super.configure(audioSinkConfig)
@@ -724,9 +899,18 @@ private class WatchedSink(sink: AudioSink, private val clock: SoundClock) :
     }
 
     private fun measure(bytes: Int, timestampUs: Long) {
-        // An empty piece is passed over by the player too
+        if (countedFromUs == C.TIME_UNSET) {
+            // After a start or a skip the player counts from the first piece it's handed, even an
+            // empty one. Where the sound takes up says how much the decoder dropped before it
+            countedFromUs = timestampUs
+            samples = 0
+            countAnew = false
+            val atMs = (timestampUs - streamOffsetUs) / 1000
+            if (atMs in 0..MAX_PLACE_MS) clock.log.add("Sound takes up at ${clockTimeMs(atMs)}")
+        }
+        // An empty piece is passed over by the player from here on
         if (bytes <= 0) return
-        if (countAnew || countedFromUs == C.TIME_UNSET) {
+        if (countAnew) {
             countAnew = false
             countedFromUs = timestampUs
             samples = 0
@@ -761,7 +945,10 @@ private class WatchedSink(sink: AudioSink, private val clock: SoundClock) :
         // What DefaultAudioSink lets pass before it counts anew
         const val TOLERATED_US = 200_000L
 
-        const val NOTE_STEP_US = 20_000L
+        const val NOTE_STEP_US = 15_000L
+
+        // A place in a video beyond this isn't one
+        const val MAX_PLACE_MS = 360_000_000L
     }
 }
 
@@ -835,9 +1022,8 @@ private class WatchedOutput(
     private var corrections = 0
 
     // How much sound the phone had taken when it was last told to play, while it's still to be
-    // seen taking more, and whether this is the first time it plays
+    // seen taking more
     private var takenAtPlay = NOT_WAITING
-    private var playedBefore = false
 
     // The delay the phone reports, when it's next asked for, and how often one went into the record
     private var latency: Method? = LATENCY
@@ -1007,9 +1193,8 @@ private class WatchedOutput(
     private fun taken(): Long = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
 
     /**
-     * Notes how long the phone took to start taking sound after it was told to play: the first time
-     * for each way out, and after that when it took long. A Bluetooth link that has to start up
-     * shows here.
+     * Notes when the phone took long to start taking sound after it was told to play, as a
+     * Bluetooth link that has to start up makes it.
      */
     private fun noteStart(nowNs: Long) {
         if (taken() == takenAtPlay) {
@@ -1019,10 +1204,9 @@ private class WatchedOutput(
         }
         takenAtPlay = NOT_WAITING
         val afterMs = (nowNs - playedAtNs) / 1_000_000
-        if (!playedBefore || afterMs >= SLOW_START_MS) {
+        if (afterMs >= SLOW_START_MS) {
             clock.log.add("Sound started going out $afterMs ms after play")
         }
-        playedBefore = true
     }
 
     /**
@@ -1208,6 +1392,10 @@ private fun clockTime(positionMs: Long): String {
     return if (hours > 0) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds % 60)
     else "%d:%02d".format(Locale.ROOT, minutes, seconds % 60)
 }
+
+/** The same to the millisecond, such as 1:02:03.456, for telling where sound and picture start. */
+private fun clockTimeMs(positionMs: Long): String =
+    "%s.%03d".format(Locale.ROOT, clockTime(positionMs), positionMs.coerceAtLeast(0) % 1000)
 
 private fun signedMs(ms: Long): String = if (ms > 0) "+$ms ms" else "$ms ms"
 
