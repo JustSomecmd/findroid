@@ -51,6 +51,7 @@ import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.player.local.domain.TrickplaySheets
 import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
+import dev.jdtech.jellyfin.progress.PlayedRule
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.repository.WatchedAgain
@@ -1247,8 +1248,13 @@ constructor(
             if (closedFinished) (player.duration.coerceAtLeast(0L) to true)
             else newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
         taVideoId = null
-        // Before the JRWI episode is forgotten, which tells its download's colour
-        offerPlayedDownload(mediaId, position, duration)
+        // Before the JRWI episode is forgotten, which tells its download's colour. Finished on
+        // another device counts as played, wherever it was left here
+        if (closedFinished) {
+            offerPlayedDownload(mediaId)
+        } else {
+            offerPlayedDownload(mediaId, position, duration)
+        }
         val finalJrwiItem = jrwiItem
         val jrwiAudio = isJrwiAudio(mediaId)
         jrwiItem = null
@@ -1784,6 +1790,7 @@ constructor(
         Timber.d("Playing MediaItem: ${mediaItem?.mediaId}")
         // A looping video starting over: the same video, with nothing to look up again
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+        readPlayedRule()
         savedJrwiMs = null
         savedTaMs = null
         savedJellyfinMs = null
@@ -2287,7 +2294,7 @@ constructor(
 
     /**
      * Offers to delete the download of [mediaId] once it has played: at its end, or when it's left
-     * most of the way through. A JRWI episode's audio offers its own download.
+     * where it counts as watched ([PlayedRule]). A JRWI episode's audio offers its own download.
      */
     private fun offerPlayedDownload(
         mediaId: String?,
@@ -2295,12 +2302,7 @@ constructor(
         duration: Long? = null,
     ) {
         if (mediaId == null || mediaId == offeredDownloadFor) return
-        if (
-            position != null &&
-                (duration == null || duration <= 0 || position < duration * WATCHED_PART)
-        ) {
-            return
-        }
+        if (position != null && !PlayedRule.watched(position, duration ?: 0L, watchedLeft)) return
         offeredDownloadFor = mediaId
         if (isJrwiAudio(mediaId)) {
             jrwiItem?.let { playedDownloads.playedJrwiAudio(it.id, it.title) }
@@ -2314,6 +2316,13 @@ constructor(
 
     // The video whose download was last offered for deleting, so it's asked about once
     private var offeredDownloadFor: String? = null
+
+    // The coordinator's watched rule for that, read as each video starts
+    @Volatile private var watchedLeft: Double? = null
+
+    private fun readPlayedRule() {
+        viewModelScope.launch { watchedLeft = PlayedRule.watchedLeft(progressSync, jrwiApi) }
+    }
 
     /**
      * A download deleted from the popup while its video is still in the player's queue: played

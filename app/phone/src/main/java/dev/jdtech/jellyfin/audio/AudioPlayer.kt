@@ -62,6 +62,7 @@ import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
+import dev.jdtech.jellyfin.progress.PlayedRule
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.repository.WatchedAgain
@@ -1631,17 +1632,19 @@ constructor(
 
     private var loadedDownload: LoadedDownload? = null
 
+    // The coordinator's watched rule for that, read as each episode or video loads
+    @Volatile private var watchedLeft: Double? = null
+
     /**
-     * Offers to delete the download of what's loaded once it has played: [ended], or left most of
-     * the way through. Once for each time it's loaded.
+     * Offers to delete the download of what's loaded once it has played: [ended], or left where it
+     * counts as watched ([PlayedRule]). Once for each time it's loaded.
      */
     private fun offerPlayedDownload(ended: Boolean) {
         val loaded = loadedDownload ?: return
         if (loaded.offered) return
         if (!ended) {
             val player = exo ?: return
-            val duration = player.duration
-            if (duration <= 0 || player.currentPosition < duration * WATCHED_PART) return
+            if (!PlayedRule.watched(player.currentPosition, player.duration, watchedLeft)) return
         }
         loaded.offered = true
         loaded.jrwiItemId?.let { playedDownloads.playedJrwiAudio(it, loaded.title) }
@@ -1652,6 +1655,7 @@ constructor(
         val player = ensurePlayer()
         // What played before, left most of the way through
         offerPlayedDownload(ended = false)
+        scope.launch { watchedLeft = PlayedRule.watchedLeft(progressSync, jrwiApi) }
         loadedDownload =
             _state.value
                 .takeIf { it.fromPhone }
