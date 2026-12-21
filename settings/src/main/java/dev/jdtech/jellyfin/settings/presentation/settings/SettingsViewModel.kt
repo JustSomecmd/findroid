@@ -762,7 +762,7 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                         PreferenceCategory(
                             nameStringResource = R.string.settings_category_tubearchivist,
                             descriptionStringRes = R.string.settings_category_tubearchivist_summary,
-                            iconDrawableId = R.drawable.ic_youtube,
+                            iconDrawableId = R.drawable.ic_tubearchivist,
                             supportedDeviceTypes = listOf(DeviceType.PHONE),
                             onClick = {
                                 viewModelScope.launch {
