@@ -2,6 +2,8 @@ package dev.jdtech.jellyfin.presentation.settings
 
 import android.app.Activity
 import android.app.UiModeManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -131,8 +133,22 @@ fun SettingsScreen(
             }
             is SettingsEvent.ClearMediaControls -> {
                 audioViewModel.player.clearMediaControls()
-                Toast.makeText(context, SettingsR.string.media_controls_cleared, Toast.LENGTH_SHORT)
-                    .show()
+                // Android takes an app's cards away only when it's force stopped, which an app
+                // can't do to itself
+                try {
+                    context.startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        )
+                    )
+                    Toast.makeText(
+                            context,
+                            SettingsR.string.media_controls_cleared,
+                            Toast.LENGTH_LONG,
+                        )
+                        .show()
+                } catch (_: Exception) {}
             }
         }
     }

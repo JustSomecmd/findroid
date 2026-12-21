@@ -5,6 +5,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgress
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrite
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
+import dev.jdtech.jellyfin.coordinator.CoordinatorWatchedRule
 import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
@@ -51,6 +52,33 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
     /** Whether the coordinator takes saves (`progress`). */
     suspend fun takesSaves(): Boolean =
         coordinatorApi.isConfigured && coordinatorApi.has(CoordinatorFeature.PROGRESS)
+
+    /**
+     * The coordinator's own rule for when TubeArchivist videos count as watched (v0.15), or null
+     * when it isn't set up, has none (older than 0.20.0) or can't be reached. From the kept ping,
+     * which a `watched_rule_changed` event on the stream changes at once.
+     */
+    suspend fun watchedRule(fresh: Boolean = false): CoordinatorWatchedRule? =
+        if (!coordinatorApi.isConfigured) {
+            null
+        } else {
+            try {
+                coordinatorApi.watchedRule(fresh)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    /** The rule with who changed it last and when, asked of the coordinator (v0.15). */
+    suspend fun getWatchedRule(): CoordinatorWatchedRule = coordinatorApi.getWatchedRule()
+
+    /** Changes the coordinator's watched rule for TubeArchivist videos (v0.15). */
+    suspend fun setWatchedRule(
+        leftSeconds: Double?,
+        shortPercent: Double?,
+    ): CoordinatorWatchedRule = coordinatorApi.setWatchedRule(leftSeconds, shortPercent)
 
     /**
      * Sends a place in a TubeArchivist video ([youtubeId]) or in one of Jellyfin's own items

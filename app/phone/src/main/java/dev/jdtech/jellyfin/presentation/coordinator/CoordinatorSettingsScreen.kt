@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,12 +57,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.account.SharedGroup
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
+import dev.jdtech.jellyfin.coordinator.CoordinatorWatchedRule
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsState
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsViewModel
 import dev.jdtech.jellyfin.film.presentation.coordinator.OfferedServer
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * The media coordinator's address and this phone's device token, and UnifiedPush for its events
@@ -88,6 +92,7 @@ fun CoordinatorSettingsScreen(
                     CoreR.string.coordinator_server_ta_filled
                 CoordinatorSettingsViewModel.SERVER_ARCHIVER_FILLED ->
                     CoreR.string.coordinator_server_archiver_filled
+                CoordinatorSettingsViewModel.RULE_SAVED -> CoreR.string.coordinator_rule_saved
                 else -> null
             }
         text?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -231,6 +236,7 @@ fun CoordinatorSettingsScreen(
             }
 
             if (state.connected && state.ping != null) {
+                WatchedRuleSection(state = state, onSave = viewModel::setWatchedRule)
                 PushSection(
                     state = state,
                     onEnable = { context.findActivity()?.let(viewModel::enablePush) },
@@ -298,6 +304,151 @@ private fun ServersSection(state: CoordinatorSettingsState, onUse: (OfferedServe
             }
         }
     }
+}
+
+/**
+ * When TubeArchivist videos count as watched: the coordinator's own rule (contract v0.15), the same
+ * for every device, changed here or on the coordinator's Settings page.
+ */
+@Composable
+private fun WatchedRuleSection(
+    state: CoordinatorSettingsState,
+    onSave: (leftSeconds: Double, shortPercent: Double) -> Unit,
+) {
+    if (!state.watchedRuleOffered) return
+    val rule = state.watchedRule ?: return
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+    Text(
+        text = stringResource(CoreR.string.coordinator_rule),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        text =
+            if (rule.leftSeconds <= 0 || rule.shortPercent <= 0) {
+                stringResource(CoreR.string.coordinator_rule_end)
+            } else {
+                stringResource(
+                    CoreR.string.coordinator_rule_now,
+                    leftText(rule.leftSeconds),
+                    number(rule.shortPercent),
+                )
+            },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Text(
+        text =
+            rule.device?.let { stringResource(CoreR.string.coordinator_rule_by, it) }
+                ?: stringResource(CoreR.string.coordinator_rule_default),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    state.watchedRuleError?.let {
+        Text(
+            text = it,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    OutlinedButton(onClick = { editing = true }, enabled = !state.watchedRuleBusy) {
+        Text(stringResource(CoreR.string.coordinator_rule_change))
+    }
+    if (editing) {
+        WatchedRuleDialog(
+            leftSeconds = rule.leftSeconds,
+            shortPercent = rule.shortPercent,
+            onDismiss = { editing = false },
+            onSave = { left, percent ->
+                editing = false
+                onSave(left, percent)
+            },
+        )
+    }
+}
+
+@Composable
+private fun WatchedRuleDialog(
+    leftSeconds: Double,
+    shortPercent: Double,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double) -> Unit,
+) {
+    var left by rememberSaveable { mutableStateOf(number(leftSeconds)) }
+    var percent by rememberSaveable { mutableStateOf(number(shortPercent)) }
+    val leftValue = left.trim().replace(',', '.').toDoubleOrNull()
+    val percentValue = percent.trim().replace(',', '.').toDoubleOrNull()
+    val leftOk = leftValue != null && leftValue in 0.0..CoordinatorWatchedRule.MAX_LEFT_SECONDS
+    val percentOk =
+        percentValue != null && percentValue in 0.0..CoordinatorWatchedRule.MAX_SHORT_PERCENT
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(CoreR.string.coordinator_rule)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
+                Text(
+                    text = stringResource(CoreR.string.coordinator_rule_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = left,
+                    onValueChange = { left = it },
+                    label = { Text(stringResource(CoreR.string.coordinator_rule_left)) },
+                    supportingText = {
+                        Text(stringResource(CoreR.string.coordinator_rule_left_hint))
+                    },
+                    isError = !leftOk,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = percent,
+                    onValueChange = { percent = it },
+                    label = { Text(stringResource(CoreR.string.coordinator_rule_percent)) },
+                    supportingText = {
+                        Text(stringResource(CoreR.string.coordinator_rule_percent_hint))
+                    },
+                    isError = !percentOk,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (leftValue != null && percentValue != null) onSave(leftValue, percentValue)
+                },
+                enabled = leftOk && percentOk,
+            ) {
+                Text(stringResource(CoreR.string.coordinator_rule_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(CoreR.string.cancel)) }
+        },
+    )
+}
+
+// "2 min", "90 s" or "1 min 30 s"
+@Composable
+private fun leftText(seconds: Double): String {
+    val whole = seconds.roundToInt()
+    val minutes = whole / 60
+    val rest = whole % 60
+    return when {
+        minutes == 0 -> stringResource(CoreR.string.coordinator_rule_seconds, rest)
+        rest == 0 -> stringResource(CoreR.string.coordinator_rule_minutes, minutes)
+        else -> stringResource(CoreR.string.coordinator_rule_minutes_seconds, minutes, rest)
+    }
+}
+
+// A number as it was set, without a trailing ".0"
+private fun number(value: Double): String {
+    val whole = value.roundToLong()
+    return if (value == whole.toDouble()) whole.toString() else value.toString()
 }
 
 /** The settings shared through the coordinator (phase 5), each group kept here if wanted. */

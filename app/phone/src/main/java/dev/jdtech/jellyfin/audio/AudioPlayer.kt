@@ -1632,8 +1632,9 @@ constructor(
 
     private var loadedDownload: LoadedDownload? = null
 
-    // The coordinator's watched rule for that, read as each episode or video loads
-    @Volatile private var watchedLeft: Double? = null
+    // The watched rules, read as each episode or video loads: for the download question, and for
+    // a TubeArchivist video's sound, while the app writes its marks itself
+    @Volatile private var playedRules = PlayedRule.OWN
 
     /**
      * Offers to delete the download of what's loaded once it has played: [ended], or left where it
@@ -1644,7 +1645,8 @@ constructor(
         if (loaded.offered) return
         if (!ended) {
             val player = exo ?: return
-            if (!PlayedRule.watched(player.currentPosition, player.duration, watchedLeft)) return
+            val jrwi = loaded.jrwiItemId != null
+            if (!playedRules.watched(player.currentPosition, player.duration, jrwi)) return
         }
         loaded.offered = true
         loaded.jrwiItemId?.let { playedDownloads.playedJrwiAudio(it, loaded.title) }
@@ -1655,7 +1657,7 @@ constructor(
         val player = ensurePlayer()
         // What played before, left most of the way through
         offerPlayedDownload(ended = false)
-        scope.launch { watchedLeft = PlayedRule.watchedLeft(progressSync, jrwiApi) }
+        scope.launch { playedRules = PlayedRule.read(progressSync, jrwiApi) }
         loadedDownload =
             _state.value
                 .takeIf { it.fromPhone }
@@ -1845,42 +1847,19 @@ constructor(
         forgetVideo()
         context.stopService(Intent(context, AudioService::class.java))
         _state.update { AudioState(speed = it.speed) }
-        sweepIfDone()
     }
 
     /**
-     * Takes the app's leftover players out of Android's media controls, for Settings: closes this
-     * player, forgets what played last so nothing offers to carry on with it, and cancels what's
-     * left of the app's media notifications when no video player is open either.
+     * What the app can do itself about leftover cards in Android's media controls, for Settings:
+     * closes this player, forgets what played last so nothing offers to carry on with it, and
+     * cancels what's left of the app's media notifications when no video player is open either. A
+     * card Android keeps for carrying on goes only when the app is force stopped, which Settings
+     * leaves to the user.
      */
     fun clearMediaControls() {
         lastPlayed.forget()
         stop()
-        // After Android has made its card of this player, which the sweep's then takes the place of
-        sweepJob?.cancel()
-        sweepJob = scope.launch {
-            delay(CARD_HANDOVER_MS)
-            if (PlaybackService.currentSession == null) MediaCardSweeper.cancelLeftovers(context)
-            MediaCardSweeper.sweep(context)
-        }
-    }
-
-    private var sweepJob: Job? = null
-
-    /**
-     * Once Android has turned a closed player's card into one for carrying on, takes it down when
-     * there's nothing to carry on with: what played was finished. Not while a player of the app is
-     * open, whose card is in use.
-     */
-    private fun sweepIfDone() {
-        if (lastPlayed.get() != null) return
-        sweepJob?.cancel()
-        sweepJob = scope.launch {
-            delay(CARD_HANDOVER_MS)
-            if (session != null || PlaybackService.currentSession != null) return@launch
-            if (lastPlayed.get() != null) return@launch
-            MediaCardSweeper.sweep(context)
-        }
+        if (PlaybackService.currentSession == null) MediaLeftovers.cancel(context)
     }
 
     private fun ensurePlayer(): ExoPlayer {
@@ -1978,13 +1957,10 @@ constructor(
             delay(CARD_HANDOVER_MS)
             val player = session?.player
             if (player == null || player.currentMediaItem == null) {
-                // Nothing here to put up instead: with what the video played finished, its card
-                // goes rather than staying with a play that does nothing
+                // Nothing here to put up instead: with what the video played finished, a session
+                // left only for Android to ask about carrying on goes
                 val done = !holdsSomething() && lastPlayed.get() == null
-                if (done && PlaybackService.currentSession == null) {
-                    releaseEmptySession()
-                    MediaCardSweeper.sweep(context)
-                }
+                if (done && PlaybackService.currentSession == null) releaseEmptySession()
                 return@launch
             }
             if (player.isPlaying) return@launch
@@ -2125,15 +2101,17 @@ constructor(
     /**
      * Saves where it is, as the other players do. A JRWI episode's goes to the archiver every time,
      * and when it's paused or left also to its video. A video's goes to Jellyfin, to TubeArchivist
-     * for one of its videos, and to the archive for a JRWI episode's video. Most of the way through
-     * counts as watched.
+     * for one of its videos, and to the archive for a JRWI episode's video. Where it counts as
+     * watched is the coordinator's rule for TubeArchivist videos while there is one ([PlayedRule]).
      */
     private fun save(kind: Save): Job? {
         val player = exo ?: return null
         val episode = _state.value.episode ?: return null
         val position = player.currentPosition
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
-        val finished = kind == Save.END || (duration != null && position >= duration * WATCHED_PART)
+        val finished =
+            kind == Save.END ||
+                (duration != null && playedRules.watched(position, duration, jrwi = false))
         // A JRWI episode counts as watched at its end; before that the archive decides from the
         // place, by its own rule (v0.22)
         val jrwiFinished = kind == Save.END
@@ -2360,7 +2338,6 @@ constructor(
                 PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
                 PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED,
             )
-        private const val WATCHED_PART = 0.9
         private const val REWIND_AFTER_PAUSE_MS = 60_000L
         private const val REWIND_MS = 5_000L
         private const val SLEEP_FADE_MS = 10_000L

@@ -917,6 +917,20 @@
     <string name="watch_history_show_day">Show</string>
     <string name="watch_history_today">Today</string>
     <string name="watch_history_yesterday">Yesterday</string>
-    <string name="media_controls_sweep_channel">Clearing media controls</string>
-    <string name="media_controls_sweep_title">Clearing media controls</string>
+    <string name="coordinator_rule">When TubeArchivist videos count as watched</string>
+    <string name="coordinator_rule_now">With %1$s left, or in the last %2$s%% of a video where that\'s less.</string>
+    <string name="coordinator_rule_end">Only at the very end, within a second.</string>
+    <string name="coordinator_rule_by">Set on the coordinator for every device, last changed by %1$s.</string>
+    <string name="coordinator_rule_default">Set on the coordinator for every device: its default until the archive\'s is copied over.</string>
+    <string name="coordinator_rule_change">Change</string>
+    <string name="coordinator_rule_save">Save</string>
+    <string name="coordinator_rule_summary">For every device, and for the question whether to delete a download. JRWI episodes keep the archive\'s own rule. 0 in either means only at the very end.</string>
+    <string name="coordinator_rule_left">Seconds left</string>
+    <string name="coordinator_rule_left_hint">0 to 3600</string>
+    <string name="coordinator_rule_percent">Percent of a shorter video</string>
+    <string name="coordinator_rule_percent_hint">0 to 50: used when it\'s less than the seconds above</string>
+    <string name="coordinator_rule_saved">Saved on the coordinator</string>
+    <string name="coordinator_rule_seconds">%1$d s</string>
+    <string name="coordinator_rule_minutes">%1$d min</string>
+    <string name="coordinator_rule_minutes_seconds">%1$d min %2$d s</string>
 </resources>

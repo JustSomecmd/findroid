@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.repository
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
+import dev.jdtech.jellyfin.progress.PlayedRule
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -69,9 +70,11 @@ class WatchedAgain(
     ) {
         var jellyfin = false
         var ta: String? = null
+        // A TubeArchivist video counts as watched by the coordinator's rule while it has one
+        val rule = if (videoId != null) progressSync?.watchedRule() else null
         synchronized(this) {
             if (this.itemId != itemId) return
-            if (durationMs != null && durationMs > 0 && positionMs >= durationMs * WATCHED_PART) {
+            if (durationMs != null && PlayedRule.watched(positionMs, durationMs, rule)) {
                 // This save marks it watched, so playing it again after takes that off again
                 played = true
                 taToCheck = videoId != null
@@ -120,10 +123,5 @@ class WatchedAgain(
     ) {
         val sync = progressSync ?: return write()
         sync.wrote(target, id, null, watched = false, player = player, played = played) { write() }
-    }
-
-    private companion object {
-        /** Most of the way through counts as watched, as in Jellyfin and the players. */
-        const val WATCHED_PART = 0.9
     }
 }

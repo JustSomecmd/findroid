@@ -10,6 +10,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorApiException
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorPing
+import dev.jdtech.jellyfin.coordinator.CoordinatorWatchedRule
 import dev.jdtech.jellyfin.film.presentation.tube.errorText
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.push.PushStatus
@@ -46,7 +47,16 @@ data class CoordinatorSettingsState(
     val deviceOnly: Set<SharedGroup> = emptySet(),
     /** Servers the coordinator has an address for that this phone hasn't set up */
     val offeredServers: List<OfferedServer> = emptyList(),
+    /** When TubeArchivist videos count as watched, with who changed it last (contract v0.15) */
+    val watchedRule: CoordinatorWatchedRule? = null,
+    val watchedRuleBusy: Boolean = false,
+    /** Why the rule couldn't be changed, in the coordinator's words */
+    val watchedRuleError: String? = null,
 ) {
+    /** Whether the coordinator keeps its own watched rule for TubeArchivist videos (v0.15) */
+    val watchedRuleOffered: Boolean
+        get() = ping?.features?.contains(CoordinatorFeature.WATCHED_RULE) == true
+
     /** Whether the coordinator keeps shared settings (contract v0.8) */
     val settingsOffered: Boolean
         get() = ping?.features?.contains(CoordinatorFeature.SETTINGS) == true
@@ -131,6 +141,42 @@ constructor(
         )
     }
 
+    /**
+     * Changes when TubeArchivist videos count as watched, on the coordinator for every device: with
+     * at most [leftSeconds] left, or the last [shortPercent] of a shorter video.
+     */
+    fun setWatchedRule(leftSeconds: Double, shortPercent: Double) {
+        viewModelScope.launch {
+            _state.update { it.copy(watchedRuleBusy = true, watchedRuleError = null) }
+            try {
+                val rule = coordinatorApi.setWatchedRule(leftSeconds, shortPercent)
+                _state.update { it.copy(watchedRule = rule, watchedRuleBusy = false) }
+                _messages.send(RULE_SAVED)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(watchedRuleBusy = false, watchedRuleError = e.errorText()) }
+            }
+        }
+    }
+
+    // The coordinator's watched rule, with who changed it last
+    private suspend fun watchedRule(ping: CoordinatorPing) {
+        if (CoordinatorFeature.WATCHED_RULE !in ping.features) {
+            _state.update { it.copy(watchedRule = null) }
+            return
+        }
+        val rule =
+            try {
+                coordinatorApi.getWatchedRule()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ping.watchedRule
+            }
+        _state.update { it.copy(watchedRule = rule) }
+    }
+
     // The account's parts, once the coordinator has said what it has
     private suspend fun account(ping: CoordinatorPing) {
         if (CoordinatorFeature.SETTINGS in ping.features) account.refresh()
@@ -170,6 +216,7 @@ constructor(
                 val ping = coordinatorApi.getPing()
                 _state.update { it.copy(checking = false, ping = ping, refused = false) }
                 account(ping)
+                watchedRule(ping)
                 if (CoordinatorFeature.UNIFIED_PUSH in ping.features) {
                     coordinatorPush.sync()
                     coordinatorPush.check()
@@ -207,6 +254,7 @@ constructor(
                 }
                 _messages.send(SAVED)
                 account(ping)
+                watchedRule(ping)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -270,6 +318,7 @@ constructor(
         const val TEST_SENT = "test_sent"
         const val SERVER_TA_FILLED = "server_ta_filled"
         const val SERVER_ARCHIVER_FILLED = "server_archiver_filled"
+        const val RULE_SAVED = "rule_saved"
         private const val FORGET_TIMEOUT_MS = 5_000L
         private const val UNAUTHORIZED = 401
     }

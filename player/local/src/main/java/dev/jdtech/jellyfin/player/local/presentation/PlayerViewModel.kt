@@ -2302,7 +2302,8 @@ constructor(
         duration: Long? = null,
     ) {
         if (mediaId == null || mediaId == offeredDownloadFor) return
-        if (position != null && !PlayedRule.watched(position, duration ?: 0L, watchedLeft)) return
+        val jrwi = isJrwiAudio(mediaId) || jrwiItem != null
+        if (position != null && !playedRules.watched(position, duration ?: 0L, jrwi)) return
         offeredDownloadFor = mediaId
         if (isJrwiAudio(mediaId)) {
             jrwiItem?.let { playedDownloads.playedJrwiAudio(it.id, it.title) }
@@ -2317,11 +2318,11 @@ constructor(
     // The video whose download was last offered for deleting, so it's asked about once
     private var offeredDownloadFor: String? = null
 
-    // The coordinator's watched rule for that, read as each video starts
-    @Volatile private var watchedLeft: Double? = null
+    // The watched rules for that, read as each video starts
+    @Volatile private var playedRules = PlayedRule.OWN
 
     private fun readPlayedRule() {
-        viewModelScope.launch { watchedLeft = PlayedRule.watchedLeft(progressSync, jrwiApi) }
+        viewModelScope.launch { playedRules = PlayedRule.read(progressSync, jrwiApi) }
     }
 
     /**
