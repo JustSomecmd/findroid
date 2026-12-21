@@ -624,6 +624,16 @@ class PlayerActivity : BasePlayerActivity() {
                                         Toast.LENGTH_LONG,
                                     )
                                     .show()
+                            // Nothing left to watch here, in the PiP window too
+                            is PlayerEvents.FinishedElsewhere -> {
+                                Toast.makeText(
+                                        this@PlayerActivity,
+                                        PlayerR.string.player_finished_elsewhere,
+                                        Toast.LENGTH_LONG,
+                                    )
+                                    .show()
+                                finishPlayback()
+                            }
                             is PlayerEvents.IsPlayingChanged -> {
                                 popPlayPause()
                                 if (event.isPlaying) {

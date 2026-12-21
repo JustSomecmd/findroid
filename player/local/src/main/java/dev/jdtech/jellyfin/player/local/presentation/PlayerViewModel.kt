@@ -31,6 +31,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiNextVersion
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
+import dev.jdtech.jellyfin.jrwi.JrwiUpdate
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.links.jellyfinUuid
 import dev.jdtech.jellyfin.models.FindroidSegment
@@ -477,6 +478,7 @@ constructor(
         // Who writes progress, asked afresh as the player opens (phase 3)
         viewModelScope.launch { progressSync.appWrites(fresh = true) }
         viewModelScope.launch { followSavesElsewhere() }
+        viewModelScope.launch { followJrwiSavesElsewhere() }
         segmentsSkipButton = appPreferences.getValue(appPreferences.playerMediaSegmentsSkipButton)
         segmentsSkipButtonTypes =
             appPreferences.getValue(appPreferences.playerMediaSegmentsSkipButtonType)
@@ -1138,6 +1140,7 @@ constructor(
      * audio. Playing the audio also hands the position to the video, when [force]d.
      */
     private fun reportJrwiProgress(force: Boolean, finished: Boolean = false) {
+        if (finishedElsewhere) return
         if (finished) uploadOfItemId?.let { markUploadWatched(it) }
         val item = jrwiItem ?: return
         val now = System.currentTimeMillis()
@@ -1237,8 +1240,12 @@ constructor(
         val position = player.currentPosition
         val duration = player.duration
         val finalTaVideoId = taVideoIdFor(mediaId)
-        // Paused while another player moved the video on: closing doesn't put it back
-        val newer = newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
+        // Paused while another player moved the video on or finished it: closing doesn't undo that
+        val closedFinished = finishedElsewhere
+        finishedElsewhere = false
+        val newer =
+            if (closedFinished) (player.duration.coerceAtLeast(0L) to true)
+            else newerFromAnotherPlayer(mediaId).takeIf { !player.isPlaying }
         taVideoId = null
         // Before the JRWI episode is forgotten, which tells its download's colour
         offerPlayedDownload(mediaId, position, duration)
@@ -1256,7 +1263,7 @@ constructor(
         }
         GlobalScope.launch {
             delay(200L)
-            if (finalJrwiItem != null) {
+            if (finalJrwiItem != null && !closedFinished) {
                 // Closed before the end: the archive decides from the place whether that's
                 // watched, by its own rule (v0.22)
                 val finished = false
@@ -1356,6 +1363,8 @@ constructor(
     }
 
     fun updatePlaybackProgress() {
+        // Finished on another device and closing: this player's older place isn't saved over it
+        if (finishedElsewhere) return
         Timber.d("Updating playback progress")
         viewModelScope.launch(Dispatchers.Main) {
             savedStateHandle["position"] = player.currentPosition
@@ -1453,6 +1462,7 @@ constructor(
      * coordinator writes progress, a save it couldn't take waits on the phone with its time.
      */
     private fun reportCoordinatorProgress(itemId: UUID, force: Boolean) {
+        if (finishedElsewhere) return
         // Not looked up yet: saved at the next report, under the right video
         if (taVideoItemId != itemId.toString()) return
         val now = System.currentTimeMillis()
@@ -1558,7 +1568,71 @@ constructor(
             }
             val position = saved.position ?: return@collect
             savedElsewhere = Triple(key, (position * 1000).toLong(), saved.finished)
+            // Finished on another device or player while this one waits on it, in the PiP
+            // window too: there's nothing left to watch here
+            val current = player.currentMediaItem?.mediaId
+            if (saved.finished && newerFromAnotherPlayer(current) != null) closeFinishedElsewhere()
         }
+    }
+
+    /**
+     * The archive's saves, told as they happen: a JRWI episode this player waits on, finished by
+     * another device or player, closes it, as TubeArchivist videos do through the coordinator.
+     */
+    private suspend fun followJrwiSavesElsewhere() {
+        streams.archiver.collect { update ->
+            val saved = (update as? JrwiUpdate.Progress)?.saved ?: return@collect
+            val episode = jrwiItem ?: return@collect
+            if (saved.itemId != episode.id || !saved.finished) return@collect
+            if (saved.player == jrwiPlayerId) return@collect
+            closeFinishedElsewhere()
+        }
+    }
+
+    /**
+     * Set once what's playing was finished on another device, until the player is closed: its
+     * place is then saved nowhere, so the finished mark stays.
+     */
+    @Volatile private var finishedElsewhere = false
+
+    /**
+     * Closes the player when what it holds was finished elsewhere, unless it's playing here, as
+     * whoever is watching is then watching on this phone.
+     */
+    private fun closeFinishedElsewhere() {
+        if (finishedElsewhere || player.isPlaying) return
+        finishedElsewhere = true
+        eventsChannel.trySend(PlayerEvents.FinishedElsewhere)
+    }
+
+    /**
+     * Whether another device or player finished [mediaId] after this one last saved a place in it,
+     * for coming back to the player. Only once this player has saved something there, so opening
+     * a finished video to watch it again doesn't close it.
+     */
+    private suspend fun finishedElsewhereSince(mediaId: String): Boolean {
+        val episode = jrwiItem
+        if (episode != null) {
+            if (savedJrwiMs == null) return false
+            val progress = jrwiProgress.progress(episode, audio = isJrwiAudio(mediaId))
+            return progress != null && progress.finished && progress.player != jrwiPlayerId
+        }
+        if (isJrwiAudio(mediaId) || taVideoItemId != mediaId) return false
+        val videoId = taVideoIdFor(mediaId)
+        val key = videoId ?: mediaId
+        // Told as it happened, while the app was away
+        val told = savedElsewhere
+        if (told != null && told.first == key && told.third) return true
+        if (coordinatorLastReport == 0L || !progressSync.takesSaves()) return false
+        val kept =
+            progressSync.kept(
+                youtubeId = videoId,
+                jellyfinItem = UUID.fromString(mediaId).takeIf { videoId == null },
+            ) ?: return false
+        if (!kept.finished || kept.player == jrwiPlayerId) return false
+        // So closing leaves it at its end rather than this player's place
+        savedElsewhere = Triple(key, ((kept.position ?: 0.0) * 1000).toLong(), true)
+        return true
     }
 
     /** Looks the item up in TubeArchivist, for its SponsorBlock segments and saving progress. */
@@ -2036,6 +2110,19 @@ constructor(
         }
         catchUpJob = viewModelScope.launch {
             try {
+                val finished =
+                    try {
+                        withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { finishedElsewhereSince(mediaId) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e, "Could not check whether it was finished elsewhere")
+                        null
+                    }
+                if (finished == true && player.currentMediaItem?.mediaId == mediaId) {
+                    closeFinishedElsewhere()
+                    return@launch
+                }
                 val newer =
                     try {
                         withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { newerElsewhere(mediaId) }
@@ -2050,7 +2137,8 @@ constructor(
                     eventsChannel.trySend(PlayerEvents.CaughtUp(newer))
                 }
             } finally {
-                resume?.let { player.playWhenReady = it }
+                // Closing as it was finished elsewhere: not started again on the way out
+                if (!finishedElsewhere) resume?.let { player.playWhenReady = it }
             }
         }
     }
@@ -3017,6 +3105,9 @@ sealed interface PlayerEvents {
 
     /** Back in the app, the video went to [positionMs], where another device left it. */
     data class CaughtUp(val positionMs: Long) : PlayerEvents
+
+    /** What was playing was finished on another device or player, so the player closes. */
+    data object FinishedElsewhere : PlayerEvents
 }
 
 // How long the check for a place saved elsewhere may take when coming back, and how far that place

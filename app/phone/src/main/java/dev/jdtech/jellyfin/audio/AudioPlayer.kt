@@ -510,6 +510,31 @@ constructor(
         if (player.isPlaying || _state.value.loading) return
         catchUpJob?.cancel()
         catchUpJob = scope.launch {
+            // Finished on another device meanwhile: nothing left to listen to here
+            val finished =
+                try {
+                    withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { finishedElsewhere(episode) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not check whether it was finished elsewhere")
+                    null
+                }
+            if (finished == true) {
+                val current = exo
+                val now = _state.value.episode
+                if (current == null || current.isPlaying || now == null) return@launch
+                if (placeKey(now) != placeKey(episode)) return@launch
+                // Its older place isn't saved over the finished one
+                stop(keepPlace = false)
+                Toast.makeText(
+                        context,
+                        context.getString(PlayerR.string.player_finished_elsewhere),
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
+                return@launch
+            }
             val newer =
                 try {
                     withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { newerElsewhere(episode) }
@@ -569,6 +594,23 @@ constructor(
                 return movedFrom(mine, item.playbackPositionTicks / TICKS_PER_MS)
             }
         }
+    }
+
+    /**
+     * Whether another device or player finished the archive's episode after this player last saved
+     * a place in it. Only for the archive's episodes (JRWI audio, and a JRWI episode's video),
+     * whose saves say which player made them, and only once this player has saved there.
+     */
+    private suspend fun finishedElsewhere(episode: AudioEpisode): Boolean {
+        val saved = savedPlaces?.takeIf { it.key == placeKey(episode) } ?: return false
+        if (saved.jrwiMs == null) return false
+        val progress =
+            when (episode) {
+                is AudioEpisode.Jrwi -> jrwiProgress.progress(episode.item, audio = true)
+                is AudioEpisode.Video ->
+                    linkedJrwi?.let { jrwiProgress.progress(it, audio = false) }
+            } ?: return false
+        return progress.finished && progress.player != jrwiPlayerId
     }
 
     private fun movedFrom(savedMs: Long, serverMs: Long): Long? = serverMs.takeIf {
