@@ -1590,8 +1590,8 @@ constructor(
     }
 
     /**
-     * Set once what's playing was finished on another device, until the player is closed: its
-     * place is then saved nowhere, so the finished mark stays.
+     * Set once what's playing was finished on another device, until the player is closed: its place
+     * is then saved nowhere, so the finished mark stays.
      */
     @Volatile private var finishedElsewhere = false
 
@@ -1607,8 +1607,8 @@ constructor(
 
     /**
      * Whether another device or player finished [mediaId] after this one last saved a place in it,
-     * for coming back to the player. Only once this player has saved something there, so opening
-     * a finished video to watch it again doesn't close it.
+     * for coming back to the player. Only once this player has saved something there, so opening a
+     * finished video to watch it again doesn't close it.
      */
     private suspend fun finishedElsewhereSince(mediaId: String): Boolean {
         val episode = jrwiItem
