@@ -468,7 +468,11 @@ private fun TaQueueWideAction(
 private fun TaVpnLine(state: TaVpnState) {
     val vpn = state.vpn ?: return
     val ip = vpn.address?.publicIp
-    val place = listOfNotNull(vpn.address?.city, vpn.address?.country).joinToString(", ")
+    // Gluetun's lookup of where the server is: city, or region, and country
+    val place =
+        listOfNotNull(vpn.address?.city ?: vpn.address?.region, vpn.address?.country)
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
     val error = vpn.error
     val now =
         when {

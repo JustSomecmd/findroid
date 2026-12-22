@@ -92,6 +92,7 @@ constructor(
     private val _vpn = MutableStateFlow(TaVpnState())
     val vpn = _vpn.asStateFlow()
     private var vpnJob: Job? = null
+    private var vpnWatchJob: Job? = null
 
     // Wakes the tasks' check when the coordinator says a video moved on
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -152,7 +153,14 @@ constructor(
     fun startWatchingTasks() {
         if (pollJob?.isActive == true) return
         refresh()
-        viewModelScope.launch { readVpn() }
+        // The VPN's address and place, read again now and then while the queue shows: gluetun can
+        // move to another server by itself, which the coordinator has no event for
+        vpnWatchJob = viewModelScope.launch {
+            while (isActive) {
+                if (vpnJob?.isActive != true) readVpn()
+                delay(VPN_WATCH_MS)
+            }
+        }
         // The coordinator's video events, while it has them: a video found, downloaded or given
         // up on changes the queue, so it's read again at once, and the server's tasks too
         streamJob = viewModelScope.launch {
@@ -220,6 +228,8 @@ constructor(
     fun stopWatchingTasks() {
         pollJob?.cancel()
         pollJob = null
+        vpnWatchJob?.cancel()
+        vpnWatchJob = null
         streamJob?.cancel()
         streamJob = null
     }
@@ -444,6 +454,7 @@ constructor(
         // Idle with the coordinator's stream held, which tells of videos found and downloaded
         private const val STREAM_IDLE_POLL_MS = 30_000L
         private const val VPN_POLL_MS = 3_000L
+        private const val VPN_WATCH_MS = 60_000L
         // The coordinator waits up to 90 seconds for each of its tries
         private const val VPN_FOLLOW_MS = 120_000L
     }

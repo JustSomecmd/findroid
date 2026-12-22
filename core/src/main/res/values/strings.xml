@@ -940,8 +940,8 @@
     <string name="ta_vpn_same">The VPN came back on the same address</string>
     <string name="ta_vpn_now">TubeArchivist now leaves from %1$s</string>
     <string name="ta_vpn_line_switching">VPN: picking a new server</string>
-    <string name="ta_vpn_line_address">VPN: %1$s</string>
-    <string name="ta_vpn_line_address_place">VPN: %1$s, %2$s</string>
+    <string name="ta_vpn_line_address">VPN at %1$s</string>
+    <string name="ta_vpn_line_address_place">VPN in %2$s (%1$s)</string>
     <string name="ta_vpn_line_error">VPN: %1$s</string>
     <string name="ta_vpn_line_last">new server %1$s (%2$s)</string>
     <string name="ta_vpn_why_bot">bot detection</string>
