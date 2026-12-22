@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,11 +55,14 @@ import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.film.components.BaseBadge
 import dev.jdtech.jellyfin.presentation.film.components.Direction
+import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupRow
 import dev.jdtech.jellyfin.presentation.film.components.DownloadedBadge
 import dev.jdtech.jellyfin.presentation.film.components.FoldingCard
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
+import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.PlayedBadge
 import dev.jdtech.jellyfin.presentation.film.components.foldingItem
+import dev.jdtech.jellyfin.presentation.film.formatLength
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.utils.LocalEpisodeTitleFirst
@@ -351,6 +355,120 @@ fun LazyGridScope.jrwiDownloadCards(
     itemsIndexed(cards, key = { _, card -> card.key }) { index, card ->
         FoldingCard(peeked = index >= peekFrom, onOpen = onOpen, modifier = foldingItem()) {
             JrwiDownloadCardContent(card, onVideoClick, onAudioClick, onAudioRemove, Modifier)
+        }
+    }
+}
+
+/**
+ * A JRWI download as a row in its show's card on Downloads: a video as the other downloads, an
+ * audio with a headphones mark, a bar while it comes, and a long press to remove or cancel it.
+ */
+@Composable
+fun JrwiDownloadRow(
+    card: JrwiDownloadCard,
+    onVideoClick: (FindroidItem) -> Unit,
+    onAudioClick: (postId: Long) -> Unit,
+    onAudioRemove: (itemId: Long) -> Unit,
+) {
+    val size = card.bytes?.let { formatBytes(it) }
+    when (card) {
+        is JrwiDownloadCard.Video -> {
+            val item = card.item
+            val length =
+                (card.jrwi?.video?.duration?.times(1000)?.toLong()
+                        ?: item.runtimeTicks.takeIf { it > 0 }?.div(10_000))
+                    ?.let { formatLength(it) }
+            DownloadGroupRow(
+                title = card.jrwi?.title?.takeIf { it.isNotBlank() } ?: item.name,
+                subtitle = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
+                onClick = { onVideoClick(item) },
+                picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
+                played =
+                    item.runtimeTicks
+                        .takeIf { it > 0 }
+                        ?.let { (item.playbackPositionTicks.toFloat() / it).coerceIn(0f, 1f) },
+                watched = item.played,
+            )
+        }
+        is JrwiDownloadCard.Audio -> {
+            val entry = card.entry
+            val download = entry.download
+            val progress = entry.progress
+            val watch = entry.watch
+            var menuOpen by remember { mutableStateOf(false) }
+            val status =
+                when {
+                    download.failed -> stringResource(CoreR.string.jrwi_download_failed)
+                    download.done -> null
+                    progress != null ->
+                        stringResource(CoreR.string.jrwi_download_running, (progress * 100).toInt())
+                    else -> stringResource(CoreR.string.jrwi_download_waiting)
+                }
+            val length = entry.item?.audio?.duration?.let { formatLength((it * 1000).toLong()) }
+            Box {
+                DownloadGroupRow(
+                    title = download.title,
+                    subtitle =
+                        listOfNotNull(
+                                status ?: stringResource(CoreR.string.jrwi_audio),
+                                size.takeIf { download.done },
+                                length,
+                            )
+                            .joinToString(" · "),
+                    onClick = { onAudioClick(download.audioPostId) },
+                    onLongClick = { menuOpen = true },
+                    picture = { modifier ->
+                        AsyncImage(
+                            model = entry.picture,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = modifier,
+                        )
+                    },
+                    played =
+                        watch
+                            ?.takeIf { !it.finished && it.position > 0 }
+                            ?.duration
+                            ?.takeIf { it > 0 }
+                            ?.let { (watch.position / it).toFloat() },
+                    watched = watch?.finished == true,
+                    badges = {
+                        Icon(
+                            painter = painterResource(CoreR.drawable.ic_headphones),
+                            contentDescription = stringResource(CoreR.string.jrwi_audio),
+                            tint = Color.White,
+                            modifier =
+                                Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp),
+                        )
+                    },
+                    below = {
+                        if (!download.done && !download.failed) {
+                            val bar = Modifier.fillMaxWidth().padding(top = 6.dp)
+                            if (progress != null) {
+                                LinearProgressIndicator(progress = { progress }, modifier = bar)
+                            } else {
+                                LinearProgressIndicator(modifier = bar)
+                            }
+                        }
+                    },
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (download.done) CoreR.string.jrwi_download_remove
+                                    else CoreR.string.jrwi_download_cancel
+                                )
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onAudioRemove(download.itemId)
+                        },
+                    )
+                }
+            }
         }
     }
 }

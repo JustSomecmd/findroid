@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
@@ -69,19 +68,21 @@ import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.CollectionGrid
 import dev.jdtech.jellyfin.presentation.film.components.Direction
-import dev.jdtech.jellyfin.presentation.film.components.FoldingCard
-import dev.jdtech.jellyfin.presentation.film.components.FoldingMore
-import dev.jdtech.jellyfin.presentation.film.components.FoldingSectionHeader
-import dev.jdtech.jellyfin.presentation.film.components.ItemCard
+import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupCard
+import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupRow
+import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
 import dev.jdtech.jellyfin.presentation.film.components.downloadsRowSize
 import dev.jdtech.jellyfin.presentation.film.components.foldingItem
+import dev.jdtech.jellyfin.presentation.film.components.rememberBannerColor
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadCard
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadRow
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsSection
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
-import dev.jdtech.jellyfin.presentation.jrwi.jrwiDownloadCards
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiDownloadsByShow
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiQueued
+import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiShowColors
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalTubeArchivistMode
@@ -377,14 +378,15 @@ private fun DownloadsScreenLayout(
                     if (byShow) {
                         shows.forEachIndexed { index, show ->
                             val key = "jrwi:" + show.name
-                            val open = key in opened
                             val kept = show.showId?.let { jrwiKeptShows[it] }
                             item(
-                                key = "fold:$key",
+                                key = "group:$key",
                                 span = { GridItemSpan(maxLineSpan) },
-                                contentType = "fold_header",
+                                contentType = "download_group",
                             ) {
-                                FoldingSectionHeader(
+                                // The show's own colour, as picked in Settings or from its picture
+                                val showColors = rememberJrwiShowColors()
+                                DownloadGroupCard(
                                     modifier = foldingItem(),
                                     name = show.name,
                                     detail =
@@ -393,10 +395,6 @@ private fun DownloadsScreenLayout(
                                             show.cards.size,
                                             show.cards.mapNotNull { it.bytes }.sum(),
                                         ),
-                                    expanded = open,
-                                    canExpand = show.cards.size > rowSize,
-                                    first = index == 0,
-                                    onToggle = { toggle(key) },
                                     banner =
                                         kept?.picture?.let { Uri.fromFile(it) }
                                             ?: show.cards.firstNotNullOfOrNull { card ->
@@ -410,34 +408,28 @@ private fun DownloadsScreenLayout(
                                             kept.picture != null &&
                                             kept.show.poster == null &&
                                             kept.show.banner == null,
-                                )
-                            }
-                            // Folded with more, the next row's cards show only their tops, fading
-                            // out, then how many more there are. Opening it grows those same cards
-                            jrwiDownloadCards(
-                                cards = if (open) show.cards else show.cards.take(rowSize * 2),
-                                onVideoClick = { item ->
-                                    val fromTa = jrwiFromTa[item.id.toString()]
-                                    if (fromTa != null) onJrwiItemClick(fromTa.itemId)
-                                    else onAction(CollectionAction.OnItemClick(item))
-                                },
-                                onAudioClick = onJrwiItemClick,
-                                onAudioRemove = onJrwiRemove,
-                                peekFrom = if (open) Int.MAX_VALUE else rowSize,
-                                onOpen = { toggle(key) },
-                            )
-                            if (!open && show.cards.size > rowSize) {
-                                item(
-                                    key = "more:$key",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                    contentType = "fold_more",
-                                ) {
-                                    FoldingMore(
-                                        modifier = foldingItem(),
-                                        hidden = show.cards.size - rowSize,
-                                        onOpen = { toggle(key) },
-                                        gap = spacing,
-                                    )
+                                    color =
+                                        show.showId?.let { showColors.main(it) } ?: JrwiPurple.Card,
+                                    expanded = key in opened,
+                                    count = show.cards.size,
+                                    first = index == 0,
+                                    onToggle = { toggle(key) },
+                                ) { shown ->
+                                    show.cards.take(shown).forEach { card ->
+                                        JrwiDownloadRow(
+                                            card = card,
+                                            onVideoClick = { item ->
+                                                val fromTa = jrwiFromTa[item.id.toString()]
+                                                if (fromTa != null) {
+                                                    onJrwiItemClick(fromTa.itemId)
+                                                } else {
+                                                    onAction(CollectionAction.OnItemClick(item))
+                                                }
+                                            },
+                                            onAudioClick = onJrwiItemClick,
+                                            onAudioRemove = onJrwiRemove,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -453,13 +445,17 @@ private fun DownloadsScreenLayout(
                     if (folding && !byShow) {
                         state.sections.forEachIndexed { index, section ->
                             val key = "section:" + section.id
-                            val open = key in opened
                             item(
-                                key = "fold:$key",
+                                key = "group:$key",
                                 span = { GridItemSpan(maxLineSpan) },
-                                contentType = "fold_header",
+                                contentType = "download_group",
                             ) {
-                                FoldingSectionHeader(
+                                // The channel's banner from TubeArchivist, else Jellyfin's backdrop
+                                // of it, its colour the card's
+                                val banner =
+                                    channelBanners[section.id]?.let { taUrl(it) }
+                                        ?: section.items.firstNotNullOfOrNull { it.showBanner() }
+                                DownloadGroupCard(
                                     modifier = foldingItem(),
                                     name = section.name.asString(),
                                     detail =
@@ -468,52 +464,22 @@ private fun DownloadsScreenLayout(
                                             section.items.size,
                                             section.items.sumOf { it.bytesOnPhone() },
                                         ),
-                                    expanded = open,
-                                    canExpand = section.items.size > rowSize,
+                                    banner = banner,
+                                    color = rememberBannerColor(banner),
+                                    expanded = key in opened,
+                                    count = section.items.size,
                                     first = index == 0,
                                     onToggle = { toggle(key) },
-                                    // The channel's banner from TubeArchivist, else Jellyfin's
-                                    // backdrop of it
-                                    banner =
-                                        channelBanners[section.id]?.let { taUrl(it) }
-                                            ?: section.items.firstNotNullOfOrNull {
-                                                it.showBanner()
+                                ) { shown ->
+                                    section.items.take(shown).forEach { item ->
+                                        DownloadItemRow(
+                                            item = item,
+                                            bytes = item.bytesOnPhone(),
+                                            onClick = {
+                                                onAction(CollectionAction.OnItemClick(item))
                                             },
-                                )
-                            }
-                            // Folded with more, the next row's cards show only their tops, fading
-                            // out, then how many more there are. Opening it grows those same cards
-                            itemsIndexed(
-                                items =
-                                    if (open) section.items else section.items.take(rowSize * 2),
-                                key = { _, item -> item.id },
-                            ) { itemIndex, item ->
-                                FoldingCard(
-                                    peeked = !open && itemIndex >= rowSize,
-                                    onOpen = { toggle(key) },
-                                    modifier = foldingItem(),
-                                ) {
-                                    ItemCard(
-                                        item = item,
-                                        direction =
-                                            if (item is FindroidEpisode) Direction.HORIZONTAL
-                                            else Direction.VERTICAL,
-                                        onClick = { onAction(CollectionAction.OnItemClick(item)) },
-                                    )
-                                }
-                            }
-                            if (!open && section.items.size > rowSize) {
-                                item(
-                                    key = "more:$key",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                    contentType = "fold_more",
-                                ) {
-                                    FoldingMore(
-                                        modifier = foldingItem(),
-                                        hidden = section.items.size - rowSize,
-                                        onOpen = { toggle(key) },
-                                        gap = spacing,
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -552,6 +518,30 @@ private fun downloadsDetail(resources: Resources, count: Int, bytes: Long): Stri
             bytes.takeIf { it > 0 }?.let { formatBytes(it) },
         )
         .joinToString(" · ")
+
+/** A downloaded video in its channel's or show's card: its picture, title, size and length. */
+@Composable
+private fun DownloadItemRow(item: FindroidItem, bytes: Long, onClick: () -> Unit) {
+    val length = item.runtimeTicks.takeIf { it > 0 }?.let { formatLength(it / 10_000) }
+    val size = bytes.takeIf { it > 0 }?.let { formatBytes(it) }
+    DownloadGroupRow(
+        title = item.name,
+        subtitle = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
+        onClick = onClick,
+        picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
+        played =
+            item.runtimeTicks
+                .takeIf { it > 0 }
+                ?.let { (item.playbackPositionTicks.toFloat() / it).coerceIn(0f, 1f) },
+        watched = item.played,
+    )
+}
+
+/** A length in milliseconds as "1h 48m" or "12m". */
+internal fun formatLength(ms: Long): String {
+    val minutes = (ms / 60_000).coerceAtLeast(1)
+    return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+}
 
 /** How much of [this] is on the phone, in bytes. */
 private fun FindroidItem.bytesOnPhone(): Long =
