@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -33,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -353,7 +355,10 @@ fun TaPlaylistScreen(
     }
 }
 
-/** The playlist's side on the server: its details, subscription and refreshing it. */
+/**
+ * The playlist's side on the server, as a video's: actions as squares, then its details and, for
+ * one from YouTube, its settings.
+ */
 @Composable
 private fun TaPlaylistServerSide(
     playlist: TaPlaylist,
@@ -361,65 +366,93 @@ private fun TaPlaylistServerSide(
     onReversedChange: (Boolean) -> Unit,
     onRefresh: (withVideos: Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val custom = playlist.type == "custom"
-    Column {
-        TaInfoHeading(stringResource(CoreR.string.ta_info_details))
-        TaInfoRow(stringResource(CoreR.string.ta_info_playlist_id), playlist.id)
-        TaInfoRow(
-            stringResource(CoreR.string.ta_info_type),
-            stringResource(
-                if (custom) CoreR.string.ta_info_custom_playlist
-                else CoreR.string.ta_info_youtube_playlist
-            ),
+    val details = buildList {
+        add(
+            stringResource(CoreR.string.ta_videos) to
+                stringResource(
+                    CoreR.string.ta_info_downloaded_of,
+                    playlist.entries.count { it.downloaded },
+                    playlist.entries.size,
+                )
         )
-        TaInfoRow(
-            stringResource(CoreR.string.ta_videos),
-            stringResource(
-                CoreR.string.ta_info_downloaded_of,
-                playlist.entries.count { it.downloaded },
-                playlist.entries.size,
-            ),
+        add(
+            stringResource(CoreR.string.ta_info_type) to
+                stringResource(
+                    if (custom) CoreR.string.ta_info_custom_playlist
+                    else CoreR.string.ta_info_youtube_playlist
+                )
         )
         playlist.active?.let { active ->
-            TaInfoRow(
-                stringResource(CoreR.string.ta_info_on_youtube),
-                stringResource(
-                    if (active) CoreR.string.ta_info_available else CoreR.string.ta_info_removed
-                ),
+            add(
+                stringResource(CoreR.string.ta_info_on_youtube) to
+                    stringResource(
+                        if (active) CoreR.string.ta_info_available else CoreR.string.ta_info_removed
+                    )
             )
         }
         formatTaDate(playlist.lastRefresh)?.let {
-            TaInfoRow(stringResource(CoreR.string.ta_info_last_refreshed), it)
+            add(stringResource(CoreR.string.ta_info_last_refreshed) to it)
         }
-        if (!custom) {
-            TaInfoHeading(stringResource(CoreR.string.title_settings))
-            TaSettingRow(
-                label = stringResource(CoreR.string.ta_subscribe),
-                value = stringResource(CoreR.string.ta_playlist_subscribe_summary),
-                onClick = { onSubscribedChange(!playlist.subscribed) },
-                trailing = {
-                    Switch(checked = playlist.subscribed, onCheckedChange = onSubscribedChange)
-                },
-            )
-            val reversed = playlist.sortOrder == "bottom"
-            TaSettingRow(
-                label = stringResource(CoreR.string.ta_playlist_reverse),
-                value = stringResource(CoreR.string.ta_playlist_reverse_summary),
-                onClick = { onReversedChange(!reversed) },
-                trailing = { Switch(checked = reversed, onCheckedChange = onReversedChange) },
-            )
-        }
+    }
+    Column {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-            modifier = Modifier.padding(top = MaterialTheme.spacings.medium),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
         ) {
+            // A playlist made in TubeArchivist has nothing on YouTube to open or check against
             if (!custom) {
-                OutlinedButton(onClick = { onRefresh(false) }) {
-                    Text(stringResource(CoreR.string.ta_refresh))
-                }
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_external_link,
+                    label = stringResource(CoreR.string.ta_server_youtube),
+                    description = stringResource(CoreR.string.ta_open_on_youtube),
+                    onClick = {
+                        val url = "https://www.youtube.com/playlist?list=${playlist.id}"
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+                TaServerSquare(
+                    icon = CoreR.drawable.ic_refresh,
+                    label = stringResource(CoreR.string.ta_action_reindex),
+                    onClick = { onRefresh(false) },
+                )
             }
-            OutlinedButton(onClick = { onRefresh(true) }) {
-                Text(stringResource(CoreR.string.ta_refresh_with_videos))
+            TaServerSquare(
+                icon = CoreR.drawable.ic_list_video,
+                label = stringResource(CoreR.string.ta_server_with_videos),
+                description = stringResource(CoreR.string.ta_refresh_with_videos),
+                onClick = { onRefresh(true) },
+            )
+        }
+        TaServerLabel(stringResource(CoreR.string.ta_info_details))
+        TaServerInfoCard(
+            rows = details,
+            wide = stringResource(CoreR.string.ta_info_playlist_id) to playlist.id,
+        )
+        if (!custom) {
+            TaServerLabel(stringResource(CoreR.string.title_settings))
+            TaServerGroup {
+                TaServerGroupRow(
+                    label = stringResource(CoreR.string.ta_subscribe),
+                    value = stringResource(CoreR.string.ta_playlist_subscribe_summary),
+                    onClick = { onSubscribedChange(!playlist.subscribed) },
+                    first = true,
+                    trailing = {
+                        Switch(checked = playlist.subscribed, onCheckedChange = onSubscribedChange)
+                    },
+                )
+                val reversed = playlist.sortOrder == "bottom"
+                TaServerGroupRow(
+                    label = stringResource(CoreR.string.ta_playlist_reverse),
+                    value = stringResource(CoreR.string.ta_playlist_reverse_summary),
+                    onClick = { onReversedChange(!reversed) },
+                    trailing = { Switch(checked = reversed, onCheckedChange = onReversedChange) },
+                )
             }
         }
     }

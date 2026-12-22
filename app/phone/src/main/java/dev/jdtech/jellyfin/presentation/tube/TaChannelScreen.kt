@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.presentation.tube
 import android.content.Intent
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -52,7 +52,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -79,7 +78,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -436,7 +434,12 @@ private fun TaChannelTab.label(): Int =
  * A channel's own setting under [key], which replaces the global one that [setting] reads. Its
  * section is null when there is no global setting.
  */
-private data class TaChannelSetting(val key: String, val setting: TaSetting)
+// [short] names it on the channel's page, where the global setting's name is longer than it needs
+private data class TaChannelSetting(
+    val key: String,
+    val setting: TaSetting,
+    @StringRes val short: Int? = null,
+)
 
 private val channelSettings =
     listOf(
@@ -461,6 +464,7 @@ private val channelSettings =
                 presets = listOf(1L, 3L, 7L, 14L, 30L, 90L),
                 unit = CoreR.string.ta_unit_days,
             ),
+            short = CoreR.string.ta_channel_short_autodelete,
         ),
         TaChannelSetting(
             "integrate_sponsorblock",
@@ -476,6 +480,7 @@ private val channelSettings =
                         "false" to CoreR.string.ta_off,
                     ),
             ),
+            short = CoreR.string.ta_channel_short_sponsorblock,
         ),
         TaChannelSetting(
             "subscriptions_channel_size",
@@ -486,6 +491,7 @@ private val channelSettings =
                 TaEditor.NUMBER,
                 presets = listOf(0L, 5L, 10L, 25L, 50L, 100L, 250L, 500L),
             ),
+            short = CoreR.string.ta_channel_short_videos,
         ),
         TaChannelSetting(
             "subscriptions_shorts_channel_size",
@@ -496,6 +502,7 @@ private val channelSettings =
                 TaEditor.NUMBER,
                 presets = listOf(0L, 5L, 10L, 25L, 50L, 100L, 250L, 500L),
             ),
+            short = CoreR.string.ta_channel_short_shorts,
         ),
         TaChannelSetting(
             "subscriptions_live_channel_size",
@@ -506,6 +513,7 @@ private val channelSettings =
                 TaEditor.NUMBER,
                 presets = listOf(0L, 5L, 10L, 25L, 50L, 100L, 250L, 500L),
             ),
+            short = CoreR.string.ta_channel_short_streams,
         ),
     )
 
@@ -521,84 +529,61 @@ private fun TaChannelSettings(
     onEdit: (TaChannelSetting) -> Unit,
     onChange: (key: String, value: JsonElement) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
+    Column {
         Text(
             text = stringResource(CoreR.string.ta_channel_settings_summary),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
         )
-        channelSettings.forEach { channelSetting ->
-            val own = overwrites[channelSetting.key]?.takeIf { it !is JsonNull }
-            val global = globalConfig?.let { channelSetting.setting.read(it) }
-            TaChannelSettingTile(
-                label = stringResource(channelSetting.setting.label),
-                own = own != null,
-                value =
-                    if (own != null) {
-                        taSettingValueText(channelSetting.setting, own, null)
-                    } else {
-                        stringResource(
-                            CoreR.string.ta_global_value,
-                            taSettingValueText(
-                                channelSetting.setting,
-                                global,
-                                channelSetting.setting.noneLabel?.let { stringResource(it) },
-                            ),
-                        )
-                    },
-                onClick = { onEdit(channelSetting) },
-            )
-        }
-        val indexPlaylists =
-            (overwrites["index_playlists"] as? JsonPrimitive)?.booleanOrNull == true
-        TaChannelSettingTile(
-            label = stringResource(CoreR.string.ta_index_playlists),
-            own = false,
-            value = stringResource(CoreR.string.ta_index_playlists_summary),
-            onClick = {
-                onChange("index_playlists", if (indexPlaylists) JsonNull else JsonPrimitive(true))
-            },
-            trailing = {
-                Switch(
-                    checked = indexPlaylists,
-                    onCheckedChange = { checked ->
-                        onChange("index_playlists", if (checked) JsonPrimitive(true) else JsonNull)
-                    },
+        TaServerGroup {
+            channelSettings.forEachIndexed { index, channelSetting ->
+                val own = overwrites[channelSetting.key]?.takeIf { it !is JsonNull }
+                val global = globalConfig?.let { channelSetting.setting.read(it) }
+                TaServerGroupRow(
+                    label = stringResource(channelSetting.short ?: channelSetting.setting.label),
+                    accent = own != null,
+                    value =
+                        if (own != null) {
+                            taSettingValueText(channelSetting.setting, own, null)
+                        } else {
+                            stringResource(
+                                CoreR.string.ta_global_value,
+                                taSettingValueText(
+                                    channelSetting.setting,
+                                    global,
+                                    channelSetting.setting.noneLabel?.let { stringResource(it) },
+                                ),
+                            )
+                        },
+                    onClick = { onEdit(channelSetting) },
+                    first = index == 0,
                 )
-            },
-        )
-    }
-}
-
-/** One of the channel's settings, as a tile: its name, its value under it, and a chevron. */
-@Composable
-private fun TaChannelSettingTile(
-    label: String,
-    value: String,
-    own: Boolean,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val content: @Composable RowScope.() -> Unit = {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color =
-                    if (own) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+            val indexPlaylists =
+                (overwrites["index_playlists"] as? JsonPrimitive)?.booleanOrNull == true
+            TaServerGroupRow(
+                label = stringResource(CoreR.string.ta_index_playlists),
+                value = stringResource(CoreR.string.ta_index_playlists_summary),
+                onClick = {
+                    onChange(
+                        "index_playlists",
+                        if (indexPlaylists) JsonNull else JsonPrimitive(true),
+                    )
+                },
+                trailing = {
+                    Switch(
+                        checked = indexPlaylists,
+                        onCheckedChange = { checked ->
+                            onChange(
+                                "index_playlists",
+                                if (checked) JsonPrimitive(true) else JsonNull,
+                            )
+                        },
+                    )
+                },
             )
         }
-    }
-    if (trailing != null) {
-        TaButtonTile(onClick = onClick, trailing = trailing, content = content)
-    } else {
-        TaButtonTile(onClick = onClick, content = content)
     }
 }
 
@@ -647,6 +632,7 @@ private fun TaChannelServerPage(
                     onEdit = onEdit,
                     onChange = viewModel::setOverwrite,
                     onRefresh = viewModel::refresh,
+                    onSubscribedChange = viewModel::setSubscribed,
                 )
             }
             item(key = "videos_heading") {
@@ -805,65 +791,93 @@ private fun TaChannelServerSide(
     onEdit: (TaChannelSetting) -> Unit,
     onChange: (key: String, value: JsonElement) -> Unit,
     onRefresh: (withVideos: Boolean) -> Unit,
+    onSubscribedChange: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    val onServer = buildList {
+        totals?.let {
+            add(stringResource(CoreR.string.ta_info_videos) to formatNumber(it.count))
+            add(stringResource(CoreR.string.ta_stats_playtime) to formatPlaytime(it.duration))
+            add(
+                stringResource(CoreR.string.ta_stats_storage) to
+                    formatSize(it.mediaSize, metricSizes)
+            )
+        }
+        formatTaDate(channel.lastRefresh)?.let {
+            add(stringResource(CoreR.string.ta_info_last_refreshed) to it)
+        }
+    }
+    val details = buildList {
+        add(
+            stringResource(CoreR.string.ta_subscribed) to
+                stringResource(if (channel.subscribed) CoreR.string.ta_yes else CoreR.string.ta_no)
+        )
+        channel.active?.let { active ->
+            add(
+                stringResource(CoreR.string.ta_info_on_youtube) to
+                    stringResource(
+                        if (active) CoreR.string.ta_info_available else CoreR.string.ta_info_removed
+                    )
+            )
+        }
+    }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TaAvatar(path = channel.thumbUrl, size = 48.dp)
             Spacer(Modifier.width(MaterialTheme.spacings.medium))
             Text(text = channel.name, style = MaterialTheme.typography.titleLarge)
         }
-        TaInfoHeading(stringResource(CoreR.string.ta_info_details))
-        TaInfoRow(stringResource(CoreR.string.ta_info_channel_id), channel.id)
-        TaInfoRow(
-            stringResource(CoreR.string.ta_subscribed),
-            stringResource(if (channel.subscribed) CoreR.string.ta_yes else CoreR.string.ta_no),
-        )
-        channel.active?.let { active ->
-            TaInfoRow(
-                stringResource(CoreR.string.ta_info_on_youtube),
-                stringResource(
-                    if (active) CoreR.string.ta_info_available else CoreR.string.ta_info_removed
-                ),
-            )
-        }
-        formatTaDate(channel.lastRefresh)?.let {
-            TaInfoRow(stringResource(CoreR.string.ta_info_last_refreshed), it)
-        }
-        totals?.let {
-            TaInfoRow(stringResource(CoreR.string.ta_info_videos), formatNumber(it.count))
-            TaInfoRow(stringResource(CoreR.string.ta_stats_playtime), formatPlaytime(it.duration))
-            TaInfoRow(
-                stringResource(CoreR.string.ta_stats_storage),
-                formatSize(it.mediaSize, metricSizes),
-            )
-        }
+        // As a video's server side has them
         Row(
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-            modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
         ) {
-            OutlinedButton(onClick = { onRefresh(false) }) {
-                Text(stringResource(CoreR.string.ta_refresh))
-            }
-            OutlinedButton(onClick = { onRefresh(true) }) {
-                Text(stringResource(CoreR.string.ta_refresh_with_videos))
-            }
+            TaServerSquare(
+                icon = CoreR.drawable.ic_external_link,
+                label = stringResource(CoreR.string.ta_server_youtube),
+                description = stringResource(CoreR.string.ta_open_on_youtube),
+                onClick = {
+                    val url = "https://www.youtube.com/channel/${channel.id}"
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
+            TaServerSquare(
+                icon = CoreR.drawable.ic_refresh,
+                label = stringResource(CoreR.string.ta_action_reindex),
+                onClick = { onRefresh(false) },
+            )
+            TaServerSquare(
+                icon = CoreR.drawable.ic_list_video,
+                label = stringResource(CoreR.string.ta_server_with_videos),
+                description = stringResource(CoreR.string.ta_refresh_with_videos),
+                onClick = { onRefresh(true) },
+            )
+            TaServerSquare(
+                icon =
+                    if (channel.subscribed) CoreR.drawable.ic_bell_off
+                    else CoreR.drawable.ic_bell_plus,
+                label =
+                    stringResource(
+                        if (channel.subscribed) CoreR.string.ta_unsubscribe
+                        else CoreR.string.ta_subscribe
+                    ),
+                onClick = { onSubscribedChange(!channel.subscribed) },
+            )
         }
-        // As a video's page has under its actions
-        val context = LocalContext.current
-        OutlinedButton(
-            modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-            onClick = {
-                val url = "https://www.youtube.com/channel/${channel.id}"
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                } catch (_: android.content.ActivityNotFoundException) {
-                    Toast.makeText(context, url, Toast.LENGTH_LONG).show()
-                }
-            },
-        ) {
-            Text(stringResource(CoreR.string.ta_open_on_youtube))
+        if (onServer.isNotEmpty()) {
+            TaServerLabel(stringResource(CoreR.string.ta_info_on_server))
+            TaServerInfoCard(onServer)
         }
-        TaSectionHeading(stringResource(CoreR.string.ta_channel_settings))
+        TaServerLabel(stringResource(CoreR.string.ta_info_details))
+        TaServerInfoCard(
+            rows = details,
+            wide = stringResource(CoreR.string.ta_info_channel_id) to channel.id,
+        )
+        TaServerLabel(stringResource(CoreR.string.ta_channel_settings))
         TaChannelSettings(
             overwrites = channel.overwrites ?: JsonObject(emptyMap()),
             globalConfig = globalConfig,

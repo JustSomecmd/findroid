@@ -947,4 +947,12 @@
     <string name="ta_vpn_why_bot">bot detection</string>
     <string name="ta_vpn_why_403">HTTP 403</string>
     <string name="ta_vpn_why_asked">asked</string>
+    <string name="ta_unsubscribe">Unsubscribe</string>
+    <string name="ta_server_with_videos">With videos</string>
+    <string name="ta_info_on_server">On the server</string>
+    <string name="ta_channel_short_autodelete">Delete watched after</string>
+    <string name="ta_channel_short_sponsorblock">SponsorBlock segments</string>
+    <string name="ta_channel_short_videos">Videos to check</string>
+    <string name="ta_channel_short_shorts">Shorts to check</string>
+    <string name="ta_channel_short_streams">Streams to check</string>
 </resources>

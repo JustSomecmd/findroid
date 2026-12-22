@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,11 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
@@ -67,7 +60,6 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -796,7 +788,7 @@ private fun TaVideoServerSide(
             item(key = "file") {
                 Column {
                     TaServerLabel(stringResource(CoreR.string.ta_info_file))
-                    if (file.isNotEmpty()) TaServerCard(file)
+                    if (file.isNotEmpty()) TaServerInfoCard(file)
                     video.mediaUrl?.let { path ->
                         Text(
                             text = path,
@@ -818,7 +810,7 @@ private fun TaVideoServerSide(
             item(key = "subtitles") {
                 Column {
                     TaServerLabel(stringResource(CoreR.string.ta_info_subtitles))
-                    TaServerCard(
+                    TaServerInfoCard(
                         video.subtitles.map { subtitle ->
                             (subtitle.name ?: subtitle.lang) to
                                 stringResource(
@@ -836,7 +828,7 @@ private fun TaVideoServerSide(
         item(key = "details") {
             Column {
                 TaServerLabel(stringResource(CoreR.string.ta_info_details))
-                TaServerCard(details)
+                TaServerInfoCard(details)
                 if (video.tags.isNotEmpty()) {
                     Text(
                         text = video.tags.joinToString(" · "),
@@ -844,109 +836,6 @@ private fun TaVideoServerSide(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
                     )
-                }
-            }
-        }
-    }
-}
-
-/** A square action with its name under it, as on the video side; red for one that deletes. */
-@Composable
-private fun RowScope.TaServerSquare(
-    icon: Int,
-    label: String,
-    onClick: () -> Unit,
-    description: String = label,
-    enabled: Boolean = true,
-    danger: Boolean = false,
-) {
-    val content =
-        when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            danger -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.onSurface
-        }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier =
-            Modifier.weight(1f)
-                .clip(MaterialTheme.shapes.medium)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                    if (!enabled) disabled()
-                }
-                .padding(vertical = 4.dp),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color =
-                if (danger) MaterialTheme.colorScheme.errorContainer
-                else MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier.size(56.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** A small heading in capitals over a card on the server side. */
-@Composable
-private fun TaServerLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
-    )
-}
-
-/** Labels over their values, two to a row, in one card. */
-@Composable
-private fun TaServerCard(rows: List<Pair<String, String>>) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            rows.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    pair.forEach { (label, value) ->
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = value,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
