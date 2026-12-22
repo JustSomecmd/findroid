@@ -3,6 +3,8 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaChannelNav
@@ -61,7 +63,12 @@ data class TaChannelState(
 }
 
 @HiltViewModel
-class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewModel() {
+class TaChannelViewModel
+@Inject
+constructor(
+    private val taApi: TaApi,
+    private val coordinatorApi: CoordinatorApi,
+) : ViewModel() {
     private val _state = MutableStateFlow(TaChannelState())
     val state = _state.asStateFlow()
 
@@ -278,8 +285,9 @@ class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
 
     /**
      * Picks every video the channel has on the server, those not loaded into the list yet too, or
-     * none if they all are picked already. TubeArchivist lists them a page at a time, so every page
-     * is asked for, a few at once.
+     * none if they all are picked already. The coordinator lists them in one request (contract
+     * v0.17); without it TubeArchivist does, a page at a time, so every page is asked for, a few at
+     * once.
      */
     fun toggleSelectAll() {
         val channelId = channelId ?: return
@@ -294,7 +302,8 @@ class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
         _selectingAll.value = true
         selectAllJob = viewModelScope.launch {
             try {
-                _selected.value = allVideoIds(channelId) + loaded
+                _selected.value =
+                    (coordinatorVideoIds(channelId) ?: allVideoIds(channelId)) + loaded
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -305,6 +314,28 @@ class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
             }
         }
     }
+
+    // Every video of the channel from the coordinator, or null when it can't say: not set up,
+    // without the feature, not read TubeArchivist whole yet, or not reached
+    private suspend fun coordinatorVideoIds(channelId: String): Set<String>? =
+        try {
+            if (
+                coordinatorApi.isConfigured && coordinatorApi.has(CoordinatorFeature.CHANNEL_VIDEOS)
+            ) {
+                coordinatorApi
+                    .getChannelVideos(channelId)
+                    .takeIf { it.indexed != null }
+                    ?.youtubeIds
+                    ?.toSet()
+            } else {
+                null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not ask the coordinator for the channel's videos")
+            null
+        }
 
     // Every video of the channel, by asking for its first page and then the rest
     private suspend fun allVideoIds(channelId: String): Set<String> = coroutineScope {
