@@ -33,6 +33,9 @@ class DownloaderViewModel @Inject constructor(private val downloader: Downloader
     // happening. Only active states are shown during that time.
     private var preparing = false
 
+    // While this page's own delete runs, which tells the page itself once it's done
+    private var deleting = false
+
     /** Starts following the download state of [item]. Safe to call again for the same item. */
     fun update(item: FindroidItem) {
         if (observedItemId == item.id && observeJob?.isActive == true) return
@@ -66,6 +69,13 @@ class DownloaderViewModel @Inject constructor(private val downloader: Downloader
                 (previous == DownloadStatus.PENDING || previous == DownloadStatus.RUNNING)
         ) {
             eventsChannel.send(DownloaderEvent.Successful)
+        }
+        // Deleted somewhere else while its page is open, so the page loads it again as it does
+        // after its own delete button
+        if (
+            info.status == DownloadStatus.NONE && previous == DownloadStatus.SUCCESSFUL && !deleting
+        ) {
+            eventsChannel.send(DownloaderEvent.Deleted)
         }
     }
 
@@ -122,10 +132,15 @@ class DownloaderViewModel @Inject constructor(private val downloader: Downloader
 
     private fun deleteDownload(item: FindroidItem) {
         viewModelScope.launch {
-            downloader.deleteItem(
-                item = item,
-                source = item.sources.first { it.type == FindroidSourceType.LOCAL },
-            )
+            deleting = true
+            try {
+                downloader.deleteItem(
+                    item = item,
+                    source = item.sources.first { it.type == FindroidSourceType.LOCAL },
+                )
+            } finally {
+                deleting = false
+            }
             eventsChannel.send(DownloaderEvent.Deleted)
         }
     }

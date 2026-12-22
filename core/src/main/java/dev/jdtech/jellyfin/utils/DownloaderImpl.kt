@@ -595,12 +595,13 @@ class DownloaderImpl(
             }
         }
 
-        val partial =
-            database.getSources(itemId).firstOrNull {
-                it.path.endsWith(MediaDownloadWorker.DOWNLOAD_SUFFIX)
-            }
+        val sources = database.getSources(itemId)
+        val partial = sources.firstOrNull { it.path.endsWith(MediaDownloadWorker.DOWNLOAD_SUFFIX) }
         if (partial == null) {
-            return if (state == WorkInfo.State.SUCCEEDED) {
+            // A finished download's work is kept after the download is deleted, such as from the
+            // question after watching it, so it only counts while its file is kept too
+            val kept = sources.any { it.type == FindroidSourceType.LOCAL }
+            return if (state == WorkInfo.State.SUCCEEDED && kept) {
                 DownloadInfo(status = DownloadStatus.SUCCESSFUL, progress = 1f)
             } else {
                 DownloadInfo(status = DownloadStatus.NONE)
