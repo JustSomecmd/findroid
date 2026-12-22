@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,11 +42,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import dev.jdtech.jellyfin.EpisodeRoute
+import dev.jdtech.jellyfin.JrwiItemRoute
+import dev.jdtech.jellyfin.MovieRoute
+import dev.jdtech.jellyfin.TaVideoRoute
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownload
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloadPage
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The popup's colours: JRWI's purple, or the app's accent. */
 private class PopupColors(
@@ -86,11 +94,17 @@ private class LastOffer {
  * A small popup asking whether to delete the download of something that has played, the newest
  * first, while any wait for an answer. Shown over the whole app and the players, but not in
  * picture-in-picture. Once one is deleted, the popup narrows to say so, then drops away before the
- * next question comes.
+ * next question comes. A tap on it away from its buttons opens the page of what it's about, with
+ * [onOpen].
  */
 @Composable
-fun PlayedDownloadPopup(playedDownloads: PlayedDownloads, modifier: Modifier = Modifier) {
+fun PlayedDownloadPopup(
+    playedDownloads: PlayedDownloads,
+    onOpen: (NavKey) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val waiting by playedDownloads.waiting.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     // Those deleted from their own page meanwhile aren't asked about
     LaunchedEffect(playedDownloads) { playedDownloads.dropGone() }
     val current = waiting.firstOrNull()
@@ -117,6 +131,7 @@ fun PlayedDownloadPopup(playedDownloads: PlayedDownloads, modifier: Modifier = M
         val offer = done ?: current ?: last.offer ?: return@AnimatedVisibility
         val colors = popupColors(offer.jrwi)
         Surface(
+            onClick = { scope.launch { playedDownloads.page(offer)?.let { onOpen(it.route()) } } },
             shape = RoundedCornerShape(16.dp),
             color = colors.container,
             contentColor = colors.text,
@@ -150,6 +165,18 @@ fun PlayedDownloadPopup(playedDownloads: PlayedDownloads, modifier: Modifier = M
             }
         }
     }
+}
+
+/** The app's page for [this], as the player's title opens it. */
+private fun PlayedDownloadPage.route(): NavKey {
+    taVideoId?.let {
+        return TaVideoRoute(it)
+    }
+    jrwiPostId?.let {
+        return JrwiItemRoute(it)
+    }
+    val id = jellyfinItemId.orEmpty()
+    return if (episode) EpisodeRoute(id) else MovieRoute(id)
 }
 
 /** What the popup narrows to once the download is deleted. */

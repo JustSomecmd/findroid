@@ -3,9 +3,11 @@ package dev.jdtech.jellyfin.player.local.domain
 import android.content.Context
 import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.utils.DownloadRemover
 import java.util.UUID
 import javax.inject.Inject
@@ -32,7 +34,8 @@ import timber.log.Timber
  * Something downloaded that has played to its end, or most of the way, whose download the popup
  * offers to delete: a video in Jellyfin ([jellyfinItemId]), a TubeArchivist video or a JRWI
  * episode's, or a JRWI episode's audio ([jrwiAudioItemId], the archiver's item). [jrwi] gives it
- * JRWI's purple rather than the app's accent.
+ * JRWI's purple rather than the app's accent. [page] is the page a tap on the popup opens, found
+ * when it's asked about.
  */
 @Serializable
 data class PlayedDownload(
@@ -40,10 +43,24 @@ data class PlayedDownload(
     val jrwi: Boolean,
     val jellyfinItemId: String? = null,
     val jrwiAudioItemId: Long? = null,
+    val page: PlayedDownloadPage? = null,
 ) {
     val key: String
         get() = jellyfinItemId ?: "jrwi-audio-$jrwiAudioItemId"
 }
+
+/**
+ * The page of something played, as its title in the player opens it: the TubeArchivist video
+ * [taVideoId], the JRWI post [jrwiPostId], or else the Jellyfin [jellyfinItemId], an [episode] or a
+ * movie.
+ */
+@Serializable
+data class PlayedDownloadPage(
+    val taVideoId: String? = null,
+    val jrwiPostId: Long? = null,
+    val jellyfinItemId: String? = null,
+    val episode: Boolean = false,
+)
 
 /**
  * The downloads that have played and wait for an answer to whether they're deleted, newest first.
@@ -59,6 +76,8 @@ constructor(
     private val downloadRemover: DownloadRemover,
     private val jrwiDownloader: JrwiDownloader,
     private val jrwiDownloads: JrwiDownloads,
+    private val taOfflineStore: TaOfflineStore,
+    private val database: ServerDatabaseDao,
     private val appPreferences: AppPreferences,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -109,7 +128,8 @@ constructor(
                     ?: withContext(Dispatchers.IO) {
                         jrwiDownloads.savedVideoForEpisode(itemId.toString()) != null
                     }
-            add(PlayedDownload(title, isJrwi, jellyfinItemId = itemId.toString()))
+            val page = withContext(Dispatchers.IO) { videoPage(itemId) }
+            add(PlayedDownload(title, isJrwi, jellyfinItemId = itemId.toString(), page = page))
         }
     }
 
@@ -119,8 +139,58 @@ constructor(
     fun playedJrwiAudio(itemId: Long, title: String) {
         if (!enabled()) return
         if (jrwiDownloads.get(itemId)?.done != true) return
-        add(PlayedDownload(title, jrwi = true, jrwiAudioItemId = itemId))
+        add(
+            PlayedDownload(
+                title,
+                jrwi = true,
+                jrwiAudioItemId = itemId,
+                page = audioPage(itemId),
+            )
+        )
     }
+
+    /**
+     * The page [offer] opens, or null when it can't be told: found again for one asked about before
+     * the popup opened pages, while its download is still there.
+     */
+    suspend fun page(offer: PlayedDownload): PlayedDownloadPage? {
+        offer.page?.let {
+            return it
+        }
+        val jellyfinId = offer.jellyfinItemId
+        val audioId = offer.jrwiAudioItemId
+        return withContext(Dispatchers.IO) {
+            when {
+                jellyfinId != null ->
+                    runCatching { UUID.fromString(jellyfinId) }.getOrNull()?.let { videoPage(it) }
+                audioId != null -> audioPage(audioId)
+                else -> null
+            }
+        }
+    }
+
+    // As the player's title: TubeArchivist's video first, as a JRWI episode only on YouTube plays
+    // as one, then the archived JRWI episode, then Jellyfin's episode or movie
+    private suspend fun videoPage(itemId: UUID): PlayedDownloadPage? {
+        taOfflineStore.videoIdForItem(itemId)?.let {
+            return PlayedDownloadPage(taVideoId = it)
+        }
+        jrwiDownloads.savedVideoForEpisode(itemId.toString())?.let {
+            return PlayedDownloadPage(jrwiPostId = it.item.id)
+        }
+        val id = itemId.toString()
+        return when {
+            runCatching { database.getEpisode(itemId) }.isSuccess ->
+                PlayedDownloadPage(jellyfinItemId = id, episode = true)
+            runCatching { database.getMovie(itemId) }.isSuccess ->
+                PlayedDownloadPage(jellyfinItemId = id)
+            else -> null
+        }
+    }
+
+    // The audio's post, as Downloads opens it
+    private fun audioPage(itemId: Long): PlayedDownloadPage? =
+        jrwiDownloads.get(itemId)?.let { PlayedDownloadPage(jrwiPostId = it.audioPostId) }
 
     private fun add(offer: PlayedDownload) {
         if (!enabled()) return

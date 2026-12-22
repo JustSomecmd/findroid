@@ -709,6 +709,7 @@ private fun MainNavigation(
                     // Asks whether to delete what has played, over every page and the audio player
                     PlayedDownloadPopup(
                         playedDownloads = audioViewModel.playedDownloads,
+                        onOpen = { PendingNavigation.request(it) },
                         modifier =
                             Modifier.align(Alignment.BottomCenter)
                                 .windowInsetsPadding(

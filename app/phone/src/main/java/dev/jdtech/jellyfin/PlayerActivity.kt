@@ -1213,6 +1213,8 @@ class PlayerActivity : BasePlayerActivity() {
                         ) {
                             PlayedDownloadPopup(
                                 playedDownloads = playedDownloads,
+                                // As the title does: the video on in a small window over it
+                                onOpen = { openPage(it) },
                                 modifier =
                                     Modifier.windowInsetsPadding(
                                             WindowInsets.safeDrawing.only(
