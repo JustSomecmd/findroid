@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -80,6 +81,7 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadRow
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsSection
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
+import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiPattern
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiDownloadsByShow
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiQueued
 import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiShowColors
@@ -218,6 +220,10 @@ private fun DownloadsScreenLayout(
         contentWindowInsets =
             if (embedded) WindowInsets(0, 0, 0, 0)
             else WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        // On JRWI's Downloads, the site's pattern under the page shows through
+        containerColor =
+            if (LocalJrwiPattern.current != null) Color.Transparent
+            else MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             if (state.sections.isEmpty() && activeDownloads.isEmpty() && jrwiDownloads.isEmpty()) {
