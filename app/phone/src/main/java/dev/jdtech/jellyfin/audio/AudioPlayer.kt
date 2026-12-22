@@ -738,7 +738,7 @@ constructor(
                     } else if (_state.value.sleep?.atEnd == true) {
                         cancelSleep()
                     } else if (jrwi != null && upNextCancelledFor != jrwi.id) {
-                        val autoplay = appPreferences.getValue(appPreferences.playerAutoplay)
+                        val autoplay = appPreferences.getValue(appPreferences.playerAutoplayJrwi)
                         val rolled = rolledAfter?.takeIf { it.first == jrwi.id }?.second
                         if (rolled != null) {
                             // Asked first when a Rolled about it is meant to be watched now; with
@@ -1144,7 +1144,7 @@ constructor(
             upNextCancelledFor == item.id ||
                 rolledAfter?.takeIf { it.first == item.id }?.second != null ||
                 state.sleep?.atEnd == true ||
-                !appPreferences.getValue(appPreferences.playerAutoplay)
+                !appPreferences.getValue(appPreferences.playerAutoplayJrwi)
         ) {
             return null
         }
@@ -1585,7 +1585,12 @@ constructor(
                 cancelSleep()
                 return
             }
-            if (!appPreferences.getValue(appPreferences.playerAutoplay)) return
+            // A JRWI episode played from TubeArchivist follows JRWI's autoplay, as in the video
+            // player
+            val autoplay =
+                if (_state.value.linkedJrwiId != null) appPreferences.playerAutoplayJrwi
+                else appPreferences.playerAutoplay
+            if (!appPreferences.getValue(autoplay)) return
         }
         loadJob?.cancel()
         loadJob = scope.launch {

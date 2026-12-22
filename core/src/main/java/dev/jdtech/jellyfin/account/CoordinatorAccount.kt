@@ -44,6 +44,7 @@ enum class SharedGroup(val keys: List<String>) {
             SharedSettings.SEEK_BACK_MS,
             SharedSettings.SEEK_FORWARD_MS,
             SharedSettings.AUTOPLAY,
+            SharedSettings.AUTOPLAY_JRWI,
             SharedSettings.ACCENT_CONTROLS,
             SharedSettings.CHAPTER_MARKERS,
             SharedSettings.OFFER_DELETE_DOWNLOADS,
@@ -325,6 +326,7 @@ class CoordinatorAccount(
             SharedSettings.SEEK_BACK_MS -> number(appPreferences.playerSeekBackInc)
             SharedSettings.SEEK_FORWARD_MS -> number(appPreferences.playerSeekForwardInc)
             SharedSettings.AUTOPLAY -> flag(appPreferences.playerAutoplay)
+            SharedSettings.AUTOPLAY_JRWI -> flag(appPreferences.playerAutoplayJrwi)
             SharedSettings.ACCENT_CONTROLS -> flag(appPreferences.playerAccentControls)
             SharedSettings.CHAPTER_MARKERS -> flag(appPreferences.playerChapterMarkers)
             SharedSettings.OFFER_DELETE_DOWNLOADS -> flag(appPreferences.playerOfferDeleteDownloads)
@@ -365,6 +367,7 @@ class CoordinatorAccount(
             SharedSettings.SEEK_BACK_MS -> setNumber(p.playerSeekBackInc, value)
             SharedSettings.SEEK_FORWARD_MS -> setNumber(p.playerSeekForwardInc, value)
             SharedSettings.AUTOPLAY -> setFlag(p.playerAutoplay, value)
+            SharedSettings.AUTOPLAY_JRWI -> setFlag(p.playerAutoplayJrwi, value)
             SharedSettings.ACCENT_CONTROLS -> setFlag(p.playerAccentControls, value)
             SharedSettings.CHAPTER_MARKERS -> setFlag(p.playerChapterMarkers, value)
             SharedSettings.OFFER_DELETE_DOWNLOADS -> setFlag(p.playerOfferDeleteDownloads, value)

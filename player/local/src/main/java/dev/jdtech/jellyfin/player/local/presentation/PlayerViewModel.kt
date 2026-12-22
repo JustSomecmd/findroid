@@ -259,8 +259,12 @@ constructor(
     // Counts down to pausing, for the sleep timer
     private var sleepJob: Job? = null
 
-    // Whether the next video plays when one ends, and the video for which that was called off
-    private var autoplay = appPreferences.getValue(appPreferences.playerAutoplay)
+    // Whether the next video plays when one ends: JRWI episodes have a setting of their own
+    private val autoplay: Boolean
+        get() = appPreferences.getValue(autoplayPreference())
+
+    private fun autoplayPreference() =
+        if (jrwiItem != null) appPreferences.playerAutoplayJrwi else appPreferences.playerAutoplay
 
     // Asked for in this player only, and not kept for the next one
     private var loopVideo = false
@@ -376,7 +380,11 @@ constructor(
         set(value) {
             field = value
             _uiState.update {
-                it.copy(isJrwi = value != null, transcriptPostId = value?.let(::transcriptPost))
+                it.copy(
+                    isJrwi = value != null,
+                    transcriptPostId = value?.let(::transcriptPost),
+                    autoplay = autoplay,
+                )
             }
         }
 
@@ -2232,10 +2240,12 @@ constructor(
         player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
-    /** Turns playing the next video on its own on or off, for this and later videos. */
+    /**
+     * Turns playing the next video on its own on or off, for this and later videos: for JRWI
+     * episodes while one plays, else for the rest.
+     */
     fun setAutoplay(enabled: Boolean) {
-        autoplay = enabled
-        appPreferences.setValue(appPreferences.playerAutoplay, enabled)
+        appPreferences.setValue(autoplayPreference(), enabled)
         if (enabled) upNextCancelledFor = null
         _uiState.update { it.copy(autoplay = enabled, upNext = if (enabled) it.upNext else null) }
     }

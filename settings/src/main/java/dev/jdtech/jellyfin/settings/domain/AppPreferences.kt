@@ -117,8 +117,27 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
         get() = Preference("pref_player_media_segments_next_episode_threshold", 5_000L)
 
     // Player - trickplay
-    /** Plays the next video on its own when one ends. */
+    /** Plays the next video on its own when one ends: TubeArchivist's videos and Jellyfin's. */
     val playerAutoplay = Preference("pref_player_autoplay", true)
+    /** The same for JRWI episodes, kept apart from the rest. */
+    val playerAutoplayJrwi = Preference("pref_player_autoplay_jrwi", true)
+
+    init {
+        // JRWI starts as autoplay was before it had its own
+        if (
+            !sharedPreferences.contains(playerAutoplayJrwi.backendName) &&
+                sharedPreferences.contains(playerAutoplay.backendName)
+        ) {
+            sharedPreferences
+                .edit()
+                .putBoolean(
+                    playerAutoplayJrwi.backendName,
+                    sharedPreferences.getBoolean(playerAutoplay.backendName, true),
+                )
+                .apply()
+        }
+    }
+
     /**
      * After a JRWI episode with a Just Rolled With It about it, what plays when the question of
      * where to go next isn't answered in time: `rolled` or `next`.

@@ -420,13 +420,21 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                     backendPreference =
                                                         appPreferences.playerAutoplay,
                                                 ),
+                                                PreferenceSwitch(
+                                                    nameStringResource =
+                                                        R.string.pref_player_autoplay_jrwi,
+                                                    descriptionStringRes =
+                                                        R.string.pref_player_autoplay_jrwi_summary,
+                                                    backendPreference =
+                                                        appPreferences.playerAutoplayJrwi,
+                                                ),
                                                 PreferenceSelect(
                                                     nameStringResource =
                                                         R.string.pref_player_after_rolled,
                                                     descriptionStringRes =
                                                         R.string.pref_player_after_rolled_summary,
                                                     dependencies =
-                                                        listOf(appPreferences.playerAutoplay),
+                                                        listOf(appPreferences.playerAutoplayJrwi),
                                                     backendPreference =
                                                         appPreferences.playerAfterRolled,
                                                     options = R.array.after_rolled,
@@ -438,7 +446,7 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                     descriptionStringRes =
                                                         R.string.pref_player_at_rolled_end_summary,
                                                     dependencies =
-                                                        listOf(appPreferences.playerAutoplay),
+                                                        listOf(appPreferences.playerAutoplayJrwi),
                                                     backendPreference =
                                                         appPreferences.playerAtRolledEnd,
                                                     options = R.array.at_rolled_end,
