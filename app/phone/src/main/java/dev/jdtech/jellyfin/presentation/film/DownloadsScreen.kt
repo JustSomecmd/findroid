@@ -78,7 +78,7 @@ import dev.jdtech.jellyfin.presentation.film.components.downloadsRowSize
 import dev.jdtech.jellyfin.presentation.film.components.foldingItem
 import dev.jdtech.jellyfin.presentation.film.components.rememberBannerColor
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadCard
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadRow
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadTile
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsSection
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
@@ -421,21 +421,34 @@ private fun DownloadsScreenLayout(
                                     count = show.cards.size,
                                     first = index == 0,
                                     onToggle = { toggle(key) },
+                                    // Two rows of the grid while it's closed
+                                    collapsed = rowSize * 2,
                                 ) { shown ->
-                                    show.cards.take(shown).forEach { card ->
-                                        JrwiDownloadRow(
-                                            card = card,
-                                            onVideoClick = { item ->
-                                                val fromTa = jrwiFromTa[item.id.toString()]
-                                                if (fromTa != null) {
-                                                    onJrwiItemClick(fromTa.itemId)
-                                                } else {
-                                                    onAction(CollectionAction.OnItemClick(item))
-                                                }
-                                            },
-                                            onAudioClick = onJrwiItemClick,
-                                            onAudioRemove = onJrwiRemove,
-                                        )
+                                    show.cards.take(shown).chunked(rowSize).forEach { row ->
+                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                            row.forEach { card ->
+                                                JrwiDownloadTile(
+                                                    card = card,
+                                                    onVideoClick = { item ->
+                                                        val fromTa = jrwiFromTa[item.id.toString()]
+                                                        if (fromTa != null) {
+                                                            onJrwiItemClick(fromTa.itemId)
+                                                        } else {
+                                                            onAction(
+                                                                CollectionAction.OnItemClick(item)
+                                                            )
+                                                        }
+                                                    },
+                                                    onAudioClick = onJrwiItemClick,
+                                                    onAudioRemove = onJrwiRemove,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            // The last row's tiles as wide as the others
+                                            repeat(rowSize - row.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
                                     }
                                 }
                             }

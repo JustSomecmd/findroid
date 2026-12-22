@@ -55,7 +55,7 @@ import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.film.components.BaseBadge
 import dev.jdtech.jellyfin.presentation.film.components.Direction
-import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupRow
+import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupTile
 import dev.jdtech.jellyfin.presentation.film.components.DownloadedBadge
 import dev.jdtech.jellyfin.presentation.film.components.FoldingCard
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
@@ -360,15 +360,16 @@ fun LazyGridScope.jrwiDownloadCards(
 }
 
 /**
- * A JRWI download as a row in its show's card on Downloads: a video as the other downloads, an
+ * A JRWI download as a tile in its show's card on Downloads: a video as the other downloads, an
  * audio with a headphones mark, a bar while it comes, and a long press to remove or cancel it.
  */
 @Composable
-fun JrwiDownloadRow(
+fun JrwiDownloadTile(
     card: JrwiDownloadCard,
     onVideoClick: (FindroidItem) -> Unit,
     onAudioClick: (postId: Long) -> Unit,
     onAudioRemove: (itemId: Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val size = card.bytes?.let { formatBytes(it) }
     when (card) {
@@ -378,10 +379,11 @@ fun JrwiDownloadRow(
                 (card.jrwi?.video?.duration?.times(1000)?.toLong()
                         ?: item.runtimeTicks.takeIf { it > 0 }?.div(10_000))
                     ?.let { formatLength(it) }
-            DownloadGroupRow(
+            DownloadGroupTile(
                 title = card.jrwi?.title?.takeIf { it.isNotBlank() } ?: item.name,
-                subtitle = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
+                label = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
                 onClick = { onVideoClick(item) },
+                modifier = modifier,
                 picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
                 played =
                     item.runtimeTicks
@@ -405,16 +407,13 @@ fun JrwiDownloadRow(
                     else -> stringResource(CoreR.string.jrwi_download_waiting)
                 }
             val length = entry.item?.audio?.duration?.let { formatLength((it * 1000).toLong()) }
-            Box {
-                DownloadGroupRow(
+            Box(modifier = modifier) {
+                DownloadGroupTile(
                     title = download.title,
-                    subtitle =
-                        listOfNotNull(
-                                status ?: stringResource(CoreR.string.jrwi_audio),
-                                size.takeIf { download.done },
-                                length,
-                            )
-                            .joinToString(" · "),
+                    label =
+                        listOfNotNull(status, size.takeIf { download.done }, length)
+                            .joinToString(" · ")
+                            .ifEmpty { null },
                     onClick = { onAudioClick(download.audioPostId) },
                     onLongClick = { menuOpen = true },
                     picture = { modifier ->
@@ -438,12 +437,12 @@ fun JrwiDownloadRow(
                             contentDescription = stringResource(CoreR.string.jrwi_audio),
                             tint = Color.White,
                             modifier =
-                                Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp),
+                                Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp),
                         )
                     },
                     below = {
                         if (!download.done && !download.failed) {
-                            val bar = Modifier.fillMaxWidth().padding(top = 6.dp)
+                            val bar = Modifier.fillMaxWidth().padding(2.dp)
                             if (progress != null) {
                                 LinearProgressIndicator(progress = { progress }, modifier = bar)
                             } else {

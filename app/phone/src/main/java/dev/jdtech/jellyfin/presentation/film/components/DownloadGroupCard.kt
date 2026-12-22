@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -205,67 +204,12 @@ fun DownloadGroupCard(
 }
 
 /**
- * One download in a [DownloadGroupCard]: its picture, its title and a line under it (its size and
- * length, say). [played] draws how far it was watched along the picture's foot, [watched] a tick;
- * [badges] go in the picture's corner, and [below] under the line, such as a download's bar.
+ * One download in a [DownloadGroupCard] as a tile of a grid: its picture as wide as the tile, with
+ * [label] (its size and length, say) in the picture's corner, and its title under it. [played]
+ * draws how far it was watched along the picture's foot, [watched] a tick; [badges] go over the
+ * picture too, and [below] under the title, such as a download's bar.
  */
 @OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun DownloadGroupRow(
-    title: String,
-    subtitle: String?,
-    onClick: () -> Unit,
-    picture: @Composable (Modifier) -> Unit,
-    modifier: Modifier = Modifier,
-    played: Float? = null,
-    watched: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    badges: @Composable BoxScope.() -> Unit = {},
-    below: @Composable () -> Unit = {},
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-    ) {
-        DownloadPicture(
-            picture = picture,
-            played = played,
-            watched = watched,
-            badges = badges,
-            modifier = Modifier.width(ROW_PICTURE_WIDTH),
-        )
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            subtitle?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            below()
-        }
-    }
-}
-
-/**
- * One download in a [DownloadGroupCard] as a tile of a grid: its picture as wide as the tile, with
- * [label] (its size and length, say) in the picture's corner, and its title under it.
- */
 @Composable
 fun DownloadGroupTile(
     title: String,
@@ -275,16 +219,23 @@ fun DownloadGroupTile(
     modifier: Modifier = Modifier,
     played: Float? = null,
     watched: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    badges: @Composable BoxScope.() -> Unit = {},
+    below: @Composable () -> Unit = {},
 ) {
     Column(
         modifier =
-            modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)
+            modifier
+                .clip(RoundedCornerShape(10.dp))
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(4.dp)
     ) {
         DownloadPicture(
             picture = picture,
             played = played,
             watched = watched,
             badges = {
+                badges()
                 label?.let {
                     Text(
                         text = it,
@@ -312,6 +263,7 @@ fun DownloadGroupTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
         )
+        below()
     }
 }
 
@@ -401,11 +353,10 @@ fun rememberBannerColor(banner: Any?): Color? {
     return bannerColors[key]
 }
 
-/** How many of a group's downloads show while it's closed. */
+/** How many of a group's downloads show while it's closed, unless it's told otherwise. */
 const val COLLAPSED_ROWS = 3
 
 private val BANNER_HEIGHT = 110.dp
-private val ROW_PICTURE_WIDTH = 112.dp
 // More room between two groups than inside one, so each reads as one
 private val GROUP_GAP = 20.dp
 private const val BANNER_COLOR_SAMPLE = 64
