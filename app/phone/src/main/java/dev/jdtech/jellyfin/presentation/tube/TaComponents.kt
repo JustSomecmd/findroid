@@ -98,6 +98,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
@@ -1373,7 +1374,9 @@ internal fun RowScope.TaServerSquare(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = content,
-            maxLines = 1,
+            // A longer name, such as "Reindex with videos", takes a second line
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

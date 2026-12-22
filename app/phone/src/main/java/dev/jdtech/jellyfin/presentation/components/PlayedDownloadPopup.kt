@@ -1,10 +1,14 @@
 package dev.jdtech.jellyfin.presentation.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,7 +30,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +45,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownload
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
+import kotlinx.coroutines.delay
 
 /** The popup's colours: JRWI's purple, or the app's accent. */
 private class PopupColors(
@@ -78,7 +85,8 @@ private class LastOffer {
 /**
  * A small popup asking whether to delete the download of something that has played, the newest
  * first, while any wait for an answer. Shown over the whole app and the players, but not in
- * picture-in-picture.
+ * picture-in-picture. Once one is deleted, the popup narrows to say so, then drops away before the
+ * next question comes.
  */
 @Composable
 fun PlayedDownloadPopup(playedDownloads: PlayedDownloads, modifier: Modifier = Modifier) {
@@ -88,84 +96,143 @@ fun PlayedDownloadPopup(playedDownloads: PlayedDownloads, modifier: Modifier = M
     val current = waiting.firstOrNull()
     val last = remember { LastOffer() }
     if (current != null) last.offer = current
+    // The one just deleted, said so until it drops away
+    var deleted by remember { mutableStateOf<PlayedDownload?>(null) }
+    var dropping by remember { mutableStateOf(false) }
+    LaunchedEffect(deleted) {
+        if (deleted == null) return@LaunchedEffect
+        delay(DELETED_SHOWN_MS)
+        dropping = true
+        delay(DROP_MS)
+        deleted = null
+        dropping = false
+    }
     AnimatedVisibility(
-        visible = current != null,
+        visible = !dropping && (deleted != null || current != null),
         enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        exit = fadeOut(tween(DROP_MS.toInt())) + slideOutVertically(tween(DROP_MS.toInt())) { it },
         modifier = modifier,
     ) {
-        val offer = current ?: last.offer ?: return@AnimatedVisibility
-        PlayedDownloadCard(
-            offer = offer,
-            waiting = waiting.size,
-            onKeep = { playedDownloads.keep(offer) },
-            onDelete = { playedDownloads.delete(offer) },
+        val done = deleted
+        val offer = done ?: current ?: last.offer ?: return@AnimatedVisibility
+        val colors = popupColors(offer.jrwi)
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.container,
+            contentColor = colors.text,
+            shadowElevation = 6.dp,
+            modifier = Modifier.widthIn(max = 420.dp),
+        ) {
+            AnimatedContent(
+                targetState = done != null,
+                transitionSpec = {
+                    fadeIn(tween(SHRINK_MS, delayMillis = SHRINK_MS / 2)) togetherWith
+                        fadeOut(tween(SHRINK_MS / 2)) using
+                        SizeTransform(clip = true) { _, _ -> tween(SHRINK_MS) }
+                },
+                contentAlignment = Alignment.Center,
+                label = "deleted",
+            ) { isDone ->
+                if (isDone) {
+                    PlayedDownloadDeleted(colors)
+                } else {
+                    PlayedDownloadQuestion(
+                        offer = offer,
+                        colors = colors,
+                        waiting = waiting.size,
+                        onKeep = { playedDownloads.keep(offer) },
+                        onDelete = {
+                            deleted = offer
+                            playedDownloads.delete(offer)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** What the popup narrows to once the download is deleted. */
+@Composable
+private fun PlayedDownloadDeleted(colors: PopupColors) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_check),
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(CoreR.string.played_download_deleted),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
 
 @Composable
-private fun PlayedDownloadCard(
+private fun PlayedDownloadQuestion(
     offer: PlayedDownload,
+    colors: PopupColors,
     waiting: Int,
     onKeep: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val colors = popupColors(offer.jrwi)
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.container,
-        contentColor = colors.text,
-        shadowElevation = 6.dp,
-        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        ) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_trash),
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(20.dp),
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_trash),
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text =
+                    if (waiting > 1) {
+                        stringResource(CoreR.string.played_download_question_more, waiting)
+                    } else {
+                        stringResource(CoreR.string.played_download_question)
+                    },
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.muted,
             )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text =
-                        if (waiting > 1) {
-                            stringResource(CoreR.string.played_download_question_more, waiting)
-                        } else {
-                            stringResource(CoreR.string.played_download_question)
-                        },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.muted,
-                )
-                Text(
-                    text = offer.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TextButton(
-                onClick = onKeep,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.muted),
-            ) {
-                Text(stringResource(CoreR.string.played_download_keep))
-            }
-            Button(
-                onClick = onDelete,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.heightIn(min = 36.dp),
-            ) {
-                Text(stringResource(CoreR.string.played_download_delete))
-            }
+            Text(
+                text = offer.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(
+            onClick = onKeep,
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.muted),
+        ) {
+            Text(stringResource(CoreR.string.played_download_keep))
+        }
+        Button(
+            onClick = onDelete,
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                ),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            modifier = Modifier.heightIn(min = 36.dp),
+        ) {
+            Text(stringResource(CoreR.string.played_download_delete))
         }
     }
 }
+
+// How long the narrowing takes, how long "Download deleted" shows, and its drop off the screen
+private const val SHRINK_MS = 300
+private const val DELETED_SHOWN_MS = 1_600L
+private const val DROP_MS = 350L
