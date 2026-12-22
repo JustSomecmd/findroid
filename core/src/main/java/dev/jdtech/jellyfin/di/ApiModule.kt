@@ -187,8 +187,9 @@ object ApiModule {
     fun provideJrwiTaThumbs(
         @ApplicationContext application: Context,
         taApi: TaApi,
+        coordinatorApi: CoordinatorApi,
         appPreferences: AppPreferences,
-    ): JrwiTaThumbs = JrwiTaThumbs(application, taApi, appPreferences)
+    ): JrwiTaThumbs = JrwiTaThumbs(application, taApi, coordinatorApi, appPreferences)
 
     @Singleton
     @Provides

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.coordinator.CoordinatorSessionVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.lists.CoordinatorLists
@@ -52,7 +54,7 @@ constructor(
     private val playlistCache: TaPlaylistCache,
     private val progressSync: CoordinatorProgressSync,
     private val lists: CoordinatorLists,
-    coordinatorApi: CoordinatorApi,
+    private val coordinatorApi: CoordinatorApi,
 ) : ViewModel() {
     /** Whether Home offers the watch history, which the coordinator keeps. */
     val historyShown = coordinatorApi.isConfigured
@@ -443,10 +445,17 @@ constructor(
 
                 // Playlists watched on the computer count too
                 playlistSessions.sync()
-                // A playlist takes the place of its video, ranked by the last video played in it
+                // A playlist takes the place of its video, ranked by the last video played in it.
+                // The coordinator says where each is in one request (v0.18); TubeArchivist is
+                // asked only for those it leaves
+                val given = coordinatorSessions()
                 val playlists =
                     playlistSessions.sessions.value.take(MAX_PLAYLISTS).mapNotNull { session ->
-                        resolvePlaylist(session)?.let { it to rank(session.videoId) }
+                        val worked = given[session.playlistId]?.takeIf { it.resolved }
+                        val item =
+                            if (worked != null) givenPlaylist(session, worked)
+                            else resolvePlaylist(session)
+                        item?.let { it to rank(session.videoId) }
                     }
                 val inPlaylists = playlists.flatMap { (item, _) ->
                     listOf(item.video.youtubeId, item.lastVideoId)
@@ -508,6 +517,49 @@ constructor(
             count = entries.size,
             lastVideoId = session.videoId,
             saved = true,
+        )
+    }
+
+    /** Each playlist's video to carry on with, from the coordinator, or none it can't give. */
+    private suspend fun coordinatorSessions(): Map<String, CoordinatorSessionVideo> =
+        try {
+            if (
+                coordinatorApi.isConfigured &&
+                    !appPreferences.getValue(appPreferences.offlineMode) &&
+                    coordinatorApi.has(CoordinatorFeature.PLAYLIST_SESSION_VIDEOS)
+            ) {
+                coordinatorApi.getPlaylistSessionVideos().associateBy { it.session.playlistId }
+            } else {
+                emptyMap()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "The coordinator couldn't give the playlists' videos")
+            emptyMap()
+        }
+
+    /**
+     * A playlist's card from what the coordinator worked out, or null with it forgotten when the
+     * playlist is gone or there's nothing left in it to watch.
+     */
+    private fun givenPlaylist(
+        session: TaPlaylistSession,
+        given: CoordinatorSessionVideo,
+    ): TaContinueItem.Playlist? {
+        val video = given.video?.takeIf { !given.gone && it.player?.watched != true }
+        if (video == null) {
+            playlistSessions.remove(session.playlistId)
+            return null
+        }
+        return TaContinueItem.Playlist(
+            playlistId = session.playlistId,
+            name = given.playlist?.name?.takeIf { it.isNotBlank() } ?: session.playlistName,
+            channelName = given.playlist?.channelName ?: video.channel?.name,
+            video = video,
+            number = given.number ?: 1,
+            count = given.count ?: given.number ?: 1,
+            lastVideoId = session.videoId,
         )
     }
 
