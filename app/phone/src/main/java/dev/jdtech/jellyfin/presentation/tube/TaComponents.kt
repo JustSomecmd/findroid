@@ -6,6 +6,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -670,7 +671,15 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.ERRORS_CLEARED -> context.getString(CoreR.string.ta_errors_cleared)
         TaMessages.MARKED_UNSEEN -> context.getString(CoreR.string.ta_marked_unseen)
         TaMessages.MARKED_UNSEEN_HERE -> context.getString(CoreR.string.ta_marked_unseen_here)
-        else -> message
+        TaMessages.VPN_SWITCHING -> context.getString(CoreR.string.ta_vpn_switching)
+        TaMessages.VPN_BUSY -> context.getString(CoreR.string.ta_vpn_busy)
+        TaMessages.VPN_SAME -> context.getString(CoreR.string.ta_vpn_same)
+        else ->
+            if (message.startsWith(TaMessages.VPN_NOW)) {
+                context.getString(CoreR.string.ta_vpn_now, message.removePrefix(TaMessages.VPN_NOW))
+            } else {
+                message
+            }
     }
 
 /** A top bar button that opens a page of the TubeArchivist web app, such as /video/<id>. */
@@ -1076,13 +1085,30 @@ fun SwipeToRemove(
     var offset by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableIntStateOf(0) }
     val flingPx = with(LocalDensity.current) { SWIPE_FLING_DP.dp.toPx() }
-    Box(modifier = modifier.onSizeChanged { width = it.width }) {
-        if (offset > 0f) {
+    val shape = MaterialTheme.shapes.medium
+    // Fades in as the swipe starts, and out once it's back in place
+    val swiped = offset > 0f
+    val behind by
+        animateFloatAsState(
+            targetValue = if (swiped) 1f else 0f,
+            animationSpec = tween(SWIPE_FADE_MS),
+            label = "swipe background",
+        )
+    Box(
+        modifier =
+            modifier
+                .onSizeChanged { width = it.width }
+                // What's swiped goes behind the background's right edge, as a tab's title goes
+                // behind the search field, rather than over what's beside it
+                .then(if (swiped) Modifier.clip(shape) else Modifier)
+    ) {
+        if (swiped || behind > 0f) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier.matchParentSize()
-                        .clip(MaterialTheme.shapes.medium)
+                        .graphicsLayer { alpha = behind }
+                        .clip(shape)
                         .background(MaterialTheme.colorScheme.errorContainer)
                         .padding(horizontal = 24.dp),
             ) {
@@ -1155,6 +1181,9 @@ fun SwipeToRemove(
 
 // A fling at least this fast takes it off, however far it went
 private const val SWIPE_FLING_DP = 800
+
+// How long the red under a swipe takes to come and go
+private const val SWIPE_FADE_MS = 200
 
 /** A label and its value on a server page, such as "Size" and "1.2 GB". */
 @Composable

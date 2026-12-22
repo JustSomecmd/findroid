@@ -933,4 +933,18 @@
     <string name="coordinator_rule_seconds">%1$d s</string>
     <string name="coordinator_rule_minutes">%1$d min</string>
     <string name="coordinator_rule_minutes_seconds">%1$d min %2$d s</string>
+    <string name="ta_vpn_new_server">New VPN server</string>
+    <string name="ta_vpn_picking">Picking a server</string>
+    <string name="ta_vpn_switching">Picking a new VPN server for TubeArchivist</string>
+    <string name="ta_vpn_busy">A new VPN server is already being picked</string>
+    <string name="ta_vpn_same">The VPN came back on the same address</string>
+    <string name="ta_vpn_now">TubeArchivist now leaves from %1$s</string>
+    <string name="ta_vpn_line_switching">VPN: picking a new server</string>
+    <string name="ta_vpn_line_address">VPN: %1$s</string>
+    <string name="ta_vpn_line_address_place">VPN: %1$s, %2$s</string>
+    <string name="ta_vpn_line_error">VPN: %1$s</string>
+    <string name="ta_vpn_line_last">new server %1$s (%2$s)</string>
+    <string name="ta_vpn_why_bot">bot detection</string>
+    <string name="ta_vpn_why_403">HTTP 403</string>
+    <string name="ta_vpn_why_asked">asked</string>
 </resources>

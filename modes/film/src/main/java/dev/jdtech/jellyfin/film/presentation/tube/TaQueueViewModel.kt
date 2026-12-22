@@ -3,8 +3,11 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorEventType
+import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
+import dev.jdtech.jellyfin.coordinator.CoordinatorVpn
 import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
@@ -13,6 +16,7 @@ import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -33,6 +37,22 @@ data class TaDownloading(
     val item: TaDownloadItem?,
 )
 
+/**
+ * TubeArchivist's VPN, through the coordinator (contract v0.16): shown while the coordinator lists
+ * [CoordinatorFeature.VPN_SWITCH].
+ */
+data class TaVpnState(
+    val offered: Boolean = false,
+    /** What the coordinator last said; null before it answered */
+    val vpn: CoordinatorVpn? = null,
+    /** The ask for a new server is on its way */
+    val asking: Boolean = false,
+) {
+    /** A new server is being picked, asked by this phone or another device or the coordinator */
+    val busy: Boolean
+        get() = asking || vpn?.switching == true
+}
+
 enum class TaQueueFilter(val apiValue: String) {
     PENDING("pending"),
     IGNORED("ignore"),
@@ -42,7 +62,11 @@ enum class TaQueueFilter(val apiValue: String) {
 @HiltViewModel
 class TaQueueViewModel
 @Inject
-constructor(private val taApi: TaApi, private val streams: ServerStreams) : ViewModel() {
+constructor(
+    private val taApi: TaApi,
+    private val streams: ServerStreams,
+    private val coordinatorApi: CoordinatorApi,
+) : ViewModel() {
     private val _filter = MutableStateFlow(TaQueueFilter.PENDING)
     val filter = _filter.asStateFlow()
 
@@ -64,6 +88,10 @@ constructor(private val taApi: TaApi, private val streams: ServerStreams) : View
 
     private var pollJob: Job? = null
     private var streamJob: Job? = null
+
+    private val _vpn = MutableStateFlow(TaVpnState())
+    val vpn = _vpn.asStateFlow()
+    private var vpnJob: Job? = null
 
     // Wakes the tasks' check when the coordinator says a video moved on
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -124,6 +152,7 @@ constructor(private val taApi: TaApi, private val streams: ServerStreams) : View
     fun startWatchingTasks() {
         if (pollJob?.isActive == true) return
         refresh()
+        viewModelScope.launch { readVpn() }
         // The coordinator's video events, while it has them: a video found, downloaded or given
         // up on changes the queue, so it's read again at once, and the server's tasks too
         streamJob = viewModelScope.launch {
@@ -134,6 +163,8 @@ constructor(private val taApi: TaApi, private val streams: ServerStreams) : View
                     refresh()
                     wake.trySend(Unit)
                 }
+                // A new server, picked by the coordinator itself or asked for on any device
+                if (type == CoordinatorEventType.VPN_SERVER_CHANGED) readVpn()
             }
         }
         pollJob = viewModelScope.launch {
@@ -318,6 +349,78 @@ constructor(private val taApi: TaApi, private val streams: ServerStreams) : View
         }
     }
 
+    /**
+     * Has TubeArchivist's VPN pick a new server, through the coordinator, and follows it until it's
+     * on one: a minute and a half at most.
+     */
+    fun switchVpn() {
+        if (_vpn.value.busy) return
+        viewModelScope.launch {
+            _vpn.update { it.copy(asking = true) }
+            try {
+                val started = coordinatorApi.switchVpn()
+                _vpn.update { state ->
+                    state.copy(asking = false, vpn = state.vpn?.copy(switching = true))
+                }
+                _messages.send(if (started) TaMessages.VPN_SWITCHING else TaMessages.VPN_BUSY)
+                followSwitch()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _vpn.update { it.copy(asking = false) }
+                _messages.send(e.errorText())
+            }
+        }
+    }
+
+    // Asks every few seconds while a new server is being picked, then says where it landed
+    private fun followSwitch() {
+        vpnJob?.cancel()
+        vpnJob = viewModelScope.launch {
+            val before = _vpn.value.vpn?.last?.at
+            val until = System.currentTimeMillis() + VPN_FOLLOW_MS
+            while (System.currentTimeMillis() < until) {
+                delay(VPN_POLL_MS)
+                readVpn()
+                if (_vpn.value.vpn?.switching == false) break
+            }
+            val last = _vpn.value.vpn?.last ?: return@launch
+            if (last.at == before) return@launch
+            val to = last.to?.publicIp
+            _messages.send(
+                when {
+                    last.sameAddress || to == null -> TaMessages.VPN_SAME
+                    else -> TaMessages.VPN_NOW + to
+                }
+            )
+        }
+    }
+
+    private suspend fun readVpn() {
+        val offered =
+            try {
+                coordinatorApi.isConfigured && coordinatorApi.has(CoordinatorFeature.VPN_SWITCH)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+        if (!offered) {
+            _vpn.value = TaVpnState()
+            return
+        }
+        val vpn =
+            try {
+                coordinatorApi.getVpn()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not ask the coordinator about TubeArchivist's VPN")
+                null
+            }
+        _vpn.update { it.copy(offered = true, vpn = vpn ?: it.vpn) }
+    }
+
     private fun runAction(successMessage: String, action: suspend () -> Unit) {
         viewModelScope.launch {
             try {
@@ -340,5 +443,8 @@ constructor(private val taApi: TaApi, private val streams: ServerStreams) : View
         private const val IDLE_POLL_MS = 4_000L
         // Idle with the coordinator's stream held, which tells of videos found and downloaded
         private const val STREAM_IDLE_POLL_MS = 30_000L
+        private const val VPN_POLL_MS = 3_000L
+        // The coordinator waits up to 90 seconds for each of its tries
+        private const val VPN_FOLLOW_MS = 120_000L
     }
 }

@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.presentation.tube
 
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -35,6 +36,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,15 +75,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorVpnWhy
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaDownloading
 import dev.jdtech.jellyfin.film.presentation.tube.TaQueueFilter
 import dev.jdtech.jellyfin.film.presentation.tube.TaQueueViewModel
+import dev.jdtech.jellyfin.film.presentation.tube.TaVpnState
 import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
 import dev.jdtech.jellyfin.tubearchivist.TaNotification
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
+import java.time.OffsetDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +105,7 @@ fun TaQueueScreen(
     val items by viewModel.items.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val downloading by viewModel.downloading.collectAsStateWithLifecycle()
+    val vpn by viewModel.vpn.collectAsStateWithLifecycle()
     val showIgnored = filter == TaQueueFilter.IGNORED
 
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -188,34 +194,40 @@ fun TaQueueScreen(
                         )
                     }
                 }
-                webUrl?.let { url ->
+                if (webUrl != null || vpn.offered) {
                     item(key = "web") {
-                        // As wide as the three, and lower
-                        val context = LocalContext.current
-                        Surface(
-                            onClick = { openInApp(context, url) },
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                        // Under the three, lower, each half of the row when both show
+                        Column(
+                            verticalArrangement =
+                                Arrangement.spacedBy(MaterialTheme.spacings.extraSmall)
                         ) {
                             Row(
                                 horizontalArrangement =
-                                    Arrangement.spacedBy(
-                                        MaterialTheme.spacings.small,
-                                        Alignment.CenterHorizontally,
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    Arrangement.spacedBy(MaterialTheme.spacings.small)
                             ) {
-                                Icon(
-                                    painter = painterResource(CoreR.drawable.ic_external_link),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = stringResource(CoreR.string.ta_open_in_web),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
+                                webUrl?.let { url ->
+                                    TaQueueWideAction(
+                                        icon = CoreR.drawable.ic_external_link,
+                                        label = stringResource(CoreR.string.ta_open_in_web),
+                                        onClick = { openInApp(context, url) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (vpn.offered) {
+                                    TaQueueWideAction(
+                                        icon = CoreR.drawable.ic_globe,
+                                        label =
+                                            stringResource(
+                                                if (vpn.busy) CoreR.string.ta_vpn_picking
+                                                else CoreR.string.ta_vpn_new_server
+                                            ),
+                                        onClick = { viewModel.switchVpn() },
+                                        busy = vpn.busy,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
+                            if (vpn.offered) TaVpnLine(vpn)
                         }
                     }
                 }
@@ -405,6 +417,103 @@ private fun TaQueueAction(
             )
         }
     }
+}
+
+/** A lower button under the three, with its icon beside its label. */
+@Composable
+private fun TaQueueWideAction(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = !busy,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.height(44.dp),
+    ) {
+        Row(
+            horizontalArrangement =
+                Arrangement.spacedBy(MaterialTheme.spacings.small, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacings.small),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Where TubeArchivist's VPN leaves from, and when it last moved to a new server and why, small,
+ * under the buttons.
+ */
+@Composable
+private fun TaVpnLine(state: TaVpnState) {
+    val vpn = state.vpn ?: return
+    val ip = vpn.address?.publicIp
+    val place = listOfNotNull(vpn.address?.city, vpn.address?.country).joinToString(", ")
+    val error = vpn.error
+    val now =
+        when {
+            vpn.switching -> stringResource(CoreR.string.ta_vpn_line_switching)
+            ip != null && place.isEmpty() -> stringResource(CoreR.string.ta_vpn_line_address, ip)
+            ip != null -> stringResource(CoreR.string.ta_vpn_line_address_place, ip, place)
+            error != null -> stringResource(CoreR.string.ta_vpn_line_error, error)
+            else -> null
+        }
+    val last =
+        vpn.last?.let { switch ->
+            val time = vpnTime(switch.at) ?: return@let null
+            val why =
+                when (switch.why) {
+                    CoordinatorVpnWhy.BOT_DETECTION -> stringResource(CoreR.string.ta_vpn_why_bot)
+                    CoordinatorVpnWhy.HTTP_403 -> stringResource(CoreR.string.ta_vpn_why_403)
+                    else -> switch.by ?: stringResource(CoreR.string.ta_vpn_why_asked)
+                }
+            stringResource(CoreR.string.ta_vpn_line_last, time, why)
+        }
+    val text = listOfNotNull(now, last).joinToString(" · ")
+    if (text.isEmpty()) return
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center,
+    )
+}
+
+// "5 minutes ago", or the date for one longer ago
+private fun vpnTime(iso: String?): String? {
+    val at =
+        try {
+            iso?.let { OffsetDateTime.parse(it) } ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+    return DateUtils.getRelativeTimeSpanString(
+            at.toInstant().toEpochMilli(),
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+        )
+        .toString()
 }
 
 /** Links to add, with the same options as on the web. */

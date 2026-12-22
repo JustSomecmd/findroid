@@ -411,6 +411,11 @@ object TaMessages {
     const val NOT_IN_JELLYFIN = "ta:not_in_jellyfin"
     const val PLAYLIST_CREATED = "ta:playlist_created"
     const val ERRORS_CLEARED = "ta:errors_cleared"
+    const val VPN_SWITCHING = "ta:vpn_switching"
+    const val VPN_BUSY = "ta:vpn_busy"
+    const val VPN_SAME = "ta:vpn_same"
+    /** Followed by the new address */
+    const val VPN_NOW = "ta:vpn_now:"
 }
 
 // How many channels' videos are looked up at once
