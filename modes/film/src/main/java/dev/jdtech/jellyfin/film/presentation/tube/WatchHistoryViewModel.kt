@@ -70,6 +70,8 @@ data class WatchHistoryState(
     val days: List<String> = emptyList(),
     /** What was watched on [date], in the order first played. */
     val entries: List<WatchHistoryEntry> = emptyList(),
+    /** Each day read so far, so swiping back to one shows it at once while it's read again. */
+    val byDay: Map<String, List<WatchHistoryEntry>> = emptyMap(),
     val loading: Boolean = true,
     val error: String? = null,
     /** The coordinator isn't set up, or has no history (before 0.15.0). */
@@ -106,7 +108,16 @@ constructor(
     /** Shows [date] (`YYYY-MM-DD`), or today for null. */
     fun load(date: String?) {
         loading?.cancel()
-        _state.update { it.copy(loading = true, error = null, date = date ?: it.date) }
+        _state.update {
+            val day = date ?: it.date
+            // Another day's videos aren't shown under this one while it's read
+            it.copy(
+                loading = true,
+                error = null,
+                date = day,
+                entries = if (day == it.date) it.entries else it.byDay[day].orEmpty(),
+            )
+        }
         loading = viewModelScope.launch {
             try {
                 if (
@@ -129,6 +140,7 @@ constructor(
                         date = history.date,
                         days = history.days.ifEmpty { listOf(history.date) },
                         entries = entries,
+                        byDay = it.byDay + (history.date to entries),
                         loading = false,
                         unavailable = false,
                     )

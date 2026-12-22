@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -37,10 +39,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,57 +116,117 @@ fun WatchHistoryScreen(
                     onPick = { viewModel.load(it) },
                 )
             }
-            Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    state.unavailable ->
-                        CenteredText(stringResource(CoreR.string.watch_history_unavailable))
-                    state.loading && state.entries.isEmpty() ->
-                        CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    state.error != null && state.entries.isEmpty() ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier =
-                                Modifier.align(Alignment.Center)
-                                    .padding(MaterialTheme.spacings.default),
-                        ) {
-                            Text(
-                                text = state.error.orEmpty(),
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center,
-                            )
-                            TextButton(onClick = viewModel::retry) {
-                                Text(stringResource(CoreR.string.retry))
-                            }
-                        }
-                    state.entries.isEmpty() ->
-                        CenteredText(stringResource(CoreR.string.watch_history_none))
-                    else ->
-                        LazyColumn(
-                            contentPadding =
-                                PaddingValues(
-                                    horizontal = MaterialTheme.spacings.medium,
-                                    vertical = MaterialTheme.spacings.small,
-                                ),
-                            verticalArrangement =
-                                Arrangement.spacedBy(MaterialTheme.spacings.small),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(state.entries, key = { index, _ -> index }) { _, entry ->
-                                WatchHistoryRow(
-                                    entry = entry,
-                                    onClick = {
-                                        when (entry) {
-                                            is WatchHistoryEntry.Ta -> onVideoClick(entry.youtubeId)
-                                            is WatchHistoryEntry.Jrwi -> onJrwiClick(entry.itemId)
-                                            is WatchHistoryEntry.Jellyfin ->
-                                                entry.item?.let(onJellyfinClick)
-                                        }
-                                    },
-                                )
-                            }
-                        }
+            if (state.unavailable) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CenteredText(stringResource(CoreR.string.watch_history_unavailable))
+                }
+                return@Column
+            }
+            // The days, newest first, to swipe between as between the chips: the three the chips
+            // name, every day the coordinator keeps, and a day picked from the calendar
+            val today = LocalDate.now()
+            val shown = state.date ?: today.toString()
+            val pages =
+                remember(state.days, shown) {
+                    (listOf(today, today.minusDays(1), today.minusDays(2)).map { it.toString() } +
+                            state.days +
+                            shown)
+                        .distinct()
+                        .sortedDescending()
+                }
+            val pagerState =
+                rememberPagerState(initialPage = pages.indexOf(shown).coerceAtLeast(0)) {
+                    pages.size
+                }
+            val currentPages by rememberUpdatedState(pages)
+            val currentShown by rememberUpdatedState(shown)
+            // A chip, the calendar or new days kept: to the day shown, at once when the days
+            // changed under the pager, else sliding
+            LaunchedEffect(pages, shown) {
+                val index = pages.indexOf(shown)
+                if (index < 0 || index == pagerState.currentPage) return@LaunchedEffect
+                if (pagerState.isScrollInProgress) return@LaunchedEffect
+                if (pagerState.settledPage == pagerState.currentPage) {
+                    pagerState.animateScrollToPage(index)
+                } else {
+                    pagerState.scrollToPage(index)
                 }
             }
+            // A swipe: the day it settles on is read
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }
+                    .collect { page ->
+                        val day = currentPages.getOrNull(page) ?: return@collect
+                        if (day != currentShown) viewModel.load(day)
+                    }
+            }
+            HorizontalPager(
+                state = pagerState,
+                key = { pages[it] },
+                beyondViewportPageCount = 0,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val day = pages[page]
+                val current = day == shown
+                WatchHistoryDay(
+                    entries = if (current) state.entries else state.byDay[day].orEmpty(),
+                    loading = !current || state.loading,
+                    error = if (current) state.error else null,
+                    onRetry = viewModel::retry,
+                    onClick = { entry ->
+                        when (entry) {
+                            is WatchHistoryEntry.Ta -> onVideoClick(entry.youtubeId)
+                            is WatchHistoryEntry.Jrwi -> onJrwiClick(entry.itemId)
+                            is WatchHistoryEntry.Jellyfin -> entry.item?.let(onJellyfinClick)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** One day's watch history, a page of the pager. */
+@Composable
+private fun WatchHistoryDay(
+    entries: List<WatchHistoryEntry>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onClick: (WatchHistoryEntry) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            loading && entries.isEmpty() ->
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+            error != null && entries.isEmpty() ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier =
+                        Modifier.align(Alignment.Center).padding(MaterialTheme.spacings.default),
+                ) {
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                    TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.retry)) }
+                }
+            entries.isEmpty() -> CenteredText(stringResource(CoreR.string.watch_history_none))
+            else ->
+                LazyColumn(
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = MaterialTheme.spacings.medium,
+                            vertical = MaterialTheme.spacings.small,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    itemsIndexed(entries, key = { index, _ -> index }) { _, entry ->
+                        WatchHistoryRow(entry = entry, onClick = { onClick(entry) })
+                    }
+                }
         }
     }
 }
