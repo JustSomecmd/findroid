@@ -62,8 +62,8 @@ import kotlinx.coroutines.withContext
 /**
  * A channel's or show's downloads on the Downloads page as one card: its banner across the top with
  * its name, how many downloads it has and their size, and its downloads as rows under it, on the
- * banner's colour, so they read as the banner's own. Closed, it shows its first [COLLAPSED_ROWS]
- * and how many more there are; a tap on the banner or on that opens it.
+ * banner's colour, so they read as the banner's own. Closed, it shows its first [collapsed] and how
+ * many more there are; a tap on the banner or on that opens it.
  *
  * [color] is the card's colour; without one it's the surface's.
  */
@@ -79,10 +79,11 @@ fun DownloadGroupCard(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     bannerFit: Boolean = false,
+    collapsed: Int = COLLAPSED_ROWS,
     rows: @Composable ColumnScope.(shown: Int) -> Unit,
 ) {
-    val canExpand = count > COLLAPSED_ROWS
-    val shown = if (expanded || !canExpand) count else COLLAPSED_ROWS
+    val canExpand = count > collapsed
+    val shown = if (expanded || !canExpand) count else collapsed
     val base = color ?: MaterialTheme.colorScheme.surfaceContainerHigh
     val turn by
         animateFloatAsState(
@@ -231,42 +232,13 @@ fun DownloadGroupRow(
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
-        Box(
-            modifier =
-                Modifier.width(ROW_PICTURE_WIDTH)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.3f))
-        ) {
-            picture(Modifier.fillMaxSize())
-            badges()
-            if (watched) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier.align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(18.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(MaterialTheme.colorScheme.primary),
-                ) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_check),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-            if (played != null && played > 0f && !watched) {
-                Box(
-                    Modifier.align(Alignment.BottomStart)
-                        .fillMaxWidth(played.coerceIn(0f, 1f))
-                        .height(3.dp)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-        }
+        DownloadPicture(
+            picture = picture,
+            played = played,
+            watched = watched,
+            badges = badges,
+            modifier = Modifier.width(ROW_PICTURE_WIDTH),
+        )
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
             Text(
                 text = title,
@@ -286,6 +258,109 @@ fun DownloadGroupRow(
                 )
             }
             below()
+        }
+    }
+}
+
+/**
+ * One download in a [DownloadGroupCard] as a tile of a grid: its picture as wide as the tile, with
+ * [label] (its size and length, say) in the picture's corner, and its title under it.
+ */
+@Composable
+fun DownloadGroupTile(
+    title: String,
+    label: String?,
+    onClick: () -> Unit,
+    picture: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    played: Float? = null,
+    watched: Boolean = false,
+) {
+    Column(
+        modifier =
+            modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)
+    ) {
+        DownloadPicture(
+            picture = picture,
+            played = played,
+            watched = watched,
+            badges = {
+                label?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier =
+                            Modifier.align(Alignment.BottomEnd)
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = Color.White,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
+        )
+    }
+}
+
+/**
+ * A download's picture, 16:9, with a tick when [watched] or how far it was watched along its foot,
+ * and [badges] over it.
+ */
+@Composable
+private fun DownloadPicture(
+    picture: @Composable (Modifier) -> Unit,
+    played: Float?,
+    watched: Boolean,
+    badges: @Composable BoxScope.() -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.3f))
+    ) {
+        picture(Modifier.fillMaxSize())
+        badges()
+        if (watched) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_check),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+        if (played != null && played > 0f && !watched) {
+            Box(
+                Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth(played.coerceIn(0f, 1f))
+                    .height(3.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
         }
     }
 }

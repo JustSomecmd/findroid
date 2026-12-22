@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -70,7 +71,7 @@ import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.CollectionGrid
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupCard
-import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupRow
+import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupTile
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
 import dev.jdtech.jellyfin.presentation.film.components.downloadsRowSize
@@ -476,15 +477,26 @@ private fun DownloadsScreenLayout(
                                     count = section.items.size,
                                     first = index == 0,
                                     onToggle = { toggle(key) },
+                                    // Two rows of the grid while it's closed
+                                    collapsed = rowSize * 2,
                                 ) { shown ->
-                                    section.items.take(shown).forEach { item ->
-                                        DownloadItemRow(
-                                            item = item,
-                                            bytes = item.bytesOnPhone(),
-                                            onClick = {
-                                                onAction(CollectionAction.OnItemClick(item))
-                                            },
-                                        )
+                                    section.items.take(shown).chunked(rowSize).forEach { row ->
+                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                            row.forEach { item ->
+                                                DownloadItemTile(
+                                                    item = item,
+                                                    bytes = item.bytesOnPhone(),
+                                                    onClick = {
+                                                        onAction(CollectionAction.OnItemClick(item))
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            // The last row's tiles as wide as the others
+                                            repeat(rowSize - row.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -525,15 +537,24 @@ private fun downloadsDetail(resources: Resources, count: Int, bytes: Long): Stri
         )
         .joinToString(" · ")
 
-/** A downloaded video in its channel's or show's card: its picture, title, size and length. */
+/**
+ * A downloaded video as a tile in its channel's card: its picture with its size and length in the
+ * corner, and its title under it.
+ */
 @Composable
-private fun DownloadItemRow(item: FindroidItem, bytes: Long, onClick: () -> Unit) {
+private fun DownloadItemTile(
+    item: FindroidItem,
+    bytes: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val length = item.runtimeTicks.takeIf { it > 0 }?.let { formatLength(it / 10_000) }
     val size = bytes.takeIf { it > 0 }?.let { formatBytes(it) }
-    DownloadGroupRow(
+    DownloadGroupTile(
         title = item.name,
-        subtitle = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
+        label = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
         onClick = onClick,
+        modifier = modifier,
         picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
         played =
             item.runtimeTicks
