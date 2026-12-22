@@ -11,7 +11,9 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -78,6 +82,11 @@ class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
     /** IDs of the videos picked on the server side. */
     private val _selected = MutableStateFlow<Set<String>>(emptySet())
     val selected = _selected.asStateFlow()
+
+    /** True while every video of the channel is being looked up, to pick them all. */
+    private val _selectingAll = MutableStateFlow(false)
+    val selectingAll = _selectingAll.asStateFlow()
+    private var selectAllJob: Job? = null
 
     /** True while an action on the picked videos is being sent. */
     private val _working = MutableStateFlow(false)
@@ -267,13 +276,55 @@ class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
         _selected.update { if (videoId in it) it - videoId else it + videoId }
     }
 
-    /** Picks every video loaded so far, or none if they all are picked already. */
+    /**
+     * Picks every video the channel has on the server, those not loaded into the list yet too, or
+     * none if they all are picked already. TubeArchivist lists them a page at a time, so every page
+     * is asked for, a few at once.
+     */
     fun toggleSelectAll() {
-        val loaded = _serverVideos.value.items.map { it.youtubeId }.toSet()
-        _selected.update { if (it.containsAll(loaded)) emptySet() else loaded }
+        val channelId = channelId ?: return
+        if (_selectingAll.value) return
+        val list = _serverVideos.value
+        val all = list.total ?: list.items.size
+        val loaded = list.items.map { it.youtubeId }
+        if (_selected.value.size >= all && _selected.value.containsAll(loaded)) {
+            _selected.value = emptySet()
+            return
+        }
+        _selectingAll.value = true
+        selectAllJob = viewModelScope.launch {
+            try {
+                _selected.value = allVideoIds(channelId) + loaded
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not list the channel's videos")
+                _messages.send(e.errorText())
+            } finally {
+                _selectingAll.value = false
+            }
+        }
+    }
+
+    // Every video of the channel, by asking for its first page and then the rest
+    private suspend fun allVideoIds(channelId: String): Set<String> = coroutineScope {
+        val pages = Semaphore(PAGES_AT_ONCE)
+        suspend fun page(number: Int) = pages.withPermit {
+            taApi.getVideos(
+                page = number,
+                channel = channelId,
+                sort = "published",
+                order = "desc",
+            )
+        }
+        val first = page(1)
+        val last = first.paginate?.lastPage ?: 1
+        val rest = (2..last).map { number -> async { page(number) } }.awaitAll()
+        (listOf(first) + rest).flatMap { it.data }.map { it.youtubeId }.toSet()
     }
 
     fun clearSelection() {
+        selectAllJob?.cancel()
         _selected.value = emptySet()
     }
 
@@ -322,3 +373,6 @@ class TaChannelViewModel @Inject constructor(private val taApi: TaApi) : ViewMod
         }
     }
 }
+
+// How many of a channel's pages are asked for at once, to pick all its videos
+private const val PAGES_AT_ONCE = 4

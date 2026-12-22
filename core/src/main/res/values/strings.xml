@@ -481,6 +481,7 @@
     <string name="ta_channel_videos_hint">Tap videos to select them, then reindex, redownload or delete them.</string>
     <string name="ta_select_all">Select all</string>
     <string name="ta_select_none">Select none</string>
+    <string name="ta_selecting_all">Selecting all…</string>
     <string name="ta_channel_settings">Channel settings</string>
     <string name="ta_info_type">Type</string>
     <string name="ta_info_custom_playlist">Your own playlist</string>

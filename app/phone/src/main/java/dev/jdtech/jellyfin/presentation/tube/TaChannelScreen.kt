@@ -602,6 +602,7 @@ private fun TaChannelServerPage(
     val videos by viewModel.serverVideos.collectAsStateWithLifecycle()
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val working by viewModel.working.collectAsStateWithLifecycle()
+    val selectingAll by viewModel.selectingAll.collectAsStateWithLifecycle()
     var confirming by rememberSaveable { mutableStateOf<TaVideoAction?>(null) }
 
     val listState = rememberLazyListState()
@@ -650,12 +651,25 @@ private fun TaChannelServerPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (videos.items.isNotEmpty()) {
-                        val allSelected = videos.items.all { it.youtubeId in selected }
-                        TextButton(onClick = viewModel::toggleSelectAll) {
+                        // All of the channel's videos, those not loaded yet too
+                        val allSelected =
+                            selected.size >= (videos.total ?: videos.items.size) &&
+                                videos.items.all { it.youtubeId in selected }
+                        TextButton(onClick = viewModel::toggleSelectAll, enabled = !selectingAll) {
+                            if (selectingAll) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(MaterialTheme.spacings.small))
+                            }
                             Text(
                                 stringResource(
-                                    if (allSelected) CoreR.string.ta_select_none
-                                    else CoreR.string.ta_select_all
+                                    when {
+                                        selectingAll -> CoreR.string.ta_selecting_all
+                                        allSelected -> CoreR.string.ta_select_none
+                                        else -> CoreR.string.ta_select_all
+                                    }
                                 )
                             )
                         }
