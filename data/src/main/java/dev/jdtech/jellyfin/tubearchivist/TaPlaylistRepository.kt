@@ -1,10 +1,17 @@
 package dev.jdtech.jellyfin.tubearchivist
 
 import android.content.Context
+import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorPlaylistChanged
+import dev.jdtech.jellyfin.coordinator.CoordinatorPlaylistEvent
+import dev.jdtech.jellyfin.coordinator.CoordinatorPlaylistPlace
 import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.lists.CoordinatorPlaylists
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -32,9 +39,10 @@ data class TaPlaylistContent(
 data class TaPlayablePlaylist(val playlist: TaPlaylist, val entries: List<TaPlaylistEntry>)
 
 /**
- * TubeArchivist's playlists, for every part of the app that shows, plays or changes one. Reading
- * falls back on the copy the phone keeps; changing one needs TubeArchivist, and is told to the
- * pages that show it ([MediaChanges.playlists]).
+ * TubeArchivist's playlists, for every part of the app that shows, plays or changes one. The media
+ * coordinator is asked first ([CoordinatorPlaylists]), and TubeArchivist itself without one.
+ * Reading falls back on the copy the phone keeps; changing one needs either server, and is told to
+ * the pages that show it ([MediaChanges.playlists]).
  */
 class TaPlaylistRepository(
     context: Context,
@@ -43,13 +51,17 @@ class TaPlaylistRepository(
     private val offlineStore: TaOfflineStore,
     private val sessions: TaPlaylistSessions,
     private val lists: CoordinatorLists,
+    private val coordinator: CoordinatorPlaylists,
     private val appPreferences: AppPreferences,
 ) {
     private val orders = context.getSharedPreferences(ORDERS, Context.MODE_PRIVATE)
 
-    // One change at a time: moving a video takes several requests, which another change in between
-    // would send to the wrong place
-    private val changing = Mutex()
+    // One change to a playlist at a time, in the order they were asked for: moving a video takes
+    // several requests, which another change in between would send to the wrong place
+    private val changing = ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun <T> inTurn(playlistId: String, change: suspend () -> T): T =
+        changing.getOrPut(playlistId) { Mutex() }.withLock { change() }
 
     private val offline: Boolean
         get() = appPreferences.getValue(appPreferences.offlineMode)
@@ -68,13 +80,26 @@ class TaPlaylistRepository(
 
     /**
      * The playlist and its videos: first with what the phone knows of each, then filled in as
-     * TubeArchivist sends them. Throws when TubeArchivist can't be reached and the playlist was
-     * never seen before.
+     * TubeArchivist sends them, or whole from the coordinator. With [keptFirst] the phone's copy
+     * comes before anything is asked, for a page with nothing to show yet. Throws when neither
+     * server can be reached and the playlist was never seen before.
      */
-    fun content(playlistId: String): Flow<TaPlaylistContent> = flow {
+    fun content(playlistId: String, keptFirst: Boolean = false): Flow<TaPlaylistContent> = flow {
         val kept = cache.loadPlaylist(playlistId)
         if (offline && kept != null) {
             emit(kept.content())
+            return@flow
+        }
+        if (keptFirst && kept != null) {
+            emit(kept.content().copy(saved = false, complete = false))
+        }
+        coordinator.playlist(playlistId)?.let { (playlist, videos) ->
+            val known = kept?.videos.orEmpty().associateByTo(HashMap()) { it.youtubeId }
+            // One without a thumbnail came with only its title, which the phone may know more of
+            videos.filter { it.thumbUrl != null }.associateByTo(known) { it.youtubeId }
+            val ordered = playlist.ordered(known).ifEmpty { videos }
+            cache.savePlaylist(playlist, ordered)
+            emit(TaPlaylistContent(playlist, ordered, complete = true))
             return@flow
         }
         val playlist =
@@ -156,8 +181,18 @@ class TaPlaylistRepository(
         edit.apply()
     }
 
+    /** A page of every playlist, for a list that loads as it's scrolled: all at once if it can. */
+    suspend fun page(page: Int): TaPage<TaPlaylist> =
+        (if (page == 1) coordinator.playlists() else null)?.let { TaPage(it) }
+            ?: taApi.getPlaylists(page = page)
+
     /** TubeArchivist's own playlists, which videos can be put in, Watch Later first. */
-    suspend fun own(): List<TaPlaylist> {
+    suspend fun own(): List<TaPlaylist> =
+        (coordinator.playlists("custom") ?: ownFromTubeArchivist()).sortedByDescending {
+            it.isWatchLater
+        }
+
+    private suspend fun ownFromTubeArchivist(): List<TaPlaylist> {
         val playlists = mutableListOf<TaPlaylist>()
         var page = 1
         do {
@@ -165,7 +200,7 @@ class TaPlaylistRepository(
             playlists += result.data
             page++
         } while (result.hasMore && result.data.isNotEmpty())
-        return playlists.sortedByDescending { it.isWatchLater }
+        return playlists
     }
 
     // Watch Later
@@ -181,11 +216,7 @@ class TaPlaylistRepository(
 
     /** Watch Later, made when there's none yet: one may have been made since it was looked for. */
     suspend fun watchLaterOrNew(): TaPlaylist =
-        watchLater()
-            ?: taApi.createCustomPlaylist(TA_WATCH_LATER).also { made ->
-                lists.watchLaterMade()
-                MediaChanges.playlistChanged(made.id)
-            }
+        watchLater() ?: create(TA_WATCH_LATER).also { lists.watchLaterMade() }
 
     /** Puts videos in Watch Later. */
     suspend fun saveForLater(videoIds: List<String>): TaPlaylist? {
@@ -196,36 +227,50 @@ class TaPlaylistRepository(
     // Changing
 
     /** Makes a playlist of TubeArchivist's own with [videoIds] in it. */
-    suspend fun create(name: String, videoIds: List<String> = emptyList()): TaPlaylist =
-        changing.withLock {
-            taApi.createCustomPlaylistWith(name, videoIds).also {
-                MediaChanges.playlistChanged(it.id)
+    suspend fun create(name: String, videoIds: List<String> = emptyList()): TaPlaylist {
+        val made =
+            if (coordinator.canChange()) {
+                coordinator.change(playlistId = null) { makePlaylist(name, videoIds) }
+                    ?: throw missing()
+            } else {
+                taApi.createCustomPlaylistWith(name, videoIds)
             }
-        }
+        MediaChanges.playlistChanged(made.id)
+        return made
+    }
 
     /** Adds videos at the end of one of TubeArchivist's own playlists. */
     suspend fun add(playlistId: String, videoIds: List<String>): TaPlaylist? =
-        change(playlistId) {
-            videoIds.fold(null as TaPlaylist?) { _, id ->
-                taApi.addToCustomPlaylist(playlistId, id)
+        if (videoIds.isEmpty()) null
+        else
+            change(playlistId, { addToPlaylist(playlistId, videoIds) }) {
+                videoIds.fold(null as TaPlaylist?) { _, id ->
+                    taApi.addToCustomPlaylist(playlistId, id)
+                }
             }
-        }
 
     /** Takes videos out of one of TubeArchivist's own playlists. */
     suspend fun remove(playlistId: String, videoIds: List<String>): TaPlaylist? =
-        change(playlistId) {
-            videoIds.fold(null as TaPlaylist?) { _, id ->
-                taApi.removeFromCustomPlaylist(playlistId, id)
+        if (videoIds.isEmpty()) null
+        else
+            change(playlistId, { removeFromPlaylist(playlistId, videoIds) }) {
+                videoIds.fold(null as TaPlaylist?) { _, id ->
+                    taApi.removeFromCustomPlaylist(playlistId, id)
+                }
             }
-        }
 
     /** Moves a video to right after [after] in a playlist, or to the top for null. */
     suspend fun move(playlistId: String, videoId: String, after: String?): TaPlaylist? =
-        change(playlistId) { taApi.moveInCustomPlaylist(playlistId, videoId, after) }
+        change(playlistId, { moveInPlaylist(playlistId, videoId, after) }) {
+            taApi.moveInCustomPlaylist(playlistId, videoId, after)
+        }
 
     /** Puts a video that was taken out back in, right after [after]. */
     suspend fun putBack(playlistId: String, videoId: String, after: String?): TaPlaylist? =
-        change(playlistId) {
+        change(
+            playlistId,
+            { addToPlaylist(playlistId, listOf(videoId), CoordinatorPlaylistPlace.After(after)) },
+        ) {
             taApi.addToCustomPlaylist(playlistId, videoId)
             taApi.moveInCustomPlaylist(playlistId, videoId, after)
         }
@@ -234,36 +279,83 @@ class TaPlaylistRepository(
      * Gives one of TubeArchivist's own playlists another name. It has another ID afterwards, which
      * its order and where it was left are moved to.
      */
-    suspend fun rename(playlistId: String, name: String): TaPlaylist = changing.withLock {
-        val renamed = taApi.renameCustomPlaylist(playlistId, name)
-        sessions.get(playlistId)?.let { session ->
-            sessions.update(renamed.id, renamed.name, session.videoId)
+    suspend fun rename(playlistId: String, name: String): TaPlaylist =
+        inTurn(playlistId) {
+            val renamed =
+                if (coordinator.canChange()) {
+                    coordinator.change(playlistId) { renamePlaylist(playlistId, name) }
+                        ?: throw missing()
+                } else {
+                    taApi.renameCustomPlaylist(playlistId, name)
+                }
+            moved(playlistId, renamed.id, renamed.name)
+            renamed
         }
-        setOrder(renamed.id, order(playlistId))
-        forget(playlistId)
-        MediaChanges.playlistChanged(renamed.id)
-        renamed
-    }
 
     /** Deletes a playlist from TubeArchivist. Its videos stay. */
     suspend fun delete(playlistId: String) {
-        changing.withLock {
-            taApi.deletePlaylist(playlistId)
-            forget(playlistId)
+        inTurn(playlistId) {
+            if (coordinator.canChange()) {
+                coordinator.change(playlistId) { deletePlaylist(playlistId) }
+            } else {
+                taApi.deletePlaylist(playlistId)
+            }
+            forget(playlistId, newId = null)
         }
     }
 
-    private suspend fun forget(playlistId: String) {
+    /** Tells other devices of a change the app made to a playlist in TubeArchivist itself. */
+    suspend fun tellOthers(playlistId: String) = coordinator.tellChanged(playlistId)
+
+    /**
+     * Follows a change the coordinator told of, made on another device or on this one: what the
+     * phone keeps by a playlist's ID goes along with a new name, and goes with a playlist that's
+     * deleted. Safe to be told twice.
+     */
+    suspend fun follow(event: CoordinatorPlaylistEvent) {
+        val playlistId = event.playlistId ?: return
+        val newId = event.newId
+        when (event.what) {
+            CoordinatorPlaylistEvent.RENAMED ->
+                if (newId != null) moved(playlistId, newId, name = null)
+            CoordinatorPlaylistEvent.DELETED -> if (event.complete) forget(playlistId, newId = null)
+            // The pages here know of this phone's own already
+            else -> if (!coordinator.isFromHere(event)) MediaChanges.playlistChanged(playlistId)
+        }
+    }
+
+    /** Takes what's kept for a playlist along to the ID it has under its new [name], if known. */
+    private suspend fun moved(playlistId: String, newId: String, name: String?) {
+        // The coordinator moves the place in it as well, so another device's is only waited for
+        val session = sessions.get(playlistId)
+        if (session != null && name != null) sessions.update(newId, name, session.videoId)
+        order(playlistId).takeIf { it != TaPlaylistOrder.PLAYLIST }?.let { setOrder(newId, it) }
+        forget(playlistId, newId)
+        MediaChanges.playlistChanged(newId)
+    }
+
+    private suspend fun forget(playlistId: String, newId: String?) {
         sessions.remove(playlistId)
         setOrder(playlistId, TaPlaylistOrder.PLAYLIST)
         cache.deletePlaylist(playlistId)
         MediaChanges.playlistChanged(playlistId)
+        MediaChanges.playlistGone(playlistId, newId)
     }
 
-    private suspend fun change(playlistId: String, action: suspend () -> TaPlaylist?): TaPlaylist? =
-        changing.withLock {
+    private fun missing() = IOException("The coordinator didn't give the playlist back")
+
+    /** Makes a change [throughCoordinator] when there's one that can, or else [directly]. */
+    private suspend fun change(
+        playlistId: String,
+        throughCoordinator: suspend CoordinatorApi.() -> CoordinatorPlaylistChanged,
+        directly: suspend () -> TaPlaylist?,
+    ): TaPlaylist? =
+        inTurn(playlistId) {
             try {
-                action()?.also { cache.updatePlaylist(it) }
+                val changed =
+                    if (coordinator.canChange()) coordinator.change(playlistId, throughCoordinator)
+                    else directly()
+                changed?.also { cache.updatePlaylist(it) }
             } finally {
                 // Also when only some of it went through
                 MediaChanges.playlistChanged(playlistId)

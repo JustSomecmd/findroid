@@ -53,4 +53,18 @@ object MediaChanges {
     fun playlistChanged(playlistId: String) {
         _playlists.tryEmit(playlistId)
     }
+
+    /** A TubeArchivist playlist that was deleted, or that has [newId] since it was renamed. */
+    data class PlaylistGone(val playlistId: String, val newId: String?)
+
+    private val _playlistsGone =
+        MutableSharedFlow<PlaylistGone>(
+            extraBufferCapacity = 16,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val playlistsGone: SharedFlow<PlaylistGone> = _playlistsGone.asSharedFlow()
+
+    fun playlistGone(playlistId: String, newId: String?) {
+        _playlistsGone.tryEmit(PlaylistGone(playlistId, newId))
+    }
 }

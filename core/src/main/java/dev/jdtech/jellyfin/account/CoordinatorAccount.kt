@@ -13,6 +13,7 @@ import dev.jdtech.jellyfin.coordinator.SharedSettings
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -69,7 +70,8 @@ enum class SharedGroup(val keys: List<String>) {
 
 /**
  * What the media coordinator keeps for the account (phase 5), on this phone: the shared settings,
- * followed both ways, and the playlists being watched, read again when another device changes one.
+ * followed both ways, the playlists being watched, read again when another device changes one, and
+ * what other devices do to the playlists themselves.
  *
  * **Settings:** each shared setting's value as last agreed with the coordinator is kept beside the
  * phone's own, so a change made here is told apart from one taken from the coordinator. A change
@@ -87,6 +89,7 @@ class CoordinatorAccount(
     private val coordinatorApi: CoordinatorApi,
     private val streams: ServerStreams,
     private val playlistSessions: TaPlaylistSessions,
+    private val playlists: TaPlaylistRepository,
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val showColors = context.getSharedPreferences(SHOW_COLORS, Context.MODE_PRIVATE)
@@ -124,6 +127,8 @@ class CoordinatorAccount(
                 CoordinatorEventType.SETTINGS_CHANGED -> scope.launch { pull() }
                 CoordinatorEventType.PLAYLIST_SESSION_CHANGED ->
                     scope.launch { playlistSessions.sync() }
+                CoordinatorEventType.PLAYLIST_CHANGED ->
+                    event.playlistChange?.let { scope.launch { playlists.follow(it) } }
             }
         }
     }

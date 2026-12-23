@@ -94,6 +94,15 @@ constructor(
     /** How much of the playlist is on the phone; null until checked. */
     val phoneStatus = _phoneStatus.asStateFlow()
 
+    // Whether the page was asked to make way, which it's only told once
+    private var left = false
+
+    private fun leave(newId: String?) {
+        if (left) return
+        left = true
+        _moved.trySend(newId)
+    }
+
     private var statusJob: Job? = null
     private var loadJob: Job? = null
 
@@ -107,6 +116,12 @@ constructor(
         }
         // Videos put in it or taken out of it elsewhere, as from a video's menu
         viewModelScope.launch { MediaChanges.playlists.collect { if (it == playlistId) reload() } }
+        // Renamed or deleted on another device
+        viewModelScope.launch {
+            MediaChanges.playlistsGone.collect {
+                if (it.playlistId == playlistId && changesUnderway == 0) leave(it.newId)
+            }
+        }
         // Videos downloaded or deleted on their own pages count towards what's on the phone
         viewModelScope.launch {
             MediaChanges.changes.filterIsInstance<MediaChanges.Downloads>().collect {
@@ -132,11 +147,12 @@ constructor(
      */
     private fun reload() {
         val playlistId = playlistId ?: return
-        if (changesUnderway > 0) return
+        if (changesUnderway > 0 || left) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
-                playlists.content(playlistId).collect { show(it) }
+                val first = _state.value.playlist == null
+                playlists.content(playlistId, keptFirst = first).collect { show(it) }
                 checkPhoneStatus()
             } catch (e: CancellationException) {
                 throw e
@@ -273,7 +289,7 @@ constructor(
     fun rename(name: String) {
         if (name.isBlank() || name.trim() == _state.value.playlist?.name) return
         busy { id ->
-            _moved.send(playlists.rename(id, name.trim()).id)
+            leave(playlists.rename(id, name.trim()).id)
             _messages.send(TaMessages.PLAYLIST_RENAMED)
         }
     }
@@ -281,7 +297,7 @@ constructor(
     fun delete() = busy { id ->
         playlists.delete(id)
         _messages.send(TaMessages.PLAYLIST_DELETED)
-        _moved.send(null)
+        leave(null)
     }
 
     /** Makes a playlist of the user's own with the same videos, in the order they're listed. */
@@ -373,6 +389,7 @@ constructor(
         viewModelScope.launch {
             try {
                 action(before.id)
+                playlists.tellOthers(before.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

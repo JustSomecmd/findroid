@@ -43,6 +43,8 @@ class CoordinatorLists(
     init {
         scope.launch {
             MediaChanges.playlists.collect { playlistId ->
+                // One that changes playlists itself counts Watch Later again without being told
+                if (coordinatorApi.has(CoordinatorFeature.PLAYLIST_EDITS)) return@collect
                 // Before Watch Later is known, any playlist may be it
                 val known = watchLaterId
                 if (known == null || known == playlistId) tellWatchLaterChanged()

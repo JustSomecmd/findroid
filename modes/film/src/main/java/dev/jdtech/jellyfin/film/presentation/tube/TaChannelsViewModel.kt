@@ -157,9 +157,7 @@ constructor(
         viewModelScope.launch {
             MediaChanges.playlists.debounce(PLAYLISTS_SETTLE_MS).collect {
                 if (_playlists.value.page > 0) {
-                    _playlists.reloadInPlace(key = { it.id }) { page ->
-                        taApi.getPlaylists(page = page)
-                    }
+                    _playlists.reloadInPlace(key = { it.id }) { page -> taPlaylists.page(page) }
                 }
             }
         }
@@ -177,7 +175,7 @@ constructor(
      * Without a connection the list saved before shows instead.
      */
     private suspend fun loadMorePlaylists() {
-        _playlists.loadNextPage(key = { it.id }) { page -> taApi.getPlaylists(page = page) }
+        _playlists.loadNextPage(key = { it.id }) { page -> taPlaylists.page(page) }
         val state = _playlists.value
         if (state.error == null) {
             playlistCache.savePlaylists(state.items)

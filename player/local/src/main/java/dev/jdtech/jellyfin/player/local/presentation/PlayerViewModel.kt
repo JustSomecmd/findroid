@@ -2266,7 +2266,8 @@ constructor(
         taVideosJob?.cancel()
         taVideosJob = viewModelScope.launch {
             try {
-                taPlaylists.content(playlistId).collect { content ->
+                val first = taPlaylistVideos.isEmpty()
+                taPlaylists.content(playlistId, keptFirst = first).collect { content ->
                     taPlaylistVideos = content.videos
                     showTaPlaylistVideos()
                 }

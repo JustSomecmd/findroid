@@ -25,6 +25,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.lists.CoordinatorPlaylists
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
@@ -388,8 +389,16 @@ object ApiModule {
         coordinatorApi: CoordinatorApi,
         streams: ServerStreams,
         playlistSessions: TaPlaylistSessions,
+        playlists: TaPlaylistRepository,
     ): CoordinatorAccount =
-        CoordinatorAccount(application, appPreferences, coordinatorApi, streams, playlistSessions)
+        CoordinatorAccount(
+            application,
+            appPreferences,
+            coordinatorApi,
+            streams,
+            playlistSessions,
+            playlists,
+        )
 
     @Singleton
     @Provides
@@ -408,6 +417,7 @@ object ApiModule {
         taOfflineStore: TaOfflineStore,
         sessions: TaPlaylistSessions,
         lists: CoordinatorLists,
+        coordinatorApi: CoordinatorApi,
         appPreferences: AppPreferences,
     ): TaPlaylistRepository =
         TaPlaylistRepository(
@@ -417,6 +427,7 @@ object ApiModule {
             taOfflineStore,
             sessions,
             lists,
+            CoordinatorPlaylists(coordinatorApi),
             appPreferences,
         )
 

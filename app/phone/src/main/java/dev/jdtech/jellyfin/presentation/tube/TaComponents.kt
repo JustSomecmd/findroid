@@ -382,9 +382,9 @@ fun TaPlaylistCard(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)
         ) {
             TaImage(path = playlist.thumbUrl, modifier = Modifier.fillMaxSize())
-            if (playlist.entries.isNotEmpty()) {
+            if (playlist.videoCount > 0) {
                 TaOverlayLabel(
-                    text = stringResource(CoreR.string.ta_video_count, playlist.entries.size),
+                    text = stringResource(CoreR.string.ta_video_count, playlist.videoCount),
                     modifier =
                         Modifier.align(Alignment.BottomEnd).padding(MaterialTheme.spacings.small),
                 )
@@ -455,10 +455,10 @@ fun TaPlaylistRow(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier 
                     tint = Color.White,
                     modifier = Modifier.size(16.dp),
                 )
-                if (playlist.entries.isNotEmpty()) {
+                if (playlist.videoCount > 0) {
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = formatCount(playlist.entries.size.toLong()),
+                        text = formatCount(playlist.videoCount.toLong()),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                     )
@@ -478,7 +478,7 @@ fun TaPlaylistRow(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier 
                 if (playlist.isCustom) stringResource(CoreR.string.ta_playlist_yours)
                 else playlist.channelName
             val count =
-                playlist.entries.size
+                playlist.videoCount
                     .takeIf { it > 0 }
                     ?.let { stringResource(CoreR.string.ta_video_count, it) }
             Text(
