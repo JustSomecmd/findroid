@@ -25,6 +25,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -37,9 +38,11 @@ import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaConfig
+import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
@@ -394,4 +397,39 @@ object ApiModule {
         @ApplicationContext application: Context,
         taApi: TaApi,
     ): TaPlaylistCache = TaPlaylistCache(application, taApi)
+
+    // The one place playlists are read and changed through
+    @Singleton
+    @Provides
+    fun provideTaPlaylistRepository(
+        @ApplicationContext application: Context,
+        taApi: TaApi,
+        cache: TaPlaylistCache,
+        taOfflineStore: TaOfflineStore,
+        sessions: TaPlaylistSessions,
+        lists: CoordinatorLists,
+        appPreferences: AppPreferences,
+    ): TaPlaylistRepository =
+        TaPlaylistRepository(
+            application,
+            taApi,
+            cache,
+            taOfflineStore,
+            sessions,
+            lists,
+            appPreferences,
+        )
+
+    @Singleton
+    @Provides
+    fun provideTaEpisodeFinder(
+        taApi: TaApi,
+        taJellyfinLookup: TaJellyfinLookup,
+        taOfflineStore: TaOfflineStore,
+    ): TaEpisodeFinder = TaEpisodeFinder(taApi, taJellyfinLookup, taOfflineStore)
+
+    @Singleton
+    @Provides
+    fun providePlayQueueStore(@ApplicationContext application: Context): PlayQueueStore =
+        PlayQueueStore(application)
 }

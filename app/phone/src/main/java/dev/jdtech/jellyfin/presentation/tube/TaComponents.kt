@@ -136,11 +136,11 @@ val LocalTubeArchivistMode = staticCompositionLocalOf { false }
 /** Address of the TubeArchivist server, for the images it serves. */
 val LocalTaBaseUrl = staticCompositionLocalOf<String?> { null }
 
-/** Full address of a path such as /media/thumb/video/abc.jpg. */
+/** Full address of a path such as /media/thumb/video/abc.jpg; one that's full already stays. */
 @Composable
 fun taUrl(path: String?): String? {
     if (path.isNullOrBlank()) return null
-    if (path.startsWith("http://") || path.startsWith("https://")) return path
+    if ("://" in path) return path
     val base = LocalTaBaseUrl.current ?: return null
     return base + (if (path.startsWith("/")) path else "/$path")
 }
@@ -172,31 +172,36 @@ fun TaVideoCard(
     modifier: Modifier = Modifier,
     showChannel: Boolean = true,
 ) {
-    Column(modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+    val menu = VideoMenuRequest.of(video)
+    Column(modifier = modifier.clip(MaterialTheme.shapes.medium).videoClickable(menu, onClick)) {
         TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
-        // Kept clear of the rounded corners, which would cut off the first letters
-        Column(modifier = Modifier.padding(TaCardTextPadding)) {
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = videoSubtitle(video, showChannel),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row {
+            // Kept clear of the rounded corners, which would cut off the first letters
+            Column(modifier = Modifier.weight(1f).padding(TaCardTextPadding)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = videoSubtitle(video, showChannel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            VideoMenuButton(menu)
         }
     }
 }
 
 /**
- * A smaller video card for rows that scroll sideways. Every card is as tall as one whose title
- * takes two lines, so the row keeps its height as it scrolls and what's under it stays put. The
- * channel sits right under the title, and the room a one-line title leaves is under the channel.
+ * A smaller video card for rows that scroll sideways, with its menu on holding it. Every card is as
+ * tall as one whose title takes two lines, so the row keeps its height as it scrolls and what's
+ * under it stays put. The channel sits right under the title, and the room a one-line title leaves
+ * is under the channel.
  */
 @Composable
 fun TaVideoSmallCard(
@@ -207,7 +212,10 @@ fun TaVideoSmallCard(
 ) {
     Column(
         modifier =
-            modifier.width(width).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)
+            modifier
+                .width(width)
+                .clip(MaterialTheme.shapes.medium)
+                .videoClickable(VideoMenuRequest.of(video), onClick)
     ) {
         TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
         Box(modifier = Modifier.padding(TaCardTextPadding)) {
@@ -675,6 +683,14 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.DELETED -> context.getString(CoreR.string.ta_deleted)
         TaMessages.NOT_IN_JELLYFIN -> context.getString(CoreR.string.ta_not_in_jellyfin)
         TaMessages.PLAYLIST_CREATED -> context.getString(CoreR.string.ta_playlist_created)
+        TaMessages.PLAYLIST_RENAMED -> context.getString(CoreR.string.ta_playlist_renamed)
+        TaMessages.PLAYLIST_DELETED -> context.getString(CoreR.string.ta_playlist_deleted)
+        TaMessages.PLAYLIST_COPIED -> context.getString(CoreR.string.ta_playlist_copied)
+        TaMessages.NONE_WATCHED -> context.getString(CoreR.string.ta_playlist_no_watched)
+        TaMessages.SAVED_FOR_LATER -> context.getString(CoreR.string.ta_saved_watch_later)
+        TaMessages.PLAYS_NEXT -> context.getString(CoreR.string.play_queue_added_next)
+        TaMessages.QUEUED -> context.getString(CoreR.string.play_queue_added)
+        TaMessages.NOTHING_PLAYABLE -> context.getString(CoreR.string.play_queue_nothing_playable)
         TaMessages.TASK_STARTED -> context.getString(CoreR.string.ta_task_started)
         TaMessages.SAVED -> context.getString(CoreR.string.ta_saved)
         TaMessages.REFRESH_STARTED -> context.getString(CoreR.string.ta_refresh_started)
@@ -685,10 +701,26 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.VPN_BUSY -> context.getString(CoreR.string.ta_vpn_busy)
         TaMessages.VPN_SAME -> context.getString(CoreR.string.ta_vpn_same)
         else ->
-            if (message.startsWith(TaMessages.VPN_NOW)) {
-                context.getString(CoreR.string.ta_vpn_now, message.removePrefix(TaMessages.VPN_NOW))
-            } else {
-                message
+            when {
+                message.startsWith(TaMessages.VPN_NOW) ->
+                    context.getString(
+                        CoreR.string.ta_vpn_now,
+                        message.removePrefix(TaMessages.VPN_NOW),
+                    )
+                message.startsWith(TaMessages.SAVED_TO_PLAYLIST) ->
+                    context.getString(
+                        CoreR.string.ta_saved_playlist,
+                        message.removePrefix(TaMessages.SAVED_TO_PLAYLIST),
+                    )
+                message.startsWith(TaMessages.WATCHED_REMOVED) -> {
+                    val count = message.removePrefix(TaMessages.WATCHED_REMOVED).toInt()
+                    context.resources.getQuantityString(
+                        CoreR.plurals.ta_playlist_watched_removed,
+                        count,
+                        count,
+                    )
+                }
+                else -> message
             }
     }
 

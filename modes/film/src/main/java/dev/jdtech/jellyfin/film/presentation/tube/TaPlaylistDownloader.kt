@@ -5,7 +5,7 @@ import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.models.isDownloading
 import dev.jdtech.jellyfin.repository.JellyfinRepository
-import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
@@ -59,8 +59,8 @@ data class TaPlaylistDownloadResult(
 class TaPlaylistDownloader
 @Inject
 constructor(
-    private val taApi: TaApi,
     private val lookup: TaJellyfinLookup,
+    private val taEpisodes: TaEpisodeFinder,
     private val repository: JellyfinRepository,
     private val downloader: Downloader,
     private val taOfflineStore: TaOfflineStore,
@@ -109,17 +109,10 @@ constructor(
                 lookup.prefetch(entries.map { it.youtubeId })
                 entries.forEachIndexed { index, entry ->
                     try {
-                        val episodeId =
-                            lookup.findEpisodeId(entry.youtubeId, entry.title, null, null)
-                                ?: taApi.getVideo(entry.youtubeId).let { video ->
-                                    lookup.findEpisodeId(
-                                        videoId = entry.youtubeId,
-                                        title = video.title,
-                                        channelId = video.channel?.id,
-                                        channelName = video.channel?.name,
-                                    )
-                                }
-                        val item = episodeId?.let { repository.getEpisode(it) }
+                        val item =
+                            taEpisodes.find(entry.youtubeId, entry.title)?.let {
+                                repository.getEpisode(it)
+                            }
                         when {
                             item == null || !item.canDownload -> failed++
                             item.isDownloaded() || item.isDownloading() -> already++

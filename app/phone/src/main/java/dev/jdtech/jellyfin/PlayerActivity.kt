@@ -94,8 +94,10 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.player.ChapterSelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuDialogFragment
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuItem
-import dev.jdtech.jellyfin.presentation.player.PlayerPlaylistPanel
 import dev.jdtech.jellyfin.presentation.player.PlayerTranscriptPanel
+import dev.jdtech.jellyfin.presentation.player.PlayerUpNext
+import dev.jdtech.jellyfin.presentation.player.PlayerUpNextActions
+import dev.jdtech.jellyfin.presentation.player.PlayerUpNextPanel
 import dev.jdtech.jellyfin.presentation.player.QualitySelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.player.SleepTimerDialogFragment
 import dev.jdtech.jellyfin.presentation.player.SpeedSelectionDialogFragment
@@ -135,8 +137,8 @@ class PlayerActivity : BasePlayerActivity() {
     lateinit var binding: ActivityPlayerBinding
     private var playerGestureHelper: PlayerGestureHelper? = null
 
-    // Whether the playlist being played is slid open over the player
-    private var playlistOpen by mutableStateOf(false)
+    // Whether Up next, the play queue and the playlist being played, is slid open over the player
+    private var upNextOpen by mutableStateOf(false)
 
     // In picture-in-picture, which leaves out the popup asking about played downloads
     private var inPip by mutableStateOf(false)
@@ -217,7 +219,7 @@ class PlayerActivity : BasePlayerActivity() {
 
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        addPlaylistPanel()
+        addUpNextPanel()
         addTranscriptPanel()
         addPlayedDownloadPopup()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -332,7 +334,7 @@ class PlayerActivity : BasePlayerActivity() {
         }
         menuButton.setOnClickListener { showPlayerMenu() }
         listenButton.setOnClickListener { listenInAudioPlayer() }
-        playlistButton.setOnClickListener { openPlaylist() }
+        playlistButton.setOnClickListener { openUpNext() }
         binding.playerView.findViewById<View>(R.id.up_next_play).setOnClickListener {
             viewModel.playNextNow()
         }
@@ -576,8 +578,9 @@ class PlayerActivity : BasePlayerActivity() {
 
                             // Quality: downloads play from the device and can't be converted
                             qualityButton.isVisible = canChangeQuality
-                            // Only while a playlist plays, in a bar or in the menu
-                            playlistButton.isVisible = taPlaylistId != null
+                            // Only while a playlist plays or something waits in the play queue,
+                            // in a bar or in the menu
+                            playlistButton.isVisible = taPlaylistId != null || queue.isNotEmpty()
 
                             // File Loaded
                             if (fileLoaded) {
@@ -798,6 +801,7 @@ class PlayerActivity : BasePlayerActivity() {
             startFromBeginning = startFromBeginning,
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
+            shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
             jrwiAudioPostId = intent.extras?.getLong(EXTRA_JRWI_AUDIO, 0L)?.takeIf { it > 0 },
         )
         hideSystemUI()
@@ -854,6 +858,7 @@ class PlayerActivity : BasePlayerActivity() {
             startFromBeginning = startFromBeginning,
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
+            shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
             jrwiAudioPostId = intent.extras?.getLong(EXTRA_JRWI_AUDIO, 0L)?.takeIf { it > 0 },
         )
     }
@@ -1140,36 +1145,54 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
-     * Opens the playlist's page in the app. The video carries on in a small window over it, or
-     * stops where the phone doesn't allow one.
+     * The play queue and the playlist being played, on top of the player and hidden until they're
+     * opened. Nothing shows while they're closed, so taps go through to the player.
      */
-    /**
-     * The playlist being played, on top of the player and hidden until it's opened. Nothing shows
-     * while it's closed, so taps go through to the player.
-     */
-    private fun addPlaylistPanel() {
+    private fun addUpNextPanel() {
+        val actions =
+            PlayerUpNextActions(
+                onPlay = { videoId ->
+                    upNextOpen = false
+                    viewModel.playTaPlaylistVideo(videoId)
+                },
+                onPlayQueued = { key ->
+                    upNextOpen = false
+                    viewModel.playQueued(key)
+                },
+                onRemoveQueued = viewModel::removeQueued,
+                onReorderQueue = viewModel::reorderQueue,
+                onClearQueue = viewModel::clearQueue,
+                onLoopChange = viewModel::setLoopPlaylist,
+                onShuffleChange = viewModel::setShufflePlaylist,
+                onOpenPlaylist = {
+                    upNextOpen = false
+                    viewModel.uiState.value.taPlaylistId?.let(::openPlaylistPage)
+                },
+            )
         val panel =
             ComposeView(this).apply {
                 setContent {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
                     FindroidTheme(darkTheme = true) {
                         CompositionLocalProvider(LocalTaBaseUrl provides viewModel.taBaseUrl) {
-                            PlayerPlaylistPanel(
-                                open = playlistOpen && state.taPlaylistId != null,
-                                name = state.taPlaylistName.orEmpty(),
-                                videos = state.taPlaylistVideos,
-                                currentVideoId = state.taVideoId,
-                                loop = state.loopPlaylist,
-                                onClose = { playlistOpen = false },
-                                onPlay = { videoId ->
-                                    playlistOpen = false
-                                    viewModel.playTaPlaylistVideo(videoId)
-                                },
-                                onLoopChange = viewModel::setLoopPlaylist,
-                                onOpenPage = {
-                                    playlistOpen = false
-                                    state.taPlaylistId?.let(::openPlaylistPage)
-                                },
+                            PlayerUpNextPanel(
+                                open =
+                                    upNextOpen &&
+                                        (state.taPlaylistId != null || state.queue.isNotEmpty()),
+                                upNext =
+                                    PlayerUpNext(
+                                        queue = state.queue,
+                                        playlistName =
+                                            state.taPlaylistName.orEmpty().takeIf {
+                                                state.taPlaylistId != null
+                                            },
+                                        videos = state.taPlaylistVideos,
+                                        currentVideoId = state.taVideoId,
+                                        loop = state.loopPlaylist,
+                                        shuffle = state.shufflePlaylist,
+                                    ),
+                                actions = actions,
+                                onClose = { upNextOpen = false },
                             )
                         }
                     }
@@ -1184,19 +1207,19 @@ class PlayerActivity : BasePlayerActivity() {
         )
     }
 
-    /** Slides the playlist open, with how far each video was watched brought up to date. */
-    private fun openPlaylist() {
+    /** Slides Up next open, with how far each video was watched brought up to date. */
+    private fun openUpNext() {
         viewModel.refreshTaPlaylistVideos()
         binding.playerView.hideController()
-        playlistOpen = true
+        upNextOpen = true
     }
 
+    /**
+     * Opens the playlist's page in the app. The video carries on in a small window over it, or
+     * stops where the phone doesn't allow one.
+     */
     private fun openPlaylistPage(playlistId: String) = openPage(TaPlaylistRoute(playlistId))
 
-    /**
-     * The transcript of a JRWI episode, beside the video, hidden until it's opened. Only the panel
-     * takes taps; the rest go through to the player.
-     */
     /**
      * The popup asking whether to delete what has played, as it shows over the rest of the app: at
      * the top, clear of the controls along the bottom, and gone in picture-in-picture.
@@ -1236,6 +1259,10 @@ class PlayerActivity : BasePlayerActivity() {
         )
     }
 
+    /**
+     * The transcript of a JRWI episode, beside the video, hidden until it's opened. Only the panel
+     * takes taps; the rest go through to the player.
+     */
     private fun addTranscriptPanel() {
         val panel =
             ComposeView(this).apply {
@@ -1277,7 +1304,7 @@ class PlayerActivity : BasePlayerActivity() {
      */
     private fun openTranscript() {
         if (transcriptOpen || viewModel.uiState.value.transcriptPostId == null) return
-        playlistOpen = false
+        upNextOpen = false
         binding.playerView.hideController()
         zoomBeforeTranscript = playerGestureHelper?.isZoomEnabled == true
         if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(false)
@@ -1535,7 +1562,7 @@ class PlayerActivity : BasePlayerActivity() {
                     value = state.taPlaylistName,
                     opensChoices = true,
                 ) {
-                    openPlaylist()
+                    openUpNext()
                 }
             PlayerButton.ROTATE ->
                 PlayerMenuItem(
@@ -1955,7 +1982,7 @@ class PlayerActivity : BasePlayerActivity() {
         inPip = isInPictureInPictureMode
         when (isInPictureInPictureMode) {
             true -> {
-                playlistOpen = false
+                upNextOpen = false
                 // The small window shows the video alone
                 if (transcriptOpen) closeTranscript(animate = false)
                 binding.playerView.useController = false

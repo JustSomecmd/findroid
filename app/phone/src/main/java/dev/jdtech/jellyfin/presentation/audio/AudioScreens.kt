@@ -392,7 +392,7 @@ private fun miniLine(state: AudioState): String =
  * The audio player, a page of its own, after storii's: the episode's picture, title and show or
  * channel, a bar to seek along with the time gone and the time left at the speed it plays at (or
  * the whole length, with a tap), back and forward as far as the video player goes around play, then
- * the speed, the sleep timer, the playlist's next video, and the video from the same moment. It
+ * the speed, the sleep timer, the play queue, what's next, and the video from the same moment. It
  * sits in the middle of the page below the top bar. JRWI audio is in the archiver's look, a video's
  * sound in the app's.
  */
@@ -401,6 +401,7 @@ private fun miniLine(state: AudioState): String =
 fun AudioPlayerScreen(
     onWatchVideo: (episode: AudioEpisode, positionMs: Long?) -> Unit,
     onOpenEpisode: (AudioEpisode) -> Unit,
+    onOpenQueue: () -> Unit,
     navigateBack: () -> Unit,
     viewModel: AudioViewModel = hiltViewModel(),
 ) {
@@ -660,6 +661,11 @@ fun AudioPlayerScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
+                    QuietButton(
+                        icon = CoreR.drawable.ic_list_end,
+                        contentDescription = stringResource(CoreR.string.play_queue),
+                        onClick = onOpenQueue,
+                    )
                     if (state.hasNext) {
                         QuietButton(
                             icon = CoreR.drawable.ic_skip_forward,

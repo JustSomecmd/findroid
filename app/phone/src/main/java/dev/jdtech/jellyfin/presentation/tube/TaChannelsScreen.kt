@@ -575,7 +575,7 @@ private fun TaChannelSortBar(count: Int?, sort: TaChannelSort, onSort: (TaChanne
  * which takes no more height than it shows.
  */
 @Composable
-private fun TaSortChip(label: String, onClick: () -> Unit) {
+internal fun TaSortChip(label: String, onClick: () -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Surface(
             onClick = onClick,

@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.tubearchivist
 
 import dev.jdtech.jellyfin.api.JellyfinApi
 import dev.jdtech.jellyfin.links.ServerLinks
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -173,13 +174,13 @@ class TaJellyfinLookup(
         }
 
     /**
-     * TubeArchivist video IDs of the episodes last played in Jellyfin, most recent first.
-     * TubeArchivist doesn't keep when something was watched, but Jellyfin does.
+     * When each of the episodes last played in Jellyfin was, in milliseconds, by TubeArchivist
+     * video ID. TubeArchivist doesn't keep when something was watched, but Jellyfin does.
      */
-    suspend fun recentlyPlayedVideoIds(limit: Int = 100): List<String> =
+    suspend fun recentlyPlayed(limit: Int = 100): Map<String, Long> =
         withContext(Dispatchers.IO) {
-            if (!online()) return@withContext emptyList()
-            val userId = jellyfinApi.userId ?: return@withContext emptyList()
+            if (!online()) return@withContext emptyMap()
+            val userId = jellyfinApi.userId ?: return@withContext emptyMap()
             val items =
                 jellyfinApi.libraryApi
                     .getItems(
@@ -195,7 +196,15 @@ class TaJellyfinLookup(
                     .content
                     .items
             remember(items)
-            items.mapNotNull { it.tubeArchivistId() }
+            items
+                .mapNotNull { item ->
+                    // Jellyfin's client gives it in the phone's own time zone
+                    val playedAt = item.userData?.lastPlayedDate?.atZone(ZoneId.systemDefault())
+                    val videoId = item.tubeArchivistId()
+                    if (videoId == null || playedAt == null) null
+                    else videoId to playedAt.toInstant().toEpochMilli()
+                }
+                .toMap()
         }
 
     /**

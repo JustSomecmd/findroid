@@ -12,7 +12,8 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 
 /**
  * Plays a TubeArchivist video through its Jellyfin episode. [positionSeconds] is where to start
- * when not from the beginning; with [playlistId] the playlist's other videos play after it.
+ * when not from the beginning; with [playlistId] the playlist's other videos play after it, in a
+ * random order with [shuffle].
  *
  * With Settings set to stream only the sound, a TubeArchivist video ([videoId] given) plays in the
  * app's audio player instead, which opens. [showVideo] plays the picture anyway, as when it's asked
@@ -25,6 +26,7 @@ fun startTaPlayback(
     startFromBeginning: Boolean,
     positionSeconds: Double?,
     playlistId: String? = null,
+    shuffle: Boolean = false,
     videoId: String? = null,
     showVideo: Boolean = false,
     itemKind: BaseItemKind = BaseItemKind.EPISODE,
@@ -46,6 +48,7 @@ fun startTaPlayback(
                 positionMs = positionSeconds?.times(1000)?.toLong(),
                 playlistId = playlistId,
                 fromStart = startFromBeginning,
+                shuffle = shuffle,
             )
             audio.requestOpen()
             return
@@ -66,6 +69,7 @@ fun startTaPlayback(
         intent.putExtra("position", (position * 1000).toLong())
     }
     playlistId?.let { intent.putExtra("taPlaylistId", it) }
+    if (shuffle) intent.putExtra("taPlaylistShuffle", true)
     if (showVideo) intent.putExtra(EXTRA_SHOW_VIDEO, true)
     context.startActivity(intent)
 }

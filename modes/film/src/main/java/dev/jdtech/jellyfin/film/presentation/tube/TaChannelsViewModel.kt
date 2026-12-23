@@ -7,20 +7,24 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorChannelSize
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,12 +71,14 @@ data class TaChannelActivity(
     val mediaSize: Long? = null,
 )
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class TaChannelsViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
     private val playlistCache: TaPlaylistCache,
+    private val taPlaylists: TaPlaylistRepository,
     private val appPreferences: AppPreferences,
     private val coordinatorApi: CoordinatorApi,
     private val seenVideos: TaSeenVideos,
@@ -147,6 +153,16 @@ constructor(
     init {
         // Other devices' opened videos and new downloads, while Channels is open
         viewModelScope.launch { seenVideos.changes.collect {} }
+        // Playlists made, renamed, deleted or changed elsewhere, once the tab was opened
+        viewModelScope.launch {
+            MediaChanges.playlists.debounce(PLAYLISTS_SETTLE_MS).collect {
+                if (_playlists.value.page > 0) {
+                    _playlists.reloadInPlace(key = { it.id }) { page ->
+                        taApi.getPlaylists(page = page)
+                    }
+                }
+            }
+        }
     }
 
     // Those being looked up, and a limit on how many at once, as each takes two requests
@@ -178,10 +194,8 @@ constructor(
         if (name.isBlank()) return
         viewModelScope.launch {
             try {
-                taApi.createCustomPlaylist(name)
+                taPlaylists.create(name)
                 _messages.send(TaMessages.PLAYLIST_CREATED)
-                _playlists.value = TaListState()
-                loadMorePlaylists()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -410,6 +424,18 @@ object TaMessages {
     const val DELETED = "ta:deleted"
     const val NOT_IN_JELLYFIN = "ta:not_in_jellyfin"
     const val PLAYLIST_CREATED = "ta:playlist_created"
+    const val PLAYLIST_RENAMED = "ta:playlist_renamed"
+    const val PLAYLIST_DELETED = "ta:playlist_deleted"
+    const val PLAYLIST_COPIED = "ta:playlist_copied"
+    const val NONE_WATCHED = "ta:none_watched"
+    /** Followed by how many */
+    const val WATCHED_REMOVED = "ta:watched_removed:"
+    /** Followed by the playlist's name */
+    const val SAVED_TO_PLAYLIST = "ta:saved_playlist:"
+    const val SAVED_FOR_LATER = "ta:saved_for_later"
+    const val PLAYS_NEXT = "ta:plays_next"
+    const val QUEUED = "ta:queued"
+    const val NOTHING_PLAYABLE = "ta:nothing_playable"
     const val ERRORS_CLEARED = "ta:errors_cleared"
     const val VPN_SWITCHING = "ta:vpn_switching"
     const val VPN_BUSY = "ta:vpn_busy"
@@ -417,6 +443,9 @@ object TaMessages {
     /** Followed by the new address */
     const val VPN_NOW = "ta:vpn_now:"
 }
+
+// How long the Playlists tab waits for more changes, as a playlist gets its videos one by one
+private const val PLAYLISTS_SETTLE_MS = 1_000L
 
 // How many channels' videos are looked up at once
 private const val ACTIVITY_AT_ONCE = 4

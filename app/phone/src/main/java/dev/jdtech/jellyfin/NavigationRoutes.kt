@@ -77,6 +77,9 @@ data class CollectionRoute(val collectionId: String, val collectionName: String)
 
 @Serializable data class TaPlaylistRoute(val playlistId: String) : NavKey
 
+/** What waits to be played, in either player. */
+@Serializable data object PlayQueueRoute : NavKey
+
 /** Every video gone from YouTube, from Video types on Home's server side. */
 @Serializable data object TaRemovedRoute : NavKey
 

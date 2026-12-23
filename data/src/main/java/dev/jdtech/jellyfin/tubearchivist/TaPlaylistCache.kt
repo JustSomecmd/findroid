@@ -57,6 +57,12 @@ class TaPlaylistCache(context: Context, private val taApi: TaApi) {
     suspend fun loadPlaylist(playlistId: String): TaCachedPlaylist? =
         read(file(playlistId)) { taApi.json.decodeFromString(TaCachedPlaylist.serializer(), it) }
 
+    /** Forgets a playlist that was deleted. */
+    suspend fun deletePlaylist(playlistId: String) {
+        withContext(Dispatchers.IO) { file(playlistId).delete() }
+        savePlaylists(loadPlaylists().filter { it.id != playlistId })
+    }
+
     /** The list of all playlists, as on the Playlists tab. */
     suspend fun savePlaylists(playlists: List<TaPlaylist>) =
         write(listFile) { taApi.json.encodeToString(playlistsSerializer, playlists) }

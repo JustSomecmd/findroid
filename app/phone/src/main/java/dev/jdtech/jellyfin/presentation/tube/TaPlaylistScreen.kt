@@ -12,30 +12,37 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -43,9 +50,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,12 +72,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistDownloadResult
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistPhoneStatus
+import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistState
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistViewModel
+import dev.jdtech.jellyfin.presentation.components.ReorderableItem
+import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
+import dev.jdtech.jellyfin.presentation.components.reorderHandle
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistOrder
+import dev.jdtech.jellyfin.tubearchivist.isWatchLater
+import dev.jdtech.jellyfin.tubearchivist.toQueueEntry
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
+import kotlinx.coroutines.launch
 
+/**
+ * A playlist: its buttons and videos on the phone's side, and its details and settings on the
+ * server's. Its order is picked here for this phone, for the list and for playing. One of
+ * TubeArchivist's own can be changed: a drag by the handle moves a video while it's in its own
+ * order, a swipe to the right takes one out, and the menu does the rest.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaPlaylistScreen(
@@ -78,43 +99,57 @@ fun TaPlaylistScreen(
     onVideoClick: (videoId: String) -> Unit,
     onChannelClick: (channelId: String) -> Unit,
     navigateBack: () -> Unit,
+    /** Opens the playlist's page anew, as another name gives it another ID. */
+    onReplaced: (playlistId: String) -> Unit,
     viewModel: TaPlaylistViewModel = hiltViewModel(),
 ) {
-    val playlist by viewModel.playlist.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
-    val videos by viewModel.videos.collectAsStateWithLifecycle()
-    val offline by viewModel.offline.collectAsStateWithLifecycle()
-    val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
-    val phoneStatus by viewModel.phoneStatus.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val playlist = state.playlist
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbars = remember { SnackbarHostState() }
+    val videoMenu = LocalVideoMenu.current
+    var dialog by rememberSaveable { mutableStateOf<PlaylistDialog?>(null) }
 
-    // Downloads may have finished or been deleted while away, and videos taken out of the
-    // playlist or put in it, such as on a video's page
-    LifecycleResumeEffect(Unit) {
+    // Downloads may have finished or been deleted while away, and the playlist changed
+    LifecycleResumeEffect(playlistId) {
+        viewModel.load(playlistId)
         viewModel.checkPhoneStatus()
-        viewModel.reload()
         onPauseOrDispose {}
     }
-    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
-    var confirmDownload by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
-
     ObserveAsEvents(viewModel.downloadResults) { result ->
         Toast.makeText(context, playlistDownloadText(context, result), Toast.LENGTH_LONG).show()
     }
-
     ObserveAsEvents(viewModel.messages) { message ->
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_LONG).show()
     }
-
-    LaunchedEffect(playlistId) { viewModel.load(playlistId) }
-
-    val gridState = rememberLazyGridState()
-    LoadMoreEffect(gridState) { viewModel.loadMore() }
+    ObserveAsEvents(viewModel.play) { request ->
+        startTaPlayback(
+            context = context,
+            episodeId = request.episodeId,
+            startFromBeginning = false,
+            positionSeconds = request.positionSeconds,
+            playlistId = request.playlistId,
+            shuffle = request.shuffle,
+            videoId = request.videoId,
+        )
+    }
+    ObserveAsEvents(viewModel.moved) { id -> if (id == null) navigateBack() else onReplaced(id) }
+    ObserveAsEvents(viewModel.removed) { removed ->
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            val result =
+                snackbars.showSnackbar(
+                    message = context.getString(CoreR.string.ta_playlist_removed),
+                    actionLabel = context.getString(CoreR.string.undo),
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) viewModel.putBack(removed)
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
     // The playlist and its settings on the server, to swipe between
-    val scope = rememberCoroutineScope()
     val sides = rememberSidePagerState()
 
     ServerSideTheme(pagerState = sides) {
@@ -139,9 +174,29 @@ fun TaPlaylistScreen(
                             )
                         }
                     },
-                    actions = { TaOpenInWebButton(path = "/playlist/$playlistId") },
+                    actions = {
+                        TaOpenInWebButton(path = "/playlist/$playlistId")
+                        if (playlist != null) {
+                            val extra = playlistActions(state, viewModel) { dialog = it }
+                            IconButton(
+                                onClick = { videoMenu?.open(playlistMenu(state, playlist, extra)) }
+                            ) {
+                                Icon(
+                                    painter = painterResource(CoreR.drawable.ic_more_vertical),
+                                    contentDescription =
+                                        stringResource(CoreR.string.ta_playlist_menu),
+                                )
+                            }
+                        }
+                    },
                     windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
                     scrollBehavior = scrollBehavior,
+                )
+            },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbars,
+                    modifier = Modifier.padding(WindowInsets.navigationBars.asPaddingValues()),
                 )
             },
             contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
@@ -150,161 +205,16 @@ fun TaPlaylistScreen(
                 state = sides,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = TA_CARD_MIN_WIDTH),
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(MaterialTheme.spacings.medium),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
-                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                    ) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
-                            Column {
-                                error?.let {
-                                    Text(text = it, color = MaterialTheme.colorScheme.error)
-                                }
-                                playlist?.let { playlist ->
-                                    playlist.channelName?.let { channelName ->
-                                        Text(
-                                            text = channelName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier =
-                                                Modifier.clickable(
-                                                    enabled = playlist.channelId != null
-                                                ) {
-                                                    playlist.channelId?.let(onChannelClick)
-                                                },
-                                        )
-                                    }
-                                    Text(
-                                        text =
-                                            stringResource(
-                                                CoreR.string.ta_video_count,
-                                                playlist.entries.size,
-                                            ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (offline) {
-                                        Text(
-                                            text =
-                                                stringResource(CoreR.string.ta_playlist_saved_copy),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    // Every video of the playlist onto this phone, or how far
-                                    // that's come
-                                    val progress = downloadProgress
-                                    val buttonModifier =
-                                        Modifier.padding(top = MaterialTheme.spacings.small)
-                                    when {
-                                        progress != null ->
-                                            FilledTonalButton(
-                                                onClick = {},
-                                                enabled = false,
-                                                modifier = buttonModifier,
-                                            ) {
-                                                Text(
-                                                    stringResource(
-                                                        CoreR.string.ta_playlist_downloading,
-                                                        progress.done,
-                                                        progress.total,
-                                                    )
-                                                )
-                                            }
-                                        phoneStatus == TaPlaylistPhoneStatus.DOWNLOADED ->
-                                            TaPhoneStatusPill(
-                                                text =
-                                                    stringResource(
-                                                        CoreR.string.ta_playlist_on_phone
-                                                    ),
-                                                done = true,
-                                                modifier = buttonModifier,
-                                            )
-                                        phoneStatus == TaPlaylistPhoneStatus.DOWNLOADING ->
-                                            TaPhoneStatusPill(
-                                                text =
-                                                    stringResource(
-                                                        CoreR.string
-                                                            .ta_playlist_downloading_to_phone
-                                                    ),
-                                                done = false,
-                                                modifier = buttonModifier,
-                                            )
-                                        !offline ->
-                                            FilledTonalButton(
-                                                onClick = { confirmDownload = true },
-                                                modifier = buttonModifier,
-                                            ) {
-                                                Icon(
-                                                    painter =
-                                                        painterResource(CoreR.drawable.ic_download),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(Modifier.width(MaterialTheme.spacings.small))
-                                                Text(
-                                                    stringResource(
-                                                        CoreR.string.ta_playlist_download
-                                                    )
-                                                )
-                                            }
-                                    }
-                                    // TubeArchivist keeps false as the description of a
-                                    // playlist made by hand, and hands it out as the word
-                                    // "False" until it restarts
-                                    playlist.description
-                                        ?.takeIf { it.isNotBlank() && it != "False" }
-                                        ?.let { description ->
-                                            Text(
-                                                text = rememberLinkedText(description),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                maxLines =
-                                                    if (descriptionExpanded) Int.MAX_VALUE else 3,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier =
-                                                    Modifier.padding(
-                                                            top = MaterialTheme.spacings.small
-                                                        )
-                                                        .animateContentSize()
-                                                        .clickable {
-                                                            descriptionExpanded =
-                                                                !descriptionExpanded
-                                                        },
-                                            )
-                                        }
-                                }
-                            }
-                        }
-                        // TubeArchivist's own playlists: a swipe to the right takes a video out
-                        val canRemove = playlist?.isCustom == true && !offline
-                        items(videos.items, key = { it.youtubeId }) { video ->
-                            SwipeToRemove(
-                                label = stringResource(CoreR.string.ta_playlist_swipe_remove),
-                                onRemove = { viewModel.remove(video) },
-                                enabled = canRemove,
-                                modifier = Modifier.animateItem(),
-                            ) {
-                                TaVideoCard(
-                                    video = video,
-                                    onClick = { onVideoClick(video.youtubeId) },
-                                )
-                            }
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
-                            TaListFooter(
-                                state = videos,
-                                onRetry = { viewModel.loadMore() },
-                                emptyText = stringResource(CoreR.string.ta_no_videos),
-                            )
-                        }
-                    }
+                    PlaylistVideos(
+                        state = state,
+                        viewModel = viewModel,
+                        onVideoClick = onVideoClick,
+                        onChannelClick = onChannelClick,
+                        onDownload = { dialog = PlaylistDialog.DOWNLOAD },
+                    )
                 },
                 server = {
-                    val current = playlist
-                    if (current == null) {
+                    if (playlist == null) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             CircularProgressIndicator(Modifier.align(Alignment.Center))
                         }
@@ -315,7 +225,7 @@ fun TaPlaylistScreen(
                         ) {
                             item(key = "server") {
                                 TaPlaylistServerSide(
-                                    playlist = current,
+                                    playlist = playlist,
                                     onSubscribedChange = viewModel::setSubscribed,
                                     onReversedChange = viewModel::setReversed,
                                     onRefresh = viewModel::refresh,
@@ -328,30 +238,465 @@ fun TaPlaylistScreen(
         }
     }
 
-    if (confirmDownload) {
-        val count = playlist?.entries?.count { it.downloaded } ?: 0
-        AlertDialog(
-            onDismissRequest = { confirmDownload = false },
-            title = {
-                Text(pluralStringResource(CoreR.plurals.ta_confirm_playlist_download, count, count))
-            },
-            text = { Text(stringResource(CoreR.string.ta_confirm_playlist_download_text)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDownload = false
-                        viewModel.downloadAll()
-                    }
-                ) {
-                    Text(stringResource(CoreR.string.ta_playlist_download))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDownload = false }) {
-                    Text(stringResource(CoreR.string.cancel))
-                }
-            },
+    if (playlist != null) {
+        PlaylistDialogs(
+            dialog = dialog,
+            playlist = playlist,
+            viewModel = viewModel,
+            onDismiss = { dialog = null },
         )
+    }
+}
+
+/** What the playlist's page asks before it's done. */
+private enum class PlaylistDialog {
+    DOWNLOAD,
+    RENAME,
+    COPY,
+    DELETE,
+}
+
+/** The playlist as a menu: what a video's does, for all of its videos in the order listed. */
+private fun playlistMenu(
+    state: TaPlaylistState,
+    playlist: TaPlaylist,
+    extra: List<VideoMenuAction>,
+) =
+    VideoMenuRequest(
+        title = playlist.name,
+        subtitle = playlist.channelName,
+        thumbUrl = playlist.thumbUrl ?: state.videos.firstOrNull()?.thumbUrl,
+        entries = state.videos.map { it.toQueueEntry() },
+        extra = extra,
+        link =
+            if (playlist.isCustom) null else "https://www.youtube.com/playlist?list=${playlist.id}",
+    )
+
+/** What only a playlist's menu does. */
+@Composable
+private fun playlistActions(
+    state: TaPlaylistState,
+    viewModel: TaPlaylistViewModel,
+    onAsk: (PlaylistDialog) -> Unit,
+): List<VideoMenuAction> {
+    val copy = stringResource(CoreR.string.ta_playlist_copy)
+    val rename = stringResource(CoreR.string.ta_playlist_rename)
+    val watched = stringResource(CoreR.string.ta_playlist_remove_watched)
+    val delete = stringResource(CoreR.string.ta_playlist_delete)
+    return buildList {
+        if (state.offline || state.busy) return@buildList
+        add(VideoMenuAction(CoreR.drawable.ic_copy, copy) { onAsk(PlaylistDialog.COPY) })
+        if (!state.editable) return@buildList
+        // Home finds Watch Later by its name
+        if (state.playlist?.isWatchLater == false) {
+            add(VideoMenuAction(CoreR.drawable.ic_pencil, rename) { onAsk(PlaylistDialog.RENAME) })
+        }
+        add(VideoMenuAction(CoreR.drawable.ic_check_check, watched) { viewModel.removeWatched() })
+        add(VideoMenuAction(CoreR.drawable.ic_trash, delete) { onAsk(PlaylistDialog.DELETE) })
+    }
+}
+
+/** The playlist's own side: its buttons, then its videos. */
+@Composable
+private fun PlaylistVideos(
+    state: TaPlaylistState,
+    viewModel: TaPlaylistViewModel,
+    onVideoClick: (videoId: String) -> Unit,
+    onChannelClick: (channelId: String) -> Unit,
+    onDownload: () -> Unit,
+) {
+    val list = rememberLazyListState()
+    val reorder =
+        rememberLazyReorderState(list, state.videos.map { it.youtubeId }) { videoId, order ->
+            viewModel.move(videoId, order.getOrNull(order.indexOf(videoId) - 1))
+        }
+    val byId = state.videos.associateBy { it.youtubeId }
+    // In another order than the playlist's own there's no place to move a video to
+    val movable = state.editable && state.order == TaPlaylistOrder.PLAYLIST && state.videos.size > 1
+    val remove = stringResource(CoreR.string.ta_playlist_swipe_remove)
+    val toTop = stringResource(CoreR.string.ta_playlist_move_top)
+    val toBottom = stringResource(CoreR.string.ta_playlist_move_bottom)
+    LazyColumn(
+        state = list,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding =
+            PaddingValues(
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
+    ) {
+        item(key = "header") {
+            PlaylistHeader(
+                state = state,
+                viewModel = viewModel,
+                onChannelClick = onChannelClick,
+                onDownload = onDownload,
+                modifier = Modifier.padding(horizontal = MaterialTheme.spacings.medium),
+            )
+        }
+        items(reorder.order.mapNotNull(byId::get), key = { it.youtubeId }) { video ->
+            val id = video.youtubeId
+            ReorderableItem(reorder, id) {
+                SwipeToRemove(
+                    label = remove,
+                    onRemove = { viewModel.remove(video) },
+                    enabled = state.editable,
+                ) {
+                    val extra = buildList {
+                        if (movable) {
+                            add(
+                                VideoMenuAction(CoreR.drawable.ic_arrow_up_to_line, toTop) {
+                                    viewModel.moveToTop(id)
+                                }
+                            )
+                            add(
+                                VideoMenuAction(CoreR.drawable.ic_arrow_down_to_line, toBottom) {
+                                    viewModel.moveToBottom(id)
+                                }
+                            )
+                        }
+                        if (state.editable) {
+                            add(
+                                VideoMenuAction(CoreR.drawable.ic_trash, remove) {
+                                    viewModel.remove(video)
+                                }
+                            )
+                        }
+                    }
+                    VideoListRow(
+                        video = video,
+                        onClick = { onVideoClick(id) },
+                        handle = if (movable) Modifier.reorderHandle(reorder, id) else null,
+                        menu = VideoMenuRequest.of(video, extra),
+                    )
+                }
+            }
+        }
+        item(key = "footer") {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
+            ) {
+                when {
+                    state.loading || state.busy -> CircularProgressIndicator()
+                    state.error == null && state.videos.isEmpty() ->
+                        Text(
+                            text = stringResource(CoreR.string.ta_no_videos),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                }
+            }
+        }
+    }
+}
+
+/** Who the playlist is from, how long it is, and its buttons: play, shuffle, download and sort. */
+@Composable
+private fun PlaylistHeader(
+    state: TaPlaylistState,
+    viewModel: TaPlaylistViewModel,
+    onChannelClick: (channelId: String) -> Unit,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        modifier = modifier.padding(bottom = MaterialTheme.spacings.small),
+    ) {
+        state.error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
+        val playlist = state.playlist ?: return@Column
+        playlist.channelName?.let { channelName ->
+            Text(
+                text = channelName,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    Modifier.clickable(enabled = playlist.channelId != null) {
+                        playlist.channelId?.let(onChannelClick)
+                    },
+            )
+        }
+        val count = state.videos.size
+        val seconds = state.videos.sumOf { it.player?.duration ?: 0.0 }
+        Text(
+            text =
+                listOfNotNull(
+                        pluralStringResource(
+                            CoreR.plurals.ta_video_count,
+                            count,
+                            count.toString(),
+                        ),
+                        // Once every video's length is known
+                        formatDuration(seconds).takeIf { !state.loading && seconds > 0 },
+                        if (state.offline) stringResource(CoreR.string.ta_playlist_saved_copy)
+                        else null,
+                    )
+                    .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // TubeArchivist keeps false as the description of a playlist made by hand, and hands it
+        // out as the word "False" until it restarts
+        playlist.description
+            ?.takeIf { it.isNotBlank() && it != "False" }
+            ?.let { description ->
+                Text(
+                    text = rememberLinkedText(description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier.animateContentSize().clickable {
+                            descriptionExpanded = !descriptionExpanded
+                        },
+                )
+            }
+        if (count > 0) {
+            PlayButtons(
+                onPlay = { viewModel.playAll(shuffle = false) },
+                onShuffle = { viewModel.playAll(shuffle = true) },
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                PlaylistDownload(state.offline, viewModel, onDownload)
+                PlaylistSort(order = state.order, onOrder = viewModel::setOrder)
+            }
+        }
+    }
+}
+
+/** Every video of the playlist onto this phone, or how far that has come. */
+@Composable
+private fun PlaylistDownload(
+    offline: Boolean,
+    viewModel: TaPlaylistViewModel,
+    onDownload: () -> Unit,
+) {
+    val progress by viewModel.downloadProgress.collectAsStateWithLifecycle()
+    val status by viewModel.phoneStatus.collectAsStateWithLifecycle()
+    val adding = progress
+    when {
+        adding != null ->
+            TaPhoneStatusPill(
+                text =
+                    stringResource(CoreR.string.ta_playlist_downloading, adding.done, adding.total),
+                done = false,
+            )
+        status == TaPlaylistPhoneStatus.DOWNLOADED ->
+            TaPhoneStatusPill(
+                text = stringResource(CoreR.string.ta_playlist_on_phone),
+                done = true,
+            )
+        status == TaPlaylistPhoneStatus.DOWNLOADING ->
+            TaPhoneStatusPill(
+                text = stringResource(CoreR.string.ta_playlist_downloading_to_phone),
+                done = false,
+            )
+        !offline ->
+            FilledTonalButton(onClick = onDownload) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_download),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(MaterialTheme.spacings.small))
+                Text(stringResource(CoreR.string.ta_playlist_download))
+            }
+        // Keeps the sorting at the end of the row
+        else -> Spacer(Modifier)
+    }
+}
+
+/** The order the playlist is listed and played in, and the others to pick from. */
+@Composable
+private fun PlaylistSort(order: TaPlaylistOrder, onOrder: (TaPlaylistOrder) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TaSortChip(label = playlistOrderLabel(order), onClick = { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            TaPlaylistOrder.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(playlistOrderLabel(option)) },
+                    trailingIcon = {
+                        if (option == order) {
+                            Icon(
+                                painter = painterResource(CoreR.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onOrder(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun playlistOrderLabel(order: TaPlaylistOrder): String =
+    stringResource(
+        when (order) {
+            TaPlaylistOrder.PLAYLIST -> CoreR.string.ta_playlist_sort_own
+            TaPlaylistOrder.PLAYLIST_REVERSED -> CoreR.string.ta_playlist_sort_reversed
+            TaPlaylistOrder.NEWEST -> CoreR.string.ta_playlist_sort_newest
+            TaPlaylistOrder.OLDEST -> CoreR.string.ta_playlist_sort_oldest
+            TaPlaylistOrder.MOST_VIEWED -> CoreR.string.ta_playlist_sort_viewed
+            TaPlaylistOrder.LONGEST -> CoreR.string.ta_playlist_sort_longest
+            TaPlaylistOrder.SHORTEST -> CoreR.string.ta_playlist_sort_shortest
+            TaPlaylistOrder.TITLE -> CoreR.string.ta_playlist_sort_title
+        }
+    )
+
+@Composable
+private fun PlaylistDialogs(
+    dialog: PlaylistDialog?,
+    playlist: TaPlaylist,
+    viewModel: TaPlaylistViewModel,
+    onDismiss: () -> Unit,
+) {
+    when (dialog) {
+        PlaylistDialog.DOWNLOAD -> {
+            val count = playlist.entries.count { it.downloaded }
+            ConfirmDialog(
+                title =
+                    pluralStringResource(CoreR.plurals.ta_confirm_playlist_download, count, count),
+                text = stringResource(CoreR.string.ta_confirm_playlist_download_text),
+                confirm = stringResource(CoreR.string.ta_playlist_download),
+                onConfirm = viewModel::downloadAll,
+                onDismiss = onDismiss,
+            )
+        }
+        PlaylistDialog.DELETE ->
+            ConfirmDialog(
+                title = stringResource(CoreR.string.ta_playlist_delete),
+                text = stringResource(CoreR.string.ta_playlist_delete_text, playlist.name),
+                confirm = stringResource(CoreR.string.ta_playlist_delete),
+                onConfirm = viewModel::delete,
+                onDismiss = onDismiss,
+            )
+        PlaylistDialog.RENAME ->
+            TaNameDialog(
+                title = stringResource(CoreR.string.ta_playlist_rename),
+                confirm = stringResource(CoreR.string.ta_playlist_rename),
+                name = playlist.name,
+                note = stringResource(CoreR.string.ta_playlist_rename_note),
+                onConfirm = {
+                    onDismiss()
+                    viewModel.rename(it)
+                },
+                onDismiss = onDismiss,
+            )
+        PlaylistDialog.COPY ->
+            TaNameDialog(
+                title = stringResource(CoreR.string.ta_playlist_copy),
+                confirm = stringResource(CoreR.string.ta_create),
+                name = playlist.name,
+                onConfirm = {
+                    onDismiss()
+                    viewModel.copyTo(it)
+                },
+                onDismiss = onDismiss,
+            )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                }
+            ) {
+                Text(confirm)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(CoreR.string.cancel)) }
+        },
+    )
+}
+
+/** Asks for a playlist's name, starting from [name]. */
+@Composable
+fun TaNameDialog(
+    title: String,
+    confirm: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    name: String = "",
+    note: String? = null,
+) {
+    var text by rememberSaveable { mutableStateOf(name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(CoreR.string.ta_playlist_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                note?.let { Text(text = it, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(CoreR.string.cancel)) }
+        },
+    )
+}
+
+/** Play all and shuffle side by side, as a playlist and the play queue have them. */
+@Composable
+fun PlayButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Button(onClick = onPlay, modifier = Modifier.weight(1f)) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_play),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(MaterialTheme.spacings.small))
+            Text(text = stringResource(CoreR.string.ta_playlist_play_all), maxLines = 1)
+        }
+        FilledTonalButton(onClick = onShuffle, modifier = Modifier.weight(1f)) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_shuffle),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(MaterialTheme.spacings.small))
+            Text(text = stringResource(CoreR.string.ta_playlist_shuffle), maxLines = 1)
+        }
     }
 }
 

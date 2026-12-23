@@ -3,7 +3,6 @@ package dev.jdtech.jellyfin.presentation.tube
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,6 +113,7 @@ fun TaHomeScreen(
     /** Opens every video gone from YouTube, from the stats' Video types. */
     onRemovedVideosClick: () -> Unit,
     onHistoryClick: () -> Unit = {},
+    onPlayQueueClick: () -> Unit = {},
     /**
      * The server's stats and Home, in that order, when the main pager needs to turn them. The stats
      * are to the left, out of the way of a swipe to Channels.
@@ -137,6 +137,7 @@ fun TaHomeScreen(
             positionSeconds = request.positionSeconds,
             playlistId = request.playlistId,
             videoId = request.videoId,
+            shuffle = request.shuffle,
         )
     }
     ObserveAsEvents(viewModel.messages) { message ->
@@ -148,6 +149,7 @@ fun TaHomeScreen(
     val offerWatchLater by viewModel.offerWatchLater.collectAsStateWithLifecycle()
     val latest by viewModel.latest.collectAsStateWithLifecycle()
     val unwatchedOnly by viewModel.unwatchedOnly.collectAsStateWithLifecycle()
+    val playQueue by viewModel.playQueue.collectAsStateWithLifecycle()
     // Latest videos under the days they were downloaded
     val latestDays = remember(latest.items) { taLatestDays(latest.items) }
     // For how long ago each was downloaded
@@ -295,6 +297,17 @@ fun TaHomeScreen(
                                     modifier =
                                         Modifier.padding(bottom = MaterialTheme.spacings.small),
                                 )
+                            }
+                            if (!playQueue.isEmpty) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "play_queue") {
+                                    PlayQueueCard(
+                                        queue = playQueue,
+                                        onClick = onPlayQueueClick,
+                                        modifier =
+                                            Modifier.animateItem()
+                                                .padding(bottom = MaterialTheme.spacings.small),
+                                    )
+                                }
                             }
                             if (continueRest.isNotEmpty()) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
@@ -675,10 +688,11 @@ private fun TaVideoRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val menu = VideoMenuRequest.of(video)
     Row(
         verticalAlignment = Alignment.Top,
         modifier =
-            modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
+            modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).videoClickable(menu, onClick),
     ) {
         TaVideoThumbnail(video = video, modifier = Modifier.width(TA_ROW_THUMBNAIL_WIDTH))
         Spacer(Modifier.width(MaterialTheme.spacings.medium))
@@ -706,6 +720,7 @@ private fun TaVideoRow(
                 )
             }
         }
+        VideoMenuButton(menu)
     }
 }
 

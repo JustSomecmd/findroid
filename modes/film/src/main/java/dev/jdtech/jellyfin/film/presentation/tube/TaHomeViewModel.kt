@@ -10,15 +10,17 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorSessionVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
-import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSession
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
@@ -52,10 +54,16 @@ constructor(
     private val appPreferences: AppPreferences,
     private val playlistSessions: TaPlaylistSessions,
     private val playlistCache: TaPlaylistCache,
+    private val taPlaylists: TaPlaylistRepository,
+    private val taEpisodes: TaEpisodeFinder,
     private val progressSync: CoordinatorProgressSync,
     private val lists: CoordinatorLists,
     private val coordinatorApi: CoordinatorApi,
+    playQueueStore: PlayQueueStore,
 ) : ViewModel() {
+    /** What waits to be played, for a way to its page while there's something in it. */
+    val playQueue = playQueueStore.queue
+
     /** Whether Home offers the watch history, which the coordinator keeps. */
     val historyShown = coordinatorApi.isConfigured
 
@@ -121,7 +129,9 @@ constructor(
         viewModelScope.launch {
             MediaChanges.playlists.collectLatest { playlistId ->
                 val found = _watchLater.value as? TaWatchLater.Found
+                // Another may be Watch Later, just made from a video's menu, or it was deleted
                 if (found?.playlistId == playlistId) countWatchLater()
+                else if (found == null) loadWatchLater()
             }
         }
         viewModelScope.launch {
@@ -134,13 +144,13 @@ constructor(
         }
     }
 
-    /** Loads the page the first time, and refreshes it when coming back after a while. */
     /**
      * Where Home's list is scrolled to. Kept here rather than on the page, so coming back from a
      * video's page finds it where it was left, even when the page was taken down meanwhile.
      */
     val gridState = LazyGridState()
 
+    /** Loads the page the first time, and refreshes it when coming back after a while. */
     fun onShown() {
         // Anything that couldn't be sent before
         viewModelScope.launch { taOfflineStore.sync() }
@@ -285,19 +295,13 @@ constructor(
     }
 
     private suspend fun lookUpWatchLater(): TaWatchLater =
-        taApi.findCustomPlaylist(TA_WATCH_LATER)?.let { TaWatchLater.Found(it) }
-            ?: TaWatchLater.Missing
+        taPlaylists.watchLater()?.let { TaWatchLater.Found(it) } ?: TaWatchLater.Missing
 
     /**
      * Watch Later from the playlists saved on the phone, for when TubeArchivist can't be reached.
      */
     private suspend fun savedWatchLater(): TaWatchLater.Found? =
-        playlistCache
-            .loadPlaylists()
-            .firstOrNull {
-                it.type != "regular" && it.name.trim().equals(TA_WATCH_LATER, ignoreCase = true)
-            }
-            ?.let { TaWatchLater.Found(it) }
+        taPlaylists.savedWatchLater()?.let { TaWatchLater.Found(it) }
 
     /**
      * Opens Watch Later. When it isn't known yet it's looked up first, and when there's no such
@@ -347,12 +351,7 @@ constructor(
         _watchLaterBusy.value = true
         viewModelScope.launch {
             try {
-                // One may have been made somewhere else since the button was tapped
-                val playlist =
-                    taApi.findCustomPlaylist(TA_WATCH_LATER)
-                        ?: taApi.createCustomPlaylist(TA_WATCH_LATER).also {
-                            lists.watchLaterMade()
-                        }
+                val playlist = taPlaylists.watchLaterOrNew()
                 _watchLater.value = TaWatchLater.Found(playlist)
                 _openPlaylist.send(playlist.id)
             } catch (e: CancellationException) {
@@ -403,15 +402,20 @@ constructor(
                 // played order, with anything Jellyfin doesn't know about after
                 val coordinatorOrder = progressSync.continueOrder()
                 val videos: List<TaVideo>
-                val recent: List<String>
+                // When each video was last played, where that's known
+                val playedAt: Map<String, Long>
                 if (coordinatorOrder != null) {
-                    recent = coordinatorOrder.map { (id, _) -> id }
+                    playedAt = buildMap {
+                        coordinatorOrder.forEach { video ->
+                            video.playedAt?.let { put(video.videoId, it) }
+                        }
+                    }
                     // The coordinator gives TubeArchivist's video where it could ask for it; only
                     // the others are asked here
                     videos = coroutineScope {
                         coordinatorOrder
                             .take(MAX_CONTINUE_LOOKUPS)
-                            .map { (id, given) ->
+                            .map { (id, _, given) ->
                                 async {
                                     if (given != null) given.takeIf { it.player?.watched != true }
                                     else continueVideo(id)
@@ -430,23 +434,23 @@ constructor(
                             page++
                         }
                     }
-                    recent =
+                    playedAt =
                         try {
-                            taJellyfinLookup.recentlyPlayedVideoIds()
+                            taJellyfinLookup.recentlyPlayed()
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             Timber.w(e, "Could not get the play order from Jellyfin")
-                            emptyList()
+                            emptyMap()
                         }
                 }
-                fun rank(videoId: String): Int =
-                    recent.indexOf(videoId).let { if (it < 0) Int.MAX_VALUE else it }
 
                 // Playlists watched on the computer count too
                 playlistSessions.sync()
-                // A playlist takes the place of its video, ranked by the last video played in it.
-                // The coordinator says where each is in one request (v0.18); TubeArchivist is
+                // A playlist takes the place of its video, by when it was last watched. Its video
+                // says so only while that's part way through: one that was finished, or that's
+                // next and wasn't started, isn't among those last played. The coordinator says
+                // where each is in one request (v0.18); TubeArchivist is
                 // asked only for those it leaves
                 val given = coordinatorSessions()
                 val playlists =
@@ -455,7 +459,8 @@ constructor(
                         val item =
                             if (worked != null) givenPlaylist(session, worked)
                             else resolvePlaylist(session)
-                        item?.let { it to rank(session.videoId) }
+                        val watchedAt = maxOf(session.updatedAt, playedAt[session.videoId] ?: 0L)
+                        item?.let { it to watchedAt }
                     }
                 val inPlaylists = playlists.flatMap { (item, _) ->
                     listOf(item.video.youtubeId, item.lastVideoId)
@@ -464,10 +469,10 @@ constructor(
                     videos
                         .reversed()
                         .filter { it.youtubeId !in inPlaylists }
-                        .map { TaContinueItem.Video(it) to rank(it.youtubeId) }
+                        .map { TaContinueItem.Video(it) to (playedAt[it.youtubeId] ?: 0L) }
 
                 _continueWatching.value =
-                    (playlists + single).sortedBy { (_, rank) -> rank }.map { (item, _) -> item }
+                    (playlists + single).sortedByDescending { (_, at) -> at }.map { it.first }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -608,14 +613,7 @@ constructor(
     private fun play(video: TaVideo, playlistId: String?, fromSaved: Boolean) {
         viewModelScope.launch {
             try {
-                val episodeId =
-                    withContext(Dispatchers.IO) { taOfflineStore.savedItemId(video.youtubeId) }
-                        ?: taJellyfinLookup.findEpisodeId(
-                            videoId = video.youtubeId,
-                            title = video.title,
-                            channelId = video.channel?.id,
-                            channelName = video.channel?.name,
-                        )
+                val episodeId = taEpisodes.find(video)
                 if (episodeId == null) {
                     _messages.send(TaMessages.NOT_IN_JELLYFIN)
                     return@launch
@@ -704,6 +702,8 @@ data class TaPlayRequest(
     val playlistId: String?,
     /** The TubeArchivist video, so Settings' sound-only streaming can play it as audio. */
     val videoId: String? = null,
+    /** The rest of the playlist plays in a random order. */
+    val shuffle: Boolean = false,
 )
 
 // The most pages of videos in progress read from TubeArchivist for Continue watching

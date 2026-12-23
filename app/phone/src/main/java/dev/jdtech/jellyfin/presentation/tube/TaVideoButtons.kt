@@ -50,8 +50,8 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 /**
  * The video's buttons (L of the video page mockups): a wide play button saying how much is left,
  * with watched and like as squares beside it, lit in the accent colour while on; under them, adding
- * to a playlist and downloading (or deleting what's on the phone) as two wide labelled buttons.
- * While it downloads, its card shows under them, as on the other pages.
+ * to the play queue or a playlist and downloading (or deleting what's on the phone) as two wide
+ * labelled buttons. While it downloads, its card shows under them, as on the other pages.
  */
 @Composable
 fun TaVideoButtons(
@@ -60,7 +60,7 @@ fun TaVideoButtons(
     onPlay: () -> Unit,
     onToggleWatched: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onPlaylistClick: (() -> Unit)?,
+    onAddTo: () -> Unit,
     onDownload: (storageIndex: Int) -> Unit,
     onDownloadCancel: () -> Unit,
     onDownloadDelete: () -> Unit,
@@ -129,14 +129,12 @@ fun TaVideoButtons(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
-            if (onPlaylistClick != null) {
-                TaVideoWide(
-                    icon = CoreR.drawable.ic_list_plus,
-                    label = stringResource(CoreR.string.ta_add_to_list),
-                    onClick = onPlaylistClick,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            TaVideoWide(
+                icon = CoreR.drawable.ic_list_plus,
+                label = stringResource(CoreR.string.ta_add_to_list),
+                onClick = onAddTo,
+                modifier = Modifier.weight(1f),
+            )
             when {
                 downloaderState.isDownloading ->
                     TaVideoWide(

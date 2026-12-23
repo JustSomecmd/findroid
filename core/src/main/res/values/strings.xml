@@ -191,7 +191,7 @@
     <string name="ta_watched">Watched</string>
     <string name="ta_like">Like</string>
     <string name="ta_liked">Liked</string>
-    <string name="ta_add_to_list">Add to list</string>
+    <string name="ta_add_to_list">Add to…</string>
     <string name="ta_download_video">Download</string>
     <string name="ta_delete_download">Delete</string>
     <string name="ta_downloading_video">Downloading</string>
@@ -957,4 +957,55 @@
     <string name="ta_channel_short_shorts">Shorts to check</string>
     <string name="ta_channel_short_streams">Streams to check</string>
     <string name="played_download_deleted">Download deleted</string>
+
+    <!-- The play queue and playlists -->
+    <string name="play_queue">Play queue</string>
+    <string name="play_queue_empty">Nothing in the play queue. Tap ⋮ on a video, or hold it, to add it here.</string>
+    <string name="play_queue_summary">Plays after the current video, before the rest of its playlist or show. Only on this phone.</string>
+    <string name="play_queue_clear">Clear the play queue</string>
+    <string name="play_queue_cleared">Play queue cleared</string>
+    <string name="play_queue_remove">Remove from the queue</string>
+    <string name="play_queue_removed">Removed from the play queue</string>
+    <string name="play_queue_save">Save as a playlist</string>
+    <string name="play_queue_next">Play next</string>
+    <string name="play_queue_add">Add to play queue</string>
+    <string name="play_queue_added_next">Plays next</string>
+    <string name="play_queue_added">Added to the play queue</string>
+    <string name="play_queue_nothing_playable">Jellyfin has none of these videos yet</string>
+    <string name="undo">Undo</string>
+    <string name="video_menu">More about this video</string>
+    <string name="video_menu_share">Share</string>
+    <string name="ta_save_watch_later">Save to Watch Later</string>
+    <string name="ta_saved_watch_later">Saved to Watch Later</string>
+    <string name="ta_saved_playlist">Saved to %1$s</string>
+    <string name="ta_playlist_menu">Playlist options</string>
+    <string name="ta_playlist_play_all">Play all</string>
+    <string name="ta_playlist_shuffle">Shuffle</string>
+    <string name="ta_playlist_reorder">Drag to move</string>
+    <string name="ta_playlist_move_top">Move to top</string>
+    <string name="ta_playlist_move_bottom">Move to bottom</string>
+    <string name="ta_playlist_removed">Removed from the playlist</string>
+    <string name="ta_playlist_rename">Rename</string>
+    <string name="ta_playlist_rename_note">TubeArchivist can\'t rename a playlist, so the videos go into a new one with this name and the old one is deleted once they\'re all in it.</string>
+    <string name="ta_playlist_renamed">Playlist renamed</string>
+    <string name="ta_playlist_delete">Delete playlist</string>
+    <string name="ta_playlist_delete_text">%1$s is deleted from TubeArchivist. Its videos stay.</string>
+    <string name="ta_playlist_deleted">Playlist deleted</string>
+    <string name="ta_playlist_remove_watched">Remove watched videos</string>
+    <string name="ta_playlist_no_watched">None of its videos are watched</string>
+    <string name="ta_playlist_copy">Copy to a new playlist</string>
+    <string name="ta_playlist_copied">Playlist copied</string>
+    <string name="ta_playlist_add_all">Save all to playlist</string>
+    <string name="ta_playlist_sort_own">Playlist order</string>
+    <string name="ta_playlist_sort_reversed">Playlist order, reversed</string>
+    <string name="ta_playlist_sort_newest">Newest first</string>
+    <string name="ta_playlist_sort_oldest">Oldest first</string>
+    <string name="ta_playlist_sort_viewed">Most viewed</string>
+    <string name="ta_playlist_sort_longest">Longest first</string>
+    <string name="ta_playlist_sort_shortest">Shortest first</string>
+    <string name="ta_playlist_sort_title">Title</string>
+    <plurals name="ta_playlist_watched_removed">
+        <item quantity="one">%1$d watched video removed</item>
+        <item quantity="other">%1$d watched videos removed</item>
+    </plurals>
 </resources>

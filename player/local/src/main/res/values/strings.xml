@@ -85,7 +85,8 @@
     <string name="player_picture_in_picture">Picture-in-picture</string>
     <string name="player_open_playlist">Open playlist</string>
     <string name="player_loop_playlist">Loop playlist</string>
-    <string name="player_playlist">Playlist</string>
+    <string name="player_shuffle_playlist">Shuffle playlist</string>
+    <string name="player_playlist">Up next</string>
     <string name="player_playlist_position">%1$d of %2$d</string>
     <string name="player_playlist_video_missing">Jellyfin doesn\'t have this video yet</string>
     <string name="player_tunneling">Tunneled playback</string>

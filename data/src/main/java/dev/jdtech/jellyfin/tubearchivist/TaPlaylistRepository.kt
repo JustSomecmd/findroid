@@ -1,0 +1,291 @@
+package dev.jdtech.jellyfin.tubearchivist
+
+import android.content.Context
+import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
+import dev.jdtech.jellyfin.repository.MediaChanges
+import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import timber.log.Timber
+
+/** A playlist with its videos in the playlist's own order, as far as they're known. */
+data class TaPlaylistContent(
+    val playlist: TaPlaylist,
+    val videos: List<TaVideo>,
+    /** From the copy on the phone, as TubeArchivist couldn't be reached or the app is offline. */
+    val saved: Boolean = false,
+    /** Whether TubeArchivist has answered for every video, or won't for the rest. */
+    val complete: Boolean = false,
+)
+
+/** A playlist to play: its videos by ID and title, in the order it's listed in on this phone. */
+data class TaPlayablePlaylist(val playlist: TaPlaylist, val entries: List<TaPlaylistEntry>)
+
+/**
+ * TubeArchivist's playlists, for every part of the app that shows, plays or changes one. Reading
+ * falls back on the copy the phone keeps; changing one needs TubeArchivist, and is told to the
+ * pages that show it ([MediaChanges.playlists]).
+ */
+class TaPlaylistRepository(
+    context: Context,
+    private val taApi: TaApi,
+    private val cache: TaPlaylistCache,
+    private val offlineStore: TaOfflineStore,
+    private val sessions: TaPlaylistSessions,
+    private val lists: CoordinatorLists,
+    private val appPreferences: AppPreferences,
+) {
+    private val orders = context.getSharedPreferences(ORDERS, Context.MODE_PRIVATE)
+
+    // One change at a time: moving a video takes several requests, which another change in between
+    // would send to the wrong place
+    private val changing = Mutex()
+
+    private val offline: Boolean
+        get() = appPreferences.getValue(appPreferences.offlineMode)
+
+    // Reading
+
+    /** The playlist itself, or the copy kept of it. Throws when there's neither. */
+    suspend fun playlist(playlistId: String): TaPlaylist =
+        try {
+            taApi.getPlaylist(playlistId).also { cache.updatePlaylist(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cache.loadPlaylist(playlistId)?.playlist ?: throw e
+        }
+
+    /**
+     * The playlist and its videos: first with what the phone knows of each, then filled in as
+     * TubeArchivist sends them. Throws when TubeArchivist can't be reached and the playlist was
+     * never seen before.
+     */
+    fun content(playlistId: String): Flow<TaPlaylistContent> = flow {
+        val kept = cache.loadPlaylist(playlistId)
+        if (offline && kept != null) {
+            emit(kept.content())
+            return@flow
+        }
+        val playlist =
+            try {
+                taApi.getPlaylist(playlistId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emit(kept?.content() ?: throw e)
+                return@flow
+            }
+        val known = kept?.videos.orEmpty().associateByTo(LinkedHashMap()) { it.youtubeId }
+        // What TubeArchivist lists, for a playlist that doesn't say which are downloaded
+        val listed = mutableListOf<TaVideo>()
+        emit(TaPlaylistContent(playlist, playlist.ordered(known)))
+        try {
+            val first = taApi.getVideos(page = 1, playlist = playlistId)
+            val pages = first.paginate?.lastPage ?: 1
+            listed += first.data
+            (2..pages).chunked(PAGES_AT_ONCE).forEach { numbers ->
+                listed.associateByTo(known) { it.youtubeId }
+                emit(TaPlaylistContent(playlist, playlist.ordered(known)))
+                listed += coroutineScope {
+                    numbers
+                        .map { async { taApi.getVideos(page = it, playlist = playlistId) } }
+                        .awaitAll()
+                        .flatMap { it.data }
+                }
+            }
+            listed.associateByTo(known) { it.youtubeId }
+            cache.savePlaylist(playlist, playlist.ordered(known).ifEmpty { listed })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not load every video of playlist $playlistId")
+            cache.updatePlaylist(playlist)
+        }
+        val videos = playlist.ordered(known).ifEmpty { listed }
+        emit(TaPlaylistContent(playlist, videos, complete = true))
+    }
+        .flowOn(Dispatchers.IO)
+
+    /** The playlist to play, in the order picked for it. Throws as [playlist] does. */
+    suspend fun playable(playlistId: String): TaPlayablePlaylist {
+        val order = order(playlistId)
+        if (order == TaPlaylistOrder.PLAYLIST) {
+            val playlist = playlist(playlistId)
+            return TaPlayablePlaylist(playlist, playlist.entries.filter { it.downloaded })
+        }
+        val content = content(playlistId).last()
+        return TaPlayablePlaylist(
+            content.playlist,
+            order.apply(content.videos).map { TaPlaylistEntry(it.youtubeId, it.title, true) },
+        )
+    }
+
+    private fun TaCachedPlaylist.content() =
+        TaPlaylistContent(
+            playlist = playlist,
+            videos = orderedVideos { offlineStore.savedVideo(it) },
+            saved = true,
+            complete = true,
+        )
+
+    /** The playlist's downloaded videos in its order, those not in [known] with only a title. */
+    private fun TaPlaylist.ordered(known: Map<String, TaVideo>): List<TaVideo> =
+        TaCachedPlaylist(copy(entries = entries.filter { it.downloaded })).orderedVideos {
+            known[it]
+        }
+
+    /** The order the playlist is listed and played in on this phone. */
+    fun order(playlistId: String): TaPlaylistOrder =
+        TaPlaylistOrder.fromName(orders.getString(playlistId, null))
+
+    fun setOrder(playlistId: String, order: TaPlaylistOrder) {
+        val edit = orders.edit()
+        if (order == TaPlaylistOrder.PLAYLIST) edit.remove(playlistId)
+        else edit.putString(playlistId, order.name)
+        edit.apply()
+    }
+
+    /** TubeArchivist's own playlists, which videos can be put in, Watch Later first. */
+    suspend fun own(): List<TaPlaylist> {
+        val playlists = mutableListOf<TaPlaylist>()
+        var page = 1
+        do {
+            val result = taApi.getPlaylists(page = page, type = "custom")
+            playlists += result.data
+            page++
+        } while (result.hasMore && result.data.isNotEmpty())
+        return playlists.sortedByDescending { it.isWatchLater }
+    }
+
+    // Watch Later
+
+    /** Watch Later from TubeArchivist, or null when there's no such playlist. */
+    suspend fun watchLater(): TaPlaylist? = taApi.findCustomPlaylist(TA_WATCH_LATER)
+
+    /** Watch Later from the list the phone keeps, for when TubeArchivist can't be reached. */
+    suspend fun savedWatchLater(): TaPlaylist? =
+        cache.loadPlaylists().firstOrNull {
+            it.type != "regular" && it.name.trim().equals(TA_WATCH_LATER, ignoreCase = true)
+        }
+
+    /** Watch Later, made when there's none yet: one may have been made since it was looked for. */
+    suspend fun watchLaterOrNew(): TaPlaylist =
+        watchLater()
+            ?: taApi.createCustomPlaylist(TA_WATCH_LATER).also { made ->
+                lists.watchLaterMade()
+                MediaChanges.playlistChanged(made.id)
+            }
+
+    /** Puts videos in Watch Later. */
+    suspend fun saveForLater(videoIds: List<String>): TaPlaylist? {
+        val id = lists.watchLater()?.playlistId ?: watchLaterOrNew().id
+        return add(id, videoIds)
+    }
+
+    // Changing
+
+    /** Makes a playlist of TubeArchivist's own with [videoIds] in it. */
+    suspend fun create(name: String, videoIds: List<String> = emptyList()): TaPlaylist =
+        changing.withLock {
+            taApi.createCustomPlaylistWith(name, videoIds).also {
+                MediaChanges.playlistChanged(it.id)
+            }
+        }
+
+    /** Adds videos at the end of one of TubeArchivist's own playlists. */
+    suspend fun add(playlistId: String, videoIds: List<String>): TaPlaylist? =
+        change(playlistId) {
+            videoIds.fold(null as TaPlaylist?) { _, id ->
+                taApi.addToCustomPlaylist(playlistId, id)
+            }
+        }
+
+    /** Takes videos out of one of TubeArchivist's own playlists. */
+    suspend fun remove(playlistId: String, videoIds: List<String>): TaPlaylist? =
+        change(playlistId) {
+            videoIds.fold(null as TaPlaylist?) { _, id ->
+                taApi.removeFromCustomPlaylist(playlistId, id)
+            }
+        }
+
+    /** Moves a video to right after [after] in a playlist, or to the top for null. */
+    suspend fun move(playlistId: String, videoId: String, after: String?): TaPlaylist? =
+        change(playlistId) { taApi.moveInCustomPlaylist(playlistId, videoId, after) }
+
+    /** Puts a video that was taken out back in, right after [after]. */
+    suspend fun putBack(playlistId: String, videoId: String, after: String?): TaPlaylist? =
+        change(playlistId) {
+            taApi.addToCustomPlaylist(playlistId, videoId)
+            taApi.moveInCustomPlaylist(playlistId, videoId, after)
+        }
+
+    /**
+     * Gives one of TubeArchivist's own playlists another name. It has another ID afterwards, which
+     * its order and where it was left are moved to.
+     */
+    suspend fun rename(playlistId: String, name: String): TaPlaylist = changing.withLock {
+        val renamed = taApi.renameCustomPlaylist(playlistId, name)
+        sessions.get(playlistId)?.let { session ->
+            sessions.update(renamed.id, renamed.name, session.videoId)
+        }
+        setOrder(renamed.id, order(playlistId))
+        forget(playlistId)
+        MediaChanges.playlistChanged(renamed.id)
+        renamed
+    }
+
+    /** Deletes a playlist from TubeArchivist. Its videos stay. */
+    suspend fun delete(playlistId: String) {
+        changing.withLock {
+            taApi.deletePlaylist(playlistId)
+            forget(playlistId)
+        }
+    }
+
+    private suspend fun forget(playlistId: String) {
+        sessions.remove(playlistId)
+        setOrder(playlistId, TaPlaylistOrder.PLAYLIST)
+        cache.deletePlaylist(playlistId)
+        MediaChanges.playlistChanged(playlistId)
+    }
+
+    private suspend fun change(playlistId: String, action: suspend () -> TaPlaylist?): TaPlaylist? =
+        changing.withLock {
+            try {
+                action()?.also { cache.updatePlaylist(it) }
+            } finally {
+                // Also when only some of it went through
+                MediaChanges.playlistChanged(playlistId)
+            }
+        }
+
+    private companion object {
+        const val ORDERS = "tubearchivist_playlist_orders"
+        const val PAGES_AT_ONCE = 4
+    }
+}
+
+/** Whether this is the playlist Home's Watch Later button opens. */
+val TaPlaylist.isWatchLater: Boolean
+    get() = isCustom && name.trim().equals(TA_WATCH_LATER, ignoreCase = true)
+
+/** A TubeArchivist video to wait in the play queue. */
+fun TaVideo.toQueueEntry() =
+    PlayQueueEntry(
+        videoId = youtubeId,
+        title = title,
+        subtitle = channel?.name,
+        thumbUrl = thumbUrl,
+        duration = player?.duration?.takeIf { it > 0 },
+    )

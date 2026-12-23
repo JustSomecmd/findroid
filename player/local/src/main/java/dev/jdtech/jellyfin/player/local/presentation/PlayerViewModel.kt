@@ -46,10 +46,13 @@ import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownload
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
+import dev.jdtech.jellyfin.player.local.domain.QueuedItem
 import dev.jdtech.jellyfin.player.local.domain.SYNC_WATCH_MS
-import dev.jdtech.jellyfin.player.local.domain.TaQueueEntry
 import dev.jdtech.jellyfin.player.local.domain.TrickplaySheets
 import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
+import dev.jdtech.jellyfin.playqueue.PlayQueue
+import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
+import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.progress.PlayedRule
 import dev.jdtech.jellyfin.repository.JellyfinRepository
@@ -62,11 +65,9 @@ import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
-import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
-import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
-import dev.jdtech.jellyfin.tubearchivist.loadPlaylist
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -106,7 +107,8 @@ constructor(
     private val taJellyfinLookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
     private val taPlaylistSessions: TaPlaylistSessions,
-    private val taPlaylistCache: TaPlaylistCache,
+    private val taPlaylists: TaPlaylistRepository,
+    private val playQueue: PlayQueueStore,
     private val jrwiApi: JrwiApi,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
@@ -172,10 +174,14 @@ constructor(
         val taPlaylistName: String? = null,
         /** Whether the playlist starts over after its last video. */
         val loopPlaylist: Boolean = false,
-        /** The playlist's videos in order, for the playlist in the player. */
+        /** Whether the playlist plays in a random order. */
+        val shufflePlaylist: Boolean = false,
+        /** The playlist's videos in the order they play in, for the playlist in the player. */
         val taPlaylistVideos: List<TaVideo> = emptyList(),
-        /** Which of them is playing. */
+        /** Which of them is playing, or null while a video of the play queue does. */
         val taVideoId: String? = null,
+        /** What waits in the play queue, before the rest of the playlist. */
+        val queue: List<PlayQueueEntry> = emptyList(),
         /** Whether it's a JRWI episode, archived or on YouTube, for the player's JRWI look. */
         val isJrwi: Boolean = false,
         /**
@@ -283,11 +289,38 @@ constructor(
     private var uploadMarkedFor: Long? = null
     private var upNextCancelledFor: String? = null
 
-    // The downloaded video whose download goes once it has played, as asked on the Up next card
-
     // Whether the playlist starts over after its last video, as on YouTube. Only for this time
     // the player is open
     private var loopPlaylist = false
+
+    /**
+     * What plays after the current video once nothing waits in the play queue: the next of the
+     * playlist or season it's from ([playlistManager]), or of its JRWI show. Kept as it is while a
+     * queued video plays, as that comes in between.
+     */
+    private var sourceNext: PlayerItem? = null
+
+    /** The media ID of the JRWI episode whose show has decided [sourceNext]. */
+    private var jrwiNextFor: String? = null
+
+    /** The media ID of the video that last started. */
+    private var startedMediaId: String? = null
+
+    /** The first video of the play queue that Jellyfin has, which plays before [sourceNext]. */
+    private var queuedNext: QueuedItem? = null
+    private var queuedJob: Job? = null
+
+    /**
+     * The media ID of the video a queued one was played after, while a queued one plays: what comes
+     * after that video comes after the queue.
+     */
+    private var queuedAfter: String? = null
+
+    /** What the queued video playing is, a Jellyfin `BaseItemKind` name. */
+    private var queuedKind: String? = null
+
+    /** Where videos the player goes on to start, in milliseconds, by their media ID. */
+    private val startAt = mutableMapOf<String, Long>()
 
     // The TubeArchivist playlist being played through, if the video was started from one
     // Also told to the menu, which offers to open the playlist
@@ -397,12 +430,6 @@ constructor(
     }
 
     /**
-     * The JRWI show's next episode, queued after the episode playing as the media ID it's paired
-     * with; null at the show's end, or before an episode without a video.
-     */
-    private var jrwiNext: Pair<String, PlayerItem?>? = null
-
-    /**
      * The JRWI show's next episode when it goes on in its audio, by the media ID of the episode
      * playing: the app's audio player takes over once this one ends, as its audio is downloaded and
      * its video isn't, or the settings pick audio.
@@ -452,9 +479,6 @@ constructor(
     }
 
     private var jrwiNextJob: Job? = null
-
-    /** Where the show's next episode starts, the archive's place, by its media ID. */
-    private var jrwiStartAt: Pair<String, Long>? = null
 
     private var jrwiAudioMediaId: String? = null
     private var jrwiLastReport = 0L
@@ -554,6 +578,8 @@ constructor(
                     it.addAnalyticsListener(decoderNames)
                     syncGuard.attach(it)
                 }
+        // Once there's a player to put them in
+        viewModelScope.launch { playQueue.queue.collect { prepareQueued(it) } }
     }
 
     fun initializePlayer(
@@ -563,12 +589,19 @@ constructor(
         startPositionMs: Long? = null,
         taPlaylistId: String? = null,
         jrwiAudioPostId: Long? = null,
+        shufflePlaylist: Boolean = false,
     ) {
         player.addListener(this)
         _uiState.update { it.copy(autoplay = autoplay) }
         startKind = itemKind.ifBlank { "Episode" }
         jrwiItem = null
         jrwiAudioMediaId = null
+        sourceNext = null
+        jrwiNextFor = null
+        queuedAfter = null
+        startAt.clear()
+        // The play queue's first video goes on waiting behind the new one
+        setQueuedNext(queuedNext)
         // The audio of a JRWI episode, from the archiver rather than Jellyfin
         if (jrwiAudioPostId != null) {
             // Nothing of a TubeArchivist video that played before it in this player
@@ -589,35 +622,7 @@ constructor(
 
         viewModelScope.launch {
             // Started from a TubeArchivist playlist: its other videos play before and after
-            this@PlayerViewModel.taPlaylistId = null
-            playlistManager.setTubeArchivistQueue(null)
-            if (taPlaylistId != null) {
-                try {
-                    // The copy saved on the phone when TubeArchivist can't be reached
-                    val playlist =
-                        try {
-                            taApi.getPlaylist(taPlaylistId).also {
-                                taPlaylistCache.updatePlaylist(it)
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            taPlaylistCache.loadPlaylist(taPlaylistId)?.playlist ?: throw e
-                        }
-                    playlistManager.setTubeArchivistQueue(
-                        playlist.entries
-                            .filter { it.downloaded }
-                            .map { TaQueueEntry(videoId = it.youtubeId, title = it.title) }
-                    )
-                    taPlaylistName = playlist.name
-                    this@PlayerViewModel.taPlaylistId = taPlaylistId
-                    showTaPlaylistVideos(playlist)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not load playlist $taPlaylistId, playing the video alone")
-                }
-            }
+            loadTaPlaylist(taPlaylistId)
 
             val startItem =
                 try {
@@ -638,8 +643,13 @@ constructor(
                 return@launch
             }
 
-            items = listOfNotNull(startItem).toMutableList()
-            currentMediaItemIndex = items.indexOf(startItem)
+            if (shufflePlaylist) {
+                playlistManager.shuffled = true
+                _uiState.update { it.copy(shufflePlaylist = true) }
+            }
+            showTaPlaylistVideos()
+            items = mutableListOf(startItem)
+            currentMediaItemIndex = 0
 
             val mediaItems = mutableListOf<MediaItem>()
             try {
@@ -670,8 +680,7 @@ constructor(
     private fun startJrwiAudio(postId: Long, startFromBeginning: Boolean) {
         viewModelScope.launch {
             // Nothing of a playlist played before it
-            taPlaylistId = null
-            playlistManager.setTubeArchivistQueue(null)
+            loadTaPlaylist(null)
             // On the phone, it plays from there, and without a connection from what was kept
             val download = jrwiDownloads.forAudio(postId)
             val item =
@@ -751,7 +760,9 @@ constructor(
         val videoId = taVideoIdFor(player.currentMediaItem?.mediaId)
         if (jrwi != null && videoId == null) return ItemPage.Jrwi(jrwi.id)
         videoId?.let {
-            return ItemPage.TubeArchivist(it, _uiState.value.taPlaylistId, jrwi?.id)
+            // One from the play queue isn't in the playlist it came in between of
+            val playlistId = taPlaylistId.takeIf { queuedAfter == null }
+            return ItemPage.TubeArchivist(it, playlistId, jrwi?.id)
         }
         val mediaId = player.currentMediaItem?.mediaId ?: return null
         val item = items.firstOrNull { it.itemId.toString() == mediaId } ?: return null
@@ -784,10 +795,12 @@ constructor(
      * Jellyfin would play next: as its show's page lists them, its archived video, or
      * TubeArchivist's copy when it's on YouTube, from where it was left. Nothing after it at the
      * show's end, or before an episode without a video, as the audio player stops before one
-     * without audio. A TubeArchivist playlist's own order comes first.
+     * without audio. A TubeArchivist playlist's own order comes first, and an episode from the play
+     * queue is followed by what the queue came in between of.
      */
     private fun queueJrwiNext(item: JrwiItem, mediaId: String) {
         if (taPlaylistId != null || playlistManager.currentTaVideoId != null) return
+        if (queuedAfter != null) return
         jrwiNextJob?.cancel()
         jrwiNextJob = viewModelScope.launch {
             // A Rolled played after an episode goes on to that episode's next one
@@ -861,16 +874,16 @@ constructor(
                 }
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
             jrwiRolled = rolledOffer?.let { mediaId to it }
-            jrwiNext = mediaId to playerItem
+            sourceNext = playerItem
+            jrwiNextFor = mediaId
             jrwiAudioNext = inAudio?.let { mediaId to it }
             jrwiNextItem =
                 next?.takeIf { playerItem != null || inAudio != null }?.let { mediaId to it }
             jrwiNextOther = other?.let { mediaId to it }
-            jrwiStartAt =
-                if (playerItem != null && startMs != null) playerItem.itemId.toString() to startMs
-                else null
-            applyJrwiNext()
-            updateUpNext()
+            if (playerItem != null && startMs != null) {
+                startAt[playerItem.itemId.toString()] = startMs
+            }
+            applyNext()
         }
     }
 
@@ -904,15 +917,27 @@ constructor(
     }
 
     /**
+     * The video whose next one comes once [mediaId] ends: itself, or for one from the play queue
+     * the video that was played before the queue.
+     */
+    private fun sourceOf(mediaId: String?): String? = queuedAfter ?: mediaId
+
+    /**
      * Whether a JRWI video [mediaId] ends with the "where to next" card in place of Up next: it has
-     * a next episode to go on to, or a Rolled to offer.
+     * a next episode to go on to, or a Rolled to offer, and nothing waits in the play queue.
      */
     private fun whereToNext(mediaId: String?): Boolean =
-        mediaId != null && (jrwiNextItem?.first == mediaId || rolledOfferFor(mediaId) != null)
+        mediaId != null &&
+            queuedNext == null &&
+            (jrwiNextItem?.first == sourceOf(mediaId) || rolledOfferFor(mediaId) != null)
 
     /** The next episode to go on to in the audio player once [mediaId] ends. */
     private fun audioNextFor(mediaId: String?): JrwiItem? =
-        jrwiAudioNext?.takeIf { it.first == mediaId }?.second
+        jrwiAudioNext?.takeIf { it.first == sourceOf(mediaId) }?.second
+
+    /** The next episode's other version to offer once [mediaId] ends. */
+    private fun nextOtherFor(mediaId: String?): NextOther? =
+        jrwiNextOther?.takeIf { it.first == sourceOf(mediaId) }?.second
 
     /** Hands the next episode to the app's audio player, which plays its audio, and closes. */
     private fun continueInAudio(next: JrwiItem): Boolean {
@@ -923,7 +948,7 @@ constructor(
 
     /** The Rolled to offer once [mediaId] ends, when autoplay would go on. */
     private fun rolledOfferFor(mediaId: String?): RolledOffer? =
-        jrwiRolled?.takeIf { it.first == mediaId }?.second
+        jrwiRolled?.takeIf { it.first == sourceOf(mediaId) }?.second
 
     /**
      * Asks, for a few seconds, whether to watch the Rolled or go on to the next episode, then plays
@@ -942,7 +967,7 @@ constructor(
         val rolled = offer?.rolled
         val rolledItem = offer?.playerItem
         val canRoll = offer?.playable == true
-        val other = jrwiNextOther?.takeIf { it.first == mediaId }?.second
+        val other = nextOtherFor(mediaId)
         if (!canRoll && nextItem == null && audioNext == null) return
         val rolledFirst =
             canRoll &&
@@ -1019,11 +1044,7 @@ constructor(
         // tab goes on to the episode after those it's about, found when it starts
         afterRolled = if (offer.nextRolled) null else rolled.id to offer.next
         jrwiRolled = null
-        jrwiNext = mediaId to rolledItem
-        offer.startMs?.let { jrwiStartAt = rolledItem.itemId.toString() to it }
-        applyJrwiNext()
-        player.seekToNextMediaItem()
-        player.play()
+        goOnTo(rolledItem, offer.startMs)
     }
 
     /** The next episode, picked on the question after an episode. */
@@ -1046,7 +1067,7 @@ constructor(
      */
     fun chooseOtherVersion() {
         val mediaId = player.currentMediaItem?.mediaId ?: return
-        val other = jrwiNextOther?.takeIf { it.first == mediaId }?.second ?: return
+        val other = nextOtherFor(mediaId) ?: return
         choiceJob?.cancel()
         _uiState.update { it.copy(afterChoice = null) }
         jrwiRolled = null
@@ -1054,11 +1075,7 @@ constructor(
             is NextOther.AsAudio -> if (!continueInAudio(other.item)) chooseNextEpisode()
             is NextOther.AsVideo -> {
                 jrwiAudioNext = null
-                jrwiNext = mediaId to other.playerItem
-                jrwiStartAt = other.startMs?.let { other.playerItem.itemId.toString() to it }
-                applyJrwiNext()
-                player.seekToNextMediaItem()
-                player.play()
+                goOnTo(other.playerItem, other.startMs)
             }
         }
     }
@@ -1070,28 +1087,117 @@ constructor(
         eventsChannel.trySend(PlayerEvents.NavigateBack)
     }
 
+    /** Goes on to [next], picked in place of what would have played, from [startMs] on. */
+    private fun goOnTo(next: PlayerItem, startMs: Long?) {
+        startMs?.let { startAt[next.itemId.toString()] = it }
+        setFollowing(next)
+        player.seekToNextMediaItem()
+        player.play()
+    }
+
     /**
-     * Puts the JRWI show's next episode right after the episode playing, in place of what was
-     * queued after it, once it's known. Also after the next item Jellyfin gives is queued as the
-     * episode starts, which can come in after it.
+     * Puts what plays next right after the current video: the first of the play queue, or else the
+     * next of what the video is from.
      */
-    private fun applyJrwiNext() {
-        val (mediaId, next) = jrwiNext ?: return
-        if (player.currentMediaItem?.mediaId != mediaId) return
-        val index = player.currentMediaItemIndex
-        val nextId = next?.itemId?.toString()
-        val queued =
-            (index + 1 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-        if (queued == listOfNotNull(nextId)) return
-        if (queued.isNotEmpty()) player.removeMediaItems(index + 1, player.mediaItemCount)
-        val at = items.indexOfFirst { it.itemId.toString() == mediaId }
-        if (at >= 0) {
-            while (items.size > at + 1) items.removeAt(at + 1)
+    private fun applyNext() {
+        setFollowing(queuedNext?.item ?: sourceNext)
+        updateUpNext()
+    }
+
+    /** Has [next] and nothing else after the current video, in the player and in [items]. */
+    private fun setFollowing(next: PlayerItem?) {
+        val index = currentIndex() ?: return
+        val following = items.drop(index + 1)
+        if (following.map { it.itemId } == listOfNotNull(next?.itemId)) return
+        if (following.isNotEmpty()) {
+            player.removeMediaItems(index + 1, player.mediaItemCount)
+            items = items.take(index + 1).toMutableList()
         }
         if (next != null) {
-            items.add(if (at >= 0) at + 1 else items.size, next)
-            player.addMediaItem(index + 1, next.toMediaItem())
+            items.add(next)
+            player.addMediaItem(next.toMediaItem())
         }
+    }
+
+    /** Has [previous] and nothing else before the current video. */
+    private fun setPreceding(previous: PlayerItem?) {
+        val index = currentIndex() ?: return
+        if (items.take(index).map { it.itemId } == listOfNotNull(previous?.itemId)) return
+        if (index > 0) {
+            player.removeMediaItems(0, index)
+            items = items.drop(index).toMutableList()
+        }
+        if (previous != null) {
+            items.add(0, previous)
+            player.addMediaItem(0, previous.toMediaItem())
+        }
+    }
+
+    /** Where the video playing is in [items], or null while there's none or it's changing. */
+    private fun currentIndex(): Int? =
+        player.currentMediaItemIndex.takeIf {
+            items.getOrNull(it)?.itemId?.toString() == player.currentMediaItem?.mediaId
+        }
+
+    /**
+     * Gets the first video of the play queue ready to play next, as the queue changes. One that
+     * Jellyfin doesn't have is passed over, and stays in the queue.
+     */
+    private fun prepareQueued(queue: PlayQueue) {
+        _uiState.update { it.copy(queue = queue.entries) }
+        queuedJob?.cancel()
+        if (queuedNext?.let { it.entry.key in queue } == false) queuedNext = null
+        queuedJob = viewModelScope.launch {
+            var first: QueuedItem? = null
+            for (entry in queue.entries) {
+                first =
+                    queuedNext?.takeIf { it.entry.key == entry.key }
+                        ?: playlistManager.queued(entry)
+                        ?: continue
+                break
+            }
+            setQueuedNext(first)
+            applyNext()
+        }
+    }
+
+    private fun setQueuedNext(queued: QueuedItem?) {
+        queuedNext = queued
+        queued
+            ?.item
+            ?.takeIf { it.playbackPosition > 0 }
+            ?.let { startAt[it.itemId.toString()] = it.playbackPosition }
+    }
+
+    /** Plays one of the videos in the play queue now, leaving the others in it. */
+    fun playQueued(key: String) {
+        val entry = playQueue.queue.value.entries.firstOrNull { it.key == key } ?: return
+        viewModelScope.launch {
+            val queued = queuedNext?.takeIf { it.entry.key == key } ?: playlistManager.queued(entry)
+            if (queued == null) {
+                showVideoMissing()
+                return@launch
+            }
+            queuedJob?.cancel()
+            _uiState.update { it.copy(upNext = null, afterChoice = null) }
+            choiceJob?.cancel()
+            reportLeaving()
+            setQueuedNext(queued)
+            setFollowing(queued.item)
+            player.seekToNextMediaItem()
+            player.play()
+        }
+    }
+
+    fun removeQueued(key: String) = playQueue.remove(key)
+
+    fun reorderQueue(keys: List<String>) = playQueue.reorder(keys)
+
+    fun clearQueue() = playQueue.clear()
+
+    private fun showVideoMissing() {
+        Toast.makeText(application, R.string.player_playlist_video_missing, Toast.LENGTH_LONG)
+            .show()
     }
 
     /**
@@ -1676,7 +1782,7 @@ constructor(
                 title = item.name,
                 subtitle = item.subtitle,
                 itemId = itemId,
-                kind = startKind,
+                kind = queuedKind ?: startKind,
                 videoId = taVideoIdFor(itemId.toString()),
             )
         )
@@ -1704,6 +1810,8 @@ constructor(
             taVideoItemId = itemId.toString()
             taVideoId = videoId
             watchedAgain.taVideo(itemId, videoId)
+            // Opened from its page while it waited in the play queue
+            playQueue.started(videoId = videoId)
             // Apart from the segments, so a slow archiver doesn't hold them up
             viewModelScope.launch { loadJrwiYoutubeInfo(itemId, videoId) }
             if (sponsorBlockMode == SPONSORBLOCK_OFF) return
@@ -1814,11 +1922,10 @@ constructor(
         // Another video: the question after the last one goes
         choiceJob?.cancel()
         if (_uiState.value.afterChoice != null) _uiState.update { it.copy(afterChoice = null) }
-        // A JRWI show's next episode carries on from where it was left
-        jrwiStartAt
-            ?.takeIf { it.first == mediaItem?.mediaId }
-            ?.let { (_, positionMs) -> player.seekTo(positionMs) }
-        jrwiStartAt = null
+        // A video of the play queue, or a JRWI show's next episode, carries on from where it was
+        // left
+        startAt.remove(mediaItem?.mediaId)?.let { player.seekTo(it) }
+        noteSource(mediaItem?.mediaId, reason)
         // Watched before, it's being watched again: the mark comes off at its first save
         items
             .firstOrNull { it.itemId.toString() == mediaItem?.mediaId }
@@ -1879,29 +1986,7 @@ constructor(
                             getTrickplay(item)
                         }
 
-                        playlistManager.setCurrentMediaItemIndex(item.itemId)
-                        _uiState.update { it.copy(taVideoId = playlistManager.currentTaVideoId) }
-                        rememberPlaylistPosition()
-
-                        val previousItem = playlistManager.getPreviousPlayerItem()
-                        if (previousItem != null) {
-                            items.add(player.currentMediaItemIndex, previousItem)
-                            player.addMediaItem(
-                                player.currentMediaItemIndex,
-                                previousItem.toMediaItem(),
-                            )
-                        }
-
-                        val nextItem = playlistManager.getNextPlayerItem()
-                        if (nextItem != null) {
-                            items.add(player.currentMediaItemIndex + 1, nextItem)
-                            player.addMediaItem(
-                                player.currentMediaItemIndex + 1,
-                                nextItem.toMediaItem(),
-                            )
-                        }
-                        // A JRWI show's next episode, when it was found before this came in
-                        applyJrwiNext()
+                        prepareAround(item)
 
                         Timber.tag("PlayerItems").d(items.map { it.indexNumber }.toString())
                     }
@@ -1909,6 +1994,63 @@ constructor(
                 Timber.e(e)
             }
         }
+    }
+
+    /**
+     * As a video starts: whether it's from the play queue, which it then leaves, with what came
+     * before the queue still to go on with, or a video that what follows it is worked out from.
+     */
+    private fun noteSource(mediaId: String?, reason: Int) {
+        val again = mediaId == startedMediaId
+        val before = startedMediaId
+        startedMediaId = mediaId
+        val queued = queuedNext?.takeIf {
+            reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                it.item.itemId.toString() == mediaId
+        }
+        when {
+            // Unless it's what would have come after the queue anyway
+            queued != null && sourceNext?.itemId != queued.item.itemId ->
+                queuedAfter = queuedAfter ?: before
+            // The same video loaded again, as in another quality
+            again && queuedAfter != null -> Unit
+            else -> {
+                queuedAfter = null
+                if (jrwiNextFor != mediaId) sourceNext = null
+            }
+        }
+        if (queued != null) queuedNext = null
+        queuedKind =
+            when {
+                queuedAfter == null -> null
+                queued != null -> queued.kind.serialName
+                else -> queuedKind
+            }
+        mediaId
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.let { playQueue.started(itemId = it, videoId = queued?.entry?.videoId) }
+    }
+
+    /** Puts the videos before and after [item] around it, once it has started. */
+    private suspend fun prepareAround(item: PlayerItem) {
+        // One from the play queue has no place of its own in the playlist or season
+        if (queuedAfter == null) {
+            val mediaId = item.itemId.toString()
+            val known = playlistManager.moveTo(item.itemId)
+            _uiState.update { it.copy(taVideoId = playlistManager.currentTaVideoId) }
+            rememberPlaylistPosition()
+            if (known) {
+                val previous = playlistManager.getPreviousPlayerItem(items)
+                val next = playlistManager.getNextPlayerItem(items)
+                if (player.currentMediaItem?.mediaId != mediaId) return
+                setPreceding(previous)
+                // A JRWI show's next episode comes first, when it was found before this came in
+                if (jrwiNextFor != mediaId) sourceNext = next
+            }
+        } else {
+            _uiState.update { it.copy(taVideoId = null) }
+        }
+        applyNext()
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -1955,6 +2097,9 @@ constructor(
                 }
                 endedVideoId?.let { MediaChanges.watched(videoId = it) }
                 offerPlayedDownload(mediaId)
+                // A video just added to the play queue may still be looked up
+                if (queuedNext == null) withTimeoutOrNull(QUEUED_WAIT_MS) { queuedJob?.join() }
+                if (player.currentMediaItem?.mediaId != mediaId) return@launch
                 val cancelled = upNextCancelledFor == mediaId
                 // The sleep timer was set to stop here
                 val sleep = _uiState.value.sleepTimer == SleepTimer.EndOfVideo
@@ -1968,7 +2113,13 @@ constructor(
                     // in its other version; with autoplay off too, only without the seconds
                     // running out
                     offerAfterChoice(mediaId, rolled, timed = autoplay)
-                } else if (autoplay && !cancelled && !sleep && player.hasNextMediaItem()) {
+                } else if (
+                    // What was put in the play queue plays with autoplay off too
+                    (autoplay || queuedNext != null) &&
+                        !cancelled &&
+                        !sleep &&
+                        player.hasNextMediaItem()
+                ) {
                     player.seekToNextMediaItem()
                     player.play()
                 } else if (
@@ -2016,34 +2167,43 @@ constructor(
         updateUpNext()
     }
 
+    /**
+     * Plays the playlist's videos in a random order from the one playing on, or in its own order
+     * again.
+     */
+    fun setShufflePlaylist(enabled: Boolean) {
+        playlistManager.shuffled = enabled
+        _uiState.update { it.copy(shufflePlaylist = enabled) }
+        showTaPlaylistVideos()
+        val mediaId = startedMediaId
+        if (currentIndex() == null) return
+        viewModelScope.launch {
+            val previous = playlistManager.getPreviousPlayerItem(items)
+            val next = playlistManager.getNextPlayerItem(items)
+            if (startedMediaId != mediaId || playlistManager.shuffled != enabled) return@launch
+            if (queuedAfter == null) setPreceding(previous)
+            sourceNext = next
+            applyNext()
+        }
+    }
+
     /** Starts the playlist over from its first video, once its last one has ended. */
     private fun restartTaPlaylist() {
-        startTaPlaylistQueue(onFailure = { eventsChannel.trySend(PlayerEvents.NavigateBack) }) {
-            playlistManager.restartTaQueue()
+        startInTaPlaylist(onFailure = { eventsChannel.trySend(PlayerEvents.NavigateBack) }) {
+            playlistManager.restart()
         }
     }
 
     /** Plays one of the playlist's videos, picked from the playlist in the player. */
     fun playTaPlaylistVideo(videoId: String) {
-        if (videoId == playlistManager.currentTaVideoId) return
+        if (queuedAfter == null && videoId == playlistManager.currentTaVideoId) return
         _uiState.update { it.copy(upNext = null) }
         reportLeaving()
-        startTaPlaylistQueue(
-            onFailure = {
-                Toast.makeText(
-                        application,
-                        R.string.player_playlist_video_missing,
-                        Toast.LENGTH_LONG,
-                    )
-                    .show()
-            }
-        ) {
-            playlistManager.startTaQueueAt(videoId)
-        }
+        startInTaPlaylist(onFailure = ::showVideoMissing) { playlistManager.startAt(videoId) }
     }
 
-    /** Swaps what's queued in the player for a new queue that starts with what [start] gives. */
-    private fun startTaPlaylistQueue(onFailure: () -> Unit, start: suspend () -> PlayerItem?) {
+    /** Swaps what's in the player for the playlist's video that [start] gives. */
+    private fun startInTaPlaylist(onFailure: () -> Unit, start: suspend () -> PlayerItem?) {
         viewModelScope.launch {
             val first =
                 try {
@@ -2058,6 +2218,8 @@ constructor(
                 onFailure()
                 return@launch
             }
+            // Not a queued video loaded again, when it happens to be the one that's playing
+            queuedAfter = null
             items = mutableListOf(first)
             currentMediaItemIndex = 0
             player.setMediaItems(listOf(first.toMediaItem()), 0, first.playbackPosition)
@@ -2067,33 +2229,60 @@ constructor(
     }
 
     /**
-     * Shows the playlist's videos in the player's playlist: the copy on the phone, or just their
-     * titles, until TubeArchivist answers with them in full.
+     * Gets the TubeArchivist playlist [playlistId] ready to play from, or none for null. When it
+     * can't be loaded, the video plays without it.
      */
-    private suspend fun showTaPlaylistVideos(playlist: TaPlaylist) {
-        val saved = taPlaylistCache.loadPlaylist(playlist.id)?.videos.orEmpty()
-        val videos = saved.ifEmpty {
-            playlist.entries
-                .filter { it.downloaded }
-                .map { TaVideo(youtubeId = it.youtubeId, title = it.title) }
-        }
-        _uiState.update { it.copy(taPlaylistVideos = videos) }
+    private suspend fun loadTaPlaylist(playlistId: String?) {
+        taVideosJob?.cancel()
+        taPlaylistVideos = emptyList()
+        taPlaylistId = null
+        _uiState.update { it.copy(taPlaylistVideos = emptyList(), shufflePlaylist = false) }
+        val playlist =
+            try {
+                playlistId?.let { taPlaylists.playable(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not load playlist $playlistId, playing the video alone")
+                null
+            }
+        playlistManager.setTubeArchivistPlaylist(playlist)
+        if (playlist == null) return
+        taPlaylistName = playlist.playlist.name
+        taPlaylistId = playlistId
         refreshTaPlaylistVideos()
     }
 
-    /** Loads the playlist's videos again, with how far each was watched, as the playlist opens. */
+    // The playlist's videos as loaded, in its own order
+    private var taPlaylistVideos: List<TaVideo> = emptyList()
+    private var taVideosJob: Job? = null
+
+    /**
+     * Loads the playlist's videos again, with how far each was watched, as the playlist opens: what
+     * the phone knows of them first, until TubeArchivist answers with them in full.
+     */
     fun refreshTaPlaylistVideos() {
         val playlistId = taPlaylistId ?: return
-        viewModelScope.launch {
+        taVideosJob?.cancel()
+        taVideosJob = viewModelScope.launch {
             try {
-                val videos = taApi.loadPlaylist(playlistId).second
-                if (taPlaylistId == playlistId)
-                    _uiState.update { it.copy(taPlaylistVideos = videos) }
+                taPlaylists.content(playlistId).collect { content ->
+                    taPlaylistVideos = content.videos
+                    showTaPlaylistVideos()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "Could not load the videos of playlist $playlistId")
             }
+        }
+    }
+
+    /** Shows the playlist's videos in the order they play in. */
+    private fun showTaPlaylistVideos() {
+        val byId = taPlaylistVideos.associateBy { it.youtubeId }
+        _uiState.update {
+            it.copy(taPlaylistVideos = playlistManager.taVideoIds.mapNotNull(byId::get))
         }
     }
 
@@ -2263,7 +2452,7 @@ constructor(
         val audioNext = if (player.hasNextMediaItem()) null else audioNextFor(mediaId)
         val upNext =
             (if (
-                autoplay &&
+                (autoplay || queuedNext != null) &&
                     !loopVideo &&
                     _uiState.value.sleepTimer != SleepTimer.EndOfVideo &&
                     mediaId != null &&
@@ -2617,24 +2806,7 @@ constructor(
             // All at once: the server is asked for each queued video's stream, and the one
             // playing waits for them all
             val reloaded = coroutineScope {
-                items
-                    .map { item ->
-                        async {
-                            if (item.isLocal) {
-                                item
-                            } else {
-                                try {
-                                    playlistManager.reloadPlayerItem(item) ?: item
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Timber.e(e)
-                                    item
-                                }
-                            }
-                        }
-                    }
-                    .awaitAll()
+                items.map { item -> async { reloadedOrSame(item) } }.awaitAll()
             }
 
             val current = reloaded.getOrNull(index)
@@ -2652,11 +2824,32 @@ constructor(
             val resumeAt =
                 if (player.currentMediaItemIndex == index) player.currentPosition else position
             items = reloaded.toMutableList()
+            // What waits behind the play queue isn't in the player yet
+            val byId = reloaded.associateBy { it.itemId }
+            sourceNext = sourceNext?.let { byId[it.itemId] ?: reloadedOrSame(it) }
+            queuedNext = queuedNext?.let {
+                QueuedItem(it.entry, it.kind, byId[it.item.itemId] ?: reloadedOrSame(it.item))
+            }
             player.setMediaItems(items.map { it.toMediaItem() }, index, resumeAt)
             player.prepare()
             player.playWhenReady = playWhenReady
         }
     }
+
+    /** [item] with its stream in the quality picked, or as it was when that can't be loaded. */
+    private suspend fun reloadedOrSame(item: PlayerItem): PlayerItem =
+        if (item.isLocal) {
+            item
+        } else {
+            try {
+                playlistManager.reloadPlayerItem(item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e)
+                item
+            }
+        }
 
     /**
      * Called when the player screen goes away while playback carries on. If the setting is on, it
@@ -3152,6 +3345,9 @@ private const val BACK_BUFFER_MAX_MS = 5_000L
 
 // How long before the end the next video is shown
 private const val UP_NEXT_MS = 10_000L
+
+// How long the end of a video waits for a video just added to the play queue to be looked up
+private const val QUEUED_WAIT_MS = 5_000L
 
 // How long the question after an episode with a Rolled waits for an answer
 private const val AFTER_CHOICE_SECONDS = 8

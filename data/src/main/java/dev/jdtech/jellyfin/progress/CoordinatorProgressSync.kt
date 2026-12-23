@@ -9,6 +9,8 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorWatchedRule
 import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -152,16 +154,18 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
 
     /**
      * The coordinator's Continue watching, last played first, while it writes progress (phase 3),
-     * or null for TubeArchivist's own list: each video's ID, with TubeArchivist's video when the
-     * coordinator gives it (`video_objects`, contract v0.14), so only the others are asked of
-     * TubeArchivist.
+     * or null for TubeArchivist's own list. Only videos that aren't finished are in it. Each has
+     * TubeArchivist's video when the coordinator gives it (`video_objects`, contract v0.14), so
+     * only the others are asked of TubeArchivist.
      */
-    suspend fun continueOrder(): List<Pair<String, TaVideo?>>? {
+    suspend fun continueOrder(): List<ContinueVideo>? {
         if (!coordinatorApi.isConfigured || !coordinatorApi.writesProgress()) return null
         return try {
             val withVideos = coordinatorApi.has(CoordinatorFeature.VIDEO_OBJECTS)
             val entries = coordinatorApi.getContinue(limit = CONTINUE_MAX, video = withVideos)
-            entries.mapNotNull { entry -> entry.youtubeId?.let { it to entry.video } }
+            entries.mapNotNull { entry ->
+                entry.youtubeId?.let { ContinueVideo(it, playedAt(entry.updatedAt), entry.video) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -169,6 +173,13 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
             null
         }
     }
+
+    private fun playedAt(updatedAt: String?): Long? =
+        try {
+            updatedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() }
+        } catch (_: DateTimeParseException) {
+            null
+        }
 
     /**
      * Makes a write of the phone's own with [write], and notes it for the comparison: [target] is a
@@ -267,3 +278,6 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
         const val CONTINUE_MAX = 50
     }
 }
+
+/** A video on the coordinator's Continue watching, last played at [playedAt] in milliseconds. */
+data class ContinueVideo(val videoId: String, val playedAt: Long?, val video: TaVideo?)

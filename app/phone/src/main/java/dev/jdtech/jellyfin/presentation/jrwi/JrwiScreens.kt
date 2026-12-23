@@ -223,6 +223,8 @@ import dev.jdtech.jellyfin.presentation.tube.TaSectionTitle
 import dev.jdtech.jellyfin.presentation.tube.TaServerCard
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuButton
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuRequest
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.fullDate
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
@@ -232,6 +234,7 @@ import dev.jdtech.jellyfin.presentation.tube.serverSideShown
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
 import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.tube.taUrl
+import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
 import dev.jdtech.jellyfin.thumbs.JellyfinUserPicture
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
@@ -2884,6 +2887,12 @@ fun JrwiItemScreen(
                                     )
                                 }
                             }
+                        // Its video can wait in the play queue, and one on YouTube goes in
+                        // TubeArchivist's playlists
+                        val youtubeId = item?.video?.takeIf { it.isYoutube }?.youtubeId
+                        state.jellyfinEpisode?.toQueueEntry(youtubeId)?.let { entry ->
+                            VideoMenuButton(VideoMenuRequest.of(entry))
+                        }
                         // The shown version's post in the archiver's web app, as a TubeArchivist
                         // video's page opens it in TubeArchivist
                         if (item != null) {

@@ -223,7 +223,8 @@ private fun PlayerButton.iconRes(): Int =
 
 /**
  * Chapters and subtitles only show for videos that have them, a transcript for JRWI episodes that
- * have one, quality only for streams, PiP only if allowed, and the playlist only while one plays.
+ * have one, quality only for streams, PiP only if allowed, and Up next only while a playlist plays
+ * or something waits in the play queue.
  */
 private fun PlayerButton.isConditional(): Boolean =
     when (this) {

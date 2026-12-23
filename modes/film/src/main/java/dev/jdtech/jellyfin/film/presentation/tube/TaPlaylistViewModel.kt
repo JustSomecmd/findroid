@@ -4,15 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.repository.MediaChanges
-import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
-import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
-import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistContent
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistOrder
+import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -26,34 +26,52 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import timber.log.Timber
+
+/** A playlist's page. */
+data class TaPlaylistState(
+    val playlist: TaPlaylist? = null,
+    /** Its videos in [order]. */
+    val videos: List<TaVideo> = emptyList(),
+    val order: TaPlaylistOrder = TaPlaylistOrder.PLAYLIST,
+    /** Showing the copy saved on the phone, as TubeArchivist couldn't be reached. */
+    val offline: Boolean = false,
+    /** Some videos may still have only a title. */
+    val loading: Boolean = true,
+    /** A change that takes a while is being made, such as another name. */
+    val busy: Boolean = false,
+    val error: String? = null,
+) {
+    /** One of TubeArchivist's own, which can be changed now. */
+    val editable: Boolean
+        get() = playlist?.isCustom == true && !offline && !busy
+}
 
 @HiltViewModel
 class TaPlaylistViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
-    private val cache: TaPlaylistCache,
-    private val taOfflineStore: TaOfflineStore,
-    private val appPreferences: AppPreferences,
+    private val playlists: TaPlaylistRepository,
+    private val taEpisodes: TaEpisodeFinder,
     private val playlistDownloader: TaPlaylistDownloader,
 ) : ViewModel() {
-    private val _playlist = MutableStateFlow<TaPlaylist?>(null)
-    val playlist = _playlist.asStateFlow()
-
-    private val _error = MutableStateFlow<String?>(null)
-    val error = _error.asStateFlow()
-
-    private val _videos = MutableStateFlow(TaListState<TaVideo>())
-    val videos = _videos.asStateFlow()
+    private val _state = MutableStateFlow(TaPlaylistState())
+    val state = _state.asStateFlow()
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
-    /** True when showing the copy saved on the phone, as TubeArchivist couldn't be reached. */
-    private val _offline = MutableStateFlow(false)
-    val offline = _offline.asStateFlow()
+    private val _play = Channel<TaPlayRequest>(Channel.BUFFERED)
+    /** Asks the page to start the player. */
+    val play = _play.receiveAsFlow()
+
+    private val _removed = Channel<TaVideoRemoved>(Channel.BUFFERED)
+    /** A video was taken out, to offer putting it back. */
+    val removed = _removed.receiveAsFlow()
+
+    private val _moved = Channel<String?>(Channel.BUFFERED)
+    /** Asks for another playlist's page in this one's place, or none for null once it's deleted. */
+    val moved = _moved.receiveAsFlow()
 
     /** How far adding this playlist to the phone's downloads has come, while it's going on. */
     val downloadProgress =
@@ -66,21 +84,29 @@ constructor(
 
     private var playlistId: String? = null
 
+    // The videos in the playlist's own order, which the page's order is made from
+    private var ownOrder: List<TaVideo> = emptyList()
+
+    // Changes on their way to TubeArchivist: until the last is in, its answers are behind the page
+    private var changesUnderway = 0
+
     private val _phoneStatus = MutableStateFlow<TaPlaylistPhoneStatus?>(null)
     /** How much of the playlist is on the phone; null until checked. */
     val phoneStatus = _phoneStatus.asStateFlow()
 
     private var statusJob: Job? = null
-    private var reloadJob: Job? = null
+    private var loadJob: Job? = null
 
     init {
         // Watched in the player or on a video's page
         taApi.followWatchedVideos(
             viewModelScope,
-            shows = { id -> _videos.value.items.any { it.youtubeId == id } },
+            shows = { id -> ownOrder.any { it.youtubeId == id } },
         ) { id, player ->
-            _videos.update { it.withPlayer(id, player) }
+            show(ownOrder.map { if (it.youtubeId == id) it.copy(player = player) else it })
         }
+        // Videos put in it or taken out of it elsewhere, as from a video's menu
+        viewModelScope.launch { MediaChanges.playlists.collect { if (it == playlistId) reload() } }
         // Videos downloaded or deleted on their own pages count towards what's on the phone
         viewModelScope.launch {
             MediaChanges.changes.filterIsInstance<MediaChanges.Downloads>().collect {
@@ -88,6 +114,207 @@ constructor(
             }
         }
     }
+
+    // Loading
+
+    /** Shows the playlist, or brings it up to date on coming back to its page. */
+    fun load(playlistId: String) {
+        if (this.playlistId != playlistId) {
+            this.playlistId = playlistId
+            _state.value = TaPlaylistState(order = playlists.order(playlistId))
+        }
+        reload()
+    }
+
+    /**
+     * Reads the playlist again in place: the list keeps where it was scrolled to. Not while a
+     * change is on its way, which reads it again after.
+     */
+    private fun reload() {
+        val playlistId = playlistId ?: return
+        if (changesUnderway > 0) return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            try {
+                playlists.content(playlistId).collect { show(it) }
+                checkPhoneStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    if (it.playlist == null) it.copy(error = e.errorText(), loading = false)
+                    else it.copy(loading = false)
+                }
+            }
+        }
+    }
+
+    private fun show(content: TaPlaylistContent) {
+        ownOrder = content.videos
+        _state.update {
+            it.copy(
+                playlist = content.playlist,
+                videos = it.order.apply(content.videos),
+                offline = content.saved,
+                loading = !content.complete,
+                error = null,
+            )
+        }
+    }
+
+    private fun show(videos: List<TaVideo>) {
+        ownOrder = videos
+        _state.update { it.copy(videos = it.order.apply(videos)) }
+    }
+
+    /** Lists and plays the playlist in another order, on this phone only. */
+    fun setOrder(order: TaPlaylistOrder) {
+        val playlistId = playlistId ?: return
+        playlists.setOrder(playlistId, order)
+        _state.update { it.copy(order = order, videos = order.apply(ownOrder)) }
+    }
+
+    // Playing
+
+    /** Plays the playlist from its first video that Jellyfin has, or a random one. */
+    fun playAll(shuffle: Boolean) {
+        val playlistId = playlistId ?: return
+        val videos = _state.value.videos.let { if (shuffle) it.shuffled() else it }
+        viewModelScope.launch {
+            for (video in videos) {
+                val episodeId = taEpisodes.findOrNull(video.youtubeId, video.title) ?: continue
+                _play.send(
+                    TaPlayRequest(
+                        episodeId = episodeId,
+                        positionSeconds =
+                            video.player?.takeIf { !it.watched && !_state.value.offline }?.position,
+                        playlistId = playlistId,
+                        videoId = video.youtubeId,
+                        shuffle = shuffle,
+                    )
+                )
+                return@launch
+            }
+            _messages.send(TaMessages.NOTHING_PLAYABLE)
+        }
+    }
+
+    // Changing the playlist, one of TubeArchivist's own
+
+    /** Takes [video] out, off the list at once. */
+    fun remove(video: TaVideo) {
+        val index = ownOrder.indexOfFirst { it.youtubeId == video.youtubeId }
+        if (index < 0) return
+        val after = ownOrder.getOrNull(index - 1)?.youtubeId
+        edit(ownOrder - video) { id ->
+            playlists.remove(id, listOf(video.youtubeId))
+            _removed.send(TaVideoRemoved(video, after))
+        }
+    }
+
+    /** Puts a video that was taken out back where it was. */
+    fun putBack(removed: TaVideoRemoved) {
+        val video = removed.video
+        val index = ownOrder.indexOfFirst { it.youtubeId == removed.after } + 1
+        edit(ownOrder.toMutableList().apply { add(index, video) }) { id ->
+            playlists.putBack(id, video.youtubeId, removed.after)
+        }
+    }
+
+    /** Moves [videoId] to right after [after], or to the top for null. */
+    fun move(videoId: String, after: String?) {
+        val video = ownOrder.firstOrNull { it.youtubeId == videoId } ?: return
+        val rest = ownOrder - video
+        val moved = rest.toMutableList()
+        moved.add(rest.indexOfFirst { it.youtubeId == after } + 1, video)
+        if (moved == ownOrder) return
+        edit(moved) { playlists.move(it, videoId, after) }
+    }
+
+    fun moveToTop(videoId: String) = move(videoId, null)
+
+    fun moveToBottom(videoId: String) =
+        move(videoId, ownOrder.lastOrNull { it.youtubeId != videoId }?.youtubeId)
+
+    /** Takes out every video that was watched to its end. */
+    fun removeWatched() {
+        val watched = ownOrder.filter { it.player?.watched == true }
+        if (watched.isEmpty()) {
+            _messages.trySend(TaMessages.NONE_WATCHED)
+            return
+        }
+        edit(ownOrder - watched.toSet()) { id ->
+            playlists.remove(id, watched.map { it.youtubeId })
+            _messages.send(TaMessages.WATCHED_REMOVED + watched.size)
+        }
+    }
+
+    /** Shows [videos] at once, and what TubeArchivist has once [change] is done or refused. */
+    private fun edit(videos: List<TaVideo>, change: suspend (playlistId: String) -> Unit) {
+        val playlistId = playlistId ?: return
+        if (!_state.value.editable) return
+        loadJob?.cancel()
+        show(videos)
+        changesUnderway++
+        viewModelScope.launch {
+            try {
+                change(playlistId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(e.errorText())
+            } finally {
+                changesUnderway--
+                reload()
+            }
+        }
+    }
+
+    fun rename(name: String) {
+        if (name.isBlank() || name.trim() == _state.value.playlist?.name) return
+        busy { id ->
+            _moved.send(playlists.rename(id, name.trim()).id)
+            _messages.send(TaMessages.PLAYLIST_RENAMED)
+        }
+    }
+
+    fun delete() = busy { id ->
+        playlists.delete(id)
+        _messages.send(TaMessages.PLAYLIST_DELETED)
+        _moved.send(null)
+    }
+
+    /** Makes a playlist of the user's own with the same videos, in the order they're listed. */
+    fun copyTo(name: String) {
+        if (name.isBlank()) return
+        val videoIds = _state.value.videos.map { it.youtubeId }
+        busy {
+            playlists.create(name.trim(), videoIds)
+            _messages.send(TaMessages.PLAYLIST_COPIED)
+        }
+    }
+
+    private fun busy(change: suspend (playlistId: String) -> Unit) {
+        val playlistId = playlistId ?: return
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true) }
+        // The page is let go of before the playlist changes under it
+        changesUnderway++
+        viewModelScope.launch {
+            try {
+                change(playlistId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(e.errorText())
+            } finally {
+                changesUnderway--
+                _state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    // On the phone
 
     /**
      * Checks how much of the playlist is on the phone, and keeps checking while its videos are
@@ -97,10 +324,10 @@ constructor(
         statusJob?.cancel()
         statusJob = viewModelScope.launch {
             while (true) {
-                val playlist = _playlist.value ?: return@launch
+                val playlist = _state.value.playlist ?: return@launch
                 val status = playlistDownloader.phoneStatus(playlist)
                 _phoneStatus.value = status
-                val adding = playlistId?.let { it in playlistDownloader.progress.value } == true
+                val adding = playlist.id in playlistDownloader.progress.value
                 if (status != TaPlaylistPhoneStatus.DOWNLOADING && !adding) return@launch
                 delay(STATUS_CHECK_MS)
             }
@@ -109,10 +336,12 @@ constructor(
 
     /** Adds all of the playlist's videos to the phone's download queue. */
     fun downloadAll() {
-        val playlist = _playlist.value ?: return
+        val playlist = _state.value.playlist ?: return
         playlistDownloader.downloadAll(playlist)
         checkPhoneStatus()
     }
+
+    // The server side
 
     fun setSubscribed(subscribed: Boolean) =
         update({ it.copy(subscribed = subscribed) }) { taApi.setPlaylistSubscribed(it, subscribed) }
@@ -139,171 +368,23 @@ constructor(
 
     /** Shows a change right away, and puts it back if TubeArchivist refuses it. */
     private fun update(change: (TaPlaylist) -> TaPlaylist, action: suspend (String) -> Unit) {
-        val playlistId = playlistId ?: return
-        val before = _playlist.value ?: return
-        _playlist.value = change(before)
+        val before = _state.value.playlist ?: return
+        _state.update { it.copy(playlist = change(before)) }
         viewModelScope.launch {
             try {
-                action(playlistId)
+                action(before.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _playlist.value = before
+                _state.update { it.copy(playlist = before) }
                 _messages.send(e.errorText())
-            }
-        }
-    }
-
-    fun load(playlistId: String) {
-        if (this.playlistId == playlistId) return
-        this.playlistId = playlistId
-        viewModelScope.launch {
-            // In offline mode the saved copy is all there is
-            if (appPreferences.getValue(appPreferences.offlineMode) && loadSaved(playlistId)) {
-                return@launch
-            }
-            try {
-                val playlist = taApi.getPlaylist(playlistId)
-                _playlist.value = playlist
-                cache.updatePlaylist(playlist)
-                checkPhoneStatus()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!loadSaved(playlistId)) _error.value = e.errorText()
-                return@launch
-            }
-            loadMore()
-        }
-    }
-
-    /** Shows the playlist as it was last seen. Returns false if it never was. */
-    private suspend fun loadSaved(playlistId: String): Boolean {
-        val saved = cache.loadPlaylist(playlistId) ?: return false
-        _playlist.value = saved.playlist
-        val videos =
-            withContext(Dispatchers.IO) { saved.orderedVideos { taOfflineStore.savedVideo(it) } }
-        _videos.value = TaListState(items = videos, page = 1, hasMore = false)
-        _offline.value = true
-        _error.value = null
-        checkPhoneStatus()
-        return true
-    }
-
-    /**
-     * Reads the playlist and the videos shown so far again, on coming back to the page, so a video
-     * taken out of it or added to it meanwhile, such as on the video's page, shows that. In place:
-     * the list keeps where it was scrolled to. Not the first time, which [load] does, nor in
-     * offline mode. A saved copy shown as TubeArchivist couldn't be reached is tried again.
-     */
-    fun reload() {
-        val playlistId = playlistId ?: return
-        if (_playlist.value == null || appPreferences.getValue(appPreferences.offlineMode)) return
-        if (reloadJob?.isActive == true) return
-        reloadJob = viewModelScope.launch {
-            val playlist =
-                try {
-                    taApi.getPlaylist(playlistId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not read playlist $playlistId again")
-                    return@launch
-                }
-            if (this@TaPlaylistViewModel.playlistId != playlistId) return@launch
-            _playlist.value = playlist
-            _error.value = null
-            if (_offline.value) {
-                // Back in touch: the list from TubeArchivist again, from the top
-                _offline.value = false
-                _videos.value = TaListState()
-                loadMore()
-                checkPhoneStatus()
-                return@launch
-            }
-            _videos.reloadInPlace(
-                key = { it.youtubeId },
-                isCurrent = { this@TaPlaylistViewModel.playlistId == playlistId },
-            ) { page ->
-                taApi.getVideos(page = page, playlist = playlistId)
-            }
-            cache.savePlaylist(playlist, _videos.value.items)
-            checkPhoneStatus()
-        }
-    }
-
-    /**
-     * Takes [video] out of the playlist, one of TubeArchivist's own, as a swipe did: off the list
-     * at once, and back where it was if TubeArchivist refuses.
-     */
-    fun remove(video: TaVideo) {
-        val playlistId = playlistId ?: return
-        val before = _playlist.value ?: return
-        if (!before.isCustom || _offline.value) return
-        val index = _videos.value.items.indexOfFirst { it.youtubeId == video.youtubeId }
-        if (index < 0) return
-        _videos.update { state ->
-            state.copy(
-                items = state.items.filterNot { it.youtubeId == video.youtubeId },
-                total = state.total?.minus(1),
-            )
-        }
-        _playlist.value =
-            before.copy(entries = before.entries.filterNot { it.youtubeId == video.youtubeId })
-        viewModelScope.launch {
-            try {
-                val after = taApi.removeFromCustomPlaylist(playlistId, video.youtubeId)
-                if (this@TaPlaylistViewModel.playlistId == playlistId) _playlist.value = after
-                cache.savePlaylist(after, _videos.value.items)
-                MediaChanges.playlistChanged(playlistId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (this@TaPlaylistViewModel.playlistId != playlistId) return@launch
-                _videos.update { state ->
-                    if (state.items.any { it.youtubeId == video.youtubeId }) {
-                        state
-                    } else {
-                        state.copy(
-                            items =
-                                state.items.toMutableList().apply {
-                                    add(index.coerceAtMost(size), video)
-                                },
-                            total = state.total?.plus(1),
-                        )
-                    }
-                }
-                _playlist.update { current ->
-                    current
-                        ?.takeIf { p -> p.entries.none { it.youtubeId == video.youtubeId } }
-                        ?.let { before } ?: current
-                }
-                _messages.send(e.errorText())
-            }
-        }
-    }
-
-    fun loadMore() {
-        val playlistId = playlistId ?: return
-        if (_offline.value) return
-        viewModelScope.launch {
-            _videos.loadNextPage(key = { it.youtubeId }) { page ->
-                taApi.getVideos(page = page, playlist = playlistId)
-            }
-            if (_offline.value) {
-                // A page that failed after the saved copy came up doesn't count
-                _videos.update { it.copy(error = null, loading = false, hasMore = false) }
-                return@launch
-            }
-            // Kept for when TubeArchivist can't be reached
-            if (_videos.value.error == null) {
-                _playlist.value?.let { playlist ->
-                    cache.savePlaylist(playlist, _videos.value.items)
-                }
             }
         }
     }
 }
+
+/** A video taken out of a playlist, and the one it came after. */
+data class TaVideoRemoved(val video: TaVideo, val after: String?)
 
 // How often the phone's copy is checked while the playlist downloads
 private const val STATUS_CHECK_MS = 3_000L

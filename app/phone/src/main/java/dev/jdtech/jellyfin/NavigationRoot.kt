@@ -158,6 +158,7 @@ import dev.jdtech.jellyfin.presentation.setup.welcome.WelcomeScreen
 import dev.jdtech.jellyfin.presentation.tube.LocalInMainPager
 import dev.jdtech.jellyfin.presentation.tube.LocalTaBaseUrl
 import dev.jdtech.jellyfin.presentation.tube.LocalTubeArchivistMode
+import dev.jdtech.jellyfin.presentation.tube.PlayQueueScreen
 import dev.jdtech.jellyfin.presentation.tube.TaChannelScreen
 import dev.jdtech.jellyfin.presentation.tube.TaChannelsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaDownloadsScreen
@@ -168,6 +169,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaRemovedScreen
 import dev.jdtech.jellyfin.presentation.tube.TaSearchScreen
 import dev.jdtech.jellyfin.presentation.tube.TaSettingsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaVideoScreen
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuHost
 import dev.jdtech.jellyfin.presentation.tube.WatchHistoryScreen
 import dev.jdtech.jellyfin.presentation.tube.onServerSide
 import dev.jdtech.jellyfin.presentation.tube.rememberSidePagerState
@@ -370,18 +372,21 @@ fun NavigationRoot(
                 LocalTubeArchivistMode provides tubeArchivistMode,
                 LocalJrwiBaseUrl provides jrwiBaseUrl,
             ) {
-                MainNavigation(
-                    navigationState = navigationState,
-                    navigator = navigator,
-                    entryDecorators = entryDecorators,
-                    isOfflineMode = LocalOfflineMode.current,
-                    tubeArchivistMode = tubeArchivistMode,
-                    jrwiShown = jrwiShown,
-                    barGesturesSwapped = barGesturesSwapped,
-                    searchExpanded = searchExpanded,
-                    permissionViewModel = permissionViewModel,
-                    permissionApplicable = permissionState.currentRequest != null,
-                )
+                // Every page's videos open the same menu, over the bars too
+                VideoMenuHost {
+                    MainNavigation(
+                        navigationState = navigationState,
+                        navigator = navigator,
+                        entryDecorators = entryDecorators,
+                        isOfflineMode = LocalOfflineMode.current,
+                        tubeArchivistMode = tubeArchivistMode,
+                        jrwiShown = jrwiShown,
+                        barGesturesSwapped = barGesturesSwapped,
+                        searchExpanded = searchExpanded,
+                        permissionViewModel = permissionViewModel,
+                        permissionApplicable = permissionState.currentRequest != null,
+                    )
+                }
             }
         }
     } else {
@@ -1119,6 +1124,8 @@ private fun TaMainPager(
                                         dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
                                     onHistoryClick =
                                         dropUnlessResumed { navigator.navigate(WatchHistoryRoute) },
+                                    onPlayQueueClick =
+                                        dropUnlessResumed { navigator.navigate(PlayQueueRoute) },
                                     sides = homeSides,
                                 )
                             TaChannelsRoute ->
@@ -1680,6 +1687,7 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
             onTubeArchivistSettings = dropUnlessResumed { navigator.navigate(TaSettingsRoute) },
             onRemovedVideosClick = dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
             onHistoryClick = dropUnlessResumed { navigator.navigate(WatchHistoryRoute) },
+            onPlayQueueClick = dropUnlessResumed { navigator.navigate(PlayQueueRoute) },
         )
     }
     entry<TaChannelsRoute>(metadata = MAIN_PAGE_ENTRY) {
@@ -1816,6 +1824,7 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
                         }
                     }
                 },
+            onOpenQueue = dropUnlessResumed { navigator.navigate(PlayQueueRoute) },
             navigateBack = dropUnlessResumed { navigator.goBack() },
             viewModel = audioViewModel,
         )
@@ -1852,6 +1861,20 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
                 resumedAction<String> { navigator.navigate(TaVideoRoute(it, key.playlistId)) },
             onChannelClick = resumedAction<String> { openChannel(it) },
             navigateBack = dropUnlessResumed { navigator.goBack() },
+            onReplaced = { playlistId ->
+                navigator.goBack()
+                openPlaylist(playlistId)
+            },
+        )
+    }
+    entry<PlayQueueRoute> {
+        val audioPlayer = hiltViewModel<AudioViewModel>().player
+        PlayQueueScreen(
+            navigateBack = dropUnlessResumed { navigator.goBack() },
+            // Goes on in the audio player while that's what plays
+            playElsewhere = { entry ->
+                audioPlayer.state.value.active.also { if (it) audioPlayer.playFromQueue(entry.key) }
+            },
         )
     }
 }

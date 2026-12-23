@@ -43,6 +43,9 @@ import dev.jdtech.jellyfin.models.FindroidShow
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.LocalVideoMenu
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuRequest
+import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
 import dev.jdtech.jellyfin.utils.DownloadStatus
 
 @Composable
@@ -60,8 +63,6 @@ fun ItemButtonsBar(
     canPlay: Boolean = true,
     onDownloadPauseClick: () -> Unit = {},
     onDownloadResumeClick: () -> Unit = {},
-    /** Opens the playlists to save the item to; the button isn't shown without it. */
-    onPlaylistClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
@@ -177,11 +178,16 @@ fun ItemButtonsBar(
                         }
                     }
                 }
-                onPlaylistClick?.let { onClick ->
-                    FilledTonalIconButton(onClick = onClick) {
+                // A movie or episode can wait in the play queue
+                val videoMenu = LocalVideoMenu.current
+                val queueEntry = item.toQueueEntry()
+                if (videoMenu != null && queueEntry != null) {
+                    FilledTonalIconButton(
+                        onClick = { videoMenu.open(VideoMenuRequest.of(queueEntry)) }
+                    ) {
                         Icon(
                             painter = painterResource(CoreR.drawable.ic_list_plus),
-                            contentDescription = stringResource(CoreR.string.ta_save_to_playlist),
+                            contentDescription = stringResource(CoreR.string.ta_add_to_list),
                         )
                     }
                 }

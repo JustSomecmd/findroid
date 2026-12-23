@@ -12,152 +12,214 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.core.domain.models.TrickplayInfo
+import dev.jdtech.jellyfin.playqueue.PlayOrder
+import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
-import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import dev.jdtech.jellyfin.tubearchivist.TaPlayablePlaylist
 import dev.jdtech.jellyfin.utils.DownloadRemover
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.MediaStreamType
 import timber.log.Timber
 
+/**
+ * What plays before and after the video playing: the rest of a TubeArchivist playlist, a Jellyfin
+ * playlist, or the season the video is of. The play queue goes before all of these and is the
+ * players' own; its videos only pass through here to be looked up ([queued]).
+ */
 class PlaylistManager
 @Inject
 internal constructor(
     private val repository: JellyfinRepository,
     appPreferences: AppPreferences,
-    private val taApi: TaApi,
     private val taJellyfinLookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
+    private val taEpisodes: TaEpisodeFinder,
     private val downloadRemover: DownloadRemover,
 ) {
-    private var startItem: FindroidItem? = null
-    private var items: List<FindroidItem> = emptyList()
-    private val playerItems: MutableList<PlayerItem> = mutableListOf()
-    var currentItemIndex: Int = 0
+    /** One of the videos to play through, looked up only once it's needed. */
+    private sealed interface Entry {
+        data class Jellyfin(val item: FindroidItem) : Entry
 
-    // True when playing a Jellyfin playlist, which can mix movies and episodes
-    private var isPlaylist = false
+        data class TubeArchivist(val videoId: String, val title: String) : Entry
+    }
 
-    // A TubeArchivist playlist being played: its downloaded videos in order, the one playing, and
-    // the Jellyfin episodes found for them so far
-    private var taQueue: List<TaQueueEntry>? = null
-    private var taIndex = -1
+    private var order = PlayOrder<Entry>(emptyList())
+
+    // The TubeArchivist playlist to play from, until the video it starts at is known
+    private var taEntries: List<Entry.TubeArchivist> = emptyList()
+
+    // The Jellyfin episodes found for its videos so far
     private val taEpisodeIds = mutableMapOf<String, UUID>()
 
     /**
-     * Plays the next and previous videos from a TubeArchivist playlist instead of the show's other
-     * episodes. Set before [getInitialItem]; null plays the show as usual.
+     * Plays the videos of a TubeArchivist playlist before and after the one it starts at, instead
+     * of the show's other episodes. Set before [getInitialItem]; null plays the show as usual.
      */
-    fun setTubeArchivistQueue(entries: List<TaQueueEntry>?) {
-        taQueue = entries?.takeIf { it.isNotEmpty() }
-        taIndex = -1
+    fun setTubeArchivistPlaylist(playlist: TaPlayablePlaylist?) {
+        taEntries = playlist?.entries.orEmpty().map { Entry.TubeArchivist(it.youtubeId, it.title) }
         taEpisodeIds.clear()
+        order = PlayOrder(emptyList())
     }
 
     /** The TubeArchivist video playing from the playlist, if one is. */
     val currentTaVideoId: String?
-        get() = taQueue?.getOrNull(taIndex)?.videoId
+        get() = (order.current as? Entry.TubeArchivist)?.videoId
 
     /** The playlist's video after the one playing, if there is one. */
     val nextTaVideoId: String?
-        get() = taQueue?.getOrNull(taIndex + 1)?.videoId
+        get() =
+            if (order.current == null) null
+            else (order.following.firstOrNull() as? Entry.TubeArchivist)?.videoId
+
+    /** The playlist's videos in the order they play in. */
+    val taVideoIds: List<String>
+        get() =
+            order.items
+                .mapNotNull { (it as? Entry.TubeArchivist)?.videoId }
+                .ifEmpty { taEntries.map { it.videoId } }
 
     /** The title of the playlist's first video, which a looping playlist goes back to. */
     val firstTaTitle: String?
-        get() = taQueue?.firstOrNull()?.title
+        get() = (order.items.firstOrNull() as? Entry.TubeArchivist)?.title
+
+    /** Whether the videos play in a random order, the one playing first. */
+    var shuffled: Boolean
+        get() = order.isShuffled
+        set(value) {
+            if (value != order.isShuffled) {
+                order = if (value) order.shuffled() else order.unshuffled()
+            }
+        }
 
     /**
-     * Goes back to the playlist's first video that Jellyfin has, from its start, for a playlist
-     * that loops. What was queued before is forgotten, as the player starts a new queue with it.
+     * Goes back to the first of the playlist's videos that Jellyfin has, from its start, for a
+     * playlist that loops.
      */
-    suspend fun restartTaQueue(): PlayerItem? = taQueue?.let {
-        startTaQueue(it.indices, fromStart = true)
+    suspend fun restart(): PlayerItem? {
+        val start = order.atStart()
+        for (entry in start.following) {
+            val item = load(entry) ?: continue
+            order = start.at { it == entry } ?: continue
+            return item.toPlayerItem(null, 0L)
+        }
+        return null
     }
 
     /**
      * Moves to one of the playlist's videos, picked from the playlist in the player, from where it
      * was left off. Null if it isn't in the playlist or Jellyfin doesn't have it.
      */
-    suspend fun startTaQueueAt(videoId: String): PlayerItem? {
-        val index = taQueue?.indexOfFirst { it.videoId == videoId } ?: return null
-        if (index < 0) return null
-        return startTaQueue(index..index, fromStart = false)
-    }
-
-    /** Starts a new queue at the first video in [indices] that Jellyfin has. */
-    private suspend fun startTaQueue(indices: IntRange, fromStart: Boolean): PlayerItem? {
-        val queue = taQueue ?: return null
-        for (index in indices) {
-            val id = resolve(queue[index]) ?: continue
-            val episode = repository.getEpisode(id)
-            val position = if (fromStart) 0L else episode.playbackPositionTicks.div(10000)
-            val item = episode.toPlayerItem(null, position)
-            playerItems.clear()
-            playerItems.add(item)
-            taIndex = index
-            return item
-        }
-        return null
-    }
-
-    /** The Jellyfin episode of a playlist video, found by its title or else through its channel. */
-    private suspend fun resolve(entry: TaQueueEntry): UUID? {
-        taEpisodeIds[entry.videoId]?.let {
-            return it
-        }
-        val id =
-            try {
-                // A video on the phone already knows its episode, also without a connection
-                withContext(Dispatchers.IO) { taOfflineStore.savedItemId(entry.videoId) }
-                    ?: taJellyfinLookup.findEpisodeId(entry.videoId, entry.title, null, null)
-                    ?: taApi.getVideo(entry.videoId).let { video ->
-                        taJellyfinLookup.findEpisodeId(
-                            videoId = entry.videoId,
-                            title = video.title,
-                            channelId = video.channel?.id,
-                            channelName = video.channel?.name,
-                        )
-                    }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Could not find playlist video ${entry.videoId} in Jellyfin")
-                null
-            }
-        if (id != null) taEpisodeIds[entry.videoId] = id
-        return id
+    suspend fun startAt(videoId: String): PlayerItem? {
+        val target = order.at { it is Entry.TubeArchivist && it.videoId == videoId } ?: return null
+        val item = target.current?.let { load(it) } ?: return null
+        order = target
+        return item.toPlayerItem(null, item.playbackPositionTicks.div(TICKS_PER_MS))
     }
 
     /**
-     * The player item of the first playlist video in [indices] that Jellyfin has, or null if there
-     * is none or it's already queued.
+     * A video of the play queue, from where it was left off, or from the start when it was watched.
+     * Null when Jellyfin doesn't have it or can't be asked.
      */
-    private suspend fun taPlayerItem(indices: IntProgression): PlayerItem? {
-        val queue = taQueue ?: return null
-        for (index in indices) {
-            val entry = queue.getOrNull(index) ?: continue
-            val id = resolve(entry) ?: continue
-            if (playerItems.any { it.itemId == id }) return null
+    suspend fun queued(entry: PlayQueueEntry): QueuedItem? =
+        try {
+            val id =
+                entry.itemId?.let { UUID.fromString(it) }
+                    ?: entry.videoId?.let { taEpisodes.findOrNull(it, entry.title) }
+            val kind =
+                if (entry.kind == BaseItemKind.MOVIE.serialName) BaseItemKind.MOVIE
+                else BaseItemKind.EPISODE
+            id?.let {
+                val item =
+                    if (kind == BaseItemKind.MOVIE) repository.getMovie(it)
+                    else repository.getEpisode(it)
+                val position = if (item.played) 0L else item.playbackPositionTicks
+                QueuedItem(entry, kind, item.toPlayerItem(null, position.div(TICKS_PER_MS)))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not load ${entry.key} from the play queue")
+            null
+        }
+
+    /** The Jellyfin item of one of the videos, or null when Jellyfin doesn't have it. */
+    private suspend fun load(entry: Entry): FindroidItem? =
+        when (entry) {
+            is Entry.Jellyfin -> entry.item
+            is Entry.TubeArchivist -> episodeId(entry)?.let { repository.getEpisode(it) }
+        }
+
+    private suspend fun episodeId(entry: Entry.TubeArchivist): UUID? =
+        taEpisodeIds[entry.videoId]
+            ?: taEpisodes.findOrNull(entry.videoId, entry.title)?.also {
+                taEpisodeIds[entry.videoId] = it
+            }
+
+    private suspend fun itemId(entry: Entry): UUID? =
+        when (entry) {
+            is Entry.Jellyfin -> entry.item.id
+            is Entry.TubeArchivist -> episodeId(entry)
+        }
+
+    /** The video before the one playing. [have] as for [getNextPlayerItem]. */
+    suspend fun getPreviousPlayerItem(have: List<PlayerItem> = emptyList()): PlayerItem? =
+        firstPlayable(if (order.current == null) emptyList() else order.preceding, have)
+
+    /**
+     * The video after the one playing, passing over those Jellyfin doesn't have. One of [have], the
+     * videos the player already has, is given back rather than loaded again.
+     */
+    suspend fun getNextPlayerItem(have: List<PlayerItem> = emptyList()): PlayerItem? =
+        firstPlayable(if (order.current == null) emptyList() else order.following, have)
+
+    private suspend fun firstPlayable(
+        entries: List<Entry>,
+        have: List<PlayerItem>,
+    ): PlayerItem? {
+        for (entry in entries) {
+            val id = itemId(entry) ?: continue
+            have
+                .firstOrNull { it.itemId == id }
+                ?.let {
+                    return it
+                }
             return try {
-                repository.getEpisode(id).toPlayerItem(null, 0L).also { playerItems.add(it) }
+                load(entry)?.toPlayerItem(null, 0L)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.e(e, "Failed to retrieve playlist video ${entry.videoId}")
+                Timber.e(e, "Could not load $id, which plays around the current video")
                 null
             }
         }
         return null
     }
+
+    /**
+     * Moves to the video [itemId] of those being played through, nearest first. False when it isn't
+     * one of them.
+     */
+    fun moveTo(itemId: UUID): Boolean {
+        val near = listOfNotNull(order.current) + order.following.take(1) + order.preceding.take(1)
+        val entry = near.firstOrNull { it.isItem(itemId) }
+        order = order.at { if (entry != null) it === entry else it.isItem(itemId) } ?: return false
+        return true
+    }
+
+    private fun Entry.isItem(itemId: UUID): Boolean =
+        when (this) {
+            is Entry.Jellyfin -> item.id == itemId
+            is Entry.TubeArchivist -> taEpisodeIds[videoId] == itemId
+        }
 
     /** A Jellyfin episode as a player item, from its start, such as a JRWI show's next episode. */
     suspend fun episodePlayerItem(itemId: UUID): PlayerItem =
@@ -167,6 +229,10 @@ internal constructor(
     var quality: StreamQuality =
         StreamQuality.fromKey(appPreferences.getValue(appPreferences.playerStreamQuality))
 
+    /**
+     * The video to start with: [itemId] itself, or the one to watch next of a show, the first of a
+     * season or playlist. Null when there's nothing to play in it.
+     */
     suspend fun getInitialItem(
         itemId: UUID,
         itemKind: BaseItemKind,
@@ -174,220 +240,76 @@ internal constructor(
         startFromBeginning: Boolean = false,
     ): PlayerItem? {
         Timber.d("Retrieving initial player item")
-
-        val initialItem =
+        val (start, items) =
             when (itemKind) {
-                BaseItemKind.MOVIE -> {
-                    val movie = repository.getMovie(itemId)
-
-                    items = listOf(movie)
-                    movie
-                }
-                BaseItemKind.SERIES -> {
-                    val nextUpEpisode = repository.getNextUp(itemId).firstOrNull()
-
-                    val season =
-                        if (nextUpEpisode != null) {
-                            repository.getSeason(nextUpEpisode.seasonId)
-                        } else {
-                            val seasons = repository.getSeasons(itemId)
-                            if (seasons.isEmpty()) {
-                                return null
-                            }
-                            seasons.first()
-                        }
-
-                    val episodes =
-                        repository
-                            .getEpisodes(
-                                seriesId = itemId,
-                                seasonId = season.id,
-                                fields = listOf(ItemFields.CHAPTERS, ItemFields.TRICKPLAY),
-                            )
-                            .filter { !it.missing }
-
-                    if (episodes.isEmpty()) {
-                        return null
-                    }
-
-                    val episode = nextUpEpisode ?: episodes.first()
-
-                    items = episodes
-                    episode
-                }
-                BaseItemKind.SEASON -> {
-                    val season = repository.getSeason(itemId)
-                    val episodes =
-                        repository
-                            .getEpisodes(
-                                seriesId = season.seriesId,
-                                seasonId = season.id,
-                                fields = listOf(ItemFields.CHAPTERS, ItemFields.TRICKPLAY),
-                            )
-                            .filter { !it.missing }
-
-                    if (episodes.isEmpty()) {
-                        return null
-                    }
-
-                    val episode = episodes.first()
-
-                    items = episodes
-                    episode
-                }
+                BaseItemKind.MOVIE -> repository.getMovie(itemId).let { it to listOf(it) }
                 BaseItemKind.EPISODE -> {
                     val episode = repository.getEpisode(itemId)
-
-                    val episodes =
-                        repository
-                            .getEpisodes(
-                                seriesId = episode.seriesId,
-                                seasonId = episode.seasonId,
-                                fields = listOf(ItemFields.CHAPTERS, ItemFields.TRICKPLAY),
-                            )
-                            .filter { !it.missing }
-
-                    items = episodes
-                    episode
+                    episode to seasonEpisodes(episode.seriesId, episode.seasonId)
                 }
-                BaseItemKind.PLAYLIST -> {
-                    val playlistItems = repository.getPlaylistItems(itemId)
-
-                    if (playlistItems.isEmpty()) {
-                        return null
-                    }
-
-                    isPlaylist = true
-                    items = playlistItems
-                    playlistItems.first()
+                BaseItemKind.SEASON -> {
+                    val episodes = seasonEpisodes(repository.getSeason(itemId).seriesId, itemId)
+                    episodes.firstOrNull() to episodes
                 }
-                else -> null
+                BaseItemKind.SERIES -> {
+                    val nextUp = repository.getNextUp(itemId).firstOrNull()
+                    val seasonId =
+                        nextUp?.seasonId ?: repository.getSeasons(itemId).firstOrNull()?.id
+                    val episodes = seasonId?.let { seasonEpisodes(itemId, it) }.orEmpty()
+                    // Nothing when the season has no episodes to play, the next one included
+                    (nextUp ?: episodes.firstOrNull()).takeIf { episodes.isNotEmpty() } to episodes
+                }
+                BaseItemKind.PLAYLIST ->
+                    repository.getPlaylistItems(itemId).let { it.firstOrNull() to it }
+                else -> null to emptyList<FindroidItem>()
             }
+        if (start == null) return null
 
-        if (initialItem == null) {
-            return null
-        }
-
-        startItem = initialItem
-
-        currentItemIndex = items.indexOfFirst { it.id == initialItem.id }
-
-        // Where the video is in the TubeArchivist playlist; one that isn't in it plays as usual
-        taQueue?.let { queue ->
-            val videoId =
-                try {
-                    taOfflineStore.videoIdForItem(initialItem.id)
-                        ?: taJellyfinLookup.videoIdForItem(initialItem.id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not find the TubeArchivist video of ${initialItem.id}")
-                    null
+        order =
+            startInTubeArchivist(start.id)
+                ?: PlayOrder<Entry>(items.map { Entry.Jellyfin(it) }).let { all ->
+                    all.at { it.isItem(start.id) } ?: all
                 }
-            taIndex = queue.indexOfFirst { it.videoId == videoId }
-            if (taIndex < 0 || videoId == null) {
-                taQueue = null
-            } else {
-                taEpisodeIds[videoId] = initialItem.id
-            }
-        }
-
-        val playbackPosition =
-            if (!startFromBeginning) initialItem.playbackPositionTicks.div(10000) else 0
-        val playerItem = initialItem.toPlayerItem(mediaSourceIndex, playbackPosition)
-        playerItems.add(playerItem)
-
-        return playerItem
+        val position = if (startFromBeginning) 0 else start.playbackPositionTicks.div(TICKS_PER_MS)
+        return start.toPlayerItem(mediaSourceIndex, position)
     }
 
-    suspend fun getPreviousPlayerItem(): PlayerItem? {
-        Timber.d("Retrieving previous player item")
-        if (taQueue != null) return taPlayerItem(taIndex - 1 downTo 0)
+    private suspend fun seasonEpisodes(seriesId: UUID, seasonId: UUID): List<FindroidItem> =
+        repository
+            .getEpisodes(
+                seriesId = seriesId,
+                seasonId = seasonId,
+                fields = listOf(ItemFields.CHAPTERS, ItemFields.TRICKPLAY),
+            )
+            .filter { !it.missing }
 
-        val itemIndex = currentItemIndex - 1
-        val playerItem =
-            when {
-                isPlaylist || startItem is FindroidEpisode -> {
-                    if (currentItemIndex <= 0) {
-                        null
-                    } else {
-                        val item = items[itemIndex]
-                        if (playerItems.firstOrNull { it.itemId == item.id } == null) {
-                            try {
-                                item.toPlayerItem(null, 0L)
-                            } catch (e: Exception) {
-                                Timber.e("Failed to retrieve previous player item: $e")
-                                null
-                            }
-                        } else {
-                            null
-                        }
-                    }
-                }
-                else -> null
-            }
-
-        if (playerItem != null) {
-            playerItems.add(playerItem)
-        }
-
-        return playerItem
+    /** The TubeArchivist playlist at the video [itemId], or null when it isn't in it. */
+    private suspend fun startInTubeArchivist(itemId: UUID): PlayOrder<Entry>? {
+        if (taEntries.isEmpty()) return null
+        val videoId =
+            try {
+                taOfflineStore.videoIdForItem(itemId) ?: taJellyfinLookup.videoIdForItem(itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not find the TubeArchivist video of $itemId")
+                null
+            } ?: return null
+        taEpisodeIds[videoId] = itemId
+        return PlayOrder<Entry>(taEntries).at { it.isItem(itemId) }
     }
 
-    suspend fun getNextPlayerItem(): PlayerItem? {
-        Timber.d("Retrieving next player item")
-        taQueue?.let { queue ->
-            return taPlayerItem(taIndex + 1..queue.lastIndex)
-        }
-
-        val itemIndex = currentItemIndex + 1
-        val playerItem =
-            when {
-                isPlaylist || startItem is FindroidEpisode -> {
-                    if (currentItemIndex < 0 || currentItemIndex >= items.lastIndex) {
-                        null
-                    } else {
-                        val item = items[itemIndex]
-                        if (playerItems.firstOrNull { it.itemId == item.id } == null) {
-                            try {
-                                item.toPlayerItem(null, 0L)
-                            } catch (e: Exception) {
-                                Timber.e("Failed to retrieve next player item: $e")
-                                null
-                            }
-                        } else {
-                            null
-                        }
-                    }
-                }
-                else -> null
-            }
-
-        if (playerItem != null) {
-            playerItems.add(playerItem)
-        }
-
-        return playerItem
-    }
-
-    fun setCurrentMediaItemIndex(itemId: UUID) {
-        currentItemIndex = items.indexOfFirst { it.id == itemId }
-        taQueue?.let { queue ->
-            val index = queue.indexOfFirst { taEpisodeIds[it.videoId] == itemId }
-            if (index >= 0) taIndex = index
-        }
-    }
-
-    /** Loads a queued item again with the current [quality]. */
-    suspend fun reloadPlayerItem(playerItem: PlayerItem): PlayerItem? {
+    /** Loads a video the player has again with the current [quality]. */
+    suspend fun reloadPlayerItem(playerItem: PlayerItem): PlayerItem {
+        val id = playerItem.itemId
         val item =
-            items.firstOrNull { it.id == playerItem.itemId }
-                ?: playerItem.takeIf { taQueue != null }?.let { repository.getEpisode(it.itemId) }
-                ?: return null
-        val reloaded = item.toPlayerItem(null, playerItem.playbackPosition)
-        val index = playerItems.indexOfFirst { it.itemId == playerItem.itemId }
-        if (index != -1) playerItems[index] = reloaded
-        return reloaded
+            order.items.firstNotNullOfOrNull { entry ->
+                (entry as? Entry.Jellyfin)?.item?.takeIf { it.id == id }
+            }
+                // Without a connection only the episodes on the phone are known
+                ?: repository.getItem(id)
+                ?: repository.getEpisode(id)
+        return item.toPlayerItem(null, playerItem.playbackPosition)
     }
 
     private suspend fun FindroidItem.toPlayerItem(
@@ -519,5 +441,7 @@ internal constructor(
     }
 }
 
-/** A video of a TubeArchivist playlist, to be played after or before the others. */
-data class TaQueueEntry(val videoId: String, val title: String)
+/** A video of the play queue ([entry]), ready to play: a movie or an episode ([kind]). */
+class QueuedItem(val entry: PlayQueueEntry, val kind: BaseItemKind, val item: PlayerItem)
+
+private const val TICKS_PER_MS = 10_000
