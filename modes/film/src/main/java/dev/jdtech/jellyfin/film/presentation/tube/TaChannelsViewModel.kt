@@ -420,6 +420,8 @@ object TaMessages {
     const val REFRESH_STARTED = "ta:refresh_started"
     const val REDOWNLOAD_STARTED = "ta:redownload_started"
     const val DELETED = "ta:deleted"
+    const val IGNORED = "ta:ignored"
+    const val NOT_IGNORED = "ta:not_ignored"
     const val NOT_IN_JELLYFIN = "ta:not_in_jellyfin"
     const val PLAYLIST_CREATED = "ta:playlist_created"
     const val PLAYLIST_RENAMED = "ta:playlist_renamed"

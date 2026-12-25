@@ -46,6 +46,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
+import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
 import dev.jdtech.jellyfin.work.JrwiProgressWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
@@ -90,6 +91,13 @@ object ApiModule {
 
         return jellyfinApi
     }
+
+    @Singleton
+    @Provides
+    fun provideTaVideoRemover(
+        @ApplicationContext application: Context,
+        taApi: TaApi,
+    ): TaVideoRemover = TaVideoRemover(application, taApi)
 
     @Singleton
     @Provides

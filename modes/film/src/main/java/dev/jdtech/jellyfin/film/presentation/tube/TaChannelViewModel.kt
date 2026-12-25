@@ -11,6 +11,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaChannelNav
 import dev.jdtech.jellyfin.tubearchivist.TaChannelTotals
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -68,6 +69,7 @@ class TaChannelViewModel
 constructor(
     private val taApi: TaApi,
     private val coordinatorApi: CoordinatorApi,
+    private val videoRemover: TaVideoRemover,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaChannelState())
     val state = _state.asStateFlow()
@@ -369,7 +371,7 @@ constructor(
         _working.value = true
         viewModelScope.launch {
             try {
-                _messages.send(taApi.runVideoAction(action, ids, ignore))
+                _messages.send(taApi.runVideoAction(action, ids, videoRemover, ignore))
                 _selected.value = emptySet()
             } catch (e: CancellationException) {
                 throw e

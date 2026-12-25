@@ -21,6 +21,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -65,6 +66,7 @@ constructor(
     private val progressSync: CoordinatorProgressSync,
     private val heldElsewhere: HeldElsewhere,
     private val seenVideos: TaSeenVideos,
+    private val videoRemover: TaVideoRemover,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaVideoState())
     val state = _state.asStateFlow()
@@ -235,7 +237,7 @@ constructor(
         val videoId = videoId ?: return
         viewModelScope.launch {
             try {
-                _messages.send(taApi.runVideoAction(action, listOf(videoId), ignore))
+                _messages.send(taApi.runVideoAction(action, listOf(videoId), videoRemover, ignore))
                 if (action == TaVideoAction.DELETE) _deleted.send(Unit)
             } catch (e: CancellationException) {
                 throw e

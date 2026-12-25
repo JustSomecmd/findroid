@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.film.presentation.tube
 
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 
 /** What can be done to videos on the server, as on TubeArchivist's web pages. */
 enum class TaVideoAction {
@@ -21,17 +22,14 @@ enum class TaVideoAction {
 suspend fun TaApi.runVideoAction(
     action: TaVideoAction,
     videoIds: Collection<String>,
+    remover: TaVideoRemover,
     ignore: Boolean = false,
 ): String {
     val ids = videoIds.toList()
     when (action) {
         TaVideoAction.REINDEX -> refresh("video", ids)
         TaVideoAction.REDOWNLOAD -> addToQueue(ids, autostart = true, force = true)
-        TaVideoAction.DELETE ->
-            ids.forEach { id ->
-                deleteVideo(id)
-                if (ignore) setDownloadStatus(id, "ignore-force")
-            }
+        TaVideoAction.DELETE -> remover.delete(ids, ignore)
     }
     return when (action) {
         TaVideoAction.REINDEX -> TaMessages.REFRESH_STARTED

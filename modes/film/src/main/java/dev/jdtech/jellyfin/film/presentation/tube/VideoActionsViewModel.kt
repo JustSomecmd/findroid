@@ -12,6 +12,7 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
+import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -35,9 +36,19 @@ constructor(
     private val repository: JellyfinRepository,
     private val jrwiShowNext: JrwiShowNext,
     private val appPreferences: AppPreferences,
+    videoRemover: TaVideoRemover,
 ) : ViewModel() {
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
+
+    init {
+        // Known a while after a video was deleted, by when its page is closed
+        viewModelScope.launch {
+            videoRemover.ignored.collect {
+                _messages.send(if (it.missing > 0) TaMessages.NOT_IGNORED else TaMessages.IGNORED)
+            }
+        }
+    }
 
     private val _own = MutableStateFlow<List<TaPlaylist>?>(null)
     /** TubeArchivist's own playlists, which videos can be saved to. Null while loading. */

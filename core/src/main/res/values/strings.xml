@@ -455,6 +455,8 @@
     <string name="ta_delete_ignore">Don\'t download again</string>
     <string name="ta_delete_ignore_summary">Puts it on the ignore list, so a rescan doesn\'t add it back</string>
     <string name="ta_redownload_started">Added to the top of the download queue</string>
+    <string name="ta_ignored_done">On the ignore list, so it won\'t be downloaded again</string>
+    <string name="ta_ignored_failed">TubeArchivist couldn\'t add it to the ignore list yet. The app tries again the next time it starts.</string>
     <string name="ta_deleted">Deleted from the server</string>
     <string name="ta_info_actions">Actions</string>
     <string name="ta_playlist_position">%1$d of %2$d</string>
