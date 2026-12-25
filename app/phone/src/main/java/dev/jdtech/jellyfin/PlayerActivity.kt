@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1144,6 +1145,17 @@ class PlayerActivity : BasePlayerActivity() {
         }
     }
 
+    /** The app's dark colours, with the accent picked in Settings, for what's over the video. */
+    @Composable
+    private fun PlayerTheme(content: @Composable () -> Unit) {
+        FindroidTheme(
+            darkTheme = true,
+            dynamicColor = appPreferences.getValue(appPreferences.dynamicColors),
+            accentColor = appPreferences.getValue(appPreferences.accentColor),
+            content = content,
+        )
+    }
+
     /**
      * The play queue and the playlist being played, on top of the player and hidden until they're
      * opened. Nothing shows while they're closed, so taps go through to the player.
@@ -1173,7 +1185,7 @@ class PlayerActivity : BasePlayerActivity() {
             ComposeView(this).apply {
                 setContent {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
-                    FindroidTheme(darkTheme = true) {
+                    PlayerTheme {
                         CompositionLocalProvider(LocalTaBaseUrl provides viewModel.taBaseUrl) {
                             PlayerUpNextPanel(
                                 open =
@@ -1229,11 +1241,7 @@ class PlayerActivity : BasePlayerActivity() {
             ComposeView(this).apply {
                 setContent {
                     if (!inPip) {
-                        FindroidTheme(
-                            darkTheme = true,
-                            dynamicColor = appPreferences.getValue(appPreferences.dynamicColors),
-                            accentColor = appPreferences.getValue(appPreferences.accentColor),
-                        ) {
+                        PlayerTheme {
                             PlayedDownloadPopup(
                                 playedDownloads = playedDownloads,
                                 // As the title does: the video on in a small window over it
@@ -1270,7 +1278,7 @@ class PlayerActivity : BasePlayerActivity() {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
                     val space = transcriptSpace
                     val size = with(LocalDensity.current) { space.size.toDp() }
-                    FindroidTheme(darkTheme = true) {
+                    PlayerTheme {
                         PlayerTranscriptPanel(
                             open = transcriptOpen,
                             wide = space.wide,
