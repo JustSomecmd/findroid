@@ -14,6 +14,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.jdtech.jellyfin.jrwi.JrwiDetailsKeeper
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
+import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.progress.DownloadMarks
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.thumbs.KeptPictures
@@ -42,6 +43,7 @@ class KeepForOfflineWorker
 constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
+    private val jrwiProgress: JrwiProgressSync,
     private val playlists: TaPlaylistRepository,
     private val marks: DownloadMarks,
     private val jrwiDetails: JrwiDetailsKeeper,
@@ -49,9 +51,11 @@ constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (OfflineMode.isOn(applicationContext)) return Result.success()
-        // The pictures last, as those of the rest are among them
+        // What was watched here without a connection goes out before what was watched elsewhere is
+        // read, and the pictures come last, as those of the rest are among them
         val done =
             listOf(
+                    jrwiProgress.sendPending(),
                     playlists.keepForOffline(),
                     marks.update(),
                     jrwiDetails.update(),
