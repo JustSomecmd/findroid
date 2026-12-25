@@ -155,6 +155,7 @@ import dev.jdtech.jellyfin.presentation.setup.permission.PermissionScreen
 import dev.jdtech.jellyfin.presentation.setup.servers.ServersScreen
 import dev.jdtech.jellyfin.presentation.setup.users.UsersScreen
 import dev.jdtech.jellyfin.presentation.setup.welcome.WelcomeScreen
+import dev.jdtech.jellyfin.presentation.tube.ChannelExportScreen
 import dev.jdtech.jellyfin.presentation.tube.LocalInMainPager
 import dev.jdtech.jellyfin.presentation.tube.LocalTaBaseUrl
 import dev.jdtech.jellyfin.presentation.tube.LocalTubeArchivistMode
@@ -1709,7 +1710,13 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
         )
     }
     entry<TaSettingsRoute> {
-        TaSettingsScreen(navigateBack = dropUnlessResumed { navigator.goBack() })
+        TaSettingsScreen(
+            navigateBack = dropUnlessResumed { navigator.goBack() },
+            onExportClick = dropUnlessResumed { navigator.navigate(ChannelExportRoute) },
+        )
+    }
+    entry<ChannelExportRoute> {
+        ChannelExportScreen(navigateBack = dropUnlessResumed { navigator.goBack() })
     }
     entry<WatchHistoryRoute> {
         WatchHistoryScreen(

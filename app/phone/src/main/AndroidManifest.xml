@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
@@ -89,11 +90,16 @@
             </intent-filter>
         </receiver>
 
-        <!-- Media downloads run in a WorkManager foreground worker of type dataSync -->
+        <!-- Media downloads run in a WorkManager foreground worker of type dataSync, and the export
+             of channels in one of type specialUse, as it can take longer than dataSync may -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
-            tools:node="merge" />
+            android:foregroundServiceType="dataSync|specialUse"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Saves whole channels to storage the user picked, which can take many hours" />
+        </service>
 
         <!-- A JRWI file opened in another app, by an address that app may only read, so the
              archiver's token never leaves the app -->

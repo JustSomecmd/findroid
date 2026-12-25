@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_export">Channel export</string>
+    <string name="channel_export_summary">Save whole channels with their videos, details, pictures and subtitles, for another app to show without the server</string>
+    <string name="channel_export_open">Export channels</string>
+    <string name="channel_export_destination">Export to</string>
+    <string name="channel_export_no_destination">Pick a folder on this device or a USB drive</string>
+    <string name="channel_export_pick">Pick</string>
+    <string name="channel_export_change">Change</string>
+    <string name="channel_export_free">%1$s free</string>
+    <string name="channel_export_channels">Channels</string>
+    <string name="channel_export_search">Search channels</string>
+    <string name="channel_export_select_none">Select none</string>
+    <string name="channel_export_selected">%1$d selected</string>
+    <string name="channel_export_too_little">This may not fit: %1$s needed, %2$s free. What was exported there before isn\'t downloaded again.</string>
+    <string name="channel_export_start">Export</string>
+    <string name="channel_export_stop">Stop</string>
+    <string name="channel_export_continue">Continue</string>
+    <string name="channel_export_running">Exporting %1$s</string>
+    <string name="channel_export_waiting">Waiting for TubeArchivist</string>
+    <string name="channel_export_waiting_text">The export goes on by itself once the server answers.</string>
+    <string name="channel_export_listing">Listing the videos</string>
+    <string name="channel_export_channel_of">Channel %1$d of %2$d</string>
+    <string name="channel_export_speed">%1$s/s</string>
+    <string name="channel_export_keep_plugged">Keep the drive plugged in. You can leave the app.</string>
+    <string name="channel_export_done">Export finished</string>
+    <string name="channel_export_done_text">It\'s in the folder “%1$s”. Eject a USB drive before you unplug it.</string>
+    <string name="channel_export_stopped">Export stopped</string>
+    <string name="channel_export_stopped_text">What was exported stays there. Continue goes on where it stopped.</string>
+    <string name="channel_export_failed">Export failed</string>
+    <string name="channel_export_error_setup">TubeArchivist isn\'t set up</string>
+    <string name="channel_export_error_token">TubeArchivist refused the API token</string>
+    <string name="channel_export_error_gone">The folder can\'t be written to. Is the drive plugged in?</string>
+    <string name="channel_export_error_full">The storage is full</string>
+    <string name="channel_export_error_too_large">This storage doesn\'t take files this large</string>
+    <plurals name="channel_export_gaps">
+        <item quantity="one">%1$d thing couldn\'t be exported</item>
+        <item quantity="other">%1$d things couldn\'t be exported</item>
+    </plurals>
+</resources>

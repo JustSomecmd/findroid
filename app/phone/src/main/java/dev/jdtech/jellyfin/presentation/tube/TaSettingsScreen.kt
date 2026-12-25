@@ -67,7 +67,11 @@ import kotlinx.serialization.json.contentOrNull
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = hiltViewModel()) {
+fun TaSettingsScreen(
+    navigateBack: () -> Unit,
+    onExportClick: () -> Unit,
+    viewModel: TaSettingsViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showToken by rememberSaveable { mutableStateOf(false) }
@@ -184,6 +188,23 @@ fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = 
                     OutlinedButton(onClick = { viewModel.disconnect() }) {
                         Text(stringResource(CoreR.string.ta_disconnect))
                     }
+                }
+            }
+
+            if (state.connected) {
+                Spacer(Modifier.height(MaterialTheme.spacings.medium))
+                Text(
+                    text = stringResource(CoreR.string.channel_export),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(CoreR.string.channel_export_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = onExportClick) {
+                    Text(stringResource(CoreR.string.channel_export_open))
                 }
             }
 

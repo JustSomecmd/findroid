@@ -45,6 +45,7 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.jellyfin.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.material)
     implementation(libs.okhttp)
     implementation(libs.timber)
@@ -52,4 +53,6 @@ dependencies {
     api(libs.unifiedpush.connector)
     implementation(libs.slf4j.api)
     implementation(libs.slf4j.android)
+    testImplementation(kotlin("test-junit"))
+    testImplementation(libs.okhttp.mockwebserver)
 }

@@ -71,6 +71,9 @@ data class CollectionRoute(val collectionId: String, val collectionName: String)
 
 @Serializable data object TaSettingsRoute : NavKey
 
+/** Whole channels saved to the phone or a USB drive, from TubeArchivist's settings. */
+@Serializable data object ChannelExportRoute : NavKey
+
 @Serializable data class TaVideoRoute(val videoId: String, val playlistId: String? = null) : NavKey
 
 @Serializable data class TaChannelRoute(val channelId: String) : NavKey
