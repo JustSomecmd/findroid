@@ -54,6 +54,7 @@ import dev.jdtech.jellyfin.film.presentation.downloads.StorageState
 import dev.jdtech.jellyfin.film.presentation.downloads.StorageViewModel
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidShow
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -92,14 +93,7 @@ private fun StorageLayout(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(CoreR.string.storage_title)) },
-                navigationIcon = {
-                    IconButton(onClick = navigateBack) {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_arrow_left),
-                            contentDescription = null,
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onClick = navigateBack) },
             )
         },
     ) { innerPadding ->

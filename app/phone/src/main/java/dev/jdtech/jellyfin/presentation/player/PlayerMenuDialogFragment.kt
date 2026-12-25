@@ -12,9 +12,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import androidx.core.widget.TextViewCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -70,13 +67,7 @@ class PlayerMenuDialogFragment(private val items: List<PlayerMenuItem> = emptyLi
             state = BottomSheetBehavior.STATE_EXPANDED
         }
         // The player fills the screen, also while the menu is open
-        dialog?.window?.let {
-            WindowCompat.getInsetsController(it, it.decorView).apply {
-                systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsetsCompat.Type.systemBars())
-            }
-        }
+        dialog?.window?.hideSystemBars()
     }
 
     private fun row(item: PlayerMenuItem): View {
@@ -164,13 +155,6 @@ class PlayerMenuDialogFragment(private val items: List<PlayerMenuItem> = emptyLi
 
     override fun onDestroy() {
         super.onDestroy()
-        // Fix for hiding the system bars on API < 30
-        activity?.window?.let {
-            WindowCompat.getInsetsController(it, it.decorView).apply {
-                systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsetsCompat.Type.systemBars())
-            }
-        }
+        activity?.window?.hideSystemBars()
     }
 }

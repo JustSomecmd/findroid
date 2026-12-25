@@ -252,15 +252,13 @@ internal constructor(
                     episodes.firstOrNull() to episodes
                 }
                 BaseItemKind.SERIES -> {
-                    val nextUp = repository.getNextUp(itemId).firstOrNull()
+                    val nextUp = repository.getNextUp(itemId)
                     val seasonId =
                         nextUp?.seasonId ?: repository.getSeasons(itemId).firstOrNull()?.id
                     val episodes = seasonId?.let { seasonEpisodes(itemId, it) }.orEmpty()
                     // Nothing when the season has no episodes to play, the next one included
                     (nextUp ?: episodes.firstOrNull()).takeIf { episodes.isNotEmpty() } to episodes
                 }
-                BaseItemKind.PLAYLIST ->
-                    repository.getPlaylistItems(itemId).let { it.firstOrNull() to it }
                 else -> null to emptyList<FindroidItem>()
             }
         if (start == null) return null

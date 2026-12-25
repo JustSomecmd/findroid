@@ -1,6 +1,11 @@
 package dev.jdtech.jellyfin
 
 import androidx.navigation3.runtime.NavKey
+import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.FindroidMovie
+import dev.jdtech.jellyfin.models.FindroidSeason
+import dev.jdtech.jellyfin.models.FindroidShow
 import dev.jdtech.jellyfin.navigation.navigateOrReuse
 import dev.jdtech.jellyfin.navigation.truncateTo
 import java.util.UUID
@@ -45,6 +50,18 @@ class Navigator(private val state: NavigationState) {
             state.topLevelRoute = backTo(currentRoute) ?: state.startRoute
         } else {
             currentStack.removeLastOrNull()
+        }
+    }
+
+    /** Opens the page of a Jellyfin item, or [episodeRedirect]'s for an episode that has one. */
+    fun navigateToItem(item: FindroidItem) {
+        val id = item.id.toString()
+        when (item) {
+            is FindroidMovie -> navigate(MovieRoute(movieId = id))
+            is FindroidShow -> navigate(ShowRoute(showId = id))
+            is FindroidSeason -> navigate(SeasonRoute(seasonId = id))
+            is FindroidEpisode -> navigate(episodeRedirect(item.id) ?: EpisodeRoute(episodeId = id))
+            else -> Unit
         }
     }
 

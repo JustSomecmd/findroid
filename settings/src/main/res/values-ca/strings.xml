@@ -5,10 +5,8 @@
     <string name="settings_preferred_audio_language">Idioma d\'àudio preferit</string>
     <string name="settings_preferred_subtitle_language">Idioma de subtítols preferit</string>
     <string name="settings_category_servers">Servidors</string>
-    <string name="settings_category_download">Baixades</string>
     <string name="settings_category_appearance">Aparença</string>
     <string name="settings_category_interface">Interfície</string>
-    <string name="settings_category_device">Dispositiu</string>
     <string name="settings_category_cache">Memòria cau</string>
     <string name="settings_use_cache_title">Imatges a la memòria cau</string>
     <string name="settings_cache_size">Mida de la memòria cau</string>
@@ -18,9 +16,6 @@
     <string name="settings_request_timeout">Temps d\'espera de la sol·licitud</string>
     <string name="settings_connect_timeout">Temps d\'espera de la connexió</string>
     <string name="settings_socket_timeout">Temps d\'espera del socket</string>
-    <string name="pref_player_mpv_hwdec">Descodificació de maquinari</string>
-    <string name="pref_player_mpv_vo">Sortida de vídeo</string>
-    <string name="pref_player_mpv_ao">Sortida d\'àudio</string>
     <string name="gestures">Gestos</string>
     <string name="player_gestures">Gestos del reproductor</string>
     <string name="player_gestures_vb">Gestos de volum i brillantor</string>

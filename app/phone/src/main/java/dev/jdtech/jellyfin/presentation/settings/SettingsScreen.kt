@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,22 +29,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.settings.components.SettingsGroupCard
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.plus
 import dev.jdtech.jellyfin.settings.R as SettingsR
-import dev.jdtech.jellyfin.settings.presentation.enums.DeviceType
-import dev.jdtech.jellyfin.settings.presentation.models.PreferenceCategory
-import dev.jdtech.jellyfin.settings.presentation.models.PreferenceGroup
 import dev.jdtech.jellyfin.settings.presentation.settings.SettingsAction
 import dev.jdtech.jellyfin.settings.presentation.settings.SettingsEvent
 import dev.jdtech.jellyfin.settings.presentation.settings.SettingsState
@@ -57,9 +49,8 @@ import timber.log.Timber
 
 @Composable
 fun SettingsScreen(
-    indexes: List<Int> = emptyList(),
+    indexes: List<Int>,
     navigateToSettings: (indexes: List<Int>) -> Unit,
-    navigateToSettingsFileEdit: (filePath: String) -> Unit,
     navigateToPlayerButtons: () -> Unit,
     navigateToStorage: () -> Unit,
     navigateToTubeArchivist: () -> Unit,
@@ -76,13 +67,11 @@ fun SettingsScreen(
 
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(true) { viewModel.loadPreferences(indexes, DeviceType.PHONE) }
+    LaunchedEffect(true) { viewModel.loadPreferences(indexes) }
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
             is SettingsEvent.NavigateToSettings -> navigateToSettings(event.indexes)
-            is SettingsEvent.NavigateToSettingsFileEdit ->
-                navigateToSettingsFileEdit(event.filePath)
             is SettingsEvent.NavigateToPlayerButtons -> navigateToPlayerButtons()
             is SettingsEvent.NavigateToStorage -> navigateToStorage()
             is SettingsEvent.NavigateToTubeArchivist -> navigateToTubeArchivist()
@@ -161,7 +150,7 @@ fun SettingsScreen(
                 is SettingsAction.OnBackClick -> navigateBack()
                 is SettingsAction.OnUpdate -> {
                     viewModel.onAction(action)
-                    viewModel.loadPreferences(indexes, DeviceType.PHONE)
+                    viewModel.loadPreferences(indexes)
                 }
             }
         },
@@ -187,14 +176,7 @@ private fun SettingsScreenLayout(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(title)) },
-                navigationIcon = {
-                    IconButton(onClick = { onAction(SettingsAction.OnBackClick) }) {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_arrow_left),
-                            contentDescription = null,
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onClick = { onAction(SettingsAction.OnBackClick) }) },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -213,44 +195,5 @@ private fun SettingsScreenLayout(
                 )
             }
         }
-    }
-}
-
-@PreviewScreenSizes
-@Composable
-private fun SettingsScreenLayoutPreview() {
-    FindroidTheme {
-        SettingsScreenLayout(
-            title = CoreR.string.title_settings,
-            state =
-                SettingsState(
-                    preferenceGroups =
-                        listOf(
-                            PreferenceGroup(
-                                nameStringResource = null,
-                                preferences =
-                                    listOf(
-                                        PreferenceCategory(
-                                            nameStringResource =
-                                                SettingsR.string.settings_category_language,
-                                            iconDrawableId = SettingsR.drawable.ic_languages,
-                                        )
-                                    ),
-                            ),
-                            PreferenceGroup(
-                                nameStringResource = null,
-                                preferences =
-                                    listOf(
-                                        PreferenceCategory(
-                                            nameStringResource =
-                                                SettingsR.string.settings_category_interface,
-                                            iconDrawableId = SettingsR.drawable.ic_palette,
-                                        )
-                                    ),
-                            ),
-                        )
-                ),
-            onAction = {},
-        )
     }
 }

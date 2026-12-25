@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -15,10 +14,7 @@ android {
 
     defaultConfig { minSdk = Versions.MIN_SDK }
 
-    buildTypes {
-        named("release") { isMinifyEnabled = false }
-        register("staging") { initWith(getByName("release")) }
-    }
+    buildTypes { named("release") { isMinifyEnabled = false } }
 }
 
 dependencies {

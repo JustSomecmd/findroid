@@ -1,11 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +25,7 @@ import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 
 /**
  * Downloads with TubeArchivist: the downloads on this phone and the download queue on the server,
@@ -39,13 +36,13 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 fun TaDownloadsScreen(
     onItemClick: (FindroidItem) -> Unit,
     /** Opens the channel of a video in the server's queue. */
-    onChannelClick: (channelId: String) -> Unit = {},
-    /** Opens the page of a JRWI episode whose audio is on the phone. */
-    onJrwiItemClick: (itemId: Long) -> Unit = {},
-    /** The phone and server sides, when the main pager needs to turn them. */
-    sides: PagerState = rememberSidePagerState(),
+    onChannelClick: (channelId: String) -> Unit,
+    /** Opens the page of a JRWI episode whose audio is on the phone, or of a post kept on it. */
+    onJrwiItemClick: (itemId: Long) -> Unit,
+    /** The phone and server sides, which the main pager turns. */
+    sides: PagerState,
     /** Which downloads on the phone it lists: without JRWI's when JRWI has its own mode. */
-    downloadsScope: DownloadsScope = DownloadsScope.ALL,
+    downloadsScope: DownloadsScope,
 ) {
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -55,10 +52,7 @@ fun TaDownloadsScreen(
 
     ServerSideTheme(pagerState = sides) {
         Scaffold(
-            modifier =
-                Modifier.fillMaxSize()
-                    .recalculateWindowInsetsUnlessPaged()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
                 Surface(color = sideTopBarColor()) {
                     TabTopBar(
@@ -73,9 +67,7 @@ fun TaDownloadsScreen(
                         },
                         barKey = sides.onServerSide,
                         modifier =
-                            Modifier.windowInsetsPadding(
-                                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                                )
+                            Modifier.windowInsetsPadding(TopBarInsets)
                                 .padding(
                                     horizontal = MaterialTheme.spacings.medium,
                                     vertical = MaterialTheme.spacings.small,
@@ -83,7 +75,7 @@ fun TaDownloadsScreen(
                     )
                 }
             },
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+            contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             TaSidePager(
                 state = sides,
@@ -92,11 +84,10 @@ fun TaDownloadsScreen(
                     DownloadsScreen(
                         onItemClick = onItemClick,
                         onJrwiItemClick = onJrwiItemClick,
-                        embedded = true,
                         scope = downloadsScope,
                     )
                 },
-                server = { TaQueueScreen(embedded = true, onChannelClick = onChannelClick) },
+                server = { TaQueueScreen(onChannelClick = onChannelClick) },
             )
         }
     }

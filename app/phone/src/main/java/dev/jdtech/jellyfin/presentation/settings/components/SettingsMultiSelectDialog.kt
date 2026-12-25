@@ -22,12 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import dev.jdtech.jellyfin.presentation.components.BaseDialog
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.settings.R as SettingsR
-import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceMultiSelect
 
 @Composable
@@ -99,25 +96,5 @@ private fun SettingsMultiSelectDialogItem(
         Checkbox(checked = checked, onCheckedChange = { _ -> onCheckedChange(option.first) })
         Spacer(modifier = Modifier.width(MaterialTheme.spacings.medium))
         Text(text = option.second, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Preview
-@Composable
-private fun SettingsMultiSelectDialogPreview() {
-    FindroidTheme {
-        SettingsMultiSelectDialog(
-            preference =
-                PreferenceMultiSelect(
-                    nameStringResource =
-                        SettingsR.string.pref_player_media_segments_skip_button_type,
-                    backendPreference = Preference("", emptySet()),
-                    options = SettingsR.array.media_segments_type,
-                    optionValues = SettingsR.array.media_segments_type_values,
-                ),
-            options = listOf("a" to "Option A", "b" to "Option B", "c" to "Option C"),
-            onUpdate = {},
-            onDismissRequest = {},
-        )
     }
 }

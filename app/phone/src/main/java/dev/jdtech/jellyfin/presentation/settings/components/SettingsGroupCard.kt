@@ -14,15 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.util.fastForEachIndexed
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.settings.R as SettingsR
-import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceAppLanguage
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceCategory
-import dev.jdtech.jellyfin.settings.presentation.models.PreferenceFileEdit
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceGroup
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceIntInput
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceLongInput
@@ -118,59 +113,11 @@ fun SettingsGroupCard(
                             preference = preference,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                    is PreferenceFileEdit ->
-                        SettingsFileEditCard(
-                            preference = preference,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                 }
                 if (index < group.preferences.lastIndex) {
                     HorizontalDivider(color = DividerDefaults.color.copy(alpha = 0.2f))
                 }
             }
         }
-    }
-}
-
-@Preview
-@Composable
-private fun SettingsGroupCardPreview() {
-    FindroidTheme {
-        SettingsGroupCard(
-            group =
-                PreferenceGroup(
-                    nameStringResource = SettingsR.string.mpv_player,
-                    preferences =
-                        listOf(
-                            PreferenceSwitch(
-                                nameStringResource = SettingsR.string.mpv_player,
-                                descriptionStringRes = SettingsR.string.mpv_player_summary,
-                                backendPreference = Preference("", false),
-                            ),
-                            PreferenceSelect(
-                                nameStringResource = SettingsR.string.pref_player_mpv_hwdec,
-                                dependencies = listOf(Preference("", false)),
-                                backendPreference = Preference("", ""),
-                                options = SettingsR.array.mpv_hwdec,
-                                optionValues = SettingsR.array.mpv_hwdec,
-                            ),
-                            PreferenceSelect(
-                                nameStringResource = SettingsR.string.pref_player_mpv_vo,
-                                dependencies = listOf(Preference("", false)),
-                                backendPreference = Preference("", ""),
-                                options = SettingsR.array.mpv_vos,
-                                optionValues = SettingsR.array.mpv_vos,
-                            ),
-                            PreferenceSelect(
-                                nameStringResource = SettingsR.string.pref_player_mpv_ao,
-                                dependencies = listOf(Preference("", false)),
-                                backendPreference = Preference("", ""),
-                                options = SettingsR.array.mpv_aos,
-                                optionValues = SettingsR.array.mpv_aos,
-                            ),
-                        ),
-                ),
-            onAction = {},
-        )
     }
 }

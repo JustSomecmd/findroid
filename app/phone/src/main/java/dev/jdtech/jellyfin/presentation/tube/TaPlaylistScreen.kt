@@ -13,14 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -74,11 +71,14 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistDownloadResult
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistPhoneStatus
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistState
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistViewModel
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.ReorderableItem
 import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
 import dev.jdtech.jellyfin.presentation.components.reorderHandle
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistOrder
 import dev.jdtech.jellyfin.tubearchivist.isWatchLater
@@ -166,14 +166,7 @@ fun TaPlaylistScreen(
                             localLabel = stringResource(CoreR.string.ta_side_playlist),
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = navigateBack) {
-                            Icon(
-                                painter = painterResource(CoreR.drawable.ic_arrow_left),
-                                contentDescription = null,
-                            )
-                        }
-                    },
+                    navigationIcon = { BackButton(onClick = navigateBack) },
                     actions = {
                         TaOpenInWebButton(path = "/playlist/$playlistId")
                         if (playlist != null) {
@@ -189,7 +182,7 @@ fun TaPlaylistScreen(
                             }
                         }
                     },
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                    windowInsets = TopBarInsets,
                     scrollBehavior = scrollBehavior,
                 )
             },
@@ -199,7 +192,7 @@ fun TaPlaylistScreen(
                     modifier = Modifier.padding(WindowInsets.navigationBars.asPaddingValues()),
                 )
             },
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+            contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             TaSidePager(
                 state = sides,
@@ -429,8 +422,12 @@ private fun PlaylistHeader(
                         ),
                         // Once every video's length is known
                         formatDuration(seconds).takeIf { !state.loading && seconds > 0 },
-                        if (state.offline) stringResource(CoreR.string.ta_playlist_saved_copy)
-                        else null,
+                        when {
+                            LocalOfflineMode.current ->
+                                stringResource(CoreR.string.ta_playlist_on_phone)
+                            state.offline -> stringResource(CoreR.string.ta_playlist_saved_copy)
+                            else -> null
+                        },
                     )
                     .joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,

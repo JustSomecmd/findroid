@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -42,7 +43,11 @@ data class TaRemovedState(
 @HiltViewModel
 class TaRemovedViewModel
 @Inject
-constructor(private val taApi: TaApi, private val lists: CoordinatorLists) : ViewModel() {
+constructor(
+    private val taApi: TaApi,
+    private val lists: CoordinatorLists,
+    library: TaLibrary,
+) : ViewModel() {
     private val _state = MutableStateFlow(TaRemovedState())
     val state = _state.asStateFlow()
 
@@ -50,7 +55,7 @@ constructor(private val taApi: TaApi, private val lists: CoordinatorLists) : Vie
 
     init {
         // Watched in the player or on a video's page
-        taApi.followWatchedVideos(
+        library.followWatchedVideos(
             viewModelScope,
             shows = { id -> _state.value.videos.any { it.youtubeId == id } },
         ) { id, player ->

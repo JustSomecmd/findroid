@@ -61,7 +61,6 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,22 +73,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import dagger.hilt.android.EntryPointAccessors
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiTaThumbsEntryPoint
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
 import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.OfflineModeButton
+import dev.jdtech.jellyfin.presentation.utils.rememberKept
 import kotlin.math.abs
 import kotlin.math.max
 
 /** Search and the account, for the bars of the main tabs, set by the main pager for each tab. */
 class MainBarActions(val onSearch: () -> Unit, val onAccount: () -> Unit)
 
-val LocalMainBarActions = staticCompositionLocalOf<MainBarActions?> { null }
+val LocalMainBarActions = staticCompositionLocalOf<MainBarActions> { error("Not in a main tab") }
 
 /**
  * A main tab's bar (Channels, Shows, Downloads): its [title] in Home's bold type, then the search
@@ -105,11 +103,8 @@ fun TabTopBar(
     /** What the search field shows besides search, such as the side it's on. */
     barKey: Any? = null,
 ) {
-    val barActions = LocalMainBarActions.current
     MainTopBar(
         title = { TabTitle(text = title) },
-        onSearchClick = barActions?.onSearch,
-        onUserClick = barActions?.onAccount,
         modifier = modifier,
         actions = actions,
         endActions = endActions,
@@ -119,7 +114,8 @@ fun TabTopBar(
 
 /**
  * The main tabs' one-row bar: [title] at the start, then [endActions], the search field holding
- * [actions] after a divider, and the account's round button.
+ * [actions] after a divider, and the account's round button. In offline mode, which has no server
+ * sides to switch to, its reminder takes the place of [actions] on every tab.
  *
  * The title takes what the rest leaves it, measured against its own length: when it wouldn't fit
  * whole, the search field gives up its word first, keeping its icon, and only then is the title cut
@@ -132,9 +128,6 @@ fun TabTopBar(
 @Composable
 fun MainTopBar(
     title: @Composable () -> Unit,
-    onSearchClick: (() -> Unit)?,
-    /** The account's round button at the end; left out when null. */
-    onUserClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** Shown inside the search field after a divider, such as the side switch. */
     actions: (@Composable () -> Unit)? = null,
@@ -147,17 +140,10 @@ fun MainTopBar(
     val offline = LocalOfflineMode.current
     val fieldColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val page = LocalMainBarPage.current
+    val barActions = LocalMainBarActions.current
     // Where the search field starts, for the title to be cut off there while the tabs move
     val fieldStart = remember { IntArray(1) }
-    val clusterKey =
-        listOf(
-            barKey,
-            actions != null,
-            onSearchClick != null,
-            onUserClick != null,
-            offline,
-            fieldColor,
-        )
+    val clusterKey = listOf(barKey, actions != null, offline, fieldColor)
     Layout(
         contents =
             listOf(
@@ -172,19 +158,11 @@ fun MainTopBar(
                 },
                 {
                     MainBarCluster(key = clusterKey) {
-                        SearchAndAccount(
-                            onSearchClick = onSearchClick,
-                            onUserClick = onUserClick,
-                            actions = actions,
-                        )
+                        SearchAndAccount(barActions = barActions, actions = actions)
                     }
                 },
             ),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .then(if (page != null) Modifier.swipedTitle(page, fieldStart) else Modifier),
+        modifier = modifier.fillMaxWidth().height(56.dp).swipedTitle(page, fieldStart),
     ) { (titles, middles, clusters), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
@@ -220,101 +198,88 @@ fun MainTopBar(
 
 /** The search field holding [actions], and the account's round button. */
 @Composable
-private fun SearchAndAccount(
-    onSearchClick: (() -> Unit)?,
-    onUserClick: (() -> Unit)?,
-    actions: (@Composable () -> Unit)?,
-) {
+private fun SearchAndAccount(barActions: MainBarActions, actions: (@Composable () -> Unit)?) {
     val pill = LocalPillShape.current
-    val offline = LocalOfflineMode.current
+    // What the search field's end holds
+    val end: (@Composable () -> Unit)? =
+        if (LocalOfflineMode.current) {
+            { Box(modifier = Modifier.height(44.dp)) { OfflineModeButton(shape = pill) } }
+        } else {
+            actions
+        }
     Row(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val search = onSearchClick?.takeIf { !offline }
-        if (search != null || offline || actions != null) {
-            // The search field, with the side switch in its end
-            Surface(
-                shape = pill,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                // Measured after the account, so it's the field that gives way, never the avatar
-                modifier = Modifier.height(44.dp).weight(1f, fill = false),
+        // The search field, with the side switch in its end
+        Surface(
+            shape = pill,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Measured after the account, so it's the field that gives way, never the avatar
+            modifier = Modifier.height(44.dp).weight(1f, fill = false),
+        ) {
+            Row(
+                modifier = Modifier.padding(end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // Measured after the switch, so it's the search's word that gives way
+                Surface(
+                    onClick = barActions.onSearch,
+                    shape = pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.height(44.dp).weight(1f, fill = false),
                 ) {
-                    if (offline) {
-                        // In search's place, a reminder that only what's on the phone is shown
-                        Box(modifier = Modifier.height(44.dp)) { OfflineModeButton(shape = pill) }
-                    } else if (search != null) {
-                        // Measured after the switch, so it's the search's word that gives way
-                        Surface(
-                            onClick = search,
-                            shape = pill,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.height(44.dp).weight(1f, fill = false),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                SearchLabel(
-                                    modifier =
-                                        Modifier.weight(1f, fill = false)
-                                            .padding(start = 13.dp, end = 9.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SearchLabel(
+                            modifier =
+                                Modifier.weight(1f, fill = false).padding(start = 13.dp, end = 9.dp)
+                        )
+                        // Without the switch, its room kept as part of search, so the field is as
+                        // long on every tab
+                        if (end == null) SwitchRoom()
+                    }
+                }
+                if (end != null) {
+                    Box(
+                        modifier =
+                            Modifier.padding(horizontal = 4.dp)
+                                .width(1.dp)
+                                .height(22.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                                 )
-                                // Without the switch, its room kept as part of search, so the
-                                // field is as long on every tab
-                                if (actions == null) SwitchRoom()
-                            }
-                        }
-                    }
-                    if (actions != null) {
-                        if (search != null || offline) {
-                            Box(
-                                modifier =
-                                    Modifier.padding(horizontal = 4.dp)
-                                        .width(1.dp)
-                                        .height(22.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                alpha = 0.35f
-                                            )
-                                        )
-                            )
-                        }
-                        actions()
-                    }
+                    )
+                    end()
                 }
             }
         }
-        if (onUserClick != null) {
-            // The account, as a round avatar ringed in the accent colour
-            val account = stringResource(CoreR.string.title_settings)
-            Surface(
-                onClick = onUserClick,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                modifier = Modifier.size(40.dp).semantics { contentDescription = account },
-            ) {
-                // The signed-in Jellyfin account's picture, kept on the phone; the icon without one
-                val picture = rememberJellyfinUserPicture()
-                Box(contentAlignment = Alignment.Center) {
-                    if (picture != null) {
-                        AsyncImage(
-                            model = picture,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_user),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+        // The account, as a round avatar ringed in the accent colour
+        val account = stringResource(CoreR.string.title_settings)
+        Surface(
+            onClick = barActions.onAccount,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+            modifier = Modifier.size(40.dp).semantics { contentDescription = account },
+        ) {
+            // The signed-in Jellyfin account's picture, kept on the phone; the icon without one
+            val picture = rememberJellyfinUserPicture()
+            Box(contentAlignment = Alignment.Center) {
+                if (picture != null) {
+                    AsyncImage(
+                        model = picture,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_user),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -327,14 +292,7 @@ private fun SearchAndAccount(
  */
 @Composable
 private fun rememberJellyfinUserPicture(): String? {
-    val context = LocalContext.current
-    val pictures = remember {
-        EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                JrwiTaThumbsEntryPoint::class.java,
-            )
-            .jellyfinUserPicture()
-    }
+    val pictures = rememberKept { jellyfinUserPicture() }
     LaunchedEffect(pictures) { pictures.refresh() }
     val changes by pictures.changes.collectAsStateWithLifecycle()
     return remember(changes) { pictures.saved() }
@@ -448,7 +406,7 @@ class MainBarPage(val index: Int, val host: MainBarHost, private val pages: Page
         get() = coordinates?.takeIf { it.isAttached }?.size?.width ?: 0
 }
 
-val LocalMainBarPage = staticCompositionLocalOf<MainBarPage?> { null }
+val LocalMainBarPage = staticCompositionLocalOf<MainBarPage> { error("Not in the main pager") }
 
 /** A main pager's page [index], whose bar's search field and account [MainBarOverlay] draws. */
 @Composable
@@ -465,16 +423,12 @@ fun MainBarPageBox(
 }
 
 /**
- * Outside the main pager, [content] itself. In it, a stand-in that takes its room in the bar,
- * unseen and untouched, while [MainBarOverlay] draws [content] in its place.
+ * A stand-in for [content] that takes its room in the bar, unseen and untouched, while
+ * [MainBarOverlay] draws [content] in its place.
  */
 @Composable
 private fun MainBarCluster(key: Any?, content: @Composable () -> Unit) {
     val page = LocalMainBarPage.current
-    if (page == null) {
-        content()
-        return
-    }
     val entry = remember { MainBarEntry() }
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography

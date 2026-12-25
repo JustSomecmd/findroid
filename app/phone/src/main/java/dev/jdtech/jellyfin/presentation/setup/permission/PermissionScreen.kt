@@ -30,15 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.presentation.setup.components.RootLayout
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
-import dev.jdtech.jellyfin.settings.R as SettingsR
 import dev.jdtech.jellyfin.setup.R as SetupR
 import dev.jdtech.jellyfin.setup.presentation.permission.PermissionAction
 import dev.jdtech.jellyfin.setup.presentation.permission.PermissionViewModel
@@ -171,21 +168,5 @@ private fun PermissionScreenLayout(
                 }
             }
         }
-    }
-}
-
-@PreviewScreenSizes
-@Composable
-private fun PermissionScreenLayoutPreview() {
-    FindroidTheme {
-        PermissionScreenLayout(
-            title = SettingsR.string.permission_local_network,
-            rationale = SettingsR.string.permission_local_network_rationale,
-            icon = SettingsR.drawable.ic_network,
-            permanentlyDenied = false,
-            onGrantClick = {},
-            onOpenSettingsClick = {},
-            onSkipClick = {},
-        )
     }
 }

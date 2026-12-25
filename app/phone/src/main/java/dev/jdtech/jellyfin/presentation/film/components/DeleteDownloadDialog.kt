@@ -5,9 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 
 @Composable
 fun DeleteDownloadDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
@@ -24,10 +22,4 @@ fun DeleteDownloadDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text(text = stringResource(CoreR.string.cancel)) }
         },
     )
-}
-
-@Composable
-@Preview
-private fun CancelDownloadDialogPreview() {
-    FindroidTheme { DeleteDownloadDialog(onDelete = {}, onDismiss = {}) }
 }

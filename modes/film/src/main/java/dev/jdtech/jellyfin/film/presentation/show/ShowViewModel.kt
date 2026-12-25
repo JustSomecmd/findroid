@@ -43,7 +43,9 @@ constructor(
                 val (show, nextUp, seasons, episodes) =
                     coroutineScope {
                         val show = async { repository.getShow(showId) }
-                        val nextUp = async { if (showAllEpisodes) null else getNextUp(showId) }
+                        val nextUp = async {
+                            if (showAllEpisodes) null else repository.getNextUp(showId)
+                        }
                         val seasons = async { repository.getSeasons(showId) }
                         val episodes = async {
                             if (showAllEpisodes) {
@@ -83,11 +85,6 @@ constructor(
                 _state.emit(_state.value.copy(error = e))
             }
         }
-    }
-
-    private suspend fun getNextUp(showId: UUID): FindroidEpisode? {
-        val nextUpItems = repository.getNextUp(showId)
-        return nextUpItems.getOrNull(0)
     }
 
     /**

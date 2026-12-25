@@ -1,12 +1,5 @@
 package dev.jdtech.jellyfin.presentation.jrwi
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Environment
-import android.os.StatFs
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +19,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -54,10 +49,12 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.isDownloaded
+import dev.jdtech.jellyfin.presentation.components.rememberAskToNotify
 import dev.jdtech.jellyfin.presentation.film.components.CancelDownloadDialog
 import dev.jdtech.jellyfin.presentation.film.components.DeleteDownloadDialog
 import dev.jdtech.jellyfin.presentation.film.components.DownloaderCard
 import dev.jdtech.jellyfin.presentation.film.components.StorageSelectionDialog
+import dev.jdtech.jellyfin.presentation.film.components.hasSeveralStorages
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import kotlin.math.ceil
 
@@ -178,38 +175,9 @@ fun JrwiItemButtons(
             }
         }
         if (playsAudio) {
-            JrwiAudioDownloadProgress(audioDownload)
+            JrwiDownloadProgress(audioDownload)
         } else if (episode != null) {
             JrwiVideoDownloadProgress(episode, videoDownload, onVideoAction)
-        }
-    }
-}
-
-/**
- * A square button in the archiver's yellow: [filled] for one that's on, such as a watched episode,
- * or else yellow on a dark yellow.
- */
-@Composable
-fun JrwiSquareButton(
-    icon: Int,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    filled: Boolean = false,
-    enabled: Boolean = true,
-    content: (@Composable () -> Unit)? = null,
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = JrwiShape,
-        color = if (filled) JrwiColors.Accent else JrwiTonal,
-        contentColor = if (filled) JrwiColors.AccentInk else JrwiColors.Accent,
-        modifier = modifier.size(BUTTON_SIZE),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (content != null) content()
-            else Icon(painterResource(icon), contentDescription = contentDescription)
         }
     }
 }
@@ -327,22 +295,7 @@ private fun RowScope.JrwiAudioDownloadButton(
                 onClick = { cancelOpen = true },
                 clickLabel = stringResource(CoreR.string.jrwi_download_cancel),
             ) {
-                val progress = entry.progress
-                if (progress != null) {
-                    CircularProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 3.dp,
-                        color = JrwiColors.Accent,
-                        trackColor = JrwiColors.Accent.copy(alpha = 0.25f),
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 3.dp,
-                        color = JrwiColors.Accent,
-                    )
-                }
+                JrwiProgressRing(entry.progress)
             }
     }
     if (filesOpen) {
@@ -374,13 +327,78 @@ private fun RowScope.JrwiAudioDownloadButton(
     }
 }
 
-/** How far the audio's download has got, or that it failed, under the buttons. */
+/**
+ * The download of a post without a video or audio, for the top bar, as such a post has no row of
+ * buttons: download, how far it's got (tapping cancels it), or delete once it's on the phone, in
+ * yellow, each asked first as the audio's are.
+ */
 @Composable
-private fun JrwiAudioDownloadProgress(entry: JrwiDownloadEntry?) {
+fun JrwiPostDownloadButton(
+    entry: JrwiDownloadEntry?,
+    onDownload: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var removeOpen by remember { mutableStateOf(false) }
+    val download = entry?.download?.takeIf { !it.failed }
+    IconButton(onClick = { if (download == null) onDownload() else removeOpen = true }) {
+        when {
+            download == null ->
+                Icon(
+                    painterResource(CoreR.drawable.ic_download),
+                    contentDescription = stringResource(CoreR.string.jrwi_post_download),
+                )
+            download.done ->
+                Icon(
+                    painterResource(CoreR.drawable.ic_trash),
+                    contentDescription = stringResource(CoreR.string.jrwi_download_remove),
+                    tint = JrwiColors.Accent,
+                )
+            else -> {
+                val cancel = stringResource(CoreR.string.jrwi_download_cancel)
+                JrwiProgressRing(
+                    entry.progress,
+                    Modifier.semantics { contentDescription = cancel },
+                )
+            }
+        }
+    }
+    if (removeOpen) {
+        val remove = {
+            removeOpen = false
+            onRemove()
+        }
+        if (download?.done == true) {
+            DeleteDownloadDialog(onDelete = remove, onDismiss = { removeOpen = false })
+        } else {
+            CancelDownloadDialog(onCancel = remove, onDismiss = { removeOpen = false })
+        }
+    }
+}
+
+/** How far a download has got, in an icon's place; turning while that isn't known. */
+@Composable
+private fun JrwiProgressRing(progress: Float?, modifier: Modifier = Modifier) {
+    val ring = modifier.size(22.dp)
+    if (progress != null) {
+        CircularProgressIndicator(
+            progress = { progress },
+            modifier = ring,
+            strokeWidth = 3.dp,
+            color = JrwiColors.Accent,
+            trackColor = JrwiColors.Accent.copy(alpha = 0.25f),
+        )
+    } else {
+        CircularProgressIndicator(modifier = ring, strokeWidth = 3.dp, color = JrwiColors.Accent)
+    }
+}
+
+/** How far the download of the audio or a post has got, or that it failed. */
+@Composable
+fun JrwiDownloadProgress(entry: JrwiDownloadEntry?, modifier: Modifier = Modifier) {
     val download = entry?.download ?: return
     if (download.done) return
     val progress = entry.progress
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text =
                 when {
@@ -435,16 +453,13 @@ private fun RowScope.JrwiVideoDownloadButton(
     // Where it goes, once it's known whether the files come too
     val choose: (Boolean) -> Unit = { files ->
         withFiles = files
-        if (context.getExternalFilesDirs(null).size > 1) {
+        if (context.hasSeveralStorages()) {
             storageOpen = true
         } else {
             onDownload(0, files)
         }
     }
-    // Progress shows in a notification, which needs this permission on Android 13 and newer. The
-    // download starts whether or not it's given.
-    val notificationPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val askToNotify = rememberAskToNotify()
     if (state.isDownloading) {
         // The download card under the row pauses and cancels it
         JrwiAction(
@@ -453,11 +468,7 @@ private fun RowScope.JrwiVideoDownloadButton(
             onClick = {},
             enabled = false,
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 3.dp,
-                color = JrwiColors.Accent,
-            )
+            JrwiProgressRing(progress = null)
         }
         return
     }
@@ -475,13 +486,7 @@ private fun RowScope.JrwiVideoDownloadButton(
             icon = CoreR.drawable.ic_download,
             label = stringResource(CoreR.string.jrwi_action_download),
             onClick = {
-                if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                            PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+                askToNotify()
                 if (hasFiles) filesOpen = true else choose(false)
             },
         )
@@ -496,22 +501,7 @@ private fun RowScope.JrwiVideoDownloadButton(
         )
     }
     if (storageOpen) {
-        val locations = remember {
-            context.getExternalFilesDirs(null).map { dir ->
-                val where =
-                    context.getString(
-                        if (Environment.isExternalStorageRemovable(dir)) CoreR.string.external
-                        else CoreR.string.internal
-                    )
-                context.getString(
-                    CoreR.string.storage_name,
-                    where,
-                    StatFs(dir.path).availableBytes / 1_000_000,
-                )
-            }
-        }
         StorageSelectionDialog(
-            storageLocations = locations,
             onSelect = { index ->
                 storageOpen = false
                 onDownload(index, withFiles)

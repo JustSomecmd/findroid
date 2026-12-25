@@ -3,7 +3,6 @@ import com.android.build.api.variant.FilterConfiguration
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose.compiler)
-    alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -25,8 +24,6 @@ android {
 
         versionCode = Versions.APP_CODE
         versionName = Versions.APP_NAME
-
-        testInstrumentationRunner = "dev.jdtech.jellyfin.HiltTestRunner"
     }
 
     buildTypes {
@@ -41,10 +38,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-        }
-        register("staging") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".staging"
         }
     }
 
@@ -128,8 +121,6 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.tooling.preview)
-    debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
@@ -140,8 +131,6 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.paging)
-    implementation(libs.androidx.paging.compose)
     implementation(libs.androidx.window)
     implementation(libs.androidx.work)
     implementation(libs.coil.compose)

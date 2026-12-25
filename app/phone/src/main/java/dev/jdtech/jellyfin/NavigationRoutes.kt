@@ -1,7 +1,6 @@
 package dev.jdtech.jellyfin
 
 import androidx.navigation3.runtime.NavKey
-import dev.jdtech.jellyfin.models.CollectionType
 import kotlinx.serialization.Serializable
 
 @Serializable data object WelcomeRoute : NavKey
@@ -18,28 +17,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class LoginRoute(val username: String? = null) : NavKey
 
-@Serializable data object HomeRoute : NavKey
-
-@Serializable data object MediaRoute : NavKey
-
-@Serializable data object DownloadsRoute : NavKey
-
-@Serializable data object PlaylistsRoute : NavKey
-
-@Serializable data class PlaylistRoute(val playlistId: String, val playlistName: String) : NavKey
-
-@Serializable
-data class LibraryRoute(
-    val libraryId: String,
-    val libraryName: String,
-    val libraryType: CollectionType,
-) : NavKey
-
-@Serializable
-data class CollectionRoute(val collectionId: String, val collectionName: String) : NavKey
-
-@Serializable data object FavoritesRoute : NavKey
-
+// Jellyfin's pages, of what's downloaded or was watched outside TubeArchivist and JRWI
 @Serializable data class MovieRoute(val movieId: String) : NavKey
 
 @Serializable data class ShowRoute(val showId: String) : NavKey
@@ -52,20 +30,18 @@ data class CollectionRoute(val collectionId: String, val collectionName: String)
 
 @Serializable data class SettingsRoute(val indexes: List<Int>) : NavKey
 
-@Serializable data class SettingsFileEditRoute(val filePath: String) : NavKey
-
 @Serializable data object SettingsPlayerButtonsRoute : NavKey
 
 @Serializable data object DownloadStorageRoute : NavKey
 
 @Serializable data object AboutRoute : NavKey
 
-// TubeArchivist
+// TubeArchivist: its mode's Home, Channels and Downloads tabs, and its pages
 @Serializable data object TaHomeRoute : NavKey
 
 @Serializable data object TaChannelsRoute : NavKey
 
-@Serializable data object TaQueueRoute : NavKey
+@Serializable data object DownloadsRoute : NavKey
 
 @Serializable data object TaSearchRoute : NavKey
 
@@ -109,8 +85,22 @@ data class JrwiItemRoute(
 
 @Serializable data object CoordinatorSettingsRoute : NavKey
 
-/** Searches the archive's posts, from JRWI Home's search button. */
+/** Searches the archive's posts, from the search field of JRWI mode's tabs. */
 @Serializable data object JrwiSearchRoute : NavKey
 
 /** The audio player, for JRWI audio and TubeArchivist videos' sound. */
 @Serializable data object AudioPlayerRoute : NavKey
+
+/** One of the JRWI pages, which are in the archiver's dark colours whatever the app's theme is. */
+val NavKey.isJrwiPage: Boolean
+    get() =
+        when (this) {
+            is JrwiRoute,
+            is JrwiShowsRoute,
+            is JrwiDownloadsRoute,
+            is JrwiShowRoute,
+            is JrwiItemRoute,
+            is JrwiSearchRoute,
+            is JrwiSettingsRoute -> true
+            else -> false
+        }

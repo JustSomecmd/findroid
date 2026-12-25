@@ -10,33 +10,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiItem
-import dev.jdtech.jellyfin.jrwi.JrwiOnPhone
 import dev.jdtech.jellyfin.jrwi.JrwiOnPhoneState
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
-
-/** For the composables that mark what's on the phone, which aren't given a view model. */
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface JrwiOnPhoneEntryPoint {
-    fun jrwiOnPhone(): JrwiOnPhone
-}
+import dev.jdtech.jellyfin.presentation.utils.rememberKept
 
 /**
  * Which versions of JRWI's posts are on the phone, the one record every page of JRWI mode marks
@@ -44,24 +30,15 @@ interface JrwiOnPhoneEntryPoint {
  */
 @Composable
 fun jrwiOnPhone(): JrwiOnPhoneState {
-    if (LocalInspectionMode.current) return JrwiOnPhoneState()
-    val context = LocalContext.current
-    val holder =
-        remember(context) {
-            EntryPointAccessors.fromApplication(
-                    context.applicationContext,
-                    JrwiOnPhoneEntryPoint::class.java,
-                )
-                .jrwiOnPhone()
-        }
-    val state by holder.state.collectAsStateWithLifecycle()
+    val state by rememberKept { jrwiOnPhone() }.state.collectAsStateWithLifecycle()
     return state
 }
 
 /**
  * The label in the corner of an audio or video post's picture, as every list in JRWI mode shows it:
  * a film when it has a video, headphones when it has audio, then its length. A version that's
- * downloaded to the phone is drawn in the accent yellow.
+ * downloaded to the phone is drawn in the accent yellow, as is a page for a post without either
+ * that's kept to read ([postOnPhone]).
  */
 @Composable
 fun JrwiVersionLabel(
@@ -71,9 +48,10 @@ fun JrwiVersionLabel(
     audioOnPhone: Boolean,
     duration: Double?,
     modifier: Modifier = Modifier,
+    postOnPhone: Boolean = false,
 ) {
     val length = duration?.takeIf { it > 0 }
-    if (!video && !audio && length == null) return
+    if (!video && !audio && length == null && !postOnPhone) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -108,6 +86,14 @@ fun JrwiVersionLabel(
                 modifier = Modifier.size(14.dp),
             )
         }
+        if (postOnPhone) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_file_text),
+                contentDescription = stringResource(CoreR.string.jrwi_post_on_phone),
+                tint = JrwiColors.Accent,
+                modifier = Modifier.size(14.dp),
+            )
+        }
         length?.let {
             Text(
                 text = formatDuration(it),
@@ -136,5 +122,6 @@ fun JrwiVersionLabel(
         audioOnPhone = item.audio != null && onPhone.audioOnPhone(itemId),
         duration = item.duration,
         modifier = modifier,
+        postOnPhone = onPhone.postOnPhone(itemId),
     )
 }

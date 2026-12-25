@@ -27,13 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyServer
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyServerAddress
 import dev.jdtech.jellyfin.models.ServerWithAddresses
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import java.util.UUID
 
@@ -126,41 +122,5 @@ fun ServerSelectionItem(
                 }
             }
         }
-    }
-}
-
-@Composable
-@Preview
-private fun ServerSelectionItemPreview() {
-    FindroidTheme {
-        ServerSelectionItem(
-            server =
-                ServerWithAddresses(
-                    server = dummyServer,
-                    addresses = listOf(dummyServerAddress),
-                    user = null,
-                ),
-            selected = false,
-            onClick = {},
-            onClickAddress = {},
-        )
-    }
-}
-
-@Composable
-@Preview
-private fun ServerSelectionItemSelectedPreview() {
-    FindroidTheme {
-        ServerSelectionItem(
-            server =
-                ServerWithAddresses(
-                    server = dummyServer,
-                    addresses = listOf(dummyServerAddress, dummyServerAddress),
-                    user = null,
-                ),
-            selected = true,
-            onClick = {},
-            onClickAddress = {},
-        )
     }
 }

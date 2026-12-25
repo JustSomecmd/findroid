@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorPlaylistEvent
 import dev.jdtech.jellyfin.coordinator.CoordinatorPlaylistPlace
 import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.lists.CoordinatorPlaylists
+import dev.jdtech.jellyfin.net.OfflineModeException
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -49,6 +50,7 @@ class TaPlaylistRepository(
     private val taApi: TaApi,
     private val cache: TaPlaylistCache,
     private val offlineStore: TaOfflineStore,
+    private val phone: TaPhoneLibrary,
     private val sessions: TaPlaylistSessions,
     private val lists: CoordinatorLists,
     private val coordinator: CoordinatorPlaylists,
@@ -81,15 +83,16 @@ class TaPlaylistRepository(
     /**
      * The playlist and its videos: first with what the phone knows of each, then filled in as
      * TubeArchivist sends them, or whole from the coordinator. With [keptFirst] the phone's copy
-     * comes before anything is asked, for a page with nothing to show yet. Throws when neither
-     * server can be reached and the playlist was never seen before.
+     * comes before anything is asked, for a page with nothing to show yet. In offline mode, what of
+     * it is on the phone. Throws when neither server can be reached and the playlist was never seen
+     * before.
      */
     fun content(playlistId: String, keptFirst: Boolean = false): Flow<TaPlaylistContent> = flow {
-        val kept = cache.loadPlaylist(playlistId)
-        if (offline && kept != null) {
-            emit(kept.content())
+        if (offline) {
+            emit(phone.playlist(playlistId) ?: throw OfflineModeException())
             return@flow
         }
+        val kept = cache.loadPlaylist(playlistId)
         if (keptFirst && kept != null) {
             emit(kept.content().copy(saved = false, complete = false))
         }
@@ -145,7 +148,7 @@ class TaPlaylistRepository(
     /** The playlist to play, in the order picked for it. Throws as [playlist] does. */
     suspend fun playable(playlistId: String): TaPlayablePlaylist {
         val order = order(playlistId)
-        if (order == TaPlaylistOrder.PLAYLIST) {
+        if (order == TaPlaylistOrder.PLAYLIST && !offline) {
             val playlist = playlist(playlistId)
             return TaPlayablePlaylist(playlist, playlist.entries.filter { it.downloaded })
         }
@@ -181,10 +184,54 @@ class TaPlaylistRepository(
         edit.apply()
     }
 
+    /**
+     * Keeps every playlist as it is now, and what's in those with a video on the phone, so offline
+     * mode has them whether or not they were opened. False when they couldn't be read.
+     */
+    suspend fun keepForOffline(): Boolean {
+        if (offline || !taApi.isConfigured) return true
+        return try {
+            val playlists = every()
+            cache.savePlaylists(playlists)
+            val onPhone =
+                offlineStore.savedVideoIds().mapNotNull(offlineStore::savedVideo).flatMapTo(
+                    HashSet()
+                ) {
+                    it.playlist
+                }
+            // The coordinator's list leaves out what's in YouTube's, which is asked for when
+            // it's not what's kept
+            playlists
+                .filter { it.entries.isEmpty() && it.id in onPhone }
+                .filter { playlist ->
+                    val kept = cache.loadPlaylist(playlist.id)?.playlist
+                    kept?.lastRefresh != playlist.lastRefresh ||
+                        kept?.entries?.size != playlist.videoCount
+                }
+                .forEach { content(it.id).last() }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Could not keep the playlists")
+            false
+        }
+    }
+
+    private suspend fun every(): List<TaPlaylist> = buildList {
+        var number = 1
+        do {
+            val result = page(number++)
+            addAll(result.data)
+        } while (result.hasMore)
+    }
+
     /** A page of every playlist, for a list that loads as it's scrolled: all at once if it can. */
     suspend fun page(page: Int): TaPage<TaPlaylist> =
-        (if (page == 1) coordinator.playlists() else null)?.let { TaPage(it) }
-            ?: taApi.getPlaylists(page = page)
+        if (offline) phone.playlists()
+        else
+            (if (page == 1) coordinator.playlists() else null)?.let { TaPage(it) }
+                ?: taApi.getPlaylists(page = page)
 
     /** TubeArchivist's own playlists, which videos can be put in, Watch Later first. */
     suspend fun own(): List<TaPlaylist> =

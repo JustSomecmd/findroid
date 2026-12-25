@@ -13,18 +13,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.setup.R as SetupR
 
@@ -79,33 +75,5 @@ private fun ServerBottomSheetItem(
         Icon(painter = icon, contentDescription = null)
         Spacer(Modifier.width(MaterialTheme.spacings.medium))
         Text(text = text)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Preview
-@Composable
-private fun ServerBottomSheetPreview() {
-    FindroidTheme {
-        ServerBottomSheet(
-            name = "Jellyfin Server",
-            address = "http://192.168.0.10:8096",
-            onAddresses = {},
-            onRemoveServer = {},
-            onDismissRequest = {},
-            sheetState = rememberStandardBottomSheetState(initialValue = SheetValue.Expanded),
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ServerBottomSheetItemPreview() {
-    FindroidTheme {
-        ServerBottomSheetItem(
-            icon = painterResource(CoreR.drawable.ic_globe),
-            text = stringResource(SetupR.string.addresses),
-            onClick = {},
-        )
     }
 }

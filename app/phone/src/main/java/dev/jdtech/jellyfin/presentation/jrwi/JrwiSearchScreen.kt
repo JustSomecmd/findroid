@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -57,8 +58,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiSearchState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiSearchViewModel
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 
 /** The archive's tabs, in the site's order, with their names. */
 private val SEARCH_TABS =
@@ -88,7 +91,7 @@ fun JrwiSearchScreen(
 
     JrwiTheme {
         JrwiScaffold(
-            modifier = Modifier.fillMaxSize().recalculateWindowInsetsUnlessPaged(),
+            modifier = Modifier.fillMaxSize().recalculateWindowInsets(),
             topBar = {
                 TopAppBar(
                     title = {
@@ -100,10 +103,12 @@ fun JrwiSearchScreen(
                                     // Archivers with tags (0.9.7) match their names too
                                     text =
                                         stringResource(
-                                            if (state.tagsUnsupported) {
-                                                CoreR.string.jrwi_search_hint
-                                            } else {
-                                                CoreR.string.jrwi_search_hint_tags
+                                            when {
+                                                LocalOfflineMode.current ->
+                                                    CoreR.string.search_hint_phone
+                                                state.tagsUnsupported ->
+                                                    CoreR.string.jrwi_search_hint
+                                                else -> CoreR.string.jrwi_search_hint_tags
                                             }
                                         ),
                                     maxLines = 1,
@@ -134,14 +139,7 @@ fun JrwiSearchScreen(
                             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = navigateBack) {
-                            Icon(
-                                painter = painterResource(CoreR.drawable.ic_arrow_left),
-                                contentDescription = null,
-                            )
-                        }
-                    },
+                    navigationIcon = { BackButton(onClick = navigateBack) },
                     actions = {
                         if (state.query.isNotEmpty()) {
                             IconButton(onClick = { viewModel.onQueryChange("") }) {
@@ -153,11 +151,11 @@ fun JrwiSearchScreen(
                             }
                         }
                     },
-                    windowInsets = TOP_BAR_INSETS,
+                    windowInsets = TopBarInsets,
                     colors = jrwiTopBarColors(),
                 )
             },
-            contentWindowInsets = TOP_BAR_INSETS,
+            contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
                 JrwiSearchFilters(state = state, viewModel = viewModel)

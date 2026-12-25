@@ -11,16 +11,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -87,6 +83,7 @@ import dev.jdtech.jellyfin.presentation.film.components.ServerSelectionBottomShe
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.Instant
@@ -106,19 +103,17 @@ fun TaHomeScreen(
     onPlaylistClick: (playlistId: String) -> Unit,
     /** Opens the list of playlists, from the shortcut under the header. */
     onPlaylistsClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     onManageServers: () -> Unit,
     onTubeArchivistSettings: () -> Unit,
     /** Opens every video gone from YouTube, from the stats' Video types. */
     onRemovedVideosClick: () -> Unit,
-    onHistoryClick: () -> Unit = {},
-    onPlayQueueClick: () -> Unit = {},
+    onHistoryClick: () -> Unit,
+    onPlayQueueClick: () -> Unit,
     /**
-     * The server's stats and Home, in that order, when the main pager needs to turn them. The stats
-     * are to the left, out of the way of a swipe to Channels.
+     * The server's stats and Home, in that order, which the main pager turns. The stats are to the
+     * left, out of the way of a swipe to Channels.
      */
-    sides: PagerState = rememberSidePagerState(serverFirst = true),
+    sides: PagerState,
     viewModel: TaHomeViewModel = hiltViewModel(),
     statsViewModel: TaStatsViewModel = hiltViewModel(),
 ) {
@@ -168,36 +163,36 @@ fun TaHomeScreen(
     // during one, and again once the stats are turned to and have settled, if they're old
     val scope = rememberCoroutineScope()
     val stats by statsViewModel.stats.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) {
+    val setUp = LocalTaBaseUrl.current != null
+    val serverSide = setUp && !servers.offline
+    LaunchedEffect(serverSide) {
+        if (!serverSide) return@LaunchedEffect
         delay(STATS_PRELOAD_DELAY_MS)
         statsViewModel.onShown()
-    }
-    LaunchedEffect(sides) {
         snapshotFlow { sides.settledPage == 0 }.collect { if (it) statsViewModel.onShown() }
     }
 
     ServerSideTheme(pagerState = sides, serverFirst = true) {
         Scaffold(
-            modifier = Modifier.fillMaxSize().recalculateWindowInsetsUnlessPaged(),
+            modifier = Modifier.fillMaxSize(),
             topBar = {
-                // Findroid's own header with TubeArchivist's logo, its background always shown: the
-                // bar's own color, or the page's on the server side, as JRWI Home's
+                // Its background is always shown: the bar's own color, or the page's on the server
+                // side, as JRWI Home's
                 Surface(color = sideTopBarColor()) {
                     // The server's name as the title, and the search field holding the side switch
                     val onServer = sides.serverSideShown(serverFirst = true)
                     HomeTitleHeader(
                         serverName =
                             servers.jellyfinName ?: stringResource(CoreR.string.ta_tubearchivist),
-                        isLoading = servers.taVersion == null && servers.taError == null,
-                        isError = servers.taError != null,
+                        isLoading =
+                            serverSide && servers.taVersion == null && servers.taError == null,
+                        isError = setUp && servers.taError != null,
                         onServerClick = { showServers = true },
                         onErrorClick = { showServers = true },
                         onRetryClick = {
                             viewModel.loadServers()
                             viewModel.refresh()
                         },
-                        onSearchClick = onSearchClick,
-                        onUserClick = onSettingsClick,
                         barKey = onServer,
                         actions = {
                             TaSideSwitch(
@@ -210,9 +205,7 @@ fun TaHomeScreen(
                             )
                         },
                         modifier =
-                            Modifier.windowInsetsPadding(
-                                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                                )
+                            Modifier.windowInsetsPadding(TopBarInsets)
                                 .padding(
                                     horizontal = MaterialTheme.spacings.medium,
                                     vertical = MaterialTheme.spacings.small,
@@ -220,8 +213,12 @@ fun TaHomeScreen(
                     )
                 }
             },
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+            contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
+            if (!setUp) {
+                TaSetUpPrompt(onTubeArchivistSettings, Modifier.padding(innerPadding))
+                return@Scaffold
+            }
             TaSidePager(
                 state = sides,
                 serverFirst = true,
@@ -249,12 +246,7 @@ fun TaHomeScreen(
                             }
                             // The hero: the first of Continue watching, else the newest video
                             val heroContinue = continueWatching.firstOrNull()
-                            val heroVideo =
-                                when (heroContinue) {
-                                    is TaContinueItem.Video -> heroContinue.video
-                                    is TaContinueItem.Playlist -> heroContinue.video
-                                    null -> latest.items.firstOrNull()
-                                }
+                            val heroVideo = heroContinue?.video ?: latest.items.firstOrNull()
                             if (heroVideo != null) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
                                     TaHomeHero(
@@ -410,7 +402,11 @@ fun TaHomeScreen(
                                 TaListFooter(
                                     state = latest,
                                     onRetry = { viewModel.loadMore() },
-                                    emptyText = stringResource(CoreR.string.ta_no_videos),
+                                    emptyText =
+                                        stringResource(
+                                            if (servers.offline) CoreR.string.no_downloads
+                                            else CoreR.string.ta_no_videos
+                                        ),
                                 )
                             }
                         }
@@ -850,8 +846,11 @@ private fun TaServersSheet(
                 status =
                     servers.taError
                         ?: stringResource(
-                            if (servers.taVersion != null) CoreR.string.ta_connected
-                            else CoreR.string.ta_checking
+                            when {
+                                servers.offline -> CoreR.string.offline_mode
+                                servers.taVersion != null -> CoreR.string.ta_connected
+                                else -> CoreR.string.ta_checking
+                            }
                         ),
                 isError = servers.taError != null,
                 buttonText = stringResource(CoreR.string.title_settings),
@@ -1013,7 +1012,7 @@ private fun TaHomeHero(
     val player = video.player
     val position = player?.position?.takeIf { it > 0 }
     val duration = player?.duration?.takeIf { it > 0 }
-    val started = fromContinue && position != null && player?.watched != true
+    val started = fromContinue && position != null && !player.watched
     MediaHero(
         picture = { pictureModifier -> TaImage(path = video.thumbUrl, modifier = pictureModifier) },
         kicker =
@@ -1030,8 +1029,8 @@ private fun TaHomeHero(
             },
         title = video.title,
         subtitle = video.channel?.name ?: playlist?.channelName,
-        progress = if (started && duration != null) (position!! / duration).toFloat() else null,
-        timeLeft = if (started && duration != null) heroTimeLeft(duration - position!!) else null,
+        progress = if (started && duration != null) (position / duration).toFloat() else null,
+        timeLeft = if (started && duration != null) heroTimeLeft(duration - position) else null,
         started = started,
         onPlay = onPlay,
         onOpen = onOpen,

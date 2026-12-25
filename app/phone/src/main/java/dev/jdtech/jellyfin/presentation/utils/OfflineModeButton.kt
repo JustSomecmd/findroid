@@ -30,9 +30,9 @@ import dev.jdtech.jellyfin.utils.restart
 import javax.inject.Inject
 
 /**
- * The reminder in a Home header that the app is in offline mode: the Offline Mode setting's icon,
- * in the accent. A tap says what that means, with Go online, which turns it off and starts the app
- * again, as the setting does.
+ * The reminder in the main tabs' bars that the app is in offline mode: the Offline Mode setting's
+ * icon, in the accent. A tap says what that means, with Go online, which turns it off and starts
+ * the app again, as the setting does.
  */
 @Composable
 fun OfflineModeButton(shape: Shape, modifier: Modifier = Modifier) {
@@ -41,7 +41,7 @@ fun OfflineModeButton(shape: Shape, modifier: Modifier = Modifier) {
         onClick = { open = true },
         modifier = modifier.fillMaxHeight().aspectRatio(1f),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

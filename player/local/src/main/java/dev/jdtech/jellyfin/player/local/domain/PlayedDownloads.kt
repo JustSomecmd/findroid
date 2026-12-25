@@ -205,7 +205,7 @@ constructor(
 
     // The audio's post, as Downloads opens it
     private fun audioPage(itemId: Long): PlayedDownloadPage? =
-        jrwiDownloads.get(itemId)?.let { PlayedDownloadPage(jrwiPostId = it.audioPostId) }
+        jrwiDownloads.get(itemId)?.let { PlayedDownloadPage(jrwiPostId = it.pagePostId) }
 
     private fun add(offer: PlayedDownload) {
         if (!enabled()) return

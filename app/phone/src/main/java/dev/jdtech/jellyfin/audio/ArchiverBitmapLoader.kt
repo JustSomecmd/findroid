@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.net.OfflineModeException
+import dev.jdtech.jellyfin.thumbs.KeptPictures
 import dev.jdtech.jellyfin.utils.OfflineMode
 
 /**
@@ -23,9 +24,12 @@ import dev.jdtech.jellyfin.utils.OfflineMode
  * which is added here, inside the app, and only for the archiver's own address.
  */
 @OptIn(UnstableApi::class)
-internal class ArchiverBitmapLoader(private val context: Context, private val jrwiApi: JrwiApi) :
-    BitmapLoader {
-    private val loader = CacheBitmapLoader(DataSourceBitmapLoader(context))
+internal class ArchiverBitmapLoader(
+    private val context: Context,
+    private val jrwiApi: JrwiApi,
+    private val keptPictures: KeptPictures,
+) : BitmapLoader {
+    private val loader = CacheBitmapLoader(DataSourceBitmapLoader.Builder(context).build())
 
     override fun supportsMimeType(mimeType: String): Boolean = loader.supportsMimeType(mimeType)
 
@@ -34,7 +38,9 @@ internal class ArchiverBitmapLoader(private val context: Context, private val jr
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
         // Offline, only pictures on the phone: none is asked of a server
         if (uri.scheme?.startsWith("http") == true && OfflineMode.isOn(context)) {
-            return Futures.immediateFailedFuture(OfflineModeException())
+            val kept = keptPictures.file(uri.toString())
+            return if (kept != null) loader.loadBitmap(kept.toUri())
+            else Futures.immediateFailedFuture(OfflineModeException())
         }
         return loader.loadBitmap(jrwiApi.withToken(uri.toString()).toUri())
     }

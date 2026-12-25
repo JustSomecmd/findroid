@@ -1,12 +1,9 @@
 package dev.jdtech.jellyfin.work
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -20,6 +17,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.utils.mayNotify
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -294,13 +292,7 @@ object NewItemNotice {
     /** One notification for [added], naming the show of each episode and each movie. */
     fun show(context: Context, appPreferences: AppPreferences, added: List<NewItem>) {
         if (added.isEmpty()) return
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!context.mayNotify()) return
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         notificationManager.createNotificationChannel(
             NotificationChannel(

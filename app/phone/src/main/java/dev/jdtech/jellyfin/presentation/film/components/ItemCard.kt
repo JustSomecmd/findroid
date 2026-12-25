@@ -3,7 +3,6 @@ package dev.jdtech.jellyfin.presentation.film.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,23 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyEpisode
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyMovie
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidSeason
 import dev.jdtech.jellyfin.models.isDownloaded
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalEpisodeTitleFirst
 import dev.jdtech.jellyfin.presentation.utils.episodeTitle
 
 /**
  * An item's card: its poster with its badges and, laid sideways, a bar for how far it was played,
- * then its name. [overlay] draws more on the poster, such as JRWI's version label, and
- * [downloadedBadge] can leave out the badge for a download where that label already says so.
+ * then its name.
  */
 @Composable
 fun ItemCard(
@@ -43,8 +37,6 @@ fun ItemCard(
     onClick: (FindroidItem) -> Unit,
     modifier: Modifier = Modifier,
     showSeriesName: Boolean = false,
-    downloadedBadge: Boolean = true,
-    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val width =
         when (direction) {
@@ -66,7 +58,7 @@ fun ItemCard(
                         Modifier.align(Alignment.TopEnd).padding(MaterialTheme.spacings.small),
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
                 ) {
-                    if (downloadedBadge && item.isDownloaded()) DownloadedBadge()
+                    if (item.isDownloaded()) DownloadedBadge()
                     if (item.played) PlayedBadge()
                     item.unplayedItemCount?.takeIf { it > 0 }?.let { ItemCountBadge(it) }
                 }
@@ -78,7 +70,6 @@ fun ItemCard(
                                 .padding(MaterialTheme.spacings.small),
                     )
                 }
-                overlay()
             }
         }
         Spacer(modifier = Modifier.height(MaterialTheme.spacings.extraSmall))
@@ -116,28 +107,4 @@ fun ItemCard(
         }
         Spacer(Modifier.height(2.dp))
     }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ItemCardPreviewMovie() {
-    FindroidTheme { ItemCard(item = dummyMovie, direction = Direction.HORIZONTAL, onClick = {}) }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ItemCardPreviewMovieVertical() {
-    FindroidTheme { ItemCard(item = dummyMovie, direction = Direction.VERTICAL, onClick = {}) }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ItemCardPreviewEpisode() {
-    FindroidTheme { ItemCard(item = dummyEpisode, direction = Direction.HORIZONTAL, onClick = {}) }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ItemCardPreviewEpisodeVertical() {
-    FindroidTheme { ItemCard(item = dummyEpisode, direction = Direction.VERTICAL, onClick = {}) }
 }

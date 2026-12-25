@@ -193,9 +193,9 @@ constructor(
 
     /**
      * The video that's about to play, in how many seconds, and a picture of it to load: a
-     * downloaded copy or one on the server.
+     * downloaded copy or one on the server. With [inAudio] the next episode goes on in the app's
+     * audio player rather than this one.
      */
-    /** [inAudio]: the next episode goes on in the app's audio player rather than this one. */
     data class UpNext(
         val title: String,
         val secondsLeft: Int,
@@ -998,7 +998,7 @@ constructor(
                                 rolledImage =
                                     rolledItem?.let { r -> upNextImage(r.itemId.toString()) }
                                         ?: rolled
-                                            ?.takeIf { offer?.inAudio == true }
+                                            ?.takeIf { offer.inAudio }
                                             ?.let { r ->
                                                 jrwiDownloads.thumbnailUri(r.id)
                                                     ?: jrwiApi.fileUrlWithToken(r.thumbnail)
@@ -2794,10 +2794,6 @@ constructor(
     }
 
     /**
-     * Streams every item that isn't downloaded in [quality] from now on, carrying on from the same
-     * spot. [showErrors] tells the user when the server couldn't convert the video.
-     */
-    /**
      * Plays the picture as well when Settings stream only the sound, as asked for from the audio
      * player. Called before [initializePlayer].
      */
@@ -2807,6 +2803,10 @@ constructor(
         }
     }
 
+    /**
+     * Streams every item that isn't downloaded in [quality] from now on, carrying on from the same
+     * spot. [showErrors] tells the user when the server couldn't convert the video.
+     */
     fun selectQuality(quality: StreamQuality, showErrors: Boolean = true) {
         if (quality == playlistManager.quality) return
         playlistManager.quality = quality

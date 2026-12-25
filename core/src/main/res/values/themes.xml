@@ -42,9 +42,6 @@
         </item>
         <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.Findroid.Corner.Small</item>
 
-        <!-- Toolbar -->
-        <item name="toolbarStyle">@style/Widget.Material3.Toolbar.Surface</item>
-
         <!-- Navigation bar -->
         <item name="android:navigationBarColor">?attr/colorSurfaceContainer</item>
         <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>

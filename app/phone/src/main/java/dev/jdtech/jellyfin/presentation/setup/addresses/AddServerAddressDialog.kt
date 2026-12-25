@@ -19,10 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.tooling.preview.Preview
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.components.BaseDialog
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.setup.R as SetupR
 
 @Composable
@@ -59,10 +57,4 @@ fun AddServerAddressDialog(onAdd: (address: String) -> Unit, onDismiss: () -> Un
             singleLine = true,
         )
     }
-}
-
-@Preview
-@Composable
-private fun AddServerAddressDialogPreview() {
-    FindroidTheme { AddServerAddressDialog(onAdd = {}, onDismiss = {}) }
 }

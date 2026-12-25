@@ -8,6 +8,7 @@ import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +25,9 @@ data class TaOfflineEntry(
     val comments: List<TaComment> = emptyList(),
 )
 
+/** What's kept of a downloaded video but for its comments, which only its page needs. */
+@Serializable private data class KeptDetails(val itemId: String, val video: TaVideo)
+
 /**
  * Keeps TubeArchivist's details of downloaded videos (description, comments, SponsorBlock segments)
  * on the phone, and progress made without a connection until it can be sent.
@@ -38,6 +42,9 @@ class TaOfflineStore(
     private val dir = File(context.filesDir, "tubearchivist")
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val flushLock = Mutex()
+
+    // Read once each, as the lists of what's on the phone ask for every one again and again
+    private val details = ConcurrentHashMap<String, KeptDetails>()
 
     /** The TubeArchivist video ID of a downloaded Jellyfin item, if its details were saved. */
     fun videoIdForItem(itemId: UUID): String? =
@@ -56,22 +63,34 @@ class TaOfflineStore(
         }
 
     /** The saved details of a video downloaded to the phone, if it was. */
-    fun savedVideo(videoId: String): TaVideo? = savedEntry(videoId)?.video
+    fun savedVideo(videoId: String): TaVideo? = keptDetails(videoId)?.video
 
     /** The Jellyfin item of a video downloaded to the phone, if it was. */
     fun savedItemId(videoId: String): UUID? =
-        savedEntry(videoId)?.itemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        keptDetails(videoId)?.itemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
-    private fun savedEntry(videoId: String): TaOfflineEntry? {
+    private fun keptDetails(videoId: String): KeptDetails? {
+        details[videoId]?.let {
+            return it
+        }
         val file = file(videoId)
         if (!file.exists()) return null
         return try {
-            taApi.json.decodeFromString(TaOfflineEntry.serializer(), file.readText())
+            taApi.json.decodeFromString(KeptDetails.serializer(), file.readText()).also {
+                details[videoId] = it
+            }
         } catch (e: Exception) {
             Timber.w(e, "Could not read saved TubeArchivist details")
             null
         }
     }
+
+    /** Every video whose details are kept. */
+    fun savedVideoIds(): List<String> =
+        dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(DETAILS_SUFFIX) }
+            ?.map { it.name.removeSuffix(DETAILS_SUFFIX) }
+            .orEmpty()
 
     /**
      * Saves TubeArchivist's details of a downloaded Jellyfin item. Items that aren't from
@@ -98,6 +117,7 @@ class TaOfflineStore(
             val entry =
                 TaOfflineEntry(itemId = itemId.toString(), video = video, comments = comments)
             file(videoId).writeText(taApi.json.encodeToString(TaOfflineEntry.serializer(), entry))
+            details[videoId] = KeptDetails(entry.itemId, video)
             prefs.edit().putString(itemKey(itemId), videoId).apply()
         }
     }
@@ -106,23 +126,81 @@ class TaOfflineStore(
     fun delete(itemId: UUID) {
         val videoId = videoIdForItem(itemId)
         prefs.edit().remove(itemKey(itemId)).apply()
-        videoId?.let { file(it).delete() }
+        videoId?.let {
+            file(it).delete()
+            details.remove(it)
+        }
     }
 
-    /** Whether a place made on the phone for [videoId] still waits to be sent. */
-    fun hasPendingProgress(videoId: String): Boolean = prefs.contains(PROGRESS_PREFIX + videoId)
+    /** Whether a place or mark made on the phone for [videoId] still waits to be sent. */
+    fun hasPendingProgress(videoId: String): Boolean =
+        prefs.contains(PROGRESS_PREFIX + videoId) || prefs.contains(MARK_PREFIX + videoId)
+
+    /** When the place that still waits to be sent was made, as an ISO time, or null for none. */
+    fun pendingProgressTime(videoId: String): String? =
+        prefs.getString(PROGRESS_TIME_PREFIX + videoId, null)
 
     /**
      * Keeps a position that couldn't be sent, to send later with the time it was made, so the
      * coordinator can tell it from a newer save on another device.
      */
     fun addPendingProgress(videoId: String, seconds: Double) {
+        val edit =
+            prefs
+                .edit()
+                .putFloat(PROGRESS_PREFIX + videoId, seconds.toFloat())
+                .putString(PROGRESS_TIME_PREFIX + videoId, JrwiProgressStore.now())
+        // Played again since it was marked watched by hand
+        if (prefs.getBoolean(MARK_PREFIX + videoId, false)) {
+            edit.remove(MARK_PREFIX + videoId).remove(MARK_TIME_PREFIX + videoId)
+        }
+        edit.apply()
+    }
+
+    /**
+     * Keeps a video marked [watched] or not by hand without a connection, to send later. A place
+     * kept before it goes, as the video is done with, or starts over.
+     */
+    fun addPendingMark(videoId: String, watched: Boolean) {
         prefs
             .edit()
-            .putFloat(PROGRESS_PREFIX + videoId, seconds.toFloat())
-            .putString(PROGRESS_TIME_PREFIX + videoId, JrwiProgressStore.now())
+            .putBoolean(MARK_PREFIX + videoId, watched)
+            .putString(MARK_TIME_PREFIX + videoId, JrwiProgressStore.now())
+            .remove(PROGRESS_PREFIX + videoId)
+            .remove(PROGRESS_TIME_PREFIX + videoId)
             .apply()
     }
+
+    /** A video marked by hand without a connection, and when. */
+    private class PendingMark(val videoId: String, val watched: Boolean, val made: String?)
+
+    private fun pendingMarks(): List<PendingMark> =
+        prefs.all
+            .filterKeys { it.startsWith(MARK_PREFIX) }
+            .mapNotNull { (key, value) ->
+                val videoId = key.removePrefix(MARK_PREFIX)
+                (value as? Boolean)?.let {
+                    PendingMark(videoId, it, prefs.getString(MARK_TIME_PREFIX + videoId, null))
+                }
+            }
+
+    private fun clear(mark: PendingMark) {
+        // Marked otherwise while it was sent: that one goes next time
+        if (prefs.getString(MARK_TIME_PREFIX + mark.videoId, null) != mark.made) return
+        prefs
+            .edit()
+            .remove(MARK_PREFIX + mark.videoId)
+            .remove(MARK_TIME_PREFIX + mark.videoId)
+            .apply()
+    }
+
+    /** What waits of the places made on the phone, by video, in seconds. */
+    private fun pendingPlaces(): List<Pair<String, Double>> =
+        prefs.all
+            .filterKeys { it.startsWith(PROGRESS_PREFIX) }
+            .mapNotNull { (key, value) ->
+                (value as? Float)?.let { key.removePrefix(PROGRESS_PREFIX) to it.toDouble() }
+            }
 
     fun clearPendingProgress(videoId: String) {
         prefs
@@ -142,60 +220,77 @@ class TaOfflineStore(
     }
 
     /**
-     * Sends progress that was kept while offline, so TubeArchivist has the newest position: to
+     * Sends the marks and places that were kept while offline, so TubeArchivist has the newest: to
      * TubeArchivist itself, or to the coordinator while it writes progress (phase 3), with the time
      * each was made. Returns false when it can't be reached.
      */
     suspend fun flushPendingProgress(): Boolean {
-        if (!taApi.isConfigured) return false
+        if (!taApi.isConfigured || !taApi.isOnline) return false
         if (!progressSync.appWrites()) return flushToCoordinator()
         return flushLock.withLock {
             withContext(Dispatchers.IO) {
-                val pending =
-                    prefs.all
-                        .filterKeys { it.startsWith(PROGRESS_PREFIX) }
-                        .mapNotNull { (key, value) ->
-                            (value as? Float)?.let {
-                                key.removePrefix(PROGRESS_PREFIX) to it.toDouble()
+                try {
+                    // The marks first: a place made since then is newer
+                    for (mark in pendingMarks()) {
+                        val sent =
+                            sent(mark.videoId, seconds = null, mark.watched) {
+                                taApi.setWatched(mark.videoId, mark.watched)
                             }
-                        }
-                for ((videoId, seconds) in pending) {
-                    try {
-                        progressSync.wrote(
-                            CoordinatorWriteTarget.TUBEARCHIVIST,
-                            videoId,
-                            seconds,
-                            watched = null,
-                        ) {
-                            taApi.postProgress(videoId, seconds)
-                        }
-                        clearPendingProgress(videoId)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: TaApiException) {
-                        // The video is gone from TubeArchivist
-                        if (e.code == 404) clearPendingProgress(videoId)
-                    } catch (e: IOException) {
-                        Timber.w(e, "TubeArchivist can't be reached, sending progress later")
-                        return@withContext false
+                        if (sent) clear(mark)
                     }
+                    for ((videoId, seconds) in pendingPlaces()) {
+                        val sent =
+                            sent(videoId, seconds, watched = null) {
+                                taApi.postProgress(videoId, seconds)
+                            }
+                        if (sent) clearPendingProgress(videoId)
+                    }
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IOException) {
+                    Timber.w(e, "TubeArchivist can't be reached, sending progress later")
+                    false
                 }
-                true
             }
         }
     }
 
+    /**
+     * Sends a place or mark to TubeArchivist with [send]. True once that's done with, also when the
+     * video is gone from it; one it answers with another error stays for later.
+     */
+    private suspend fun sent(
+        videoId: String,
+        seconds: Double?,
+        watched: Boolean?,
+        send: suspend () -> Unit,
+    ): Boolean =
+        try {
+            progressSync.wrote(
+                CoordinatorWriteTarget.TUBEARCHIVIST,
+                videoId,
+                seconds,
+                watched,
+                write = send,
+            )
+            true
+        } catch (e: TaApiException) {
+            e.code == NOT_FOUND
+        }
+
     private suspend fun flushToCoordinator(): Boolean = flushLock.withLock {
         withContext(Dispatchers.IO) {
-            val pending =
-                prefs.all
-                    .filterKeys { it.startsWith(PROGRESS_PREFIX) }
-                    .mapNotNull { (key, value) ->
-                        (value as? Float)?.let {
-                            key.removePrefix(PROGRESS_PREFIX) to it.toDouble()
-                        }
-                    }
-            for ((videoId, seconds) in pending) {
+            for (mark in pendingMarks()) {
+                progressSync.save(
+                    youtubeId = mark.videoId,
+                    positionSeconds = 0.0,
+                    finished = mark.watched,
+                    updatedAt = mark.made,
+                ) ?: return@withContext false
+                clear(mark)
+            }
+            for ((videoId, seconds) in pendingPlaces()) {
                 val made = prefs.getString(PROGRESS_TIME_PREFIX + videoId, null)
                 progressSync.save(
                     youtubeId = videoId,
@@ -231,15 +326,19 @@ class TaOfflineStore(
         }
     }
 
-    private fun file(videoId: String) = File(dir, "$videoId.json")
+    private fun file(videoId: String) = File(dir, videoId + DETAILS_SUFFIX)
 
     private fun itemKey(itemId: UUID) = ITEM_PREFIX + itemId
 
     companion object {
         private const val PREFS_NAME = "tubearchivist_offline"
+        private const val DETAILS_SUFFIX = ".json"
         private const val ITEM_PREFIX = "item_"
         private const val PROGRESS_PREFIX = "progress_"
         private const val PROGRESS_TIME_PREFIX = "progresstime_"
+        private const val MARK_PREFIX = "mark_"
+        private const val MARK_TIME_PREFIX = "marktime_"
+        private const val NOT_FOUND = 404
         // Downloads from before this was added, looked up per start
         private const val BACKFILL_LIMIT = 50
     }

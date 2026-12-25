@@ -63,8 +63,6 @@ interface ServerDatabaseDao {
 
     @Query("SELECT * FROM servers") suspend fun getServers(): List<Server>
 
-    @Query("SELECT COUNT(*) FROM servers") suspend fun getServersCount(): Int
-
     @Query("SELECT COUNT(*) FROM servers") fun observeServersCount(): Flow<Int>
 
     @Query("SELECT * FROM servers WHERE id = :id") fun observeServer(id: String): Flow<Server?>
@@ -101,9 +99,6 @@ interface ServerDatabaseDao {
     @Query("SELECT * FROM sources WHERE itemId = :itemId")
     suspend fun getSources(itemId: UUID): List<FindroidSourceDto>
 
-    @Query("SELECT * FROM sources WHERE downloadId = :downloadId")
-    suspend fun getSourceByDownloadId(downloadId: Long): FindroidSourceDto?
-
     @Query("UPDATE sources SET path = :path WHERE id = :id")
     suspend fun setSourcePath(id: String, path: String)
 
@@ -122,17 +117,6 @@ interface ServerDatabaseDao {
     @Query("SELECT * FROM mediastreams WHERE sourceId = :sourceId")
     suspend fun getMediaStreamsBySourceId(sourceId: String): List<FindroidMediaStreamDto>
 
-    @Query("SELECT * FROM mediastreams WHERE downloadId = :downloadId")
-    suspend fun getMediaStreamByDownloadId(downloadId: Long): FindroidMediaStreamDto?
-
-    @Query("UPDATE mediastreams SET downloadId = :downloadId WHERE id = :id")
-    suspend fun setMediaStreamDownloadId(id: UUID, downloadId: Long)
-
-    @Query("UPDATE mediastreams SET path = :path WHERE id = :id")
-    suspend fun setMediaStreamPath(id: UUID, path: String)
-
-    @Query("DELETE FROM mediastreams WHERE id = :id") suspend fun deleteMediaStream(id: UUID)
-
     @Query("DELETE FROM mediastreams WHERE sourceId = :sourceId")
     suspend fun deleteMediaStreamsBySourceId(sourceId: String)
 
@@ -150,8 +134,6 @@ interface ServerDatabaseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertShow(show: FindroidShowDto)
 
     @Query("SELECT * FROM shows WHERE id = :id") suspend fun getShow(id: UUID): FindroidShowDto
-
-    @Query("SELECT * FROM shows ORDER BY name ASC") suspend fun getShows(): List<FindroidShowDto>
 
     @Query("SELECT * FROM shows WHERE serverId = :serverId ORDER BY name ASC")
     suspend fun getShowsByServerId(serverId: String): List<FindroidShowDto>
@@ -196,8 +178,6 @@ interface ServerDatabaseDao {
     @Query("SELECT * FROM segments WHERE itemId = :itemId")
     suspend fun getSegments(itemId: UUID): List<FindroidSegmentDto>
 
-    @Query("SELECT * FROM seasons") suspend fun getSeasons(): List<FindroidSeasonDto>
-
     @Query("SELECT * FROM episodes") suspend fun getEpisodes(): List<FindroidEpisodeDto>
 
     @Query("SELECT * FROM userdata WHERE itemId = :itemId AND userId = :userId")
@@ -235,15 +215,6 @@ interface ServerDatabaseDao {
         "UPDATE userdata SET toBeSynced = :toBeSynced WHERE itemId = :itemId AND userId = :userId"
     )
     suspend fun setUserDataToBeSynced(userId: UUID, itemId: UUID, toBeSynced: Boolean)
-
-    @Query("SELECT * FROM movies WHERE serverId = :serverId AND name LIKE '%' || :name || '%'")
-    suspend fun searchMovies(serverId: String, name: String): List<FindroidMovieDto>
-
-    @Query("SELECT * FROM shows WHERE serverId = :serverId AND name LIKE '%' || :name || '%'")
-    suspend fun searchShows(serverId: String, name: String): List<FindroidShowDto>
-
-    @Query("SELECT * FROM episodes WHERE serverId = :serverId AND name LIKE '%' || :name || '%'")
-    suspend fun searchEpisodes(serverId: String, name: String): List<FindroidEpisodeDto>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrickplayInfo(trickplayInfoDto: FindroidTrickplayInfoDto)

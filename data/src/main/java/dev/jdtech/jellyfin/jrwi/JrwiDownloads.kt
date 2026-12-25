@@ -17,11 +17,15 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 
-/** An episode whose audio is kept on the phone, to listen to without a connection. */
+/**
+ * What's kept on the phone of an episode or post, for when there's no connection: an episode's
+ * audio, or a post without a video or audio, to read.
+ */
 @Serializable
 data class JrwiDownload(
     val itemId: Long,
-    val audioPostId: Long,
+    /** The post whose audio is kept; null for a post that's kept to read. */
+    val audioPostId: Long? = null,
     val title: String = "",
     val showName: String? = null,
     /**
@@ -30,10 +34,11 @@ data class JrwiDownload(
      */
     val showId: String? = null,
     val mime: String? = null,
-    /** The audio's size and ETag as the archiver gave them, to tell when it has a new copy. */
+    /** What the audio takes, as the archiver gave it, or a post with its files. */
     val size: Long? = null,
+    /** The audio's ETag, to tell when the archiver has a new copy. */
     val etag: String? = null,
-    /** All of the audio is on the phone. */
+    /** All of it is on the phone. */
     val done: Boolean = false,
     /** The archiver refused it, so it won't be tried again by itself. */
     val failed: Boolean = false,
@@ -41,7 +46,14 @@ data class JrwiDownload(
     val addedAt: Long = 0,
     /** The post's files are kept too (decision 17), unless they were left out when it started. */
     val withFiles: Boolean = true,
-)
+) {
+    val isAudio: Boolean
+        get() = audioPostId != null
+
+    /** The post its page opens on: the audio's, or the post itself. */
+    val pagePostId: Long
+        get() = audioPostId ?: itemId
+}
 
 /**
  * A post a download plays, [postId] of the item [itemId], whose transcript is kept with it.
@@ -72,12 +84,24 @@ data class JrwiSavedVideo(
     @SerialName("show_name") val showName: String? = null,
 )
 
-/** Starts and removes downloads of episodes' audio, which run in the background. */
+/** The text and comments of the post a page shows, as kept with its download. */
+@Serializable
+data class JrwiKeptPost(
+    /** Null where the item itself is all there is to it. */
+    val post: JrwiItem? = null,
+    val comments: List<JrwiComment> = emptyList(),
+)
+
+/**
+ * Starts and removes downloads of episodes' audio, and of posts to read, which run in the
+ * background.
+ */
 interface JrwiDownloader {
     /**
-     * Downloads the audio of [item], with what's needed to show its page without a connection, and
-     * the post's files unless [withFiles] is false. [showName] is its show's, when known, so it's
-     * listed under it while it waits in the queue.
+     * Downloads the audio of [item], or the post itself when it has no video or audio, with what's
+     * needed to show its page without a connection, and the post's files unless [withFiles] is
+     * false. [showName] is its show's, when known, so it's listed under it while it waits in the
+     * queue.
      */
     fun download(item: JrwiItem, withFiles: Boolean = true, showName: String? = null)
 
@@ -100,9 +124,10 @@ interface JrwiDownloader {
 }
 
 /**
- * The episodes whose audio is kept on the phone. Each has a folder of its own with the audio, its
- * picture, the episode as the archiver gave it, the audio's own post and its comments, so its page
- * and its audio both work without a connection.
+ * The episodes whose audio is kept on the phone, and the posts kept to read. Each has a folder of
+ * its own with its picture, the episode or post as the archiver gave it, its comments, its files
+ * and any audio with the audio's own post, so its page and its audio both work without a
+ * connection.
  */
 class JrwiDownloads(context: Context) {
     private val dir = File(context.filesDir, "jrwi")
@@ -145,6 +170,10 @@ class JrwiDownloads(context: Context) {
 
     fun thumbnailFile(itemId: Long): File = File(folder(itemId), THUMBNAIL)
 
+    /** How much of the phone a download takes, with all that's kept with it. */
+    fun bytesOnPhone(itemId: Long): Long =
+        folder(itemId).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
     /**
      * The picture for audio players kept with the audio's download (v0.37), the show's own one set
      * on the archiver; null when none is kept.
@@ -178,7 +207,6 @@ class JrwiDownloads(context: Context) {
         }
     }
 
-    /** The episode as it was when downloaded, with its picture from the phone. */
     /**
      * The shows of the episodes on the phone, as kept with their downloads ([keepShow]), so JRWI's
      * Downloads can show each by its picture and tabs without a connection.
@@ -229,20 +257,25 @@ class JrwiDownloads(context: Context) {
         }
     }
 
+    /**
+     * The episode or post as it was when downloaded, with its pictures from the phone where they
+     * were kept with it.
+     */
     fun savedItem(itemId: Long): JrwiItem? {
         val item = read(itemId, ITEM, JrwiItem.serializer()) ?: return null
-        return item.copy(thumbnail = thumbnailUri(itemId) ?: item.thumbnail)
+        return item
+            .copy(thumbnail = thumbnailUri(itemId) ?: item.thumbnail)
+            .withPicturesFrom(itemId)
     }
 
-    /**
-     * The audio's own post, with its description, and its pictures from the phone where they were
-     * kept with the download.
-     */
-    fun savedPost(itemId: Long): JrwiItem? {
-        val post = read(itemId, POST, JrwiItem.serializer()) ?: return null
+    /** The audio's own post, with its description, and its pictures from the phone likewise. */
+    fun savedPost(itemId: Long): JrwiItem? =
+        read(itemId, POST, JrwiItem.serializer())?.withPicturesFrom(itemId)
+
+    private fun JrwiItem.withPicturesFrom(itemId: Long): JrwiItem {
+        if (images.isEmpty()) return this
         val local = localUrls(itemId)
-        if (local.isEmpty()) return post
-        return post.copy(images = post.images.map { it.copy(url = local[it.url] ?: it.url) })
+        return copy(images = images.map { it.copy(url = local[it.url] ?: it.url) })
     }
 
     // A post's files, kept with the download so the file inspector works without a connection
@@ -264,6 +297,12 @@ class JrwiDownloads(context: Context) {
     /** The phone's copy of one of the item's files, once it's whole. */
     fun localFile(itemId: Long, path: String?): File? =
         path?.let { fileFor(itemId, it) }?.takeIf { it.isFile }
+
+    /** The phone's copy of one of the archive's files, whichever download it was kept with. */
+    fun keptFile(path: String?): File? =
+        dir.listFiles()
+            ?.mapNotNull { it.name.toLongOrNull() }
+            ?.firstNotNullOfOrNull { localFile(it, path) }
 
     /** What's inside one of the item's files, as the archiver gave it when it was downloaded. */
     fun savedPreview(itemId: Long, path: String?): JrwiPreview? = path?.let {
@@ -287,7 +326,11 @@ class JrwiDownloads(context: Context) {
      * the audio's download, the video's with the video's.
      */
     fun transcriptTargets(): List<JrwiTranscriptTarget> =
-        (_downloads.value.map { JrwiTranscriptTarget(it.itemId, it.audioPostId, it.withFiles) } +
+        (_downloads.value.mapNotNull { download ->
+                download.audioPostId?.let {
+                    JrwiTranscriptTarget(download.itemId, it, download.withFiles)
+                }
+            } +
                 savedVideos().mapNotNull { video ->
                     video.item.video?.postId?.let {
                         JrwiTranscriptTarget(video.item.id, it, video.withFiles)
@@ -342,9 +385,49 @@ class JrwiDownloads(context: Context) {
             }
             .toMap()
 
-    /** The comments on the audio's own post. */
+    /** The comments on the audio's own post, or on the post kept to read. */
     fun savedComments(itemId: Long): List<JrwiComment> =
         read(itemId, COMMENTS, ListSerializer(JrwiComment.serializer())).orEmpty()
+
+    /** What's kept with a video's download of its own post, or null when that isn't here yet. */
+    fun savedVideoPost(itemId: Long): JrwiKeptPost? {
+        val file = videoPostFile(itemId)
+        if (!file.exists()) return null
+        return try {
+            json.decodeFromString(JrwiKeptPost.serializer(), file.readText())
+        } catch (e: Exception) {
+            Timber.w(e, "Could not read the kept video post of $itemId")
+            null
+        }
+    }
+
+    /** Keeps the video's own post with its download, unless that's gone meanwhile. */
+    @Synchronized
+    fun saveVideoPost(itemId: Long, kept: JrwiKeptPost) {
+        if (!File(videoDir, "$itemId.json").exists()) return
+        val file = videoPostFile(itemId)
+        file.parentFile?.mkdirs()
+        val temp = File(file.path + ".tmp")
+        temp.writeText(json.encodeToString(JrwiKeptPost.serializer(), kept))
+        if (!temp.renameTo(file)) temp.delete()
+    }
+
+    private fun videoPostFile(itemId: Long): File = File(File(dir, VIDEO_POSTS), "$itemId.json")
+
+    /**
+     * What's kept of the post that [item]'s page shows for its [video] or its audio, or for a post
+     * without either; null when the download that has it isn't on the phone.
+     */
+    fun keptPost(item: JrwiItem, video: Boolean): JrwiKeptPost? =
+        if (video) {
+            savedVideoPost(item.id)?.let { kept ->
+                kept.copy(post = kept.post?.withPicturesFrom(item.id))
+            }
+        } else {
+            get(item.id)
+                ?.takeIf { it.done }
+                ?.let { JrwiKeptPost(savedPost(item.id), savedComments(item.id)) }
+        }
 
     /** Keeps what's needed to show the episode's page without a connection. */
     fun saveDetails(itemId: Long, item: JrwiItem, post: JrwiItem?, comments: List<JrwiComment>) {
@@ -384,8 +467,8 @@ class JrwiDownloads(context: Context) {
     }
 
     /**
-     * Takes an episode's audio off the phone, and the rest kept with it. The post's files stay when
-     * the video's download keeps them.
+     * Takes an episode's audio or a post off the phone, and the rest kept with it. The post's files
+     * stay when the video's download keeps them.
      */
     @Synchronized
     fun delete(itemId: Long) {
@@ -469,6 +552,7 @@ class JrwiDownloads(context: Context) {
         val file = File(videoDir, "$itemId.json")
         deleteTranscript(readVideo(file)?.item?.video?.postId)
         file.delete()
+        videoPostFile(itemId).delete()
         dropUnwantedFiles(itemId)
     }
 
@@ -549,6 +633,7 @@ class JrwiDownloads(context: Context) {
         const val AUDIO_IMAGE = "audio_image"
         const val AUDIO_IMAGE_FROM = "audio_image_from"
         const val VIDEOS = "videos"
+        const val VIDEO_POSTS = "video_posts"
         const val SHOWS = "shows"
         const val SHOW_SUFFIX = ".json"
         const val PICTURE_SUFFIX = ".picture"

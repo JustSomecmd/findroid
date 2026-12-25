@@ -5,10 +5,8 @@ import android.os.Environment
 import android.os.StatFs
 import android.text.format.Formatter
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.models.FindroidEpisode
@@ -35,7 +33,6 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
-import dev.jdtech.jellyfin.work.ImagesDownloaderWorker
 import dev.jdtech.jellyfin.work.MediaDownloadQueue
 import dev.jdtech.jellyfin.work.MediaDownloadWorker
 import java.io.File
@@ -179,9 +176,6 @@ class DownloaderImpl(
                             appPreferences.getValue(appPreferences.currentServer)
                         )
                     )
-
-                    startImagesDownloader(show)
-                    startImagesDownloader(season)
                 }
             }
 
@@ -195,8 +189,6 @@ class DownloaderImpl(
             if (trickplayInfo != null) {
                 downloadTrickplayData(item.id, sourceId, trickplayInfo)
             }
-
-            startImagesDownloader(item)
 
             MediaDownloadWorker.clearDownloadState(context, source.id)
             MediaDownloadWorker.saveExpectedBytes(context, source.id, source.size)
@@ -234,6 +226,8 @@ class DownloaderImpl(
         scope.launch {
             try {
                 taOfflineStore.saveForDownload(item.id)
+                // Now that its channel is known, for Downloads and the pictures kept with it
+                changed()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -629,10 +623,9 @@ class DownloaderImpl(
                     status = DownloadStatus.FAILED,
                     progress = progress,
                     errorText =
-                        workInfo
-                            ?.outputData
-                            ?.let { MediaDownloadWorker.errorMessage(it) }
-                            ?.let { UiText.DynamicString(it) },
+                        MediaDownloadWorker.errorMessage(workInfo.outputData)?.let {
+                            UiText.DynamicString(it)
+                        },
                     canResume = true,
                 )
             else -> DownloadInfo(DownloadStatus.PAUSED, progress = progress, canResume = true)
@@ -740,14 +733,5 @@ class DownloaderImpl(
             val file = File(context.filesDir, "$basePath/$i")
             file.writeBytes(byteArray)
         }
-    }
-
-    private fun startImagesDownloader(item: FindroidItem) {
-        val downloadImagesRequest =
-            OneTimeWorkRequestBuilder<ImagesDownloaderWorker>()
-                .setInputData(workDataOf(ImagesDownloaderWorker.KEY_ITEM_ID to item.id.toString()))
-                .build()
-
-        workManager.enqueue(downloadImagesRequest)
     }
 }

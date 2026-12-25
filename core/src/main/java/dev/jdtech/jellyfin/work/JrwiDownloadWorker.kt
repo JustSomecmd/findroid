@@ -25,7 +25,6 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiApiException
 import dev.jdtech.jellyfin.jrwi.JrwiAudio
-import dev.jdtech.jellyfin.jrwi.JrwiComment
 import dev.jdtech.jellyfin.jrwi.JrwiDownload
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
@@ -33,13 +32,13 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.jrwi.openImage
+import dev.jdtech.jellyfin.jrwi.readAllComments
 import dev.jdtech.jellyfin.utils.OfflineMode
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -51,8 +50,9 @@ import timber.log.Timber
  * Downloads a JRWI episode's audio, with its picture, the episode's details, the audio post's own
  * text and comments, and the post's files unless they were left out, so it can be listened to and
  * its page shown without a connection. A stopped download goes on where it stopped with a Range
- * request, and the finished audio is checked against the size the archiver gives. Run for a video's
- * download through Jellyfin, it keeps only the post's files.
+ * request, and the finished audio is checked against the size the archiver gives. A post without a
+ * video or audio is kept the same way, to read: its text, comments, pictures and files. Run for a
+ * video's download through Jellyfin, it keeps only the post's files.
  *
  * The downloads wait in one queue and run one at a time, in the order they were asked for, as the
  * app's video downloads do. So that one going wrong doesn't take the rest of the queue with it, a
@@ -142,6 +142,7 @@ constructor(
 
     private suspend fun download(itemId: Long) {
         val item = jrwiApi.getItem(itemId)
+        if (downloads.get(itemId)?.isAudio == false) return downloadPost(item)
         val audio = item.audio ?: throw JrwiApiException(404, "This episode has no audio")
         val showName = jrwiProgress.showNameOrNull(item.show)
         // Run again for a download that's whole, to keep what's new, such as the post's files
@@ -158,7 +159,12 @@ constructor(
         } ?: return
         report(itemId, item.title, 0L, audio.size)
         // Its page's text and comments, for showing it without a connection
-        downloads.saveDetails(itemId, item, post(audio.postId), comments(audio.postId))
+        downloads.saveDetails(
+            itemId,
+            item,
+            post = post(audio.postId),
+            comments = readAllComments { page -> jrwiApi.getPostComments(audio.postId, page) },
+        )
         item.thumbnail?.let { saveFile(it, downloads.thumbnailFile(itemId)) }
         // The show's picture for audio players, where the archiver has one (v0.37)
         audio.image?.let { path ->
@@ -179,26 +185,68 @@ constructor(
     }
 
     /**
+     * Keeps a post without a video or audio: its text and comments, its pictures and its files,
+     * which are what there is to it, so it's only done once they've all come.
+     */
+    private suspend fun downloadPost(item: JrwiItem) {
+        val itemId = item.id
+        val showName = jrwiProgress.showNameOrNull(item.show)
+        downloads.update(itemId) {
+            it.copy(
+                title = item.title,
+                showName = showName ?: it.showName,
+                showId = item.show.takeIf { show -> show.isNotBlank() } ?: it.showId,
+                failed = false,
+            )
+        } ?: return
+        report(itemId, item.title, 0L, null)
+        downloads.saveDetails(
+            itemId,
+            item,
+            post = null,
+            comments = readAllComments { page -> jrwiApi.getComments(itemId, page) },
+        )
+        item.thumbnail?.let { saveFile(it, downloads.thumbnailFile(itemId)) }
+        val whole =
+            saveFiles(itemId) { done, total ->
+                // Taken off the phone while it downloads: stopped here, for the next
+                if (downloads.get(itemId) == null) throw Removed()
+                report(itemId, item.title, done, total)
+            }
+        if (!whole) throw IOException("Not all of the post's files came")
+        downloads.update(itemId) { it.copy(size = downloads.bytesOnPhone(itemId), done = true) }
+    }
+
+    /**
      * The files of the item's versions, apart from the video and audio, and what's inside those the
      * archiver can preview, so the file inspector works without a connection. PDFs are drawn on the
-     * phone. Archivers older than 0.9.0 list no files.
+     * phone. Archivers older than 0.9.0 list no files. [onProgress] gets how many of their bytes
+     * are in, of how many. False when some didn't come that may on another try.
      */
-    private suspend fun saveFiles(itemId: Long) {
-        val files =
+    private suspend fun saveFiles(
+        itemId: Long,
+        onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
+    ): Boolean {
+        val listed =
             try {
                 jrwiApi.getItemFiles(itemId)
             } catch (e: JrwiApiException) {
                 if (e.code != NOT_FOUND) throw e
                 emptyList()
             }
-        downloads.saveFiles(itemId, files)
+        downloads.saveFiles(itemId, listed)
+        val files = listed.filter { it.saved && it.role != "video" && it.role != "audio" }
+        val total = files.sumOf { it.size ?: 0L }
+        var done = 0L
+        var whole = true
         for (file in files) {
-            if (!file.saved || file.role == "video" || file.role == "audio") continue
+            onProgress(done, total)
+            done += file.size ?: 0L
             val path = file.path ?: continue
             val url = file.url ?: continue
             val target = downloads.fileFor(itemId, path)
             if (!target.isFile || (file.size != null && target.length() != file.size)) {
-                saveFile(url, target)
+                whole = saveFile(url, target) && whole
             }
             val preview = file.preview ?: continue
             if (file.type == "pdf" || downloads.savedPreview(itemId, path) != null) continue
@@ -209,6 +257,7 @@ constructor(
                 if (e.code !in 400..499) throw e
             }
         }
+        return whole
     }
 
     /** The audio's own post, or null from an archiver without single posts. */
@@ -220,30 +269,23 @@ constructor(
             null
         }
 
-    private suspend fun comments(postId: Long): List<JrwiComment> {
-        val comments = mutableListOf<JrwiComment>()
-        for (page in 1..MAX_COMMENT_PAGES) {
-            val result = jrwiApi.getPostComments(postId, page)
-            comments += result.items
-            if (!result.hasMore || result.items.isEmpty()) break
-        }
-        return comments
-    }
-
-    /** Saves a small file, such as the picture, which can be done without if it fails. */
-    private fun saveFile(path: String, target: File) {
+    /**
+     * Saves a small file, such as the picture, which can be done without if it fails. False when it
+     * may come on another try; one the archiver doesn't have never will.
+     */
+    private fun saveFile(path: String, target: File): Boolean =
         try {
             jrwiApi.openFile(path).use { response ->
-                if (!response.isSuccessful) return
+                if (!response.isSuccessful) return response.code in 400..499
                 target.parentFile?.mkdirs()
                 val temp = File(target.path + ".part")
                 temp.outputStream().use { out -> response.body.byteStream().copyTo(out) }
-                if (!temp.renameTo(target)) temp.delete()
+                temp.renameTo(target).also { if (!it) temp.delete() }
             }
         } catch (e: IOException) {
             Timber.w(e, "Could not keep $path")
+            false
         }
-    }
 
     /** Downloads the audio, going on from what an earlier try left. Gives back its ETag. */
     private suspend fun downloadAudio(itemId: Long, audio: JrwiAudio, item: JrwiItem): String? {
@@ -341,7 +383,7 @@ constructor(
             "jrwi-$itemId".hashCode(),
             NotificationCompat.Builder(appContext, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(CoreR.drawable.ic_download)
-                .setContentTitle(title.ifEmpty { appContext.getString(CoreR.string.jrwi_audio) })
+                .setContentTitle(title.ifEmpty { appContext.getString(CoreR.string.jrwi_tab) })
                 .setContentText(
                     if (total != null && total > 0) {
                         "${Formatter.formatShortFileSize(appContext, done)} / " +
@@ -409,13 +451,10 @@ constructor(
         private const val BUFFER_SIZE = 64 * 1024
         // As often as the video downloads update theirs: each update redraws the notification
         private const val PROGRESS_INTERVAL_MS = 1000L
-        private const val MAX_COMMENT_PAGES = 20
         private const val NOT_FOUND = 404
 
         // The one queue every JRWI download waits in, run one at a time
         private const val QUEUE = "jrwi_downloads"
-        private const val QUEUE_PREFS = "jrwi_download_queue"
-        private const val KEY_MOVED = "moved"
 
         private fun workName(itemId: Long) = "jrwi_download_$itemId"
 
@@ -432,29 +471,6 @@ constructor(
                     .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(QUEUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
-        }
-
-        /**
-         * Moves the downloads that were waiting as jobs of their own, which ran all at once (before
-         * 1.2.0-custom.129), into the queue. Once, away from the main thread.
-         */
-        fun moveToQueue(context: Context, downloads: JrwiDownloads) {
-            val prefs = context.getSharedPreferences(QUEUE_PREFS, Context.MODE_PRIVATE)
-            if (prefs.getBoolean(KEY_MOVED, false)) return
-            prefs.edit().putBoolean(KEY_MOVED, true).apply()
-            thread(name = "jrwi-download-queue") {
-                val workManager = WorkManager.getInstance(context)
-                for (download in downloads.downloads.value) {
-                    workManager.cancelUniqueWork(workName(download.itemId))
-                    if (!download.done && !download.failed) enqueue(context, download.itemId)
-                }
-                for (video in downloads.savedVideos()) {
-                    workManager.cancelUniqueWork(filesWorkName(video.item.id))
-                    if (downloads.videoKeepsFiles(video.item.id)) {
-                        enqueueFiles(context, video.item.id)
-                    }
-                }
-            }
         }
 
         private fun filesWorkName(itemId: Long) = "jrwi_files_$itemId"
@@ -480,23 +496,22 @@ constructor(
 class JrwiDownloaderImpl(private val context: Context, private val downloads: JrwiDownloads) :
     JrwiDownloader {
     override fun download(item: JrwiItem, withFiles: Boolean, showName: String?) {
-        val audio = item.audio ?: return
+        val audio = item.audio
+        // A video goes through Jellyfin, as the app's other downloads
+        if (audio == null && item.video != null) return
         val download =
             downloads.get(item.id)
-                ?: JrwiDownload(
-                    itemId = item.id,
-                    audioPostId = audio.postId,
-                    addedAt = System.currentTimeMillis(),
-                )
+                ?: JrwiDownload(itemId = item.id, addedAt = System.currentTimeMillis())
         downloads.put(
             download.copy(
+                audioPostId = audio?.postId,
                 title = item.title,
                 showName =
                     showName?.takeIf { it.isNotBlank() }
                         ?: download.showName?.takeIf { it.isNotBlank() }
                         ?: knownShowName(item),
                 showId = item.show.takeIf { it.isNotBlank() } ?: download.showId,
-                mime = audio.mime,
+                mime = audio?.mime,
                 failed = false,
                 withFiles = withFiles,
             )

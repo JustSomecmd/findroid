@@ -26,10 +26,8 @@ object RepositoryModule {
         jellyfinApi: JellyfinApi,
         serverDatabase: ServerDatabaseDao,
         appPreferences: AppPreferences,
-    ): JellyfinRepositoryImpl {
-        println("Creating new jellyfinRepositoryImpl")
-        return JellyfinRepositoryImpl(application, jellyfinApi, serverDatabase, appPreferences)
-    }
+    ): JellyfinRepositoryImpl =
+        JellyfinRepositoryImpl(application, jellyfinApi, serverDatabase, appPreferences)
 
     @Singleton
     @Provides
@@ -38,15 +36,8 @@ object RepositoryModule {
         jellyfinApi: JellyfinApi,
         serverDatabase: ServerDatabaseDao,
         appPreferences: AppPreferences,
-    ): JellyfinRepositoryOfflineImpl {
-        println("Creating new jellyfinRepositoryOfflineImpl")
-        return JellyfinRepositoryOfflineImpl(
-            application,
-            jellyfinApi,
-            serverDatabase,
-            appPreferences,
-        )
-    }
+    ): JellyfinRepositoryOfflineImpl =
+        JellyfinRepositoryOfflineImpl(application, jellyfinApi, serverDatabase, appPreferences)
 
     @Provides
     fun provideJellyfinRepository(

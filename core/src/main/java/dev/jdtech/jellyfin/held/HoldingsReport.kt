@@ -75,9 +75,9 @@ class HoldingsReport(
         // The archive's audio downloads
         jrwiDownloads.downloads.value
             .filter { it.done }
-            .forEach {
-                jrwi +=
-                    CoordinatorJrwiHolding(it.itemId, it.audioPostId, CoordinatorJrwiHolding.AUDIO)
+            .forEach { download ->
+                val post = download.audioPostId ?: return@forEach
+                jrwi += CoordinatorJrwiHolding(download.itemId, post, CoordinatorJrwiHolding.AUDIO)
             }
         // The archived videos, downloaded through Jellyfin
         val saved = jrwiDownloads.savedVideos()

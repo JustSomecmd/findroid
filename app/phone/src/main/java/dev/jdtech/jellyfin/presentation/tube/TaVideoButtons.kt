@@ -1,12 +1,5 @@
 package dev.jdtech.jellyfin.presentation.tube
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Environment
-import android.os.StatFs
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -41,10 +34,12 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.isDownloaded
+import dev.jdtech.jellyfin.presentation.components.rememberAskToNotify
 import dev.jdtech.jellyfin.presentation.film.components.CancelDownloadDialog
 import dev.jdtech.jellyfin.presentation.film.components.DeleteDownloadDialog
 import dev.jdtech.jellyfin.presentation.film.components.DownloaderCard
 import dev.jdtech.jellyfin.presentation.film.components.StorageSelectionDialog
+import dev.jdtech.jellyfin.presentation.film.components.hasSeveralStorages
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 /**
@@ -69,15 +64,11 @@ fun TaVideoButtons(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // Download progress is shown in a notification, which needs this permission on Android 13+.
-    // The download starts whether or not it is granted.
-    val notificationPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val askToNotify = rememberAskToNotify()
     var storageDialog by remember { mutableStateOf(false) }
     var cancelDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var storageIndex by remember { mutableIntStateOf(0) }
-    var storageLocations = remember { context.getExternalFilesDirs(null) }
     val minutesLeft = (item.runtimeTicks - item.playbackPositionTicks) / 600000000
 
     Column(
@@ -156,18 +147,8 @@ fun TaVideoButtons(
                         icon = CoreR.drawable.ic_download,
                         label = stringResource(CoreR.string.ta_download_video),
                         onClick = {
-                            if (
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    context.checkSelfPermission(
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                notificationPermission.launch(
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
-                            }
-                            storageLocations = context.getExternalFilesDirs(null)
-                            if (storageLocations.size > 1) {
+                            askToNotify()
+                            if (context.hasSeveralStorages()) {
                                 storageDialog = true
                             } else {
                                 storageIndex = 0
@@ -192,19 +173,7 @@ fun TaVideoButtons(
     }
 
     if (storageDialog) {
-        val locations = remember {
-            storageLocations.map { dir ->
-                val where =
-                    context.getString(
-                        if (Environment.isExternalStorageRemovable(dir)) CoreR.string.external
-                        else CoreR.string.internal
-                    )
-                val availableMegaBytes = StatFs(dir.path).availableBytes.div(1000000)
-                context.getString(CoreR.string.storage_name, where, availableMegaBytes)
-            }
-        }
         StorageSelectionDialog(
-            storageLocations = locations,
             onSelect = { index ->
                 storageIndex = index
                 onDownload(index)

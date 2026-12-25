@@ -1,7 +1,7 @@
 package dev.jdtech.jellyfin.film.presentation.tube
 
 import dev.jdtech.jellyfin.repository.MediaChanges
-import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlayer
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import kotlin.coroutines.cancellation.CancellationException
@@ -16,9 +16,9 @@ import timber.log.Timber
 /**
  * Keeps a page's videos in step when they're watched elsewhere in the app, such as in the player or
  * on a video's page. Each video watched that [shows] is asked for again, and [onChange] gets its
- * new watched state and position from TubeArchivist. Runs as long as [scope].
+ * new watched state and position. Runs as long as [scope].
  */
-fun TaApi.followWatchedVideos(
+fun TaLibrary.followWatchedVideos(
     scope: CoroutineScope,
     shows: (videoId: String) -> Boolean,
     onChange: (videoId: String, player: TaPlayer) -> Unit,
@@ -40,7 +40,7 @@ fun TaApi.followWatchedVideos(
                     for (id in videoIds) {
                         val player =
                             try {
-                                getVideo(id).player
+                                video(id).player
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -64,5 +64,5 @@ fun List<TaVideo>.withPlayer(videoId: String, player: TaPlayer): List<TaVideo> =
     if (it.youtubeId == videoId) it.copy(player = player) else it
 }
 
-// How long to wait for more changes before asking TubeArchivist
+// How long to wait for more changes before asking for the videos
 private const val WATCHED_SETTLE_MS = 300L

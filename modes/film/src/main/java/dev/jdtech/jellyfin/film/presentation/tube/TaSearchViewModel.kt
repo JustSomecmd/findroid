@@ -3,7 +3,7 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaSearchResults
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -21,8 +21,9 @@ data class TaSearchState(
     val error: String? = null,
 )
 
+/** Searches TubeArchivist, or in offline mode what's on the phone of it. */
 @HiltViewModel
-class TaSearchViewModel @Inject constructor(private val taApi: TaApi) : ViewModel() {
+class TaSearchViewModel @Inject constructor(private val library: TaLibrary) : ViewModel() {
     private val _state = MutableStateFlow(TaSearchState())
     val state = _state.asStateFlow()
 
@@ -30,7 +31,7 @@ class TaSearchViewModel @Inject constructor(private val taApi: TaApi) : ViewMode
 
     init {
         // Watched in the player or on a video's page
-        taApi.followWatchedVideos(
+        library.followWatchedVideos(
             viewModelScope,
             shows = { id -> _state.value.results?.videos?.any { it.youtubeId == id } == true },
         ) { id, player ->
@@ -55,7 +56,7 @@ class TaSearchViewModel @Inject constructor(private val taApi: TaApi) : ViewMode
             delay(SEARCH_DELAY_MS)
             _state.update { it.copy(loading = true, error = null) }
             try {
-                val results = taApi.search(query.trim())
+                val results = library.search(query.trim())
                 _state.update { it.copy(results = results, loading = false) }
             } catch (e: CancellationException) {
                 throw e

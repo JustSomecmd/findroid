@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,8 +80,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -88,11 +91,16 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiPdfSource
 import dev.jdtech.jellyfin.jrwi.JrwiPostFile
 import dev.jdtech.jellyfin.jrwi.asPostFile
+import dev.jdtech.jellyfin.presentation.tube.formatBytes
+import dev.jdtech.jellyfin.presentation.utils.SystemBarIcons
+import dev.jdtech.jellyfin.presentation.utils.rememberKept
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * What the picture viewer goes through, from the one at [start]: a post's pictures, and the files
@@ -205,6 +213,7 @@ fun JrwiPictureViewer(
         properties =
             DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        SystemBarIcons(overDark = true)
         // A PDF has one page here until it's looked up, so the places of what's before it hold
         val pageList =
             remember(items) {
@@ -244,6 +253,9 @@ fun JrwiPictureViewer(
         }
         var zoomed by remember { mutableStateOf(false) }
         var buttonsShown by remember { mutableStateOf(true) }
+        // The pages whose picture is in, or couldn't be got; those next to the shown one wait for
+        // it
+        val loaded = remember { mutableStateMapOf<String, Unit>() }
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(
                 state = pages,
@@ -254,6 +266,8 @@ fun JrwiPictureViewer(
                 modifier = Modifier.fillMaxSize(),
             ) { index ->
                 val current = index == pages.currentPage
+                val shownPage = pageList.getOrNull(pages.currentPage)
+                val mayLoad = current || shownPage == null || shownPage.key in loaded
                 val onZoomedChange = { value: Boolean -> if (current) zoomed = value }
                 val onTap = { buttonsShown = !buttonsShown }
                 when (val page = pageList.getOrNull(index)) {
@@ -261,6 +275,8 @@ fun JrwiPictureViewer(
                         ZoomablePicture(
                             path = page.shown.path,
                             current = current,
+                            mayLoad = mayLoad,
+                            onLoaded = { loaded[page.key] = Unit },
                             onZoomedChange = onZoomedChange,
                             onTap = onTap,
                         )
@@ -270,6 +286,8 @@ fun JrwiPictureViewer(
                                 ZoomablePicture(
                                     path = source.page(page.number),
                                     current = current,
+                                    mayLoad = mayLoad,
+                                    onLoaded = { loaded[page.key] = Unit },
                                     onZoomedChange = onZoomedChange,
                                     onTap = onTap,
                                 )
@@ -539,50 +557,117 @@ private fun save(context: Context, page: ViewerPage, fileUrl: (String?) -> Strin
     }
 }
 
-/** One picture from [path], shown whole, that can be zoomed into. */
+/**
+ * One picture from [path], shown whole, that can be zoomed into. It starts as the page under the
+ * viewer has it, comes in as sharp as the screen, and as sharp as it's zoomed once it is. The
+ * original can be large: until it's in, a ring says how far it's come. One next to the shown one
+ * waits for that to be in ([mayLoad]), so it isn't slowed down by those that aren't looked at yet.
+ */
 @Composable
 private fun ZoomablePicture(
     path: String,
     current: Boolean,
+    mayLoad: Boolean,
+    onLoaded: () -> Unit,
     onZoomedChange: (Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
     var pictureSize by remember { mutableStateOf(Size.Unspecified) }
     var loading by remember { mutableStateOf(true) }
+    var zoomedIn by remember { mutableStateOf(false) }
+    val url = jrwiUrl(path)
     Zoomable(
         current = current,
         pictureSize = pictureSize,
-        onZoomedChange = onZoomedChange,
+        onZoomedChange = {
+            if (it) zoomedIn = true
+            onZoomedChange(it)
+        },
         onTap = onTap,
-        overlay = { if (loading) CircularProgressIndicator(color = Color.White) },
+        overlay = { if (loading) JrwiPictureLoading(url, sizes = true) },
     ) { modifier ->
         val context = LocalPlatformContext.current
-        // Sharp enough to zoom into, without decoding a huge picture at full size
         val window = LocalWindowInfo.current.containerSize
-        val longest = max(window.width, window.height).coerceAtLeast(1) * 2
-        val url = jrwiUrl(path)
+        val longest =
+            max(window.width, window.height).coerceAtLeast(1) * (if (zoomedIn) ZOOMED_DETAIL else 1)
         val request =
-            remember(url, longest) {
+            remember(url, longest, mayLoad) {
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(longest, longest)
                     .precision(Precision.INEXACT)
+                    .placeholderMemoryCacheKey(url)
+                    .networkCachePolicy(if (mayLoad) CachePolicy.ENABLED else CachePolicy.DISABLED)
                     .build()
             }
         AsyncImage(
             model = request,
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            onLoading = { loading = true },
             onSuccess = {
                 loading = false
                 pictureSize = it.painter.intrinsicSize
+                onLoaded()
             },
-            onError = { loading = false },
+            // One that only looked in the cache is asked for once it may be
+            onError = {
+                if (mayLoad) {
+                    loading = false
+                    onLoaded()
+                }
+            },
             modifier = modifier,
         )
     }
 }
+
+/**
+ * The ring over a picture that's coming in, filling up as a large one does, with how much of it is
+ * here if there's room to say so ([sizes]). Left out for a moment, as most are in right away.
+ */
+@Composable
+internal fun JrwiPictureLoading(url: String?, sizes: Boolean = false) {
+    var waited by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        delay(LOADING_SHOWN_AFTER_MS)
+        waited = true
+    }
+    if (!waited) return
+    val progress by rememberKept { pictureClient() }.progress.collectAsStateWithLifecycle()
+    val address = remember(url) { url?.toHttpUrlOrNull()?.toString() }
+    val here = progress[address]
+    if (here == null) {
+        CircularProgressIndicator(color = Color.White)
+        return
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CircularProgressIndicator(
+            progress = { here.bytes.toFloat() / here.total },
+            color = Color.White,
+            trackColor = Color.White.copy(alpha = 0.3f),
+        )
+        if (sizes) {
+            Text(
+                text =
+                    stringResource(
+                        CoreR.string.jrwi_viewer_progress,
+                        formatBytes(here.bytes),
+                        formatBytes(here.total),
+                    ),
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                modifier =
+                    Modifier.background(ARROW_BACKGROUND, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+private const val LOADING_SHOWN_AFTER_MS = 150L
 
 /** A page of a PDF on the phone, drawn by Android at twice the screen's width to zoom into. */
 @Composable
@@ -741,6 +826,9 @@ private fun Zoomable(
         overlay()
     }
 }
+
+// How much sharper than the screen a picture is once it's zoomed into
+private const val ZOOMED_DETAIL = 3
 
 private const val MAX_ZOOM = 5f
 private const val DOUBLE_TAP_ZOOM = 2.5f

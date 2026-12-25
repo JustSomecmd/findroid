@@ -25,8 +25,7 @@ class JrwiProgressStore(context: Context) {
 
     fun remember(itemId: Long, progress: JrwiProgress) = write(LAST + itemId, progress)
 
-    /** The last progress of every episode played on this phone, by item ID. */
-    fun allLast(): Map<Long, JrwiProgress> =
+    private fun allLast(): Map<Long, JrwiProgress> =
         prefs.all.keys
             .filter { it.startsWith(LAST) }
             .mapNotNull { key ->
@@ -34,6 +33,21 @@ class JrwiProgressStore(context: Context) {
                 read(key)?.let { itemId to it }
             }
             .toMap()
+
+    /**
+     * The last progress of the episodes started on this phone and not finished, by item ID, the one
+     * played most recently first: started is 10 seconds or more in, as the web app has it.
+     */
+    fun started(): List<Map.Entry<Long, JrwiProgress>> =
+        allLast()
+            .filter { (_, progress) ->
+                val length = progress.duration
+                !progress.finished &&
+                    progress.position >= STARTED_SECONDS &&
+                    (length == null || progress.position < length)
+            }
+            .entries
+            .sortedByDescending { it.value.updatedAt.orEmpty() }
 
     /** Saves that haven't reached the archiver yet, by item ID: the newest of each episode. */
     fun pending(): Map<Long, JrwiProgress> =
@@ -78,6 +92,7 @@ class JrwiProgressStore(context: Context) {
         private const val PREFS_NAME = "jrwi_progress"
         private const val LAST = "last_"
         private const val PENDING = "pending_"
+        private const val STARTED_SECONDS = 10.0
 
         // With "+00:00" rather than "Z", as ISO 8601 allows and the archiver reads
         private val TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx")

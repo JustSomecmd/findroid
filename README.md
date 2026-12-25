@@ -2,8 +2,6 @@
 
 Tubedroid is an Android app for [TubeArchivist](https://www.tubearchivist.com). You browse and manage your archive through TubeArchivist, and the videos play through Jellyfin, so downloads, watch progress and the player all work the way they do for the rest of your Jellyfin library.
 
-It is also a full Jellyfin client for movies and shows. A switch in settings turns the TubeArchivist interface off.
-
 This is a personal project. Releases are built automatically from the `custom` branch and published on the [Releases page](../../releases).
 
 ## What you need
@@ -19,7 +17,7 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 
 **Home**
 - Continue watching, for videos and for playlists. Tapping a playlist plays the next video in it; holding it opens the playlist.
-- A carousel of random channels with their banners, and the latest videos.
+- Shortcuts to Watch Later, the playlists and the watch history, and the latest videos under the day they were downloaded.
 - Swipe right for the server's stats: total videos, storage, playing time and watched share, then watch progress, video types, channels and playlists, the download queue, downloads over the last 8 days, and the biggest channels by videos, playing time or storage.
 
 **Channels**
@@ -40,6 +38,11 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 **Downloads**
 - The phone's downloads and TubeArchivist's download queue side by side.
 - Add videos, playlists or channels by link, start downloads now, ignore videos or put them back, and clear the queue.
+
+**Offline mode**
+- Turned on in Settings, nothing is asked of any server, and the app works with what is on the phone: Home, Channels, playlists and Downloads look the same as online, with the downloaded videos in them.
+- Search looks through the downloads.
+- Each download keeps its description, comments, thumbnail and its channel's banner and picture on the phone. Progress made offline is sent once the app is back online.
 
 **Also**
 - Search across TubeArchivist.
@@ -64,7 +67,7 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 
 ## Jellyfin features
 
-- A native interface for movies, shows, seasons and episodes, and Jellyfin playlists.
+- Movies, shows and episodes that aren't in TubeArchivist have pages of their own, opened from Downloads and the watch history. Browsing Jellyfin's own libraries is left to other apps, such as Findroid.
 - An in-app downloader that resumes interrupted downloads, downloads one item at a time, and lets you reorder or pause the queue.
 - A storage overview of everything downloaded, per server.
 - Notifications about new episodes and movies on the server.
@@ -79,8 +82,6 @@ Download the APK from the [latest release](../../releases/latest). The arm64-v8a
 ```sh
 ./gradlew :app:phone:assembleLibreRelease
 ```
-
-The Android TV app in this repository is Findroid's and doesn't have the TubeArchivist interface.
 
 ## Credits and license
 

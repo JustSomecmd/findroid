@@ -42,9 +42,6 @@ fun HomeTitleHeader(
     onServerClick: () -> Unit,
     onErrorClick: () -> Unit,
     onRetryClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    /** The account's round button at the end; left out when null. */
-    onUserClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** Shown inside the search field after a divider, such as the side switch. */
     actions: (@Composable () -> Unit)? = null,
@@ -86,8 +83,6 @@ fun HomeTitleHeader(
                 }
             }
         },
-        onSearchClick = onSearchClick,
-        onUserClick = onUserClick,
         modifier = modifier,
         actions = actions,
         barKey = barKey,

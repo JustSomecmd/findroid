@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="select_a_version">Selecione uma versão</string>
     <string name="select_audio_track">Selecione uma faixa de áudio</string>
     <string name="select_subtitle_track">Selecione uma legenda</string>
     <string name="select_playback_speed">Selecione a velocidade de reprodução</string>
@@ -15,7 +14,6 @@
     <string name="player_controls_play_pause">Reproduzir/Pausar</string>
     <string name="player_controls_skip_forward">Saltar para a frente</string>
     <string name="player_controls_progress">Barra de progresso</string>
-    <string name="player_controls_picture_in_picture">Entrar no picture-in-picture</string>
     <string name="none">Nenhum</string>
     <string name="player_controls_skip_outro">Pular encerramento</string>
     <string name="player_controls_next_episode">Próximo episódio</string>

@@ -45,18 +45,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.audio.averageColor
 import dev.jdtech.jellyfin.presentation.jrwi.spreadBackground
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import dev.jdtech.jellyfin.presentation.utils.pictureColor
 
 /**
  * A channel's or show's downloads on the Downloads page as one card: its banner across the top with
@@ -76,9 +68,9 @@ fun DownloadGroupCard(
     count: Int,
     first: Boolean,
     onToggle: () -> Unit,
+    collapsed: Int,
     modifier: Modifier = Modifier,
     bannerFit: Boolean = false,
-    collapsed: Int = COLLAPSED_ROWS,
     rows: @Composable ColumnScope.(shown: Int) -> Unit,
 ) {
     val canExpand = count > collapsed
@@ -330,33 +322,14 @@ fun rememberBannerColor(banner: Any?): Color? {
     val key = banner?.toString() ?: return null
     LaunchedEffect(key) {
         if (bannerColors[key] != null) return@LaunchedEffect
-        val found =
-            withContext(Dispatchers.IO) {
-                try {
-                    val request =
-                        ImageRequest.Builder(context)
-                            .data(banner)
-                            .size(BANNER_COLOR_SAMPLE)
-                            .allowHardware(false)
-                            .build()
-                    (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
-                        ?.image
-                        ?.let { averageColor(it.toBitmap()) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            }
-        if (found != null) bannerColors[key] = spreadBackground(found)
+        context.pictureColor(banner)?.let { bannerColors[key] = spreadBackground(it) }
     }
     return bannerColors[key]
 }
 
-/** How many of a group's downloads show while it's closed, unless it's told otherwise. */
-const val COLLAPSED_ROWS = 3
+/** How long a card takes to open or close. */
+const val FOLD_MILLIS = 450
 
 private val BANNER_HEIGHT = 110.dp
 // More room between two groups than inside one, so each reads as one
 private val GROUP_GAP = 20.dp
-private const val BANNER_COLOR_SAMPLE = 64

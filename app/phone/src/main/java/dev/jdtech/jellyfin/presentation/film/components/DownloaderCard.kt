@@ -25,12 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
-import dev.jdtech.jellyfin.models.UiText
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.utils.DownloadStatus
 import kotlin.math.roundToInt
@@ -178,58 +175,5 @@ fun DownloaderCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-@Preview
-private fun DownloaderCardPendingPreview() {
-    FindroidTheme {
-        DownloaderCard(
-            state = DownloaderState(status = DownloadStatus.PENDING),
-            onCancelClick = {},
-            onRetryClick = {},
-        )
-    }
-}
-
-@Composable
-@Preview
-private fun DownloaderCardDownloadingPreview() {
-    FindroidTheme {
-        DownloaderCard(
-            state = DownloaderState(status = DownloadStatus.RUNNING, progress = 0.5f),
-            onCancelClick = {},
-            onRetryClick = {},
-        )
-    }
-}
-
-@Composable
-@Preview
-private fun DownloaderCardFailedPreview() {
-    FindroidTheme {
-        DownloaderCard(
-            state =
-                DownloaderState(
-                    status = DownloadStatus.FAILED,
-                    progress = 0.5f,
-                    errorText = UiText.DynamicString("Not enough storage space"),
-                ),
-            onCancelClick = {},
-            onRetryClick = {},
-        )
-    }
-}
-
-@Composable
-@Preview
-private fun DownloaderCardPausedPreview() {
-    FindroidTheme {
-        DownloaderCard(
-            state = DownloaderState(status = DownloadStatus.PAUSED, progress = 0.4f),
-            onCancelClick = {},
-            onRetryClick = {},
-        )
     }
 }

@@ -15,9 +15,6 @@ import timber.log.Timber
  * can be trusted (contract v0.3): while it hasn't read a server, the app keeps its own lookup.
  */
 data class ServerLink(val link: CoordinatorLink, val indexed: CoordinatorLinksIndexed) {
-    val jellyfinKnown: Boolean
-        get() = indexed.jellyfin != null
-
     val jrwiKnown: Boolean
         get() = indexed.jrwi != null
 

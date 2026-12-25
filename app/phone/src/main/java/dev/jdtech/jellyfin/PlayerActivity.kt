@@ -1786,11 +1786,6 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
-     * Gives the buttons the app's accent color, with a grey play button whose arrow takes the
-     * accent, when that's turned on in the player settings. The progress bar follows the accent
-     * too. A JRWI episode takes JRWI mode's purple in place of the accent.
-     */
-    /**
      * A short pop of the play/pause button as it changes: it dips and springs back. Android's
      * animation scale applies, so it doesn't move with animations turned off.
      */
@@ -1809,6 +1804,11 @@ class PlayerActivity : BasePlayerActivity() {
             .start()
     }
 
+    /**
+     * Gives the buttons the app's accent color, with a grey play button whose arrow takes the
+     * accent, when that's turned on in the player settings. The progress bar follows the accent
+     * too. A JRWI episode takes JRWI mode's purple in place of the accent.
+     */
     private fun applyAccentControls() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
         val timeBar = binding.playerView.findViewById<DefaultTimeBar>(R.id.exo_progress)

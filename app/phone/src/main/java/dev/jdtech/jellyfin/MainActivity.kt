@@ -35,8 +35,13 @@ class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var audioPlayer: AudioPlayer
 
+    /** When this version of the app was installed. */
+    private val installed by lazy { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // The pages that were open in an earlier version may be gone from this one, so it starts
+        // on Home after an update
+        super.onCreate(savedInstanceState?.takeIf { it.getLong(KEY_INSTALLED) == installed })
 
         enableEdgeToEdge()
         openAudioPlayerIfAsked(intent)
@@ -96,6 +101,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(KEY_INSTALLED, installed)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openAudioPlayerIfAsked(intent)
@@ -125,6 +135,8 @@ class MainActivity : AppCompatActivity() {
         PlayerActivity.reopenInPictureInPicture(this)
     }
 }
+
+private const val KEY_INSTALLED = "installed"
 
 // A YouTube video ID, as TubeArchivist keeps them
 private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{6,20}")

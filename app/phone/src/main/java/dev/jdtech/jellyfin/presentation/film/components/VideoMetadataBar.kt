@@ -13,13 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.tooling.preview.Preview
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyVideoMetadata
 import dev.jdtech.jellyfin.models.AudioCodec
 import dev.jdtech.jellyfin.models.DisplayProfile
 import dev.jdtech.jellyfin.models.VideoMetadata
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 @Composable
@@ -67,10 +64,4 @@ fun VideoMetadataBarItem(text: String, @DrawableRes icon: Int? = null) {
         }
         Text(text = text, style = MaterialTheme.typography.labelMedium)
     }
-}
-
-@Composable
-@Preview(showBackground = true)
-private fun VideoMetadataBarPreview() {
-    FindroidTheme { VideoMetadataBar(videoMetadata = dummyVideoMetadata) }
 }

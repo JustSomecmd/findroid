@@ -13,9 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyMovie
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.utils.rememberFormattedText
 
 @Composable
@@ -43,10 +40,4 @@ fun OverviewText(text: String, maxCollapsedLines: Int = Int.MAX_VALUE) {
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-}
-
-@Composable
-@Preview(showBackground = true)
-private fun OverviewTextPreview() {
-    FindroidTheme { OverviewText(text = dummyMovie.overview, maxCollapsedLines = 3) }
 }

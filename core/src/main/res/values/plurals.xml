@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="discovered_servers">
-        <item quantity="one">%d server discovered</item>
-        <item quantity="other">%d servers discovered</item>
-    </plurals>
     <plurals name="storage_episodes_local">
         <item quantity="one">%1$d episode · %2$s</item>
         <item quantity="other">%1$d episodes · %2$s</item>

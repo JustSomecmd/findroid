@@ -22,6 +22,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
+import dev.jdtech.jellyfin.tubearchivist.playedAs
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -140,6 +141,10 @@ constructor(
             )
         }
         viewModelScope.launch {
+            if (appPreferences.getValue(appPreferences.offlineMode)) {
+                markOnPhone(video, watched)
+                return@launch
+            }
             // The coordinator keeps the mark too (phase 3), and writes it itself once it writes
             // progress, to TubeArchivist and its copy in Jellyfin
             val appWrites = progressSync.appWrites()
@@ -212,6 +217,25 @@ constructor(
         }
     }
 
+    /**
+     * In offline mode the mark goes on the phone's copy, and to the servers once there's a
+     * connection; to the JRWI episode the video is a version of too.
+     */
+    private suspend fun markOnPhone(video: TaVideo, watched: Boolean) {
+        taOfflineStore.addPendingMark(video.youtubeId, watched)
+        _state.value.episode?.let { episode ->
+            if (watched) repository.markAsPlayed(episode.id)
+            else repository.markAsUnplayed(episode.id)
+        }
+        MediaChanges.watched(videoId = video.youtubeId)
+        val jrwiItem =
+            _state.value.jrwiItemId?.let {
+                withContext(Dispatchers.IO) { jrwiDownloads.savedVideo(it)?.item }
+            }
+        if (jrwiItem != null) jrwiProgress.setWatched(jrwiItem, watched)
+        findEpisode(video)
+    }
+
     /** Marks the video unseen again, so it counts on Channels until its page is opened anew. */
     fun markUnseen() {
         val video = _state.value.video ?: return
@@ -278,7 +302,8 @@ constructor(
             }
         _state.update {
             it.copy(
-                video = saved.video,
+                // Marked and left where the phone has it, as the copy is from the download
+                video = episode?.let(saved.video::playedAs) ?: saved.video,
                 comments = saved.comments,
                 episode = episode,
                 lookingUp = false,

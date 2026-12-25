@@ -18,10 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 
 @Composable
 fun DiscoveredServerItem(name: String, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
@@ -45,10 +43,4 @@ fun DiscoveredServerItem(name: String, modifier: Modifier = Modifier, onClick: (
             modifier = Modifier.fillMaxWidth(),
         )
     }
-}
-
-@Composable
-@Preview
-private fun DiscoveredServerItemPreview() {
-    FindroidTheme { DiscoveredServerItem(name = "Jellyfin Server") }
 }

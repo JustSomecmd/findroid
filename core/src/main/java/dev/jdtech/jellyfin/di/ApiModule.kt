@@ -15,10 +15,13 @@ import dev.jdtech.jellyfin.held.HeldElsewhere
 import dev.jdtech.jellyfin.held.HoldingsReport
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiConfig
+import dev.jdtech.jellyfin.jrwi.JrwiDetailsKeeper
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiJellyfinLookup
+import dev.jdtech.jellyfin.jrwi.JrwiLibrary
 import dev.jdtech.jellyfin.jrwi.JrwiOnPhone
+import dev.jdtech.jellyfin.jrwi.JrwiPhoneLibrary
 import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
@@ -28,6 +31,7 @@ import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.lists.CoordinatorPlaylists
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
+import dev.jdtech.jellyfin.progress.DownloadMarks
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.streams.ServerStreams
@@ -35,13 +39,17 @@ import dev.jdtech.jellyfin.thumbs.JellyfinUserPicture
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
 import dev.jdtech.jellyfin.thumbs.JrwiTaThumbs
+import dev.jdtech.jellyfin.thumbs.KeptPictures
+import dev.jdtech.jellyfin.thumbs.PictureClient
 import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaConfig
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import dev.jdtech.jellyfin.tubearchivist.TaPhoneLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
@@ -221,6 +229,45 @@ object ApiModule {
 
     @Singleton
     @Provides
+    fun providePictureClient(
+        @ApplicationContext application: Context,
+        appPreferences: AppPreferences,
+    ): PictureClient = PictureClient(application, appPreferences)
+
+    // The pictures of what's downloaded, for when there's no connection
+    @Singleton
+    @Provides
+    fun provideKeptPictures(
+        @ApplicationContext application: Context,
+        appPreferences: AppPreferences,
+        taApi: TaApi,
+        jrwiApi: JrwiApi,
+        client: PictureClient,
+        database: ServerDatabaseDao,
+        taOfflineStore: TaOfflineStore,
+        taPhone: TaPhoneLibrary,
+        jrwiDownloads: JrwiDownloads,
+        jrwiTaThumbs: JrwiTaThumbs,
+        // Online or offline, as it is at the time
+        repository: Provider<JellyfinRepository>,
+    ): KeptPictures =
+        KeptPictures(
+            application,
+            appPreferences,
+            taApi,
+            jrwiApi,
+            client,
+            database,
+            taOfflineStore,
+            taPhone,
+            jrwiDownloads,
+            jrwiTaThumbs,
+        ) {
+            repository.get()
+        }
+
+    @Singleton
+    @Provides
     fun provideJellyfinUserPicture(
         @ApplicationContext application: Context,
         jellyfinApi: JellyfinApi,
@@ -292,6 +339,7 @@ object ApiModule {
         links: ServerLinks,
         progressSync: CoordinatorProgressSync,
         taApi: TaApi,
+        taOfflineStore: TaOfflineStore,
         store: JrwiProgressStore,
         // Online or offline, as it is at the time
         repository: Provider<JellyfinRepository>,
@@ -302,6 +350,7 @@ object ApiModule {
             links,
             progressSync,
             taApi,
+            taOfflineStore,
             store,
             sendLater = { JrwiProgressWorker.enqueue(application) },
         ) {
@@ -312,6 +361,29 @@ object ApiModule {
     @Provides
     fun provideJrwiDownloads(@ApplicationContext application: Context): JrwiDownloads =
         JrwiDownloads(application)
+
+    // What's on the phone of the JRWI archive, and the one place the pages read its lists from, the
+    // archiver's or in offline mode the phone's
+    @Singleton
+    @Provides
+    fun provideJrwiPhoneLibrary(
+        downloads: JrwiDownloads,
+        progressStore: JrwiProgressStore,
+        // Online or offline, as it is at the time
+        repository: Provider<JellyfinRepository>,
+    ): JrwiPhoneLibrary = JrwiPhoneLibrary(downloads, progressStore) { repository.get() }
+
+    @Singleton
+    @Provides
+    fun provideJrwiLibrary(jrwiApi: JrwiApi, phone: JrwiPhoneLibrary): JrwiLibrary =
+        JrwiLibrary(jrwiApi, phone)
+
+    @Singleton
+    @Provides
+    fun provideJrwiDetailsKeeper(
+        jrwiApi: JrwiApi,
+        downloads: JrwiDownloads,
+    ): JrwiDetailsKeeper = JrwiDetailsKeeper(jrwiApi, downloads)
 
     @Singleton
     @Provides
@@ -356,6 +428,30 @@ object ApiModule {
     ): TaOfflineStore = TaOfflineStore(application, taApi, taJellyfinLookup, database, progressSync)
 
     // Phase 3: saves to the coordinator, who writes progress, and the comparison
+    @Singleton
+    @Provides
+    fun provideDownloadMarks(
+        coordinatorApi: CoordinatorApi,
+        progressSync: CoordinatorProgressSync,
+        taApi: TaApi,
+        taOfflineStore: TaOfflineStore,
+        jrwiApi: JrwiApi,
+        jrwiDownloads: JrwiDownloads,
+        jrwiProgress: JrwiProgressStore,
+        // Online or offline, as it is at the time
+        repository: Provider<JellyfinRepository>,
+    ): DownloadMarks =
+        DownloadMarks(
+            coordinatorApi,
+            progressSync,
+            taApi,
+            taOfflineStore,
+            jrwiApi,
+            jrwiDownloads,
+            jrwiProgress,
+            repository::get,
+        )
+
     @Singleton
     @Provides
     fun provideCoordinatorProgressSync(coordinatorApi: CoordinatorApi): CoordinatorProgressSync =
@@ -415,6 +511,22 @@ object ApiModule {
         taApi: TaApi,
     ): TaPlaylistCache = TaPlaylistCache(application, taApi)
 
+    // What's on the phone of TubeArchivist's library, and the one place the pages read it from,
+    // the server's or in offline mode the phone's
+    @Singleton
+    @Provides
+    fun provideTaPhoneLibrary(
+        @ApplicationContext application: Context,
+        taOfflineStore: TaOfflineStore,
+        cache: TaPlaylistCache,
+        // Online or offline, as it is at the time
+        repository: Provider<JellyfinRepository>,
+    ): TaPhoneLibrary = TaPhoneLibrary(application, taOfflineStore, cache) { repository.get() }
+
+    @Singleton
+    @Provides
+    fun provideTaLibrary(taApi: TaApi, phone: TaPhoneLibrary): TaLibrary = TaLibrary(taApi, phone)
+
     // The one place playlists are read and changed through
     @Singleton
     @Provides
@@ -423,6 +535,7 @@ object ApiModule {
         taApi: TaApi,
         cache: TaPlaylistCache,
         taOfflineStore: TaOfflineStore,
+        phone: TaPhoneLibrary,
         sessions: TaPlaylistSessions,
         lists: CoordinatorLists,
         coordinatorApi: CoordinatorApi,
@@ -433,6 +546,7 @@ object ApiModule {
             taApi,
             cache,
             taOfflineStore,
+            phone,
             sessions,
             lists,
             CoordinatorPlaylists(coordinatorApi),

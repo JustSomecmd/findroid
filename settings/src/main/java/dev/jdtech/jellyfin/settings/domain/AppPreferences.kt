@@ -20,8 +20,6 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val tubeArchivistToken = Preference<String?>("pref_ta_token", null)
     // What happens at a SponsorBlock segment: button, auto or off
     val tubeArchivistSponsorBlock = Preference("pref_ta_sponsorblock", "button")
-    // TubeArchivist as the main interface. Off gives the regular Jellyfin layout
-    val tubeArchivistInterface = Preference("pref_ta_interface", true)
     // A notification when YouTube's bot detection stops the server's downloads
     val tubeArchivistBotNotifications = Preference("pref_ta_bot_notifications", true)
     /** A notification when the media coordinator finds a TubeArchivist video gone from YouTube. */
@@ -42,14 +40,9 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     // Interface
     val theme = Preference("pref_theme", "system")
     val dynamicColors = Preference("pref_dynamic_colors", true)
-    val homeSuggestions = Preference<Boolean>("home_suggestions", true)
     // The bottom bar's double tap turns a tab to its server side, and holding it changes mode, in
     // place of the other way round
     val barGesturesSwapped = Preference<Boolean>("bar_gestures_swapped", false)
-    val homeContinueWatching = Preference<Boolean>("home_continue_watching", true)
-    val homeNextUp = Preference<Boolean>("home_next_up", true)
-    val homeLatest = Preference<Boolean>("home_latest", true)
-    val homeLatestEpisodes = Preference("pref_home_latest_episodes", true)
     val showCastMovies = Preference("pref_show_cast_movies", true)
     val showCastShows = Preference("pref_show_cast_shows", true)
     val newItemNotifications = Preference("pref_new_item_notifications", true)
@@ -116,7 +109,7 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val playerMediaSegmentsNextEpisodeThreshold
         get() = Preference("pref_player_media_segments_next_episode_threshold", 5_000L)
 
-    // Player - trickplay
+    // Player - what plays next
     /** Plays the next video on its own when one ends: TubeArchivist's videos and Jellyfin's. */
     val playerAutoplay = Preference("pref_player_autoplay", true)
     /** The same for JRWI episodes, kept apart from the rest. */
@@ -165,6 +158,8 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val playerOfferDeleteDownloads = Preference("pref_player_offer_delete_downloads", true)
     /** Gives the player's buttons the accent color, with a grey play button. */
     val playerAccentControls = Preference("pref_player_accent_controls", true)
+
+    // Player - trickplay
     val playerTrickplay = Preference("pref_player_trickplay", true)
 
     // Player - PiP
@@ -182,7 +177,6 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     // Downloads
     val downloadOverMobileData = Preference("pref_downloads_mobile_data", false)
     val downloadWhenRoaming = Preference("pref_downloads_roaming", false)
-    val downloadsShowEpisodes = Preference("pref_downloads_show_episodes", false)
 
     // Network
     val requestTimeout =
@@ -194,19 +188,14 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
 
     // Cache
     val imageCache = Preference("pref_image_cache", true)
-    val imageCacheSize = Preference("pref_image_cache_size", 20)
-
-    // Sorting
-    val sortBy = Preference("pref_sort_by", "SortName")
-    val sortOrder = Preference("pref_sort_order", "Ascending")
+    // In MB. The archives' pictures are large, and are only read again once they're gone from here
+    val imageCacheSize = Preference("pref_image_cache_size", 250)
 
     // Offline mode
     val offlineMode = Preference("pref_offline_mode", false)
 
     // Permissions
     val localNetworkPermissionDecided = Preference("pref_permission_local_network_decided", false)
-
-    // Migrations
 
     inline fun <reified T> getValue(preference: Preference<T>): T {
         return try {

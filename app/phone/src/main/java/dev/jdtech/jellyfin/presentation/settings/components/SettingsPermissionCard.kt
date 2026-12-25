@@ -3,35 +3,23 @@ package dev.jdtech.jellyfin.presentation.settings.components
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
-import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.settings.R as SettingsR
-import dev.jdtech.jellyfin.settings.domain.models.PermissionDefinitions
 import dev.jdtech.jellyfin.settings.presentation.models.PreferencePermission
 import dev.jdtech.jellyfin.utils.isPermissionGranted
 import dev.jdtech.jellyfin.utils.openAppSettings
@@ -76,6 +64,7 @@ fun SettingsPermissionCard(
 
     SettingsBaseCard(
         preference = preference,
+        text = preference.descriptionStringRes?.let { stringResource(it) },
         onClick = {
             if (!isGranted) {
                 launcher.launch(preference.permission.id)
@@ -83,63 +72,29 @@ fun SettingsPermissionCard(
         },
         modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.padding(MaterialTheme.spacings.medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(preference.iconDrawableId),
-                contentDescription = null,
-            )
-            Spacer(modifier = Modifier.width(MaterialTheme.spacings.default))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(preference.nameStringResource),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                preference.descriptionStringRes?.let {
-                    Spacer(modifier = Modifier.height(MaterialTheme.spacings.extraSmall))
-                    Text(
-                        text = stringResource(id = it),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(MaterialTheme.spacings.default))
-            Icon(
-                painter =
-                    painterResource(
-                        if (isGranted) {
-                            CoreR.drawable.ic_check
-                        } else {
-                            CoreR.drawable.ic_x
-                        }
-                    ),
-                contentDescription =
-                    stringResource(
-                        if (isGranted) {
-                            SettingsR.string.permission_status_granted
-                        } else {
-                            SettingsR.string.permission_status_denied
-                        }
-                    ),
-                tint =
+        Icon(
+            painter =
+                painterResource(
                     if (isGranted) {
-                        MaterialTheme.colorScheme.primary
+                        CoreR.drawable.ic_check
                     } else {
-                        MaterialTheme.colorScheme.error
-                    },
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun SettingsPermissionCardPreview() {
-    FindroidTheme {
-        SettingsPermissionCard(
-            preference = PreferencePermission(permission = PermissionDefinitions.localNetwork)
+                        CoreR.drawable.ic_x
+                    }
+                ),
+            contentDescription =
+                stringResource(
+                    if (isGranted) {
+                        SettingsR.string.permission_status_granted
+                    } else {
+                        SettingsR.string.permission_status_denied
+                    }
+                ),
+            tint =
+                if (isGranted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
         )
     }
 }

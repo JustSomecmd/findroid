@@ -23,15 +23,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -88,8 +85,11 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaChannelTotals
@@ -136,6 +136,7 @@ fun TaChannelScreen(
     // The channel's page and its settings on the server, to swipe between
     val scope = rememberCoroutineScope()
     val sides = rememberSidePagerState()
+    val offline = LocalOfflineMode.current
     LaunchedEffect(sides) {
         snapshotFlow { sides.onServerSide }.collect { viewModel.setServerSide(it) }
     }
@@ -147,14 +148,7 @@ fun TaChannelScreen(
                 TopAppBar(
                     // The name is already shown on the page, so the switch stands alone
                     title = {},
-                    navigationIcon = {
-                        IconButton(onClick = navigateBack) {
-                            Icon(
-                                painter = painterResource(CoreR.drawable.ic_arrow_left),
-                                contentDescription = null,
-                            )
-                        }
-                    },
+                    navigationIcon = { BackButton(onClick = navigateBack) },
                     actions = {
                         TaSideSwitch(
                             onServer = sides.onServerSide,
@@ -163,7 +157,7 @@ fun TaChannelScreen(
                             localLabel = stringResource(CoreR.string.ta_side_channel),
                         )
                         TaOpenInWebButton(path = "/channel/$channelId")
-                        if (channel != null) {
+                        if (channel != null && !offline) {
                             Box {
                                 IconButton(onClick = { menuOpen = true }) {
                                     Icon(
@@ -188,11 +182,11 @@ fun TaChannelScreen(
                             }
                         }
                     },
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                    windowInsets = TopBarInsets,
                     scrollBehavior = scrollBehavior,
                 )
             },
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+            contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
                 when {
@@ -273,23 +267,16 @@ fun TaChannelScreen(
                                                         ),
                                                 )
                                             }
-                                            Spacer(
-                                                Modifier.padding(top = MaterialTheme.spacings.small)
-                                            )
-                                            if (channel.subscribed) {
-                                                FilledTonalButton(
-                                                    onClick = { viewModel.setSubscribed(false) },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) {
-                                                    Text(stringResource(CoreR.string.ta_subscribed))
-                                                }
-                                            } else {
-                                                Button(
-                                                    onClick = { viewModel.setSubscribed(true) },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) {
-                                                    Text(stringResource(CoreR.string.ta_subscribe))
-                                                }
+                                            if (!offline) {
+                                                TaSubscribeButton(
+                                                    subscribed = channel.subscribed,
+                                                    onChange = viewModel::setSubscribed,
+                                                    modifier =
+                                                        Modifier.fillMaxWidth()
+                                                            .padding(
+                                                                top = MaterialTheme.spacings.small
+                                                            ),
+                                                )
                                             }
                                             channel.description
                                                 ?.takeIf { it.isNotBlank() }
@@ -397,6 +384,24 @@ fun TaChannelScreen(
             },
             onDismiss = { editing = null },
         )
+    }
+}
+
+/** Says whether TubeArchivist follows the channel, and changes it. */
+@Composable
+private fun TaSubscribeButton(
+    subscribed: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (subscribed) {
+        FilledTonalButton(onClick = { onChange(false) }, modifier = modifier) {
+            Text(stringResource(CoreR.string.ta_subscribed))
+        }
+    } else {
+        Button(onClick = { onChange(true) }, modifier = modifier) {
+            Text(stringResource(CoreR.string.ta_subscribe))
+        }
     }
 }
 

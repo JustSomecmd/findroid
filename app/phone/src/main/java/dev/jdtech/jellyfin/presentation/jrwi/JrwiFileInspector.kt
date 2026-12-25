@@ -68,6 +68,8 @@ import dev.jdtech.jellyfin.jrwi.JrwiPostFile
 import dev.jdtech.jellyfin.jrwi.JrwiPreview
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
+import dev.jdtech.jellyfin.presentation.utils.SystemBarIcons
+import dev.jdtech.jellyfin.presentation.utils.openUrl
 import java.io.Closeable
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -153,6 +155,7 @@ fun JrwiFileInspector(
         properties =
             DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        SystemBarIcons(overDark = true)
         // In the archiver's own colours, like the page it opens from
         JrwiTheme {
             Surface(

@@ -24,7 +24,7 @@
    <string name="welcome">Welcome to Tubedroid</string>
    <string name="welcome_btn_continue">Continue</string>
    <string name="welcome_btn_learn_more">Learn more about Jellyfin</string>
-   <string name="welcome_text">Tubedroid is a third-party client for Jellyfin and TubeArchivist, based on Findroid. Tubedroid by itself does not contain any media.\n\nIn order to use this client, you need to host your own Jellyfin server.</string>
+   <string name="welcome_text">Tubedroid is a third-party client for TubeArchivist and Jellyfin, based on Findroid. Tubedroid by itself does not contain any media.\n\nTo use it, you need to host TubeArchivist and a Jellyfin server yourself.</string>
    <string name="permission_btn_grant">Grant</string>
    <string name="permission_btn_not_now">Not now</string>
    <string name="permission_btn_open_settings">Open settings</string>

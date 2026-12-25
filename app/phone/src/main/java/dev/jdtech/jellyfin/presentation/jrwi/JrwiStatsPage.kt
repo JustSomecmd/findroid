@@ -1,30 +1,23 @@
 package dev.jdtech.jellyfin.presentation.jrwi
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,9 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,16 +47,17 @@ import dev.jdtech.jellyfin.jrwi.JrwiCheckRun
 import dev.jdtech.jellyfin.jrwi.JrwiCommentStats
 import dev.jdtech.jellyfin.jrwi.JrwiFileCount
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
+import dev.jdtech.jellyfin.presentation.components.HeroStat
+import dev.jdtech.jellyfin.presentation.components.StatBar
+import dev.jdtech.jellyfin.presentation.components.StatLine
+import dev.jdtech.jellyfin.presentation.components.StatsHero
+import dev.jdtech.jellyfin.presentation.components.formatPercent
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.presentation.tube.TaBar
-import dev.jdtech.jellyfin.presentation.tube.carouselPages
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import dev.jdtech.jellyfin.presentation.tube.formatNumber
-import dev.jdtech.jellyfin.presentation.tube.formatPercent
 import dev.jdtech.jellyfin.presentation.tube.formatPlaytime
 import dev.jdtech.jellyfin.presentation.tube.fullDate
-import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import java.time.Duration
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -77,140 +69,48 @@ import java.util.Locale
 // cards below, side by side where there's room.
 
 /**
- * The archive's main numbers, in a card as big as the TubeArchivist side's: its posts, storage,
- * playing time and how much was watched. Shows the status's counts until the rest is in.
+ * The archive's main numbers, at the top: its posts, storage, playing time and how much was
+ * watched. Shows the status's counts until the rest is in.
  */
 @Composable
 internal fun JrwiStatsHero(stats: JrwiArchiveStats?, status: JrwiStatus?) {
-    val accent = MaterialTheme.colorScheme.inversePrimary
-    val colorStops =
-        arrayOf(
-            0.0f to Color.Black.copy(alpha = 0.25f),
-            0.5f to Color.Black.copy(alpha = 0.5f),
-            1f to Color.Black.copy(alpha = 0.65f),
-        )
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().padding(top = MaterialTheme.spacings.small)
+    val posts = stats?.posts ?: status?.counts?.archived ?: 0
+    StatsHero(
+        // The dice of JRWI mode's switch
+        icon = CoreR.drawable.ic_dice,
+        overline =
+            listOfNotNull(
+                    stringResource(CoreR.string.jrwi_stats_archive),
+                    stats?.version?.let { "jrwi-archiver $it" },
+                )
+                .joinToString(" · "),
+        headline =
+            pluralStringResource(
+                CoreR.plurals.jrwi_post_count,
+                posts,
+                formatNumber(posts.toLong()),
+            ),
+        watchedShare = stats?.watch?.takeIf { it.total > 0 }?.share,
     ) {
-        val spacing = MaterialTheme.spacings.medium
-        val pages = carouselPages(maxWidth, isWideLayout())
-        val pageWidth = (maxWidth - spacing * (pages - 1)) / pages
-        val width = if (pages >= 3) pageWidth * 2 + spacing else pageWidth
-        Box(
-            modifier =
-                Modifier.width(width)
-                    .height(pageWidth / 1.77f)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(accent)
-        ) {
-            // The dice of JRWI mode's switch, large and faint, behind the numbers
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_dice),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.22f),
-                modifier =
-                    Modifier.size(150.dp).align(Alignment.TopEnd).offset(x = 30.dp, y = (-24).dp),
+        status?.disk?.archiveBytes?.let {
+            HeroStat(
+                icon = CoreR.drawable.ic_database,
+                label = stringResource(CoreR.string.ta_stats_storage),
+                value = formatBytes(it),
             )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(brush = Brush.verticalGradient(colorStops = colorStops))
-            }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .padding(
-                            horizontal = MaterialTheme.spacings.default,
-                            vertical = MaterialTheme.spacings.medium,
-                        )
-                        .align(Alignment.BottomStart),
-            ) {
-                Text(
-                    text =
-                        listOfNotNull(
-                                stringResource(CoreR.string.jrwi_stats_archive),
-                                stats?.version?.let { "jrwi-archiver $it" },
-                            )
-                            .joinToString(" · "),
-                    color = Color.LightGray,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val posts = stats?.posts ?: status?.counts?.archived ?: 0
-                Text(
-                    text =
-                        pluralStringResource(
-                            CoreR.plurals.jrwi_post_count,
-                            posts,
-                            formatNumber(posts.toLong()),
-                        ),
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium)
-                ) {
-                    status?.disk?.archiveBytes?.let {
-                        JrwiHeroStat(
-                            icon = CoreR.drawable.ic_database,
-                            label = stringResource(CoreR.string.ta_stats_storage),
-                            value = formatBytes(it),
-                        )
-                    }
-                    stats?.let {
-                        JrwiHeroStat(
-                            icon = CoreR.drawable.ic_clock,
-                            label = stringResource(CoreR.string.ta_stats_playtime),
-                            value = formatPlaytime(it.playtime.toLong()),
-                        )
-                        JrwiHeroStat(
-                            icon = CoreR.drawable.ic_film,
-                            label = stringResource(CoreR.string.jrwi_stats_episodes),
-                            value = formatNumber(it.episodes.toLong()),
-                        )
-                    }
-                }
-                stats
-                    ?.watch
-                    ?.takeIf { it.total > 0 }
-                    ?.let { watch ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TaBar(
-                                fraction = watch.share.toFloat(),
-                                color = Color.White,
-                                trackColor = Color.White.copy(alpha = 0.3f),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(MaterialTheme.spacings.small))
-                            Text(
-                                text =
-                                    stringResource(
-                                        CoreR.string.ta_stats_watched_share,
-                                        formatPercent(watch.share),
-                                    ),
-                                color = Color.LightGray,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-            }
         }
-    }
-}
-
-@Composable
-private fun JrwiHeroStat(@DrawableRes icon: Int, label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = label,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(text = value, color = Color.White, style = MaterialTheme.typography.titleMedium)
+        stats?.let {
+            HeroStat(
+                icon = CoreR.drawable.ic_clock,
+                label = stringResource(CoreR.string.ta_stats_playtime),
+                value = formatPlaytime(it.playtime.toLong()),
+            )
+            HeroStat(
+                icon = CoreR.drawable.ic_film,
+                label = stringResource(CoreR.string.jrwi_stats_episodes),
+                value = formatNumber(it.episodes.toLong()),
+            )
+        }
     }
 }
 
@@ -269,18 +169,18 @@ private fun JrwiWatchCard(watch: JrwiWatchTotals) {
             fraction = watch.share.toFloat(),
             modifier = Modifier.padding(vertical = MaterialTheme.spacings.small),
         )
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_stats_time_played),
             value = formatPlaytime(watch.played.toLong()),
         )
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.ta_stats_watched),
             detail = episodeCount(watch.watched.count),
             value = formatPlaytime(watch.watched.seconds.toLong()),
         )
         if (watch.started.count > 0) {
             val playedOfStarted = watch.played - watch.watched.seconds
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_started),
                 detail =
                     episodeCount(watch.started.count) +
@@ -294,7 +194,7 @@ private fun JrwiWatchCard(watch: JrwiWatchTotals) {
                 value = formatPlaytime(watch.started.seconds.toLong()),
             )
         }
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.ta_stats_unwatched),
             detail = episodeCount(watch.unwatched.count),
             value = formatPlaytime(watch.unwatched.seconds.toLong()),
@@ -309,7 +209,7 @@ private fun JrwiContentsCard(stats: JrwiArchiveStats, status: JrwiStatus?) {
         JrwiTotalsLine(stringResource(CoreR.string.jrwi_stats_videos), stats.videos)
         JrwiTotalsLine(stringResource(CoreR.string.jrwi_stats_audio), stats.audio)
         if (stats.youtube.count > 0) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_youtube),
                 // Their sizes are TubeArchivist's copies', from archivers since 0.14.9
                 detail =
@@ -329,16 +229,16 @@ private fun JrwiContentsCard(stats: JrwiArchiveStats, status: JrwiStatus?) {
             )
         }
         if (stats.handedOver > 0) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_handed_over),
                 value = formatNumber(stats.handedOver.toLong()),
             )
         }
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_stats_text_posts),
             value = formatNumber(stats.textPosts.toLong()),
         )
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_tab_art),
             value = formatNumber(stats.artPosts.toLong()),
         )
@@ -348,20 +248,20 @@ private fun JrwiContentsCard(stats: JrwiArchiveStats, status: JrwiStatus?) {
         )
         status?.counts?.let { counts ->
             if (counts.locked > 0) {
-                JrwiStatLine(
+                StatLine(
                     label = stringResource(CoreR.string.jrwi_stats_locked),
                     value = formatNumber(counts.locked.toLong()),
                 )
             }
             if (counts.problems > 0) {
-                JrwiStatLine(
+                StatLine(
                     label = stringResource(CoreR.string.jrwi_stats_problems),
                     value = formatNumber(counts.problems.toLong()),
                 )
             }
         }
         if (stats.removedFromSite > 0) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_removed),
                 detail = stringResource(CoreR.string.jrwi_stats_removed_detail),
                 value = formatNumber(stats.removedFromSite.toLong()),
@@ -371,7 +271,7 @@ private fun JrwiContentsCard(stats: JrwiArchiveStats, status: JrwiStatus?) {
         disk?.archiveBytes?.let { archived ->
             // Thumbnails, pictures, documents, saved pages and the archiver's database
             val other = archived - stats.videos.bytes - stats.audio.bytes
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.ta_stats_storage),
                 detail =
                     listOfNotNull(
@@ -383,7 +283,7 @@ private fun JrwiContentsCard(stats: JrwiArchiveStats, status: JrwiStatus?) {
                                         formatBytes(it),
                                     )
                                 },
-                            disk?.freeBytes?.let {
+                            disk.freeBytes?.let {
                                 stringResource(CoreR.string.jrwi_stats_free, formatBytes(it))
                             },
                         )
@@ -397,7 +297,7 @@ private fun JrwiContentsCard(stats: JrwiArchiveStats, status: JrwiStatus?) {
 
 @Composable
 private fun JrwiTotalsLine(label: String, totals: JrwiTotals) {
-    JrwiStatLine(
+    StatLine(
         label = label,
         detail =
             if (totals.count > 0) {
@@ -472,12 +372,12 @@ private const val TOP_SHOWS = 10
 @Composable
 private fun JrwiArchivedCard(days: List<Pair<LocalDate, Int>>, failedChecks: Int) {
     JrwiStatsCard(title = stringResource(CoreR.string.jrwi_stats_archived)) {
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_stats_archived_days),
             value = formatNumber(days.sumOf { it.second }.toLong()),
         )
         if (failedChecks > 0) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_failed_checks),
                 value = formatNumber(failedChecks.toLong()),
             )
@@ -502,7 +402,7 @@ private fun JrwiYearsCard(stats: JrwiArchiveStats) {
         stats.byYear
             .maxByOrNull { it.second }
             ?.let { (year, count) ->
-                JrwiStatLine(
+                StatLine(
                     label = stringResource(CoreR.string.jrwi_stats_busiest_year, year),
                     value = formatNumber(count.toLong()),
                 )
@@ -521,7 +421,7 @@ private const val MAX_YEARS = 10
 private fun JrwiCommunityCard(stats: JrwiArchiveStats, onItemClick: (Long) -> Unit) {
     var byComments by rememberSaveable { mutableStateOf(false) }
     JrwiStatsCard(title = stringResource(CoreR.string.jrwi_stats_community)) {
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_stats_likes),
             detail =
                 stats.posts
@@ -534,7 +434,7 @@ private fun JrwiCommunityCard(stats: JrwiArchiveStats, onItemClick: (Long) -> Un
                     },
             value = formatNumber(stats.likes),
         )
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_comments),
             detail =
                 stats.posts
@@ -618,7 +518,7 @@ private fun JrwiRecordLine(
     value: String,
     onItemClick: (Long) -> Unit,
 ) {
-    JrwiStatLine(
+    StatLine(
         label = label,
         detail = entry.post.title,
         value = value,
@@ -631,11 +531,11 @@ private fun JrwiRecordLine(
 private fun JrwiVersionsCard(stats: JrwiArchiveStats) {
     JrwiStatsCard(title = stringResource(CoreR.string.jrwi_stats_versions)) {
         if (stats.bothVersions > 0) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_both),
                 value = formatNumber(stats.bothVersions.toLong()),
             )
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_lined_up),
                 detail =
                     stringResource(
@@ -671,17 +571,17 @@ private fun JrwiChecksCard(checks: List<JrwiCheckRun>) {
     JrwiStatsCard(title = stringResource(CoreR.string.jrwi_stats_checks)) {
         val lengths = checks.mapNotNull { checkLength(it) }
         if (lengths.isNotEmpty()) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_check_length),
                 value = formatPlaytime(lengths.average().toLong()),
             )
         }
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_stats_check_new),
             value = formatNumber(checks.sumOf { it.newItems }.toLong()),
         )
         checks.take(MAX_CHECKS).forEach { check ->
-            JrwiStatLine(
+            StatLine(
                 label = fullDate(check.started) ?: "?",
                 detail =
                     listOfNotNull(
@@ -721,7 +621,7 @@ private fun JrwiFilesCard(files: List<JrwiFileCount>) {
                 }
                 .sortedByDescending { it.second }
         byType.forEach { (type, count, bytes) ->
-            JrwiStatLine(
+            StatLine(
                 label = jrwiFileTypeName(type),
                 detail =
                     files
@@ -742,7 +642,7 @@ private const val MAX_EXTENSIONS = 4
 @Composable
 private fun JrwiCommentersCard(comments: JrwiCommentStats) {
     JrwiStatsCard(title = stringResource(CoreR.string.jrwi_stats_commenters)) {
-        JrwiStatLine(
+        StatLine(
             label = stringResource(CoreR.string.jrwi_comments),
             detail =
                 stringResource(
@@ -752,7 +652,7 @@ private fun JrwiCommentersCard(comments: JrwiCommentStats) {
             value = formatNumber(comments.total.toLong()),
         )
         if (comments.commenters > 0) {
-            JrwiStatLine(
+            StatLine(
                 label = stringResource(CoreR.string.jrwi_stats_members_commented),
                 value = formatNumber(comments.commenters.toLong()),
             )
@@ -835,43 +735,6 @@ internal fun JrwiStatsCard(
     }
 }
 
-/** A number's name, with a detail under it, and the number on the right. A tap opens it. */
-@Composable
-private fun JrwiStatLine(
-    label: String,
-    value: String,
-    detail: String? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier.fillMaxWidth()
-                .clip(JrwiShape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(vertical = 6.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
-            detail?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(MaterialTheme.spacings.small))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
 /** A place in a ranking: its number, its name and value, and a bar for how it compares. */
 @Composable
 private fun JrwiRankRow(
@@ -913,7 +776,7 @@ private fun JrwiRankRow(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            TaBar(
+            StatBar(
                 fraction = fraction,
                 color = MaterialTheme.colorScheme.inversePrimary,
                 trackColor = Color.Transparent,
@@ -1000,7 +863,7 @@ private fun JrwiBarChart(bars: List<Pair<String, Int>>) {
 /** A bar filled to [fraction], in the server side's purple. */
 @Composable
 internal fun JrwiStatsBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 8.dp) {
-    TaBar(
+    StatBar(
         fraction = fraction,
         color = MaterialTheme.colorScheme.inversePrimary,
         trackColor = JrwiPurple.Input,

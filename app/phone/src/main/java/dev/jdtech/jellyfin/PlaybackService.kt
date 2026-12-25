@@ -92,14 +92,14 @@ class PlaybackService : MediaSessionService() {
             val wake =
                 wakeLock
                     ?: getSystemService(PowerManager::class.java)
-                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Findroid:playback")
+                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tubedroid:playback")
                         .apply { setReferenceCounted(false) }
                         .also { wakeLock = it }
             val wifi =
                 wifiLock
                     ?: applicationContext
                         .getSystemService(WifiManager::class.java)
-                        .createWifiLock(WIFI_LOCK_MODE, "Findroid:playback")
+                        .createWifiLock(WIFI_LOCK_MODE, "Tubedroid:playback")
                         .apply { setReferenceCounted(false) }
                         .also { wifiLock = it }
             if (!wake.isHeld) wake.acquire(WAKE_LOCK_TIMEOUT_MS)

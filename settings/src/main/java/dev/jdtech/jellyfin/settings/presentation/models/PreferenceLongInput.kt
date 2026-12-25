@@ -2,8 +2,8 @@ package dev.jdtech.jellyfin.settings.presentation.models
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference as PreferenceBackend
-import dev.jdtech.jellyfin.settings.presentation.enums.DeviceType
 
 data class PreferenceLongInput(
     @param:StringRes override val nameStringResource: Int,
@@ -11,10 +11,18 @@ data class PreferenceLongInput(
     @param:DrawableRes override val iconDrawableId: Int? = null,
     override val enabled: Boolean = true,
     override val dependencies: List<PreferenceBackend<Boolean>> = emptyList(),
-    override val supportedDeviceTypes: List<DeviceType> = listOf(DeviceType.PHONE, DeviceType.TV),
     val onClick: (Preference) -> Unit = {},
     val backendPreference: PreferenceBackend<Long>,
     @param:StringRes val prefixRes: Int? = null,
     @param:StringRes val suffixRes: Int? = null,
     val value: Long = -1L,
-) : Preference
+) : Preference {
+    override fun read(appPreferences: AppPreferences) =
+        copy(
+            enabled = usable(appPreferences),
+            value = appPreferences.getValue(backendPreference),
+        )
+
+    override fun save(appPreferences: AppPreferences) =
+        appPreferences.setValue(backendPreference, value)
+}

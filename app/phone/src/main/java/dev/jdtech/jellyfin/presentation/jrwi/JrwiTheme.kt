@@ -11,7 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
@@ -318,31 +317,11 @@ private fun DrawScope.drawGlow(alpha: Float) {
     }
 }
 
-/** The site's main button: yellow with dark ink, square-ish corners. */
-@Composable
-fun jrwiButtonColors() =
-    ButtonDefaults.buttonColors(
-        containerColor = JrwiColors.Accent,
-        contentColor = JrwiColors.AccentInk,
-    )
-
 /** The site's "ghost" button: a white outline on nothing. */
 @Composable
 fun jrwiGhostButtonColors() = ButtonDefaults.outlinedButtonColors(contentColor = JrwiColors.Text)
 
 val JrwiGhostBorder = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.7f))
-
-/** The site's video/audio switch: yellow when on, a thin outline when off. */
-@Composable
-fun jrwiSwitchColors() =
-    SegmentedButtonDefaults.colors(
-        activeContainerColor = JrwiColors.Accent,
-        activeContentColor = JrwiColors.AccentInk,
-        activeBorderColor = JrwiColors.Accent,
-        inactiveContainerColor = Color.Transparent,
-        inactiveContentColor = JrwiColors.PillText,
-        inactiveBorderColor = JrwiColors.Line,
-    )
 
 /** The site's fields: filled in the input grey, outlined in yellow while typing. */
 @Composable

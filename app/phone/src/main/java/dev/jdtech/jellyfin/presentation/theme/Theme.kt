@@ -10,7 +10,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
-import dev.jdtech.jellyfin.core.presentation.theme.Spacings
 
 @Composable
 fun FindroidTheme(
@@ -32,8 +31,7 @@ fun FindroidTheme(
 
     MaterialTheme(colorScheme = colorScheme, shapes = shapes) {
         CompositionLocalProvider(
-            LocalContentColor provides contentColorFor(MaterialTheme.colorScheme.background),
-            LocalSpacings provides Spacings,
+            LocalContentColor provides contentColorFor(MaterialTheme.colorScheme.background)
         ) {
             content()
         }

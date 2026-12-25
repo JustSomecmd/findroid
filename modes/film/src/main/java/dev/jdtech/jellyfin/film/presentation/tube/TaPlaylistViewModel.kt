@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistContent
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistOrder
@@ -33,7 +34,7 @@ data class TaPlaylistState(
     /** Its videos in [order]. */
     val videos: List<TaVideo> = emptyList(),
     val order: TaPlaylistOrder = TaPlaylistOrder.PLAYLIST,
-    /** Showing the copy saved on the phone, as TubeArchivist couldn't be reached. */
+    /** From the copy saved on the phone, in offline mode or as TubeArchivist can't be reached. */
     val offline: Boolean = false,
     /** Some videos may still have only a title. */
     val loading: Boolean = true,
@@ -51,6 +52,7 @@ class TaPlaylistViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
+    private val library: TaLibrary,
     private val playlists: TaPlaylistRepository,
     private val taEpisodes: TaEpisodeFinder,
     private val playlistDownloader: TaPlaylistDownloader,
@@ -108,7 +110,7 @@ constructor(
 
     init {
         // Watched in the player or on a video's page
-        taApi.followWatchedVideos(
+        library.followWatchedVideos(
             viewModelScope,
             shows = { id -> ownOrder.any { it.youtubeId == id } },
         ) { id, player ->

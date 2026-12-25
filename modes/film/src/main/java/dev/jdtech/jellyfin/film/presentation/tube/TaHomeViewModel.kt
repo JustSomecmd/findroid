@@ -17,9 +17,11 @@ import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import dev.jdtech.jellyfin.tubearchivist.TaPage
+import dev.jdtech.jellyfin.tubearchivist.TaPhoneLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
-import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSession
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
@@ -27,7 +29,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -40,7 +41,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 @HiltViewModel
@@ -48,12 +48,13 @@ class TaHomeViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
+    private val library: TaLibrary,
+    private val phone: TaPhoneLibrary,
     private val taOfflineStore: TaOfflineStore,
     private val taJellyfinLookup: TaJellyfinLookup,
     private val database: ServerDatabaseDao,
     private val appPreferences: AppPreferences,
     private val playlistSessions: TaPlaylistSessions,
-    private val playlistCache: TaPlaylistCache,
     private val taPlaylists: TaPlaylistRepository,
     private val taEpisodes: TaEpisodeFinder,
     private val progressSync: CoordinatorProgressSync,
@@ -65,9 +66,9 @@ constructor(
     val playQueue = playQueueStore.queue
 
     /** Whether Home offers the watch history, which the coordinator keeps. */
-    val historyShown = coordinatorApi.isConfigured
+    val historyShown = coordinatorApi.isConfigured && !library.offline
 
-    private val _servers = MutableStateFlow(TaServersInfo())
+    private val _servers = MutableStateFlow(TaServersInfo(offline = library.offline))
     /** The Jellyfin and TubeArchivist servers the app is connected to. */
     val servers = _servers.asStateFlow()
 
@@ -117,7 +118,7 @@ constructor(
     init {
         // Watched or downloaded elsewhere, such as in the player or on a video's page. Home stays
         // open under the other pages, so it isn't loaded again on coming back to it.
-        taApi.followWatchedVideos(
+        library.followWatchedVideos(
             viewModelScope,
             shows = { id -> _latest.value.items.any { it.youtubeId == id } },
         ) { id, player ->
@@ -140,6 +141,10 @@ constructor(
                 if (lastLoad > 0) loadContinueWatching()
                 // Watched, which may have been in Watch Later
                 if (change is MediaChanges.Watched) countWatchLater()
+                // Deleted from the phone, which is all there is offline
+                if (change is MediaChanges.Downloads && library.offline) {
+                    _latest.reloadInPlace(key = { it.youtubeId }, fetch = ::latestPage)
+                }
             }
         }
     }
@@ -183,13 +188,7 @@ constructor(
         val unwatchedOnly = _unwatchedOnly.value
         latestJob = viewModelScope.launch {
             try {
-                val first =
-                    taApi.getVideos(
-                        page = 1,
-                        watch = if (unwatchedOnly) "unwatched" else null,
-                        sort = "downloaded",
-                        order = "desc",
-                    )
+                val first = latestPage(1)
                 _latest.update { state ->
                     val fresh = first.data.associateBy { it.youtubeId }
                     val known = state.items.map { it.youtubeId }.toSet()
@@ -222,13 +221,18 @@ constructor(
     }
 
     fun loadMore() {
-        val watch = if (_unwatchedOnly.value) "unwatched" else null
         latestJob = viewModelScope.launch {
-            _latest.loadNextPage(key = { it.youtubeId }) { page ->
-                taApi.getVideos(page = page, watch = watch, sort = "downloaded", order = "desc")
-            }
+            _latest.loadNextPage(key = { it.youtubeId }, fetch = ::latestPage)
         }
     }
+
+    private suspend fun latestPage(page: Int): TaPage<TaVideo> =
+        library.videos(
+            page = page,
+            watch = if (_unwatchedOnly.value) "unwatched" else null,
+            sort = "downloaded",
+            order = "desc",
+        )
 
     /** Shows only the videos not watched yet in Latest videos, or all of them again. */
     fun setUnwatchedOnly(on: Boolean) {
@@ -246,6 +250,11 @@ constructor(
      */
     private fun loadWatchLater() {
         viewModelScope.launch {
+            if (library.offline) {
+                _watchLater.value = savedWatchLater() ?: TaWatchLater.Unknown
+                countWatchLater()
+                return@launch
+            }
             // The coordinator keeps it and its counts (phase 4)
             lists.watchLater()?.let {
                 showWatchLater(it)
@@ -267,13 +276,18 @@ constructor(
     /**
      * Counts Watch Later's videos that aren't watched yet: TubeArchivist's videos in the playlist
      * with `watch=unwatched`, those partly watched included. Videos in it that aren't downloaded
-     * aren't counted, as TubeArchivist doesn't list them. Kept as it was when TubeArchivist can't
-     * be reached.
+     * aren't counted, as TubeArchivist doesn't list them. Offline, those on the phone are. Kept as
+     * it was when TubeArchivist can't be reached.
      */
     private suspend fun countWatchLater() {
         val found = _watchLater.value as? TaWatchLater.Found
         if (found == null) {
             if (_watchLater.value == TaWatchLater.Missing) _watchLaterUnwatched.value = null
+            return
+        }
+        if (library.offline) {
+            _watchLaterUnwatched.value =
+                phone.playlist(found.playlistId)?.videos?.count { it.player?.watched != true }
             return
         }
         try {
@@ -379,6 +393,7 @@ constructor(
                     taAddress = taApi.baseUrl,
                 )
             }
+            if (library.offline) return@launch
             try {
                 val version = taApi.ping(taApi.baseUrl.orEmpty(), taApi.token.orEmpty())
                 _servers.update { it.copy(taVersion = version, taError = null) }
@@ -394,6 +409,10 @@ constructor(
         // The newest wins, as each one can take a while
         continueJob?.cancel()
         continueJob = viewModelScope.launch {
+            if (library.offline) {
+                _continueWatching.value = continueOnPhone()
+                return@launch
+            }
             try {
                 // Most recently watched first. The coordinator keeps that order across every
                 // device once it writes progress (phase 3), so its list says which videos to show
@@ -462,28 +481,52 @@ constructor(
                         val watchedAt = maxOf(session.updatedAt, playedAt[session.videoId] ?: 0L)
                         item?.let { it to watchedAt }
                     }
-                val inPlaylists = playlists.flatMap { (item, _) ->
-                    listOf(item.video.youtubeId, item.lastVideoId)
-                }
-                val single =
-                    videos
-                        .reversed()
-                        .filter { it.youtubeId !in inPlaylists }
-                        .map { TaContinueItem.Video(it) to (playedAt[it.youtubeId] ?: 0L) }
-
-                _continueWatching.value =
-                    (playlists + single).sortedByDescending { (_, at) -> at }.map { it.first }
+                val inOrder =
+                    byLastPlayed(
+                        playlists,
+                        videos.reversed().map { it to (playedAt[it.youtubeId] ?: 0L) },
+                    )
+                _continueWatching.value = inOrder
+                // For when there's no connection
+                phone.keepContinueOrder(inOrder.map { it.video.youtubeId })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "Could not load continue watching")
-                // Without a connection, playlists can still go on with what's on the phone
-                _continueWatching.value =
-                    playlistSessions.sessions.value.take(MAX_PLAYLISTS).mapNotNull {
-                        savedPlaylist(it)
-                    }
+                _continueWatching.value = continueOnPhone()
             }
         }
+    }
+
+    /**
+     * [playlists] and [videos] in one list, each with when it was last played, the last one first.
+     * A playlist takes the place of the video it's at, and of the one played last in it.
+     */
+    private fun byLastPlayed(
+        playlists: List<Pair<TaContinueItem.Playlist, Long>>,
+        videos: List<Pair<TaVideo, Long>>,
+    ): List<TaContinueItem> {
+        val inPlaylists = playlists.flatMap { (item, _) ->
+            listOf(item.video.youtubeId, item.lastVideoId)
+        }
+        val single =
+            videos
+                .filter { (video, _) -> video.youtubeId !in inPlaylists }
+                .map { (video, at) -> TaContinueItem.Video(video) to at }
+        return (playlists + single).sortedByDescending { (_, at) -> at }.map { it.first }
+    }
+
+    /** What there is to go on with on the phone, for when there's no connection. */
+    private suspend fun continueOnPhone(): List<TaContinueItem> {
+        val videos = phone.continueWatching()
+        val playedAt = videos.associate { (video, at) -> video.youtubeId to at }
+        val playlists =
+            playlistSessions.sessions.value.take(MAX_PLAYLISTS).mapNotNull { session ->
+                playlistOnPhone(session)?.let {
+                    it to maxOf(session.updatedAt, playedAt[session.videoId] ?: 0L)
+                }
+            }
+        return byLastPlayed(playlists, videos)
     }
 
     /**
@@ -502,26 +545,24 @@ constructor(
         }
 
     /**
-     * A playlist being watched through, from the copies saved on the phone. Only shown when the
-     * video it's at is on the phone, as nothing else can be played without a connection.
+     * A playlist being watched through, as far as it's on the phone: at the video played last in
+     * it, or the next one there once that was watched. Null when that video isn't on the phone or
+     * nothing follows it.
      */
-    private suspend fun savedPlaylist(session: TaPlaylistSession): TaContinueItem.Playlist? {
-        val saved = playlistCache.loadPlaylist(session.playlistId) ?: return null
-        val entries = saved.playlist.entries.filter { it.downloaded }
-        val index = entries.indexOfFirst { it.youtubeId == session.videoId }
-        if (index < 0) return null
-        val video =
-            withContext(Dispatchers.IO) { taOfflineStore.savedVideo(session.videoId) }
-                ?: return null
+    private suspend fun playlistOnPhone(session: TaPlaylistSession): TaContinueItem.Playlist? {
+        val (playlist, videos) = phone.playlist(session.playlistId) ?: return null
+        val last = videos.indexOfFirst { it.youtubeId == session.videoId }
+        if (last < 0) return null
+        val index = if (videos[last].player?.watched == true) last + 1 else last
+        val video = videos.getOrNull(index) ?: return null
         return TaContinueItem.Playlist(
-            playlistId = saved.playlist.id,
-            name = saved.playlist.name.ifBlank { session.playlistName },
-            channelName = saved.playlist.channelName ?: video.channel?.name,
+            playlistId = playlist.id,
+            name = playlist.name.ifBlank { session.playlistName },
+            channelName = playlist.channelName ?: video.channel?.name,
             video = video,
             number = index + 1,
-            count = entries.size,
+            count = videos.size,
             lastVideoId = session.videoId,
-            saved = true,
         )
     }
 
@@ -530,7 +571,6 @@ constructor(
         try {
             if (
                 coordinatorApi.isConfigured &&
-                    !appPreferences.getValue(appPreferences.offlineMode) &&
                     coordinatorApi.has(CoordinatorFeature.PLAYLIST_SESSION_VIDEOS)
             ) {
                 coordinatorApi.getPlaylistSessionVideos().associateBy { it.session.playlistId }
@@ -605,12 +645,12 @@ constructor(
 
     /** Starts the player at the playlist's video, with the rest of the playlist after it. */
     fun resumePlaylist(item: TaContinueItem.Playlist) =
-        play(item.video, playlistId = item.playlistId, fromSaved = item.saved)
+        play(item.video, playlistId = item.playlistId)
 
     /** Plays [video] from where it was left, as Home's hero does, through its Jellyfin copy. */
-    fun playVideo(video: TaVideo) = play(video, playlistId = null, fromSaved = false)
+    fun playVideo(video: TaVideo) = play(video, playlistId = null)
 
-    private fun play(video: TaVideo, playlistId: String?, fromSaved: Boolean) {
+    private fun play(video: TaVideo, playlistId: String?) {
         viewModelScope.launch {
             try {
                 val episodeId = taEpisodes.find(video)
@@ -621,7 +661,7 @@ constructor(
                 _play.send(
                     TaPlayRequest(
                         episodeId = episodeId,
-                        positionSeconds = if (fromSaved) null else video.player?.position,
+                        positionSeconds = video.player?.position,
                         playlistId = playlistId,
                         videoId = video.youtubeId,
                     )
@@ -650,13 +690,18 @@ data class TaServersInfo(
     val taAddress: String? = null,
     val taVersion: String? = null,
     val taError: String? = null,
+    /** Offline mode: neither is asked for anything. */
+    val offline: Boolean = false,
 )
 
 /** Something on Home's Continue watching row. */
 sealed interface TaContinueItem {
     val key: String
 
-    data class Video(val video: TaVideo) : TaContinueItem {
+    /** The video to go on with. */
+    val video: TaVideo
+
+    data class Video(override val video: TaVideo) : TaContinueItem {
         override val key: String
             get() = "video:" + video.youtubeId
     }
@@ -670,12 +715,10 @@ sealed interface TaContinueItem {
         val name: String,
         /** The playlist's channel, or the video's for a playlist of TubeArchivist's own. */
         val channelName: String?,
-        val video: TaVideo,
+        override val video: TaVideo,
         val number: Int,
         val count: Int,
         val lastVideoId: String,
-        /** From the copy on the phone, whose position is older than the phone's own. */
-        val saved: Boolean = false,
     ) : TaContinueItem {
         override val key: String
             get() = "playlist:$playlistId"

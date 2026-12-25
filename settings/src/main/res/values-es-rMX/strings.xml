@@ -8,7 +8,6 @@
     <string name="settings_category_servers">Servidores</string>
     <string name="settings_category_player">Reproductor</string>
     <string name="settings_category_appearance">Apariencia</string>
-    <string name="settings_category_device">Dispositivo</string>
     <string name="settings_category_cache">Cache</string>
     <string name="settings_use_cache_title">Cache de imágenes</string>
     <string name="settings_use_cache_summary">Almacenar imágenes localmente acelera los tiempos de carga. Tomará efecto al reiniciar la app.</string>
@@ -16,10 +15,6 @@
     <string name="settings_cache_size_message">La app usará esta cantidad de MB del almacenamiento interno para las imágenes. Valores grandes pueden ayudar en redes lentas.</string>
     <string name="theme">Tema</string>
     <string name="about">Acerca</string>
-    <string name="privacy_policy">Política de privacidad</string>
-    <string name="mpv_player">Reproductor MPV</string>
-    <string name="mpv_player_summary">Usar el reproductor experimental MPV para reproducir contenidos. MPV soporta más códecs de vídeo, audio y subtítulos.</string>
-    <string name="settings_category_download">Descargas</string>
     <string name="download_mobile_data">Descargar usando datos del celular</string>
     <string name="download_roaming">Descargar en itinerancia</string>
     <string name="player_gestures">Gestos del reproductor</string>
@@ -43,11 +38,6 @@
     <string name="settings_connect_timeout">Espera de conexión</string>
     <string name="settings_socket_timeout">Espera del conector</string>
     <string name="settings_request_timeout">Espera de respuestas</string>
-    <string name="pref_player_mpv_hwdec">Decodificación por hardware</string>
-    <string name="pref_player_mpv_vo">Salida de video</string>
-    <string name="pref_player_mpv_ao">Salida de audio</string>
-    <string name="amoled_theme_summary">Use el tema AMOLED con un fondo negro puro</string>
-    <string name="amoled_theme">Tema oscuro AMOLED</string>
     <string name="player_gestures_seek">Gesto de búsqueda</string>
     <string name="player_gestures_seek_summary">Deslice horizontalmente para buscar hacia adelante o hacia atrás</string>
     <string name="app_language">Idioma de la aplicación</string>

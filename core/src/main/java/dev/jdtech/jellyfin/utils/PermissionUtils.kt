@@ -1,10 +1,12 @@
 package dev.jdtech.jellyfin.utils
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import dev.jdtech.jellyfin.settings.domain.models.Permission
 
@@ -25,3 +27,9 @@ fun openAppSettings(context: Context) {
         )
     context.startActivity(intent)
 }
+
+/** Whether the app may show notifications, which Android 13 and newer want to be asked for. */
+fun Context.mayNotify(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED

@@ -7,27 +7,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -38,24 +26,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaSettingsViewModel
+import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.settings.components.ConnectedText
+import dev.jdtech.jellyfin.presentation.settings.components.ServerConnection
+import dev.jdtech.jellyfin.presentation.settings.components.ServerConnectionState
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.tubearchivist.TaSchedule
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.serialization.json.JsonElement
@@ -70,7 +57,6 @@ import kotlinx.serialization.json.contentOrNull
 fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var showToken by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TaSetting?>(null) }
     var editingSchedule by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
@@ -85,19 +71,12 @@ fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = 
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(CoreR.string.ta_tubearchivist)) },
-                navigationIcon = {
-                    IconButton(onClick = navigateBack) {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_arrow_left),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                navigationIcon = { BackButton(onClick = navigateBack) },
+                windowInsets = TopBarInsets,
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = TopBarInsets,
     ) { innerPadding ->
         Column(
             modifier =
@@ -117,74 +96,26 @@ fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = 
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
-                value = state.url,
-                onValueChange = viewModel::onUrlChange,
-                label = { Text(stringResource(CoreR.string.ta_server_address)) },
-                placeholder = { Text("http://192.168.1.10:8000") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.token,
-                onValueChange = viewModel::onTokenChange,
-                label = { Text(stringResource(CoreR.string.ta_api_token)) },
-                singleLine = true,
-                visualTransformation =
-                    if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    IconButton(onClick = { showToken = !showToken }) {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    if (showToken) CoreR.drawable.ic_eye_off
-                                    else CoreR.drawable.ic_eye
-                                ),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = { Text(stringResource(CoreR.string.ta_api_token_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            state.connectionError?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
+            ServerConnection(
+                state =
+                    ServerConnectionState(
+                        url = state.url,
+                        token = state.token,
+                        connected = state.connected,
+                        checking = state.checking,
+                        error = state.connectionError,
+                    ),
+                exampleUrl = "http://192.168.1.10:8000",
+                tokenHint = stringResource(CoreR.string.ta_api_token_hint),
+                onUrlChange = viewModel::onUrlChange,
+                onTokenChange = viewModel::onTokenChange,
+                onConnect = { viewModel.connect() },
+                onDisconnect = { viewModel.disconnect() },
+            ) {
+                ConnectedText(
+                    state.version?.let { stringResource(CoreR.string.ta_connected_version, it) }
+                        ?: stringResource(CoreR.string.ta_connected)
                 )
-            }
-            if (state.connected && state.connectionError == null) {
-                Text(
-                    text =
-                        state.version?.let { stringResource(CoreR.string.ta_connected_version, it) }
-                            ?: stringResource(CoreR.string.ta_connected),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
-                Button(
-                    onClick = { viewModel.connect() },
-                    enabled = !state.checking && state.url.isNotBlank() && state.token.isNotBlank(),
-                ) {
-                    if (state.checking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(stringResource(CoreR.string.ta_connect))
-                    }
-                }
-                if (state.connected) {
-                    OutlinedButton(onClick = { viewModel.disconnect() }) {
-                        Text(stringResource(CoreR.string.ta_disconnect))
-                    }
-                }
             }
 
             Spacer(Modifier.height(MaterialTheme.spacings.medium))

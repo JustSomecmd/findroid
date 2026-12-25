@@ -9,15 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,8 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,23 +40,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.account.SharedGroup
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.coordinator.CoordinatorPing
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchedRule
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsState
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsViewModel
 import dev.jdtech.jellyfin.film.presentation.coordinator.OfferedServer
+import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.settings.components.ConnectedText
+import dev.jdtech.jellyfin.presentation.settings.components.ServerConnection
+import dev.jdtech.jellyfin.presentation.settings.components.ServerConnectionState
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -80,7 +77,6 @@ fun CoordinatorSettingsScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var showToken by rememberSaveable { mutableStateOf(false) }
 
     ObserveAsEvents(viewModel.messages) { message ->
         val text =
@@ -105,19 +101,12 @@ fun CoordinatorSettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(CoreR.string.coordinator_title)) },
-                navigationIcon = {
-                    IconButton(onClick = navigateBack) {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_arrow_left),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                navigationIcon = { BackButton(onClick = navigateBack) },
+                windowInsets = TopBarInsets,
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = TopBarInsets,
     ) { innerPadding ->
         Column(
             modifier =
@@ -132,95 +121,27 @@ fun CoordinatorSettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
-                value = state.url,
-                onValueChange = viewModel::onUrlChange,
-                label = { Text(stringResource(CoreR.string.coordinator_address)) },
-                placeholder = { Text("http://192.168.1.10:8095") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.token,
-                onValueChange = viewModel::onTokenChange,
-                label = { Text(stringResource(CoreR.string.coordinator_token)) },
-                singleLine = true,
-                visualTransformation =
-                    if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    IconButton(onClick = { showToken = !showToken }) {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    if (showToken) CoreR.drawable.ic_eye_off
-                                    else CoreR.drawable.ic_eye
-                                ),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = { Text(stringResource(CoreR.string.coordinator_token_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            state.error?.let {
-                Text(
-                    text =
-                        if (state.refused) stringResource(CoreR.string.coordinator_refused) else it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            val ping = state.ping
-            if (state.connected && state.error == null && ping != null) {
-                val version = ping.version ?: "?"
-                Text(
-                    text =
-                        ping.device?.name?.let {
-                            stringResource(CoreR.string.coordinator_connected_as, it, version)
-                        } ?: stringResource(CoreR.string.coordinator_connected, version),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                // Who writes progress (phase 3)
-                if (CoordinatorFeature.PROGRESS in ping.features) {
-                    Text(
-                        text =
-                            stringResource(
-                                when (ping.progressWrites) {
-                                    CoordinatorProgressWrites.ON ->
-                                        CoreR.string.coordinator_progress_on
-                                    CoordinatorProgressWrites.OFF ->
-                                        CoreR.string.coordinator_progress_off
-                                    else -> CoreR.string.coordinator_progress_log
-                                }
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
-                Button(
-                    onClick = { viewModel.connect() },
-                    enabled = !state.checking && state.url.isNotBlank() && state.token.isNotBlank(),
-                ) {
-                    if (state.checking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(stringResource(CoreR.string.coordinator_connect))
-                    }
-                }
-                if (state.connected) {
-                    OutlinedButton(onClick = { viewModel.disconnect() }) {
-                        Text(stringResource(CoreR.string.coordinator_disconnect))
-                    }
-                }
+            ServerConnection(
+                state =
+                    ServerConnectionState(
+                        url = state.url,
+                        token = state.token,
+                        connected = state.connected,
+                        checking = state.checking,
+                        error =
+                            if (state.refused) stringResource(CoreR.string.coordinator_refused)
+                            else state.error,
+                    ),
+                exampleUrl = "http://192.168.1.10:8095",
+                tokenHint = stringResource(CoreR.string.coordinator_token_hint),
+                onUrlChange = viewModel::onUrlChange,
+                onTokenChange = viewModel::onTokenChange,
+                onConnect = { viewModel.connect() },
+                onDisconnect = { viewModel.disconnect() },
+                urlLabel = stringResource(CoreR.string.coordinator_address),
+                tokenLabel = stringResource(CoreR.string.coordinator_token),
+            ) {
+                state.ping?.let { CoordinatorConnectedText(it) }
             }
             if (state.url.isNotBlank()) {
                 TextButton(
@@ -264,6 +185,31 @@ fun CoordinatorSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Who the phone is to the coordinator, and since phase 3 who writes the progress. */
+@Composable
+private fun CoordinatorConnectedText(ping: CoordinatorPing) {
+    val version = ping.version ?: "?"
+    ConnectedText(
+        ping.device?.name?.let {
+            stringResource(CoreR.string.coordinator_connected_as, it, version)
+        } ?: stringResource(CoreR.string.coordinator_connected, version)
+    )
+    if (CoordinatorFeature.PROGRESS in ping.features) {
+        Text(
+            text =
+                stringResource(
+                    when (ping.progressWrites) {
+                        CoordinatorProgressWrites.ON -> CoreR.string.coordinator_progress_on
+                        CoordinatorProgressWrites.OFF -> CoreR.string.coordinator_progress_off
+                        else -> CoreR.string.coordinator_progress_log
+                    }
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

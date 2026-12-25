@@ -9,6 +9,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaChannelNav
 import dev.jdtech.jellyfin.tubearchivist.TaChannelTotals
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
@@ -68,6 +69,7 @@ class TaChannelViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
+    private val library: TaLibrary,
     private val coordinatorApi: CoordinatorApi,
     private val videoRemover: TaVideoRemover,
 ) : ViewModel() {
@@ -108,7 +110,7 @@ constructor(
 
     init {
         // Watched in the player or on a video's page
-        taApi.followWatchedVideos(
+        library.followWatchedVideos(
             viewModelScope,
             shows = { id ->
                 _videos.value.items.any { it.youtubeId == id } ||
@@ -125,10 +127,10 @@ constructor(
         this.channelId = channelId
         viewModelScope.launch {
             try {
-                val channel = async { taApi.getChannel(channelId) }
+                val channel = async { library.channel(channelId) }
                 val nav = async {
                     try {
-                        taApi.getChannelNav(channelId)
+                        library.channelNav(channelId)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -156,8 +158,8 @@ constructor(
     private suspend fun loadTotals(channelId: String) {
         try {
             coroutineScope {
-                val metric = async { taApi.usesMetricSizes() }
-                val totals = taApi.getChannelTotals(channelId)
+                val metric = async { library.usesMetricSizes() }
+                val totals = library.channelTotals(channelId)
                 _state.update { it.copy(totals = totals, metricSizes = metric.await()) }
             }
         } catch (e: CancellationException) {
@@ -236,11 +238,11 @@ constructor(
         viewModelScope.launch {
             if (tab == TaChannelTab.PLAYLISTS) {
                 _playlists.loadNextPage(key = { it.id }) { page ->
-                    taApi.getPlaylists(page = page, channel = channelId)
+                    library.channelPlaylists(channelId, page)
                 }
             } else {
                 _videos.loadNextPage(key = { it.youtubeId }) { page ->
-                    taApi.getVideos(
+                    library.videos(
                         page = page,
                         channel = channelId,
                         type = tab.videoType,

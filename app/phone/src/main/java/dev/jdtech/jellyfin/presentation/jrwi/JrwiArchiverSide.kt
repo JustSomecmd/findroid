@@ -3,22 +3,17 @@ package dev.jdtech.jellyfin.presentation.jrwi
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,100 +40,14 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiServerState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiServerViewModel
 import dev.jdtech.jellyfin.jrwi.JrwiEvent
 import dev.jdtech.jellyfin.jrwi.JrwiPodcast
-import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TA_CARD_MIN_WIDTH
-import dev.jdtech.jellyfin.presentation.tube.TaSidePager
-import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
-import dev.jdtech.jellyfin.presentation.tube.onServerSide
-import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
-import dev.jdtech.jellyfin.presentation.tube.switchSide
-import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
-
-/**
- * JRWI mode's Downloads: the JRWI episodes on the phone ([phone]), and on the server side the
- * archiver at work, as its admin page has it, side by side under one bar as TubeArchivist's
- * Downloads has the phone's and the server's queue. The bar takes the server side's purple along
- * with a swipe, as Home's does, and has a button to the admin page itself.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun JrwiDownloadsScreen(
-    sides: PagerState,
-    onItemClick: (Long) -> Unit,
-    phone: @Composable () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    // Offline, the downloads alone, as the archiver isn't asked
-    val offline = LocalOfflineMode.current
-    JrwiTheme {
-        JrwiScaffold(
-            modifier = Modifier.fillMaxSize().recalculateWindowInsetsUnlessPaged(),
-            topBar = {
-                JrwiSideTheme(sides = sides, serverFirst = false) {
-                    // As tall as Home's header, so the bar stays put between the tabs
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                        TabTopBar(
-                            title = stringResource(CoreR.string.title_download),
-                            // The archiver's admin page is at the Status card's top right
-                            actions =
-                                if (offline) {
-                                    null
-                                } else {
-                                    {
-                                        TaSideSwitch(
-                                            onServer = sides.onServerSide,
-                                            onToggle = { sides.switchSide(scope) },
-                                            showLabel = false,
-                                        )
-                                    }
-                                },
-                            barKey = sides.onServerSide,
-                            modifier =
-                                Modifier.windowInsetsPadding(TOP_BAR_INSETS)
-                                    .padding(
-                                        horizontal = MaterialTheme.spacings.medium,
-                                        vertical = MaterialTheme.spacings.small,
-                                    ),
-                        )
-                    }
-                }
-            },
-            contentWindowInsets = WindowInsets(0),
-        ) { innerPadding ->
-            if (offline) {
-                Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) { phone() }
-                return@JrwiScaffold
-            }
-            TaSidePager(
-                state = sides,
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
-                phone = phone,
-                server = {
-                    // Only while it's shown, so the archiver is asked only then
-                    JrwiSheetTheme {
-                        Box(
-                            modifier =
-                                Modifier.fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.background)
-                        ) {
-                            JrwiArchiverContent(
-                                onItemClick = onItemClick,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-                },
-            )
-        }
-    }
-}
 
 /**
  * The archiver at work, as its admin page shows it: what it's doing, Check now, Full check and

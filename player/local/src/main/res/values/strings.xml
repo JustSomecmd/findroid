@@ -2,10 +2,8 @@
     <string name="select_audio_track">Select audio track</string>
     <string name="select_subtitle_track">Select subtitle track</string>
     <string name="select_playback_speed">Select playback speed</string>
-    <string name="select_a_version">"Select a version"</string>
     <string name="external">External</string>
     <string name="none">None</string>
-    <string name="player_controls_picture_in_picture">Enter picture-in-picture</string>
     <string name="player_controls_lock">Locks the player</string>
     <string name="player_controls_skip_back">Skip back</string>
     <string name="player_controls_play_pause">Play pause</string>
@@ -32,7 +30,6 @@
     <string name="select_quality">Quality</string>
     <string name="quality_original">Original</string>
     <string name="quality_original_summary">Original (no conversion)</string>
-    <string name="quality_audio_only">Sound only · 128 kbps</string>
     <string name="player_audio_only">Sound only</string>
     <string name="quality_failed">The server could not convert this video</string>
     <string name="player_controls_rotate">Switch between portrait and landscape</string>

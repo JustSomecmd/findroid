@@ -9,16 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -27,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -58,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +77,8 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistSort
 import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
@@ -95,13 +91,14 @@ import kotlinx.coroutines.launch
 fun TaChannelsScreen(
     onChannelClick: (channelId: String) -> Unit,
     onPlaylistClick: (playlistId: String) -> Unit,
+    onTubeArchivistSettings: () -> Unit,
+    /** The tabs' pages, which the main pager turns. */
+    tabs: PagerState,
     viewModel: TaChannelsViewModel = hiltViewModel(),
-    /** The tabs' pages, when the main pager needs to turn them, such as to the last one. */
-    tabsPagerState: PagerState? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val tab by viewModel.tab.collectAsStateWithLifecycle()
+    val setUp = LocalTaBaseUrl.current != null
 
     var showSubscribeDialog by rememberSaveable { mutableStateOf(false) }
     // On Playlists: a new playlist of TubeArchivist's own, or one from YouTube
@@ -112,22 +109,12 @@ fun TaChannelsScreen(
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_LONG).show()
     }
 
-    // Swiping moves between the tabs, with each list sliding along with the finger
-    val ownPagerState = rememberPagerState(initialPage = tab.ordinal) { TaChannelsTab.entries.size }
-    val pagerState = tabsPagerState ?: ownPagerState
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
-            .collect { page -> viewModel.selectTab(TaChannelsTab.entries[page]) }
-    }
-    val onPlaylists = TaChannelsTab.entries[pagerState.currentPage] == TaChannelsTab.PLAYLISTS
+    val onPlaylists = TaChannelsTab.entries[tabs.currentPage] == TaChannelsTab.PLAYLISTS
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
-        modifier =
-            Modifier.fillMaxSize()
-                .recalculateWindowInsetsUnlessPaged()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             Column {
                 // One grey header, the same as on Home and Downloads, whether scrolled or not
@@ -135,9 +122,7 @@ fun TaChannelsScreen(
                     TabTopBar(
                         title = stringResource(CoreR.string.ta_channels),
                         modifier =
-                            Modifier.windowInsetsPadding(
-                                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                                )
+                            Modifier.windowInsetsPadding(TopBarInsets)
                                 .padding(
                                     horizontal = MaterialTheme.spacings.medium,
                                     vertical = MaterialTheme.spacings.small,
@@ -156,10 +141,8 @@ fun TaChannelsScreen(
                 ) {
                     TaChannelsTab.entries.forEach { entry ->
                         SegmentedButton(
-                            selected = pagerState.currentPage == entry.ordinal,
-                            onClick = {
-                                scope.launch { pagerState.animateScrollToPage(entry.ordinal) }
-                            },
+                            selected = tabs.currentPage == entry.ordinal,
+                            onClick = { scope.launch { tabs.animateScrollToPage(entry.ordinal) } },
                             shape =
                                 SegmentedButtonDefaults.itemShape(
                                     index = entry.ordinal,
@@ -189,28 +172,35 @@ fun TaChannelsScreen(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    if (onPlaylists) showPlaylistChoice = true else showSubscribeDialog = true
+            // Both ask TubeArchivist for something
+            if (setUp && !LocalOfflineMode.current) {
+                FloatingActionButton(
+                    onClick = {
+                        if (onPlaylists) showPlaylistChoice = true else showSubscribeDialog = true
+                    }
+                ) {
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_plus),
+                        contentDescription =
+                            stringResource(
+                                if (onPlaylists) CoreR.string.ta_subscribe_to_playlist
+                                else CoreR.string.ta_subscribe_to_channel
+                            ),
+                    )
                 }
-            ) {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_plus),
-                    contentDescription =
-                        stringResource(
-                            if (onPlaylists) CoreR.string.ta_subscribe_to_playlist
-                            else CoreR.string.ta_subscribe_to_channel
-                        ),
-                )
             }
         },
-        contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = TopBarInsets,
     ) { innerPadding ->
+        if (!setUp) {
+            TaSetUpPrompt(onTubeArchivistSettings, Modifier.padding(innerPadding))
+            return@Scaffold
+        }
         HorizontalPager(
-            state = pagerState,
+            state = tabs,
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            // With the main pager's tabs, its swiper moves them with the main pages
-            userScrollEnabled = tabsPagerState == null,
+            // The main pager's swiper moves them with the main pages
+            userScrollEnabled = false,
             key = { page -> TaChannelsTab.entries[page].name },
         ) { page ->
             TaChannelsPage(
@@ -406,7 +396,7 @@ private fun TaChannelsPage(
 
     PullToRefreshBox(
         isRefreshing = false,
-        onRefresh = { viewModel.refresh() },
+        onRefresh = { viewModel.refresh(tab) },
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(

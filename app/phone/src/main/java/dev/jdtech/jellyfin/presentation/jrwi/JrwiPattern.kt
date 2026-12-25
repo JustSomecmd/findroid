@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dagger.hilt.android.EntryPointAccessors
+import dev.jdtech.jellyfin.presentation.utils.rememberKept
 import java.io.File
 import java.net.URI
 import kotlin.math.ceil
@@ -81,13 +81,7 @@ private fun decodeForScreen(
 @Composable
 internal fun rememberJrwiPattern(): JrwiPatternImage? {
     val context = LocalContext.current
-    val look = remember {
-        EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                JrwiTaThumbsEntryPoint::class.java,
-            )
-            .jrwiSiteLook()
-    }
+    val look = rememberKept { jrwiSiteLook() }
     LaunchedEffect(look) { look.refresh() }
     val pattern by look.pattern.collectAsStateWithLifecycle()
     val file = pattern?.file

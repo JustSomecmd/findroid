@@ -4,10 +4,8 @@
     <string name="settings_category_language">Dil</string>
     <string name="app_language">Uygulama dili</string>
     <string name="settings_preferred_audio_language">Tercih edilen ses dili</string>
-    <string name="settings_category_download">İndirilenler</string>
     <string name="title_settings">Ayarlar</string>
     <string name="theme">Tema</string>
-    <string name="settings_category_device">Cihaz</string>
     <string name="about">Hakkında</string>
     <string name="player_brightness_remember">Parlaklık seviyesini hatırla</string>
     <string name="settings_category_servers">Sunucular</string>
@@ -15,13 +13,11 @@
     <string name="settings_preferred_subtitle_language">Tercih edilen altyazı dili</string>
     <string name="settings_category_player">Oynatıcı</string>
     <string name="settings_category_appearance">Görünüş</string>
-    <string name="amoled_theme">AMOLED karanlık tema</string>
     <string name="theme_dark">Karanlık</string>
     <string name="theme_light">Aydınlık</string>
     <string name="theme_system">Sistemi takip et</string>
     <string name="settings_category_cache">Önbellek</string>
     <string name="settings_use_cache_title">Resimleri önbelleğe al</string>
-    <string name="privacy_policy">Gizlilik politikası</string>
     <string name="download_mobile_data">Mobil veri kullanarak indir</string>
     <string name="gestures">Hareketler</string>
     <string name="player_gestures_zoom">Yakınlaştırma hareketi</string>
@@ -37,9 +33,6 @@
     <string name="settings_request_timeout">Talep zamanaşımı</string>
     <string name="settings_connect_timeout">Bağlantı zamanaşımı</string>
     <string name="settings_socket_timeout">Soket zaman aşımı</string>
-    <string name="pref_player_mpv_hwdec">Donanımsal hızlandırma</string>
-    <string name="pref_player_mpv_vo">Video Çıkışı</string>
-    <string name="pref_player_mpv_ao">Ses çıkışı</string>
     <string name="pref_player_trickplay">Trickplay</string>
     <string name="pref_player_trickplay_summary">İleri/geri sararken resimli önizleme göster</string>
     <string name="pref_player_chapter_markers">Bölüm işaretçileri</string>
@@ -47,9 +40,7 @@
     <string name="pref_player_gestures_seek_trickplay">Kaydırma hareketinde Trickplay önizlemeleri</string>
     <string name="cancel">İptal et</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Kaydırma hareketinde önizleme resimlerini göster</string>
-    <string name="mpv_player">MPV oynatıcısı</string>
     <string name="download_roaming">Dolaşımdayken indir</string>
-    <string name="mpv_player_summary">Videoları oynatmak için deneysel mpv oynatıcısını kullanın. mpv daha fazla video, ses ve altyazı kedeğini destekler.</string>
     <string name="player_gestures_seek">İleri/geri sarma hareketi</string>
     <string name="player_gestures_chapter_skip">Bölüm hareketi</string>
     <string name="player_gestures_vb_summary">Ekranın sağ ve sol tarafında aşağı yükarı kaydırarak ekran parlaklığı ve ses seviyenini kontrol ediniz</string>
@@ -63,11 +54,6 @@
     <string name="seek_forward_increment">İleriye atlama süresi</string>
     <string name="trickplay">Trickplay</string>
     <string name="users">Kullanıcılar</string>
-    <string name="home">Ev</string>
-    <string name="home_suggestions">Önerileri göster</string>
-    <string name="home_continue_watching">İzlemeye devamı göster</string>
-    <string name="home_next_up">Sıradakını göster</string>
-    <string name="home_latest">En son içerikleri göster</string>
     <string name="picture_in_picture">Resim içinde Resim</string>
     <string name="picture_in_picture_gesture">Resim içinde Resim ana ekran hareketi</string>
     <string name="picture_in_picture_gesture_summary">Video oynamaya devam ederken Resim İçinde Resim modune girmek için ana ekrana kaydırma hareketini kullan</string>
@@ -79,7 +65,6 @@
     <string name="mb">MB</string>
     <string name="ms">ms</string>
     <string name="seconds">sn</string>
-    <string name="amoled_theme_summary">Simsiyah arkaplan rengiyle Amoled temayı kullan</string>
     <string name="save">Kaydet</string>
     <string name="media_segments">Medya Segmentleri</string>
     <string name="pref_player_media_segments_skip_button">Atlama butonunu göster</string>

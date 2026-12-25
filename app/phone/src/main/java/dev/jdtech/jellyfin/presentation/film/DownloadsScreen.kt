@@ -1,35 +1,29 @@
 package dev.jdtech.jellyfin.presentation.film
 
 import android.content.res.Resources
-import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,100 +33,67 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyMovies
-import dev.jdtech.jellyfin.film.presentation.collection.CollectionAction
-import dev.jdtech.jellyfin.film.presentation.collection.CollectionState
 import dev.jdtech.jellyfin.film.presentation.downloads.ActiveDownload
 import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsScope
+import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsSection
 import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadsViewModel
-import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiTaVideo
-import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
-import dev.jdtech.jellyfin.jrwi.JrwiProgress
-import dev.jdtech.jellyfin.models.CollectionSection
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidSourceType
-import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
-import dev.jdtech.jellyfin.presentation.film.components.CollectionGrid
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupCard
 import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupTile
+import dev.jdtech.jellyfin.presentation.film.components.FOLD_MILLIS
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
-import dev.jdtech.jellyfin.presentation.film.components.downloadsRowSize
-import dev.jdtech.jellyfin.presentation.film.components.foldingItem
 import dev.jdtech.jellyfin.presentation.film.components.rememberBannerColor
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadCard
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadTile
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadsSection
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
-import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiPattern
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowDownloads
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiDownloadsByShow
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiQueued
 import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiShowColors
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.presentation.tube.LocalTubeArchivistMode
-import dev.jdtech.jellyfin.presentation.tube.TabTitle
-import dev.jdtech.jellyfin.presentation.tube.alwaysShownTopAppBarColors
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
-import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
 import dev.jdtech.jellyfin.presentation.tube.taUrl
 import dev.jdtech.jellyfin.utils.DownloadStatus
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * What's on the phone, for the phone side of both modes' Downloads: the downloads still to come at
+ * the top, then a card for each channel or show with its downloads, which folds to two rows so many
+ * downloads don't make a long page.
+ */
 @Composable
 fun DownloadsScreen(
     onItemClick: (item: FindroidItem) -> Unit,
-    /** Opens the page of a JRWI episode whose audio is on the phone. */
-    onJrwiItemClick: (itemId: Long) -> Unit = {},
+    /** Opens the page of a JRWI post. */
+    onJrwiItemClick: (itemId: Long) -> Unit,
+    /** Which downloads it lists, for the TubeArchivist and JRWI modes. */
+    scope: DownloadsScope,
     viewModel: DownloadsViewModel = hiltViewModel(),
     jrwiViewModel: JrwiDownloadsViewModel = hiltViewModel(),
-    /**
-     * Shown inside a page that has the top bar, such as next to the TubeArchivist download queue,
-     * so this leaves out its own bar and the space for the status bar.
-     */
-    embedded: Boolean = false,
-    /**
-     * Which downloads it lists, for the TubeArchivist and JRWI modes; JRWI's audio only in JRWI.
-     */
-    scope: DownloadsScope = DownloadsScope.ALL,
-    /** The top bar's height, such as JRWI mode's, whose tabs share Home's taller header. */
-    topBarHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
-    val jrwiDownloads by jrwiViewModel.entries.collectAsStateWithLifecycle()
+    val allJrwiDownloads by jrwiViewModel.entries.collectAsStateWithLifecycle()
     val jrwiVideoWatch by jrwiViewModel.videoWatch.collectAsStateWithLifecycle()
     val jrwiFromTa by jrwiViewModel.tubeArchivist.collectAsStateWithLifecycle()
     val jrwiVideoItems by jrwiViewModel.videoItems.collectAsStateWithLifecycle()
     val jrwiKeptShows by jrwiViewModel.keptShows.collectAsStateWithLifecycle()
-    val channelBanners by viewModel.channelBanners.collectAsStateWithLifecycle()
-
-    // On JRWI's side TubeArchivist's copy of an episode opens on the episode's page too, whether
-    // it's still in the queue or on the phone
-    val onVideoClick: (FindroidItem) -> Unit = { item ->
-        val jrwiItemId =
-            if (scope == DownloadsScope.JRWI) jrwiFromTa[item.id.toString()]?.itemId else null
-        if (jrwiItemId != null) onJrwiItemClick(jrwiItemId) else onItemClick(item)
-    }
 
     LaunchedEffect(scope) {
         viewModel.setScope(scope)
@@ -144,412 +105,304 @@ fun DownloadsScreen(
         onPauseOrDispose {}
     }
 
-    DownloadsScreenLayout(
-        state = state,
-        activeDownloads = activeDownloads,
-        jrwiDownloads = if (scope == DownloadsScope.NOT_JRWI) emptyList() else jrwiDownloads,
-        jrwiVideoWatch = jrwiVideoWatch,
-        jrwiFromTa = if (scope == DownloadsScope.JRWI) jrwiFromTa else emptyMap(),
-        jrwiVideoItems = jrwiVideoItems,
-        jrwiKeptShows = jrwiKeptShows,
-        channelBanners = channelBanners,
-        onJrwiItemClick = onJrwiItemClick,
-        onJrwiRemove = jrwiViewModel::remove,
-        onActiveDownloadClick = onVideoClick,
-        onReorderQueue = { itemIds -> viewModel.reorderQueue(itemIds) },
-        embedded = embedded,
-        topBarHeight = topBarHeight,
-        byShow = scope == DownloadsScope.JRWI,
-        gridState = viewModel.gridState(scope.name),
-        onAction = { action ->
-            when (action) {
-                is CollectionAction.OnItemClick -> onVideoClick(action.item)
-                is CollectionAction.OnBackClick -> Unit
-            }
-        },
-    )
-}
+    // On JRWI's side TubeArchivist's copy of an episode opens on the episode's page too, whether
+    // it's still in the queue or on the phone
+    val onVideoClick: (FindroidItem) -> Unit = { item ->
+        val jrwiItemId =
+            if (scope == DownloadsScope.JRWI) jrwiFromTa[item.id.toString()]?.itemId else null
+        if (jrwiItemId != null) onJrwiItemClick(jrwiItemId) else onItemClick(item)
+    }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DownloadsScreenLayout(
-    state: CollectionState,
-    onAction: (CollectionAction) -> Unit,
-    activeDownloads: List<ActiveDownload> = emptyList(),
-    onActiveDownloadClick: (FindroidItem) -> Unit = {},
-    onReorderQueue: (List<UUID>) -> Unit = {},
-    embedded: Boolean = false,
-    topBarHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
-    /**
-     * JRWI mode's downloads, by show as TubeArchivist's are by channel, each show's audio with its
-     * videos.
-     */
-    byShow: Boolean = false,
-    jrwiDownloads: List<JrwiDownloadEntry> = emptyList(),
-    /** How far JRWI's downloaded videos were played, as the archive has it, by episode ID. */
-    jrwiVideoWatch: Map<String, JrwiProgress> = emptyMap(),
-    /**
-     * TubeArchivist's downloads that are JRWI episodes, by episode ID, listed with JRWI's and
-     * opening on the episode's page.
-     */
-    jrwiFromTa: Map<String, JrwiTaVideo> = emptyMap(),
-    /** The item kept with each JRWI video, by episode ID, for the versions label on its card. */
-    jrwiVideoItems: Map<String, JrwiItem> = emptyMap(),
-    /** The shows kept with JRWI's downloads, by show ID, for their tiles' pictures. */
-    jrwiKeptShows: Map<String, JrwiKeptShow> = emptyMap(),
-    /** TubeArchivist's banner of each section's channel, by section ID. */
-    channelBanners: Map<Int, String> = emptyMap(),
-    onJrwiItemClick: (Long) -> Unit = {},
-    onJrwiRemove: (Long) -> Unit = {},
-    // Kept by the view model, so it's where it was left after an item's page
-    gridState: LazyGridState = rememberLazyGridState(),
-) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
-    Scaffold(
-        // Insets worked out from where this is on screen would change while it slides in a pager
-        modifier =
-            if (embedded) Modifier.fillMaxSize()
-            else
-                Modifier.fillMaxSize()
-                    // Not in JRWI mode's pager, which works them out for its pages
-                    .recalculateWindowInsetsUnlessPaged()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            if (!embedded) {
-                TopAppBar(
-                    title = { TabTitle(text = stringResource(CoreR.string.title_download)) },
-                    expandedHeight = topBarHeight,
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
-                    scrollBehavior = scrollBehavior,
-                    colors = alwaysShownTopAppBarColors(),
-                )
-            }
-        },
-        contentWindowInsets =
-            if (embedded) WindowInsets(0, 0, 0, 0)
-            else WindowInsets.statusBars.union(WindowInsets.displayCutout),
-        // On JRWI's Downloads, the site's pattern under the page shows through
-        containerColor =
-            if (LocalJrwiPattern.current != null) Color.Transparent
-            else MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (state.sections.isEmpty() && activeDownloads.isEmpty() && jrwiDownloads.isEmpty()) {
-                Text(
-                    text = stringResource(CoreR.string.no_downloads),
-                    modifier = Modifier.align(Alignment.Center),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+    val jrwiDownloads = if (scope == DownloadsScope.NOT_JRWI) emptyList() else allJrwiDownloads
+    // JRWI's downloads still to come wait in the queue at the top, with the video downloads
+    val jrwiQueue = remember(jrwiDownloads) { jrwiQueued(jrwiDownloads) }
+    // In JRWI mode every video is a show's; without one, the shows only have what's kept from the
+    // archiver
+    val sections = if (scope == DownloadsScope.JRWI) emptyList() else state.sections
+    val other = stringResource(CoreR.string.jrwi_downloads_other)
+    val shows =
+        remember(
+            scope,
+            state.sections,
+            jrwiDownloads,
+            jrwiVideoWatch,
+            jrwiFromTa,
+            jrwiVideoItems,
+            jrwiKeptShows,
+            other,
+        ) {
+            jrwiDownloadsByShow(
+                videos =
+                    if (scope == DownloadsScope.JRWI) state.sections.flatMap { it.items }
+                    else emptyList(),
+                kept = jrwiDownloads,
+                other = other,
+                videoWatch = jrwiVideoWatch,
+                tubeArchivist = jrwiFromTa,
+                videoItems = jrwiVideoItems,
+                // The shows' names as the archiver gives them, by ID
+                showNames = jrwiKeptShows.mapValues { it.value.show.name },
+            )
         }
 
-        // JRWI audio still to come waits in the queue at the top, with the video downloads
-        val jrwiQueue = remember(jrwiDownloads) { jrwiQueued(jrwiDownloads) }
-        // With downloads under way the page opens at the top, on the queue, wherever it was left.
-        // The queue showing up later, as it's read just after the page opens or as a download
-        // starts, brings the page up to it only when the page was at the top already: the grid
-        // otherwise keeps to the row it showed, leaving the queue just above.
-        val queueShown = activeDownloads.isNotEmpty() || jrwiQueue.isNotEmpty()
-        val openedAt = remember { SystemClock.elapsedRealtime() }
-        LaunchedEffect(queueShown) {
-            if (!queueShown) return@LaunchedEffect
-            val opening = SystemClock.elapsedRealtime() - openedAt < OPENING_MS
-            val atTop = gridState.firstVisibleItemIndex <= 1 && !gridState.isScrollInProgress
-            if (opening || atTop) gridState.scrollToItem(0)
+    val listState = viewModel.listState
+    val queueShown = activeDownloads.isNotEmpty() || jrwiQueue.isNotEmpty()
+    OpenOnQueue(queueShown, listState)
+
+    var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val toggle: (String) -> Unit = { key ->
+        opened = if (key in opened) opened - key else opened + key
+    }
+    val spacing = MaterialTheme.spacings.default
+    // As wide as the list, to know how many tiles make a row
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val rowSize = downloadsRowSize(maxWidth, padding = spacing, spacing = spacing)
+        if (state.loaded && !queueShown && sections.isEmpty() && shows.isEmpty()) {
+            Text(
+                text = stringResource(CoreR.string.no_downloads),
+                modifier = Modifier.align(Alignment.Center),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
-        val other = stringResource(CoreR.string.jrwi_downloads_other)
-        val shows =
-            remember(
-                byShow,
-                state.sections,
-                jrwiDownloads,
-                jrwiVideoWatch,
-                jrwiFromTa,
-                jrwiVideoItems,
-                jrwiKeptShows,
-                other,
-            ) {
-                if (byShow) {
-                    jrwiDownloadsByShow(
-                        state.sections,
-                        jrwiDownloads,
-                        other,
-                        jrwiVideoWatch,
-                        jrwiFromTa,
-                        jrwiVideoItems,
-                        // The shows' names as the archiver gives them, by ID
-                        jrwiKeptShows.mapValues { it.value.show.name },
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(spacing),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            if (queueShown) {
+                item(key = "active_downloads") {
+                    DownloadsQueue(
+                        downloads = activeDownloads,
+                        jrwiDownloads = jrwiQueue,
+                        onClick = onVideoClick,
+                        onJrwiClick = onJrwiItemClick,
+                        onReorder = { viewModel.reorderQueue(it) },
+                        listState = listState,
                     )
-                } else {
-                    emptyList()
                 }
             }
-        // TubeArchivist's channels and JRWI's shows fold to a row each, so many downloads don't
-        // make a long page; a tap on a heading opens it
-        val folding = byShow || LocalTubeArchivistMode.current
-        var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
-        fun toggle(key: String) {
-            opened = if (key in opened) opened - key else opened + key
+            itemsIndexed(
+                items = sections,
+                key = { _, section -> "section:" + section.key },
+                contentType = { _, _ -> "download_group" },
+            ) { index, section ->
+                ChannelDownloadsCard(
+                    section = section,
+                    expanded = section.key in opened,
+                    first = index == 0,
+                    onToggle = { toggle(section.key) },
+                    rowSize = rowSize,
+                    onItemClick = onVideoClick,
+                    modifier = foldingItem(),
+                )
+            }
+            itemsIndexed(
+                items = shows,
+                key = { _, show -> "jrwi:" + show.name },
+                contentType = { _, _ -> "download_group" },
+            ) { index, show ->
+                val key = "jrwi:" + show.name
+                ShowDownloadsCard(
+                    show = show,
+                    kept = show.showId?.let { jrwiKeptShows[it] },
+                    expanded = key in opened,
+                    first = index == 0 && sections.isEmpty(),
+                    onToggle = { toggle(key) },
+                    rowSize = rowSize,
+                    onVideoClick = onVideoClick,
+                    onPostClick = onJrwiItemClick,
+                    onRemove = jrwiViewModel::remove,
+                    modifier = foldingItem(),
+                )
+            }
         }
-        val spacing = MaterialTheme.spacings.default
-        val resources = LocalContext.current.resources
-        // As wide as the grid, to know how many cards make a row
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val rowSize = downloadsRowSize(maxWidth, padding = spacing, spacing = spacing)
-            CollectionGrid(
-                sections = if (folding) emptyList() else state.sections,
-                innerPadding = innerPadding,
-                onAction = onAction,
-                gridState = gridState,
-                plainHeaders = true,
-                header = {
-                    if (activeDownloads.isNotEmpty() || jrwiQueue.isNotEmpty()) {
-                        item(key = "active_downloads", span = { GridItemSpan(maxLineSpan) }) {
-                            // Grows and shrinks smoothly as downloads start, finish or leave the
-                            // list
-                            Column(
-                                modifier = Modifier.animateContentSize(),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(MaterialTheme.spacings.small),
-                            ) {
-                                Card {
-                                    Row(
-                                        modifier =
-                                            Modifier.padding(
-                                                horizontal = MaterialTheme.spacings.medium,
-                                                vertical = MaterialTheme.spacings.medium,
-                                            ),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text =
-                                                stringResource(CoreR.string.downloads_in_progress),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
-                                        Spacer(Modifier.width(MaterialTheme.spacings.small))
-                                        // How many downloads are running, waiting, paused or failed
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor =
-                                                MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ) {
-                                            Text(
-                                                text =
-                                                    (activeDownloads.size + jrwiQueue.size)
-                                                        .toString(),
-                                                modifier =
-                                                    Modifier.padding(
-                                                        horizontal = 8.dp,
-                                                        vertical = 2.dp,
-                                                    ),
-                                                style = MaterialTheme.typography.labelLarge,
-                                            )
-                                        }
-                                    }
-                                }
-                                // The running download and the queue can be reordered together
-                                // (paused
-                                // downloads keep their place). Putting a waiting download above the
-                                // running one makes it start. The rest follows below.
-                                val reorderable = activeDownloads.filter {
-                                    it.inQueue ||
-                                        it.info.status == DownloadStatus.RUNNING ||
-                                        it.info.status == DownloadStatus.PENDING
-                                }
-                                if (reorderable.isNotEmpty()) {
-                                    ReorderableDownloadQueue(
-                                        downloads = reorderable,
-                                        onReorder = onReorderQueue,
-                                        onClick = { download ->
-                                            onActiveDownloadClick(download.item)
-                                        },
-                                        scrollState = gridState,
-                                    )
-                                }
-                                activeDownloads
-                                    .filter {
-                                        !it.inQueue &&
-                                            (it.info.status == DownloadStatus.PAUSED ||
-                                                it.info.status == DownloadStatus.FAILED)
-                                    }
-                                    .forEach { download ->
-                                        ActiveDownloadRow(
-                                            download = download,
-                                            onClick = { onActiveDownloadClick(download.item) },
-                                        )
-                                    }
-                                jrwiQueue.forEach { entry ->
-                                    JrwiQueueRow(
-                                        entry = entry,
-                                        onClick = { onJrwiItemClick(entry.download.itemId) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (byShow) {
-                        shows.forEachIndexed { index, show ->
-                            val key = "jrwi:" + show.name
-                            val kept = show.showId?.let { jrwiKeptShows[it] }
-                            item(
-                                key = "group:$key",
-                                span = { GridItemSpan(maxLineSpan) },
-                                contentType = "download_group",
-                            ) {
-                                // The show's own colour, as picked in Settings or from its picture
-                                val showColors = rememberJrwiShowColors()
-                                DownloadGroupCard(
-                                    modifier = foldingItem(),
-                                    name = show.name,
-                                    detail =
-                                        downloadsDetail(
-                                            resources,
-                                            show.cards.size,
-                                            show.cards.mapNotNull { it.bytes }.sum(),
-                                        ),
-                                    banner =
-                                        kept?.picture?.let { Uri.fromFile(it) }
-                                            ?: show.cards.firstNotNullOfOrNull { card ->
-                                                (card as? JrwiDownloadCard.Video)
-                                                    ?.item
-                                                    ?.showBanner()
-                                            },
-                                    // The JRWI logo, for a show without a picture of its own
-                                    bannerFit =
-                                        kept != null &&
-                                            kept.picture != null &&
-                                            kept.show.poster == null &&
-                                            kept.show.banner == null,
-                                    color =
-                                        show.showId?.let { showColors.main(it) } ?: JrwiPurple.Card,
-                                    expanded = key in opened,
-                                    count = show.cards.size,
-                                    first = index == 0,
-                                    onToggle = { toggle(key) },
-                                    // Two rows of the grid while it's closed
-                                    collapsed = rowSize * 2,
-                                ) { shown ->
-                                    show.cards.take(shown).chunked(rowSize).forEach { row ->
-                                        Row(modifier = Modifier.fillMaxWidth()) {
-                                            row.forEach { card ->
-                                                JrwiDownloadTile(
-                                                    card = card,
-                                                    onVideoClick = { item ->
-                                                        onAction(CollectionAction.OnItemClick(item))
-                                                    },
-                                                    onAudioClick = onJrwiItemClick,
-                                                    onAudioRemove = onJrwiRemove,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            // The last row's tiles as wide as the others
-                                            repeat(rowSize - row.size) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else if (jrwiDownloads.any { it.download.done }) {
-                        item(key = "jrwi_downloads", span = { GridItemSpan(maxLineSpan) }) {
-                            JrwiDownloadsSection(
-                                entries = jrwiDownloads.filter { it.download.done },
-                                onClick = onJrwiItemClick,
-                                onRemove = onJrwiRemove,
-                            )
-                        }
-                    }
-                    if (folding && !byShow) {
-                        state.sections.forEachIndexed { index, section ->
-                            val key = "section:" + section.id
-                            item(
-                                key = "group:$key",
-                                span = { GridItemSpan(maxLineSpan) },
-                                contentType = "download_group",
-                            ) {
-                                // The channel's banner from TubeArchivist, else Jellyfin's backdrop
-                                // of it, its colour the card's
-                                val banner =
-                                    channelBanners[section.id]?.let { taUrl(it) }
-                                        ?: section.items.firstNotNullOfOrNull { it.showBanner() }
-                                DownloadGroupCard(
-                                    modifier = foldingItem(),
-                                    name = section.name.asString(),
-                                    detail =
-                                        downloadsDetail(
-                                            resources,
-                                            section.items.size,
-                                            section.items.sumOf { it.bytesOnPhone() },
-                                        ),
-                                    banner = banner,
-                                    color = rememberBannerColor(banner),
-                                    expanded = key in opened,
-                                    count = section.items.size,
-                                    first = index == 0,
-                                    onToggle = { toggle(key) },
-                                    // Two rows of the grid while it's closed
-                                    collapsed = rowSize * 2,
-                                ) { shown ->
-                                    section.items.take(shown).chunked(rowSize).forEach { row ->
-                                        Row(modifier = Modifier.fillMaxWidth()) {
-                                            row.forEach { item ->
-                                                DownloadItemTile(
-                                                    item = item,
-                                                    bytes = item.bytesOnPhone(),
-                                                    onClick = {
-                                                        onAction(CollectionAction.OnItemClick(item))
-                                                    },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            // The last row's tiles as wide as the others
-                                            repeat(rowSize - row.size) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
+    }
+}
+
+/**
+ * With downloads under way the page opens at the top, on the queue, wherever it was left. The queue
+ * showing up later, as it's read just after the page opens or as a download starts, brings the page
+ * up to it only when the page was at the top already: the list otherwise keeps to the card it
+ * showed, leaving the queue just above.
+ */
+@Composable
+private fun OpenOnQueue(queueShown: Boolean, listState: LazyListState) {
+    val openedAt = remember { SystemClock.elapsedRealtime() }
+    LaunchedEffect(queueShown) {
+        if (!queueShown) return@LaunchedEffect
+        val opening = SystemClock.elapsedRealtime() - openedAt < OPENING_MS
+        val atTop = listState.firstVisibleItemIndex <= 1 && !listState.isScrollInProgress
+        if (opening || atTop) listState.scrollToItem(0)
+    }
+}
+
+/** The downloads that are running, waiting, paused or failed: the app's and JRWI's. */
+@Composable
+private fun DownloadsQueue(
+    downloads: List<ActiveDownload>,
+    jrwiDownloads: List<JrwiDownloadEntry>,
+    onClick: (FindroidItem) -> Unit,
+    onJrwiClick: (itemId: Long) -> Unit,
+    onReorder: (List<UUID>) -> Unit,
+    listState: LazyListState,
+) {
+    // Grows and shrinks smoothly as downloads start, finish or leave the list
+    Column(
+        modifier = Modifier.animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+    ) {
+        Card {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(CoreR.string.downloads_in_progress),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.width(MaterialTheme.spacings.small))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Text(
+                        text = (downloads.size + jrwiDownloads.size).toString(),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+        // The running download and the queue can be reordered together (paused downloads keep their
+        // place). Putting a waiting download above the running one makes it start. The rest
+        // follows below.
+        val reorderable = downloads.filter {
+            it.inQueue ||
+                it.info.status == DownloadStatus.RUNNING ||
+                it.info.status == DownloadStatus.PENDING
+        }
+        if (reorderable.isNotEmpty()) {
+            ReorderableDownloadQueue(
+                downloads = reorderable,
+                onReorder = onReorder,
+                onClick = { download -> onClick(download.item) },
+                scrollState = listState,
+            )
+        }
+        downloads
+            .filter {
+                !it.inQueue &&
+                    (it.info.status == DownloadStatus.PAUSED ||
+                        it.info.status == DownloadStatus.FAILED)
+            }
+            .forEach { download ->
+                ActiveDownloadRow(download = download, onClick = { onClick(download.item) })
+            }
+        jrwiDownloads.forEach { entry ->
+            JrwiQueueRow(entry = entry, onClick = { onJrwiClick(entry.download.itemId) })
+        }
+    }
+}
+
+/** A TubeArchivist channel's, or another show's, videos on the phone; or the movies there. */
+@Composable
+private fun ChannelDownloadsCard(
+    section: DownloadsSection,
+    expanded: Boolean,
+    first: Boolean,
+    onToggle: () -> Unit,
+    rowSize: Int,
+    onItemClick: (FindroidItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val resources = LocalContext.current.resources
+    // The channel's banner from TubeArchivist, else Jellyfin's backdrop of it
+    val banner: Any? =
+        section.banner?.let { taUrl(it) }
+            ?: section.items.firstNotNullOfOrNull { (it as? FindroidEpisode)?.images?.showBackdrop }
+    DownloadGroupCard(
+        modifier = modifier,
+        name = section.name ?: stringResource(CoreR.string.movies_label),
+        detail =
+            downloadsDetail(
+                resources,
+                section.items.size,
+                section.items.sumOf { it.bytesOnPhone() },
+            ),
+        banner = banner,
+        color = rememberBannerColor(banner),
+        expanded = expanded,
+        count = section.items.size,
+        first = first,
+        onToggle = onToggle,
+        collapsed = rowSize * FOLDED_ROWS,
+    ) { shown ->
+        TileRows(section.items.take(shown), rowSize) { item, tile ->
+            DownloadItemTile(
+                item = item,
+                bytes = item.bytesOnPhone(),
+                onClick = { onItemClick(item) },
+                modifier = tile,
             )
         }
     }
 }
 
-@PreviewScreenSizes
+/** A JRWI show's videos, audio and posts on the phone, in the show's own colour. */
 @Composable
-private fun DownloadsScreenLayoutPreview() {
-    FindroidTheme {
-        DownloadsScreenLayout(
-            state =
-                CollectionState(
-                    sections =
-                        listOf(
-                            CollectionSection(
-                                id = 0,
-                                name = UiText.StringResource(CoreR.string.movies_label),
-                                items = dummyMovies,
-                            )
-                        )
-                ),
-            onAction = {},
-        )
+private fun ShowDownloadsCard(
+    show: JrwiShowDownloads,
+    kept: JrwiKeptShow?,
+    expanded: Boolean,
+    first: Boolean,
+    onToggle: () -> Unit,
+    rowSize: Int,
+    onVideoClick: (FindroidItem) -> Unit,
+    onPostClick: (postId: Long) -> Unit,
+    onRemove: (itemId: Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val resources = LocalContext.current.resources
+    val showColors = rememberJrwiShowColors()
+    DownloadGroupCard(
+        modifier = modifier,
+        name = show.name,
+        detail = downloadsDetail(resources, show.cards.size, show.cards.sumOf { it.bytes ?: 0L }),
+        banner = kept?.picture,
+        // The JRWI logo, for a show without a picture of its own
+        bannerFit = kept?.picture != null && kept.show.poster == null && kept.show.banner == null,
+        color = show.showId?.let { showColors.main(it) } ?: JrwiPurple.Card,
+        expanded = expanded,
+        count = show.cards.size,
+        first = first,
+        onToggle = onToggle,
+        collapsed = rowSize * FOLDED_ROWS,
+    ) { shown ->
+        TileRows(show.cards.take(shown), rowSize) { card, tile ->
+            JrwiDownloadTile(
+                card = card,
+                onVideoClick = onVideoClick,
+                onPostClick = onPostClick,
+                onRemove = onRemove,
+                modifier = tile,
+            )
+        }
     }
 }
 
-/** How many downloads, and their size on the phone when known: "12 downloads · 4.3 GB". */
-private fun downloadsDetail(resources: Resources, count: Int, bytes: Long): String =
-    listOfNotNull(
-            resources.getQuantityString(CoreR.plurals.downloaded_count, count, count),
-            bytes.takeIf { it > 0 }?.let { formatBytes(it) },
-        )
-        .joinToString(" · ")
+/** [tiles] in rows of [rowSize], the last row's as wide as the others'. */
+@Composable
+private fun <T> TileRows(tiles: List<T>, rowSize: Int, tile: @Composable (T, Modifier) -> Unit) {
+    tiles.chunked(rowSize).forEach { row ->
+        Row(modifier = Modifier.fillMaxWidth()) {
+            row.forEach { tile(it, Modifier.weight(1f)) }
+            repeat(rowSize - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+        }
+    }
+}
 
 /**
  * A downloaded video as a tile in its channel's card: its picture with its size and length in the
@@ -578,6 +431,14 @@ private fun DownloadItemTile(
     )
 }
 
+/** How many downloads, and their size on the phone when known: "12 downloads · 4.3 GB". */
+private fun downloadsDetail(resources: Resources, count: Int, bytes: Long): String =
+    listOfNotNull(
+            resources.getQuantityString(CoreR.plurals.downloaded_count, count, count),
+            bytes.takeIf { it > 0 }?.let { formatBytes(it) },
+        )
+        .joinToString(" · ")
+
 /** A length in milliseconds as "1h 48m" or "12m". */
 internal fun formatLength(ms: Long): String {
     val minutes = (ms / 60_000).coerceAtLeast(1)
@@ -585,11 +446,28 @@ internal fun formatLength(ms: Long): String {
 }
 
 /** How much of [this] is on the phone, in bytes. */
-private fun FindroidItem.bytesOnPhone(): Long =
+internal fun FindroidItem.bytesOnPhone(): Long =
     sources.filter { it.type == FindroidSourceType.LOCAL }.sumOf { it.size }
 
-/** The picture of the show or channel an episode is in, for its section's heading. */
-private fun FindroidItem.showBanner(): Uri? = (this as? FindroidEpisode)?.images?.showBackdrop
+/**
+ * How many tiles fit in a row at [width]: at least 160 dp each and at least two, with [padding] on
+ * each side and [spacing] between.
+ */
+private fun downloadsRowSize(width: Dp, padding: Dp, spacing: Dp): Int {
+    val available = width - padding * 2
+    return maxOf(((available + spacing) / (160.dp + spacing)).toInt(), 2)
+}
+
+/** How a card fades in and out and moves as another opens or closes. */
+private fun LazyItemScope.foldingItem(): Modifier =
+    Modifier.animateItem(
+        fadeInSpec = tween(FOLD_MILLIS, delayMillis = FOLD_MILLIS / 4),
+        placementSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
+        fadeOutSpec = tween(FOLD_MILLIS / 2),
+    )
+
+/** How many rows of tiles a card shows while it's closed. */
+private const val FOLDED_ROWS = 2
 
 // How long after the page opens the queue showing up still counts as the page opening on it
 private const val OPENING_MS = 2_000L

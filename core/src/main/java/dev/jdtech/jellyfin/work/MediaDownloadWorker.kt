@@ -1,12 +1,10 @@
 package dev.jdtech.jellyfin.work
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.StatFs
@@ -29,6 +27,7 @@ import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.net.OfflineModeException
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.utils.OfflineMode
+import dev.jdtech.jellyfin.utils.mayNotify
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -498,13 +497,7 @@ constructor(
     }
 
     private fun showCompletedNotification(itemId: UUID, title: String) {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!appContext.mayNotify()) return
         ensureNotificationChannel()
         val notification =
             NotificationCompat.Builder(appContext, NOTIFICATION_CHANNEL_ID)

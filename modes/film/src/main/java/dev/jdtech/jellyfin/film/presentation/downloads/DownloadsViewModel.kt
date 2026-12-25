@@ -1,27 +1,17 @@
 package dev.jdtech.jellyfin.film.presentation.downloads
 
-import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.jdtech.jellyfin.coordinator.CoordinatorApi
-import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
-import dev.jdtech.jellyfin.core.Constants
-import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.film.presentation.collection.CollectionState
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
-import dev.jdtech.jellyfin.models.CollectionSection
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidMovie
-import dev.jdtech.jellyfin.models.FindroidSeason
-import dev.jdtech.jellyfin.models.FindroidShow
-import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.models.isDownloading
-import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
+import dev.jdtech.jellyfin.progress.DownloadMarks
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
-import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.utils.DownloadInfo
 import dev.jdtech.jellyfin.utils.DownloadStatus
@@ -29,16 +19,15 @@ import dev.jdtech.jellyfin.utils.Downloader
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -50,6 +39,27 @@ data class ActiveDownload(
     val item: FindroidItem,
     val info: DownloadInfo,
     val inQueue: Boolean = false,
+)
+
+/** One card on Downloads: a channel's or show's videos on the phone, or the movies there. */
+data class DownloadsSection(
+    /** The show's ID, or [MOVIES]: the same while other cards come and go. */
+    val key: String,
+    /** The show's name; null for the movies. */
+    val name: String?,
+    val items: List<FindroidItem>,
+    /** TubeArchivist's banner of the channel, as a path on its server; null when it has none. */
+    val banner: String? = null,
+) {
+    companion object {
+        const val MOVIES = "movies"
+    }
+}
+
+data class DownloadsState(
+    val sections: List<DownloadsSection> = emptyList(),
+    /** Read from the phone, so a page without any really has none. */
+    val loaded: Boolean = false,
 )
 
 /**
@@ -67,33 +77,18 @@ class DownloadsViewModel
 @Inject
 constructor(
     private val repository: JellyfinRepository,
-    private val appPreferences: AppPreferences,
     private val downloader: Downloader,
     private val jrwiDownloads: JrwiDownloads,
     private val taOfflineStore: TaOfflineStore,
-    private val coordinatorApi: CoordinatorApi,
-    private val progressSync: CoordinatorProgressSync,
+    private val downloadMarks: DownloadMarks,
 ) : ViewModel() {
-    private val gridStates = mutableMapOf<String, LazyGridState>()
-
     /**
-     * Where the downloads list of [key] (its scope) is scrolled to, kept here so coming back from
-     * an item's page finds it where it was left.
+     * Where the list is scrolled to, kept here so coming back from an item's page finds it where it
+     * was left.
      */
-    fun gridState(key: String): LazyGridState = gridStates.getOrPut(key) { LazyGridState() }
+    val listState = LazyListState()
 
-    // When the downloads' marks were last compared with the coordinator's
-    private var marksCheckedAt = 0L
-
-    private val _channelBanners = MutableStateFlow<Map<Int, String>>(emptyMap())
-
-    /**
-     * TubeArchivist's banner of each section's channel, by section ID, from the details kept with
-     * its downloaded videos: a path on the TubeArchivist server.
-     */
-    val channelBanners: StateFlow<Map<Int, String>> = _channelBanners.asStateFlow()
-
-    private val _state = MutableStateFlow(CollectionState())
+    private val _state = MutableStateFlow(DownloadsState())
     val state = _state.asStateFlow()
 
     private val _activeDownloads = MutableStateFlow<List<ActiveDownload>>(emptyList())
@@ -103,32 +98,11 @@ constructor(
     private var activeDownloadIds: Set<UUID>? = null
     private var startNowJob: Job? = null
     private var loadJob: Job? = null
-    private var loaded = false
     private var scope = DownloadsScope.ALL
 
     /** Lists only the downloads of [scope], from the next load. */
     fun setScope(scope: DownloadsScope) {
         this.scope = scope
-    }
-
-    /** Whether [item] belongs on this page, with [jrwiEpisodes] and the shows they're in. */
-    private fun inScope(
-        item: FindroidItem,
-        jrwiEpisodes: Set<UUID>,
-        jrwiShows: Set<UUID>,
-    ): Boolean {
-        val jrwi =
-            when (item) {
-                is FindroidEpisode -> item.id in jrwiEpisodes
-                is FindroidShow -> item.id in jrwiShows
-                is FindroidSeason -> item.seriesId in jrwiShows
-                else -> false
-            }
-        return when (scope) {
-            DownloadsScope.ALL -> true
-            DownloadsScope.JRWI -> jrwi
-            DownloadsScope.NOT_JRWI -> !jrwi
-        }
     }
 
     init {
@@ -138,152 +112,58 @@ constructor(
             MediaChanges.changes.collectLatest {
                 // Changes often come in a burst, such as a stop reported to both servers
                 delay(CHANGE_SETTLE_MS)
-                if (loaded) loadItems(quietly = true)
+                if (_state.value.loaded) loadItems()
             }
         }
     }
 
-    /**
-     * Brings the watched marks and places of downloaded TubeArchivist videos on the phone in step
-     * with the media coordinator's, while it writes progress (`progress_writes` `on`). A mark
-     * changed on a video's page, on another device or in Jellyfin then only reached the
-     * coordinator, which writes it to TubeArchivist and Jellyfin but not to the phone's copy, so
-     * Downloads kept showing the old one (reported by the user on 2026-12-17). A place made on the
-     * phone that still waits to be sent is left as it is. True when anything changed.
-     */
-    private suspend fun followCoordinatorMarks(episodes: List<FindroidEpisode>): Boolean {
-        val now = System.currentTimeMillis()
-        if (now - marksCheckedAt < MARKS_EVERY_MS) return false
-        marksCheckedAt = now
-        return try {
-            if (
-                appPreferences.getValue(appPreferences.offlineMode) ||
-                    !coordinatorApi.isConfigured ||
-                    progressSync.appWrites() ||
-                    coordinatorApi.has(CoordinatorFeature.PROGRESS) != true
-            ) {
-                return false
-            }
-            val byVideo =
-                withContext(Dispatchers.IO) {
-                    episodes
-                        .mapNotNull { episode ->
-                            taOfflineStore
-                                .videoIdForItem(episode.id)
-                                ?.takeIf { !taOfflineStore.hasPendingProgress(it) }
-                                ?.let { it to episode }
-                        }
-                        .toMap()
-                }
-            if (byVideo.isEmpty()) return false
-            var changed = false
-            coordinatorApi.getProgress(youtubeIds = byVideo.keys.toList()).forEach { saved ->
-                val episode = saved.youtubeId?.let { byVideo[it] } ?: return@forEach
-                val ticks =
-                    if (saved.finished) 0L
-                    else ((saved.position ?: 0.0) * TICKS_PER_SECOND).toLong()
-                val moved =
-                    abs(ticks - episode.playbackPositionTicks) >
-                        PLACE_SLACK_SECONDS * TICKS_PER_SECOND
-                if (saved.finished != episode.played || moved) {
-                    repository.setPlayedOnPhone(episode.id, saved.finished, ticks)
-                    changed = true
-                }
-            }
-            changed
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not compare the downloads' marks with the coordinator")
-            false
-        }
-    }
-
-    /** Loads the downloads. [quietly] keeps what's shown until the new list is ready. */
-    fun loadItems(quietly: Boolean = false) {
-        loaded = true
+    /** Loads the downloads, keeping what's shown until the new list is ready. */
+    fun loadItems() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            if (!quietly) _state.emit(_state.value.copy(isLoading = true, error = null))
-
             try {
-                val downloadedEpisodes = repository.getDownloadedEpisodes()
-                // TubeArchivist's downloads of JRWI episodes show in both Downloads
+                val downloaded = repository.getDownloadedEpisodes()
                 val jrwiIds =
                     jrwiDownloads.savedVideoEpisodeIds(
+                        // TubeArchivist's downloads of JRWI episodes show in both Downloads
                         withTubeArchivist = scope == DownloadsScope.JRWI
                     )
-                val jrwiEpisodes =
-                    downloadedEpisodes.filter { it.id.toString() in jrwiIds }.map { it.id }.toSet()
-                val jrwiShows =
-                    downloadedEpisodes.filter { it.id in jrwiEpisodes }.map { it.seriesId }.toSet()
-                val allItems =
-                    repository.getDownloads().filter { inScope(it, jrwiEpisodes, jrwiShows) }
-                val allEpisodes = downloadedEpisodes.filter { inScope(it, jrwiEpisodes, jrwiShows) }
-                val showEpisodes = appPreferences.getValue(appPreferences.downloadsShowEpisodes)
-
-                observeActiveDownloads(allItems.filterIsInstance<FindroidMovie>() + allEpisodes)
+                val episodes = downloaded.filter {
+                    scope == DownloadsScope.ALL ||
+                        (it.id.toString() in jrwiIds) == (scope == DownloadsScope.JRWI)
+                }
+                val movies =
+                    if (scope == DownloadsScope.JRWI) emptyList()
+                    else repository.getDownloads().filterIsInstance<FindroidMovie>()
 
                 // Unfinished downloads are listed separately at the top
-                val items = allItems.filter { it !is FindroidMovie || !it.isDownloading() }
-                val episodes = allEpisodes.filter { !it.isDownloading() }
-
-                val sections = mutableListOf<CollectionSection>()
-
-                withContext(Dispatchers.Default) {
-                    CollectionSection(
-                            Constants.FAVORITE_TYPE_MOVIES,
-                            UiText.StringResource(CoreR.string.movies_label),
-                            items.filterIsInstance<FindroidMovie>(),
-                        )
-                        .let {
-                            if (it.items.isNotEmpty()) {
-                                sections.add(it)
-                            }
-                        }
-                    // JRWI mode's are always by show, to go with the audio of the same shows
-                    if (showEpisodes || scope == DownloadsScope.JRWI) {
-                        sections.addAll(episodeSections(episodes))
-                    } else {
-                        CollectionSection(
-                                Constants.FAVORITE_TYPE_SHOWS,
-                                UiText.StringResource(CoreR.string.shows_label),
-                                items.filterIsInstance<FindroidShow>(),
-                            )
-                            .let {
-                                if (it.items.isNotEmpty()) {
-                                    sections.add(it)
-                                }
-                            }
-                    }
-                }
-
-                _state.emit(_state.value.copy(isLoading = false, sections = sections))
-                // Marks changed elsewhere since: shown again once they're on the phone
-                if (followCoordinatorMarks(downloadedEpisodes)) {
-                    loadItems(quietly = true)
-                    return@launch
-                }
-                _channelBanners.value =
-                    withContext(Dispatchers.IO) {
-                        sections
-                            .mapNotNull { section ->
-                                section.items
-                                    .firstNotNullOfOrNull { item ->
-                                        taOfflineStore
-                                            .videoIdForItem(item.id)
-                                            ?.let { taOfflineStore.savedVideo(it) }
-                                            ?.channel
-                                            ?.bannerUrl
-                                    }
-                                    ?.let { section.id to it }
-                            }
-                            .toMap()
-                    }
+                observeActiveDownloads(movies + episodes)
+                _state.value =
+                    DownloadsState(
+                        sections =
+                            withContext(Dispatchers.IO) {
+                                sections(
+                                    movies.filter { !it.isDownloading() },
+                                    episodes.filter { !it.isDownloading() },
+                                )
+                            },
+                        loaded = true,
+                    )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.emit(_state.value.copy(isLoading = false, error = e))
+                Timber.w(e, "Could not load the downloads")
+                _state.update { it.copy(loaded = true) }
+            }
+        }
+        // Marks changed elsewhere since show here once they're on the phone, as any change does
+        viewModelScope.launch {
+            try {
+                downloadMarks.followCoordinator()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not compare the downloads' marks with the coordinator")
             }
         }
     }
@@ -386,34 +266,38 @@ constructor(
             else -> 5
         }
 
-    /** One section per show, named after the show, with its episodes in season/episode order. */
-    private fun episodeSections(episodes: List<FindroidEpisode>): List<CollectionSection> =
-        episodes
-            .groupBy { it.seriesId }
-            .values
-            .sortedBy { it.first().seriesName.lowercase() }
-            .mapIndexed { index, showEpisodes ->
-                CollectionSection(
-                    id = EPISODE_SECTION_ID_START + index,
-                    name = UiText.DynamicString(showEpisodes.first().seriesName),
-                    items =
-                        showEpisodes.sortedWith(
-                            compareBy<FindroidEpisode>(
-                                { it.parentIndexNumber },
-                                { it.indexNumber },
-                            )
-                        ),
-                )
-            }
-
-    companion object {
-        // Keeps per-show section ids apart from the fixed movie/show section ids
-        private const val EPISODE_SECTION_ID_START = 1000
-        // How often the downloads' marks are compared with the coordinator's, at most
-        private const val MARKS_EVERY_MS = 30_000L
-        private const val TICKS_PER_SECOND = 10_000_000L
-        // A place this close to the phone's isn't worth changing
-        private const val PLACE_SLACK_SECONDS = 15L
+    /** The movies, then a section per channel or show by name, its videos in episode order. */
+    private fun sections(
+        movies: List<FindroidMovie>,
+        episodes: List<FindroidEpisode>,
+    ): List<DownloadsSection> {
+        val shows =
+            episodes
+                .groupBy { it.seriesId }
+                .map { (seriesId, videos) ->
+                    DownloadsSection(
+                        key = seriesId.toString(),
+                        name = videos.first().seriesName,
+                        items =
+                            videos.sortedWith(
+                                compareBy<FindroidEpisode>(
+                                    { it.parentIndexNumber },
+                                    { it.indexNumber },
+                                )
+                            ),
+                        banner =
+                            videos.firstNotNullOfOrNull { video ->
+                                taOfflineStore
+                                    .videoIdForItem(video.id)
+                                    ?.let { taOfflineStore.savedVideo(it) }
+                                    ?.channel
+                                    ?.bannerUrl
+                            },
+                    )
+                }
+                .sortedBy { it.name?.lowercase() }
+        return if (movies.isEmpty()) shows
+        else listOf(DownloadsSection(DownloadsSection.MOVIES, null, movies)) + shows
     }
 }
 

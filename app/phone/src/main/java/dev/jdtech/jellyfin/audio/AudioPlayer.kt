@@ -68,6 +68,7 @@ import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.repository.WatchedAgain
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.Constants
+import dev.jdtech.jellyfin.thumbs.KeptPictures
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
@@ -268,6 +269,7 @@ constructor(
     private val playlistManagers: Provider<PlaylistManager>,
     private val lastPlayed: LastPlayed,
     private val playedDownloads: PlayedDownloads,
+    private val keptPictures: KeptPictures,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -2089,7 +2091,7 @@ constructor(
                     )
                 )
                 // The archiver's pictures with its token, which the session doesn't share
-                .setBitmapLoader(ArchiverBitmapLoader(context, jrwiApi))
+                .setBitmapLoader(ArchiverBitmapLoader(context, jrwiApi, keptPictures))
                 .setMediaButtonPreferences(mediaButtons())
                 .build()
         return player

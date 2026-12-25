@@ -1,13 +1,11 @@
 package dev.jdtech.jellyfin.presentation.setup.users
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,22 +27,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.models.User
+import dev.jdtech.jellyfin.presentation.components.AppLogo
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.setup.components.RootLayout
 import dev.jdtech.jellyfin.presentation.setup.components.UserItem
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.setup.R as SetupR
 import dev.jdtech.jellyfin.setup.presentation.users.UsersAction
 import dev.jdtech.jellyfin.setup.presentation.users.UsersEvent
 import dev.jdtech.jellyfin.setup.presentation.users.UsersState
 import dev.jdtech.jellyfin.setup.presentation.users.UsersViewModel
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
-import java.util.UUID
 
 @Composable
 fun UsersScreen(
@@ -100,11 +97,7 @@ private fun UsersScreenLayout(
                     .align(Alignment.Center)
         ) {
             Spacer(modifier = Modifier.weight(0.2f))
-            Image(
-                painter = painterResource(id = CoreR.drawable.ic_banner),
-                contentDescription = null,
-                modifier = Modifier.width(250.dp).align(Alignment.CenterHorizontally),
-            )
+            AppLogo(modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(modifier = Modifier.height(32.dp))
             Text(
                 text = stringResource(SetupR.string.users),
@@ -151,15 +144,10 @@ private fun UsersScreenLayout(
             }
         }
         if (showBack) {
-            IconButton(
+            BackButton(
                 onClick = { onAction(UsersAction.OnBackClick) },
                 modifier = Modifier.padding(start = 8.dp),
-            ) {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_arrow_left),
-                    contentDescription = null,
-                )
-            }
+            )
         }
         IconButton(
             onClick = { onAction(UsersAction.OnChangeServerClick) },
@@ -169,7 +157,12 @@ private fun UsersScreenLayout(
         }
         ExtendedFloatingActionButton(
             onClick = { onAction(UsersAction.OnAddClick) },
-            icon = { Icon(painterResource(CoreR.drawable.ic_plus), contentDescription = null) },
+            icon = {
+                Icon(
+                    painterResource(CoreR.drawable.ic_plus),
+                    contentDescription = stringResource(SetupR.string.users_btn_add_user),
+                )
+            },
             text = { Text(text = stringResource(SetupR.string.users_btn_add_user)) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
         )
@@ -204,21 +197,5 @@ private fun UsersScreenLayout(
                 },
             )
         }
-    }
-}
-
-@PreviewScreenSizes
-@Composable
-private fun UsersScreenLayoutPreview() {
-    FindroidTheme {
-        UsersScreenLayout(
-            state =
-                UsersState(
-                    users = listOf(User(id = UUID.randomUUID(), name = "Bob", serverId = "")),
-                    publicUsers =
-                        listOf(User(id = UUID.randomUUID(), name = "Alice", serverId = "")),
-                ),
-            onAction = {},
-        )
     }
 }

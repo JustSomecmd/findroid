@@ -17,18 +17,22 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Which versions of JRWI's posts are on the phone, by JRWI item ID: [audio] downloaded whole, and
- * [video] downloaded through Jellyfin, the archived video or TubeArchivist's copy of it.
- * [videoItems] gives the item of each downloaded video by its Jellyfin episode ID.
+ * Which versions of JRWI's posts are on the phone, by JRWI item ID: [audio] downloaded whole,
+ * [video] downloaded through Jellyfin, the archived video or TubeArchivist's copy of it, and
+ * [posts] without either, kept to read. [videoItems] gives the item of each downloaded video by its
+ * Jellyfin episode ID.
  */
 data class JrwiOnPhoneState(
     val audio: Set<Long> = emptySet(),
     val video: Set<Long> = emptySet(),
+    val posts: Set<Long> = emptySet(),
     val videoItems: Map<String, Long> = emptyMap(),
 ) {
     fun audioOnPhone(itemId: Long): Boolean = itemId in audio
 
     fun videoOnPhone(itemId: Long): Boolean = itemId in video
+
+    fun postOnPhone(itemId: Long): Boolean = itemId in posts
 }
 
 /**
@@ -46,9 +50,11 @@ class JrwiOnPhone(
     private val videos = MutableStateFlow<Map<String, Long>>(emptyMap())
 
     val state: StateFlow<JrwiOnPhoneState> =
-        combine(downloads.downloads, videos) { audio, videos ->
+        combine(downloads.downloads, videos) { kept, videos ->
+                val (audio, posts) = kept.filter { it.done }.partition { it.isAudio }
                 JrwiOnPhoneState(
-                    audio = audio.filter { it.done }.map { it.itemId }.toSet(),
+                    audio = audio.map { it.itemId }.toSet(),
+                    posts = posts.map { it.itemId }.toSet(),
                     video = videos.values.toSet(),
                     videoItems = videos,
                 )

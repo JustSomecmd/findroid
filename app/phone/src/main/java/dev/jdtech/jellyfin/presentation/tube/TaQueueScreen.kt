@@ -14,18 +14,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,13 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -88,17 +79,13 @@ import dev.jdtech.jellyfin.tubearchivist.TaNotification
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import java.time.OffsetDateTime
 
+/** TubeArchivist's download queue: the server side of Downloads. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaQueueScreen(
-    viewModel: TaQueueViewModel = hiltViewModel(),
-    /**
-     * Shown inside a page that has the top bar, next to the downloads on this phone, so this leaves
-     * out its own bar and the space for the status bar.
-     */
-    embedded: Boolean = false,
     /** Opens the channel of a video in the queue, when it's tapped. */
-    onChannelClick: (channelId: String) -> Unit = {},
+    onChannelClick: (channelId: String) -> Unit,
+    viewModel: TaQueueViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val filter by viewModel.filter.collectAsStateWithLifecycle()
@@ -124,173 +111,147 @@ fun TaQueueScreen(
     val listState = rememberLazyListState()
     LoadMoreEffect(listState) { viewModel.loadMore() }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
-    Scaffold(
-        // Insets worked out from where this is on screen would change while it slides in a pager
-        modifier =
-            if (embedded) Modifier.fillMaxSize()
-            else
-                Modifier.fillMaxSize()
-                    .recalculateWindowInsets()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            if (!embedded) {
-                TopAppBar(
-                    title = { Text(stringResource(CoreR.string.ta_queue)) },
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
-                    scrollBehavior = scrollBehavior,
-                    colors = alwaysShownTopAppBarColors(),
-                )
-            }
-        },
-        contentWindowInsets =
-            if (embedded) WindowInsets(0, 0, 0, 0)
-            else WindowInsets.statusBars.union(WindowInsets.displayCutout),
-    ) { innerPadding ->
-        PullToRefreshBox(
-            isRefreshing = false,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+    PullToRefreshBox(
+        isRefreshing = false,
+        onRefresh = { viewModel.refresh() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        // The queue's page in TubeArchivist's web app
+        val webUrl = taUrl("/downloads/")
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+                PaddingValues(
+                    start = MaterialTheme.spacings.medium,
+                    end = MaterialTheme.spacings.medium,
+                    top = MaterialTheme.spacings.small,
+                    bottom = MaterialTheme.spacings.large,
+                ),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         ) {
-            // The queue's page in TubeArchivist's web app
-            val webUrl = taUrl("/downloads/")
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding =
-                    PaddingValues(
-                        start = MaterialTheme.spacings.medium,
-                        end = MaterialTheme.spacings.medium,
-                        top = MaterialTheme.spacings.small,
-                        bottom = MaterialTheme.spacings.large,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-            ) {
-                item(key = "actions") {
-                    // All three as tall as the tallest, when a label takes two lines
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                        modifier = Modifier.height(IntrinsicSize.Min),
-                    ) {
-                        TaQueueAction(
-                            icon = CoreR.drawable.ic_refresh,
-                            label = stringResource(CoreR.string.ta_rescan_subscriptions),
-                            onClick = { viewModel.rescanSubscriptions() },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        TaQueueAction(
-                            icon = CoreR.drawable.ic_download,
-                            label = stringResource(CoreR.string.ta_start_downloading),
-                            onClick = { viewModel.startDownloading() },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        TaQueueAction(
-                            icon = CoreR.drawable.ic_plus,
-                            label = stringResource(CoreR.string.ta_add_to_queue),
-                            onClick = { adding = !adding },
-                            selected = adding,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                }
-                if (webUrl != null || vpn.offered) {
-                    item(key = "web") {
-                        // Under the three, lower, each half of the row when both show
-                        Column(
-                            verticalArrangement =
-                                Arrangement.spacedBy(MaterialTheme.spacings.extraSmall)
-                        ) {
-                            Row(
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(MaterialTheme.spacings.small)
-                            ) {
-                                webUrl?.let { url ->
-                                    TaQueueWideAction(
-                                        icon = CoreR.drawable.ic_external_link,
-                                        label = stringResource(CoreR.string.ta_open_in_web),
-                                        onClick = { openInApp(context, url) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if (vpn.offered) {
-                                    TaQueueWideAction(
-                                        icon = CoreR.drawable.ic_globe,
-                                        label =
-                                            stringResource(
-                                                if (vpn.busy) CoreR.string.ta_vpn_picking
-                                                else CoreR.string.ta_vpn_new_server
-                                            ),
-                                        onClick = { viewModel.switchVpn() },
-                                        busy = vpn.busy,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                            if (vpn.offered) TaVpnLine(vpn)
-                        }
-                    }
-                }
-                if (adding) {
-                    item(key = "add") {
-                        TaAddToQueueCard(
-                            onAdd = { text, downloadNow, fastAdd, redownload ->
-                                viewModel.add(text, downloadNow, fastAdd, redownload)
-                                adding = false
-                            },
-                            onCancel = { adding = false },
-                        )
-                    }
-                }
-                downloading?.let { download ->
-                    item(key = "downloading") {
-                        TaDownloadingCard(
-                            download = download,
-                            onStop = { viewModel.stopDownloading() },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
-                }
-                items(tasks, key = { "task" + it.id }) { task ->
-                    TaTaskCard(task, modifier = Modifier.animateItem())
-                }
-                item(key = "count") {
-                    val total = items.total
-                    Text(
-                        text =
-                            when {
-                                showIgnored && total != null ->
-                                    stringResource(CoreR.string.ta_ignored_count, total)
-                                showIgnored -> stringResource(CoreR.string.ta_ignored)
-                                total != null ->
-                                    stringResource(CoreR.string.ta_pending_count, total)
-                                else -> stringResource(CoreR.string.ta_pending)
-                            },
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+            item(key = "actions") {
+                // All three as tall as the tallest, when a label takes two lines
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                ) {
+                    TaQueueAction(
+                        icon = CoreR.drawable.ic_refresh,
+                        label = stringResource(CoreR.string.ta_rescan_subscriptions),
+                        onClick = { viewModel.rescanSubscriptions() },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    TaQueueAction(
+                        icon = CoreR.drawable.ic_download,
+                        label = stringResource(CoreR.string.ta_start_downloading),
+                        onClick = { viewModel.startDownloading() },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    TaQueueAction(
+                        icon = CoreR.drawable.ic_plus,
+                        label = stringResource(CoreR.string.ta_add_to_queue),
+                        onClick = { adding = !adding },
+                        selected = adding,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
-                item(key = "options") { TaQueueOptions(viewModel) }
-                // The video being downloaded stays in the list until it's done
-                items(items.items, key = { it.youtubeId }) { item ->
-                    TaQueueItem(
-                        item = item,
-                        ignored = showIgnored,
-                        onDownloadNow = { viewModel.downloadNow(item) },
-                        onIgnore = { viewModel.ignore(item) },
-                        onUnignore = { viewModel.unignore(item) },
-                        onRemove = { viewModel.remove(item) },
-                        onChannelClick = onChannelClick,
+            }
+            if (webUrl != null || vpn.offered) {
+                item(key = "web") {
+                    // Under the three, lower, each half of the row when both show
+                    Column(
+                        verticalArrangement =
+                            Arrangement.spacedBy(MaterialTheme.spacings.extraSmall)
+                    ) {
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(MaterialTheme.spacings.small)
+                        ) {
+                            webUrl?.let { url ->
+                                TaQueueWideAction(
+                                    icon = CoreR.drawable.ic_external_link,
+                                    label = stringResource(CoreR.string.ta_open_in_web),
+                                    onClick = { openInApp(context, url) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (vpn.offered) {
+                                TaQueueWideAction(
+                                    icon = CoreR.drawable.ic_globe,
+                                    label =
+                                        stringResource(
+                                            if (vpn.busy) CoreR.string.ta_vpn_picking
+                                            else CoreR.string.ta_vpn_new_server
+                                        ),
+                                    onClick = { viewModel.switchVpn() },
+                                    busy = vpn.busy,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        if (vpn.offered) TaVpnLine(vpn)
+                    }
+                }
+            }
+            if (adding) {
+                item(key = "add") {
+                    TaAddToQueueCard(
+                        onAdd = { text, downloadNow, fastAdd, redownload ->
+                            viewModel.add(text, downloadNow, fastAdd, redownload)
+                            adding = false
+                        },
+                        onCancel = { adding = false },
+                    )
+                }
+            }
+            downloading?.let { download ->
+                item(key = "downloading") {
+                    TaDownloadingCard(
+                        download = download,
+                        onStop = { viewModel.stopDownloading() },
                         modifier = Modifier.animateItem(),
                     )
                 }
-                item(key = "footer") {
-                    TaListFooter(
-                        state = items,
-                        onRetry = { viewModel.loadMore() },
-                        emptyText = stringResource(CoreR.string.ta_queue_empty),
-                    )
-                }
+            }
+            items(tasks, key = { "task" + it.id }) { task ->
+                TaTaskCard(task, modifier = Modifier.animateItem())
+            }
+            item(key = "count") {
+                val total = items.total
+                Text(
+                    text =
+                        when {
+                            showIgnored && total != null ->
+                                stringResource(CoreR.string.ta_ignored_count, total)
+                            showIgnored -> stringResource(CoreR.string.ta_ignored)
+                            total != null -> stringResource(CoreR.string.ta_pending_count, total)
+                            else -> stringResource(CoreR.string.ta_pending)
+                        },
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+                )
+            }
+            item(key = "options") { TaQueueOptions(viewModel) }
+            // The video being downloaded stays in the list until it's done
+            items(items.items, key = { it.youtubeId }) { item ->
+                TaQueueItem(
+                    item = item,
+                    ignored = showIgnored,
+                    onDownloadNow = { viewModel.downloadNow(item) },
+                    onIgnore = { viewModel.ignore(item) },
+                    onUnignore = { viewModel.unignore(item) },
+                    onRemove = { viewModel.remove(item) },
+                    onChannelClick = onChannelClick,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            item(key = "footer") {
+                TaListFooter(
+                    state = items,
+                    onRetry = { viewModel.loadMore() },
+                    emptyText = stringResource(CoreR.string.ta_queue_empty),
+                )
             }
         }
     }

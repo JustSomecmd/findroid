@@ -32,9 +32,6 @@ suspend fun BaseItemDto.toFindroidItem(
         BaseItemKind.EPISODE -> toFindroidEpisode(jellyfinRepository)
         BaseItemKind.SEASON -> toFindroidSeason(jellyfinRepository)
         BaseItemKind.SERIES -> toFindroidShow(jellyfinRepository)
-        BaseItemKind.BOX_SET -> toFindroidBoxSet(jellyfinRepository)
-        BaseItemKind.FOLDER -> toFindroidFolder(jellyfinRepository)
-        BaseItemKind.PLAYLIST -> toFindroidPlaylist(jellyfinRepository)
         else -> null
     }
 }

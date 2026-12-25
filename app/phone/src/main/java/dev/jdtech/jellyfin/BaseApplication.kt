@@ -20,13 +20,6 @@ import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import coil3.annotation.ExperimentalCoilApi
-import coil3.disk.DiskCache
-import coil3.network.cachecontrol.CacheControlCacheStrategy
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.CachePolicy
-import coil3.request.crossfade
-import coil3.svg.SvgDecoder
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.HiltAndroidApp
 import dev.jdtech.jellyfin.account.CoordinatorAccount
@@ -37,22 +30,15 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
-import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.utils.DownloadRemover
-import dev.jdtech.jellyfin.utils.OfflineMode
-import dev.jdtech.jellyfin.work.JrwiDownloadWorker
+import dev.jdtech.jellyfin.work.KeepForOfflineWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
 import dev.jdtech.jellyfin.work.NewItemsWorker
 import dev.jdtech.jellyfin.work.SyncWorker
 import dev.jdtech.jellyfin.work.TaBotCheckWorker
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okio.Path.Companion.toOkioPath
 import timber.log.Timber
 
 @HiltAndroidApp
@@ -60,6 +46,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var appPreferences: AppPreferences
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject lateinit var pictureLoader: PictureLoader
 
     @Inject lateinit var jrwiDownloads: JrwiDownloads
 
@@ -128,81 +116,24 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
             }
         }
 
+        // What the pages show around the downloads, for offline mode
+        KeepForOfflineWorker.follow(
+            this,
+            jrwiDownloads,
+            ProcessLifecycleOwner.get().lifecycleScope,
+        )
+
         scheduleUserDataSync(workManager)
         scheduleNewItemsCheck(workManager)
         scheduleTaBotCheck(workManager)
-        // JRWI downloads waiting from before they had a queue go one at a time too
-        JrwiDownloadWorker.moveToQueue(applicationContext, jrwiDownloads)
         // Turning the setting on or off takes effect right away
         appPreferences.sharedPreferences.registerOnSharedPreferenceChangeListener(
             newItemsSettingListener
         )
     }
 
-    @OptIn(ExperimentalCoilApi::class, ExperimentalTime::class)
-    override fun newImageLoader(context: PlatformContext): ImageLoader {
-        return ImageLoader.Builder(context)
-            .components {
-                add(
-                    OkHttpNetworkFetcherFactory(
-                        callFactory = { imageClient },
-                        cacheStrategy = { CacheControlCacheStrategy() },
-                    )
-                )
-                add(SvgDecoder.Factory())
-            }
-            .diskCachePolicy(
-                if (appPreferences.getValue(appPreferences.imageCache)) CachePolicy.ENABLED
-                else CachePolicy.DISABLED
-            )
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(context.cacheDir.resolve("image_cache").toOkioPath())
-                    .maxSizeBytes(
-                        appPreferences.getValue(appPreferences.imageCacheSize) * 1024L * 1024
-                    )
-                    .build()
-            }
-            .crossfade(true)
-            .build()
-    }
-
-    // Images from TubeArchivist and the JRWI archiver need their API tokens
-    private val imageClient by lazy {
-        OkHttpClient.Builder()
-            // Offline, only what's cached or on the phone shows
-            .addInterceptor(OfflineMode.gate(this))
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val token =
-                    tokenFor(
-                        request.url,
-                        appPreferences.tubeArchivistUrl,
-                        appPreferences.tubeArchivistToken,
-                    ) ?: tokenFor(request.url, appPreferences.jrwiUrl, appPreferences.jrwiToken)
-                if (token != null) {
-                    chain.proceed(
-                        request.newBuilder().header("Authorization", "Token $token").build()
-                    )
-                } else {
-                    chain.proceed(request)
-                }
-            }
-            .build()
-    }
-
-    /** The token set for the server at [url]'s address, if it's that server. */
-    private fun tokenFor(
-        url: HttpUrl,
-        address: Preference<String?>,
-        token: Preference<String?>,
-    ): String? {
-        val base = appPreferences.getValue(address)?.trim()?.toHttpUrlOrNull() ?: return null
-        val value =
-            appPreferences.getValue(token)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val sameServer = url.host == base.host && url.port == base.port && url.scheme == base.scheme
-        return value.takeIf { sameServer }
-    }
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        pictureLoader.create(context)
 
     private fun scheduleUserDataSync(workManager: WorkManager) {
         val constraints =

@@ -15,16 +15,12 @@ android {
     defaultConfig {
         minSdk = Versions.MIN_SDK
 
-        buildConfigField("int", "VERSION_CODE", Versions.APP_CODE.toString())
         buildConfigField("String", "VERSION_NAME", "\"${Versions.APP_NAME}\"")
 
         consumerProguardFile("proguard-rules.pro")
     }
 
-    buildTypes {
-        named("release") { isMinifyEnabled = false }
-        register("staging") { initWith(getByName("release")) }
-    }
+    buildTypes { named("release") { isMinifyEnabled = false } }
 
     buildFeatures { buildConfig = true }
 }
@@ -33,15 +29,12 @@ room3 { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
     implementation(projects.settings)
-    // The TubeArchivist and JRWI archiver APIs, the same as in Winchivist
     // The JRWI archiver's and TubeArchivist's clients, shared with Winchivist
     api(libs.media.clients)
-    implementation(libs.androidx.paging)
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)
     implementation(libs.jellyfin.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.okhttp)
     implementation(libs.timber)
 }

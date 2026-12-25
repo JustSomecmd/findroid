@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -37,6 +38,7 @@ class JrwiProgressSync(
     private val links: ServerLinks,
     private val progressSync: CoordinatorProgressSync,
     private val taApi: TaApi,
+    private val taOfflineStore: TaOfflineStore,
     private val store: JrwiProgressStore,
     private val sendLater: () -> Unit,
     private val repository: () -> JellyfinRepository,
@@ -355,6 +357,10 @@ class JrwiProgressSync(
             audio != null -> save(item, audio.postId, 0.0, audio.duration, watched, outright = true)
         }
         if (video == null) return
+        if (!jrwiApi.isOnline) {
+            markOnPhone(item, video, watched)
+            return
+        }
         // The coordinator copies the archive's mark to the video's servers itself (phase 3)
         if (!progressSync.appWrites()) return
         if (video.isYoutube) {
@@ -386,6 +392,20 @@ class JrwiProgressSync(
             if (watched) repository().markAsPlayed(episodeId)
             else repository().markAsUnplayed(episodeId)
         }
+    }
+
+    /**
+     * In offline mode: marks the phone's copy of the video, and TubeArchivist's or Jellyfin's once
+     * there's a connection.
+     */
+    private suspend fun markOnPhone(item: JrwiItem, video: JrwiVideo, watched: Boolean) {
+        val youtubeId = video.youtubeId?.takeIf { video.isYoutube }
+        youtubeId?.let { taOfflineStore.addPendingMark(it, watched) }
+        val copy = if (youtubeId != null) taOfflineStore.savedItemId(youtubeId) else episodeId(item)
+        if (copy != null) {
+            if (watched) repository().markAsPlayed(copy) else repository().markAsUnplayed(copy)
+        }
+        youtubeId?.let { MediaChanges.watched(videoId = it) }
     }
 
     /**
@@ -540,7 +560,7 @@ class JrwiProgressSync(
                 if (e.code != NOT_FOUND) throw e
             }
         }
-        val started = startedHere().take(limit)
+        val started = store.started().take(limit)
         return coroutineScope {
             started
                 .map { (itemId, progress) ->
@@ -561,22 +581,6 @@ class JrwiProgressSync(
                 .filterNotNull()
         }
     }
-
-    /**
-     * The episodes started on this phone and not finished, by their last save here, the one played
-     * most recently first: started is 10 seconds or more in, as the web app has it.
-     */
-    fun startedHere(): List<Map.Entry<Long, JrwiProgress>> =
-        store
-            .allLast()
-            .filter { (_, progress) ->
-                val length = progress.duration
-                !progress.finished &&
-                    progress.position >= CONTINUE_MIN_SECONDS &&
-                    (length == null || progress.position < length)
-            }
-            .entries
-            .sortedByDescending { it.value.updatedAt.orEmpty() }
 
     /** The name of a show, or null when the archiver can't be reached. */
     suspend fun showNameOrNull(showId: String): String? =
@@ -601,7 +605,5 @@ class JrwiProgressSync(
         const val OLD_WATCHED_PART = 0.9
         // This phone, as the archive names the device a save came from (v0.33)
         val DEVICE_NAME: String = (android.os.Build.MODEL ?: "Android").take(64)
-        // As the web app: started means 10 seconds or more in
-        const val CONTINUE_MIN_SECONDS = 10.0
     }
 }

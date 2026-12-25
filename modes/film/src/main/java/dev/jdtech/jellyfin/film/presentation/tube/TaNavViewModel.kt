@@ -12,12 +12,14 @@ import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Whether TubeArchivist is set up, which makes it the main part of the app. */
+/**
+ * What the whole app needs of TubeArchivist: its address, which page a Jellyfin item opens on, and
+ * the catching up done whenever the app is opened.
+ */
 @HiltViewModel
 class TaNavViewModel
 @Inject
@@ -29,15 +31,6 @@ constructor(
     private val jrwiLookup: JrwiJellyfinLookup,
     private val jrwiHandOvers: JrwiHandOvers,
 ) : ViewModel() {
-    val configured =
-        combine(
-                appPreferences.observe(appPreferences.tubeArchivistUrl),
-                appPreferences.observe(appPreferences.tubeArchivistToken),
-            ) { url, token ->
-                !url.isNullOrBlank() && !token.isNullOrBlank()
-            }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, taApi.isConfigured)
-
     /** The server address, for the images it serves. */
     val baseUrl =
         appPreferences

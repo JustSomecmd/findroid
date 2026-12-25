@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -66,8 +63,11 @@ import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoViewModel
 import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import dev.jdtech.jellyfin.tubearchivist.TaComment
 import dev.jdtech.jellyfin.tubearchivist.TaStream
@@ -113,9 +113,8 @@ fun TaVideoScreen(
 
     val play: (Boolean) -> Unit = { startFromBeginning ->
         state.episode?.let { episode ->
-            // TubeArchivist's position comes first, as it may be newer than Jellyfin's. A saved
-            // copy's position is from when it was downloaded, so then the phone's own is used.
-            val player = state.video?.player?.takeIf { !state.offline }
+            // TubeArchivist's position comes first, as it may be newer than Jellyfin's
+            val player = state.video?.player
             val position = player?.position
             val fromStart = startFromBeginning || player?.watched == true
             startTaPlayback(
@@ -145,14 +144,7 @@ fun TaVideoScreen(
             topBar = {
                 TopAppBar(
                     title = {},
-                    navigationIcon = {
-                        IconButton(onClick = navigateBack) {
-                            Icon(
-                                painter = painterResource(CoreR.drawable.ic_arrow_left),
-                                contentDescription = null,
-                            )
-                        }
-                    },
+                    navigationIcon = { BackButton(onClick = navigateBack) },
                     actions = {
                         // The title is already shown on the page, so the switch stands alone
                         TaSideSwitch(
@@ -173,10 +165,10 @@ fun TaVideoScreen(
                         }
                         TaOpenInWebButton(path = "/video/$videoId")
                     },
-                    windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                    windowInsets = TopBarInsets,
                 )
             },
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+            contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             val video = state.video
             Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
@@ -253,7 +245,7 @@ private fun TaVideoContent(
     val episode = state.episode
     // The play button shows TubeArchivist's watched state and position, which playing follows
     val shownEpisode = episode?.let { item ->
-        val player = video.player?.takeIf { !state.offline } ?: return@let item
+        val player = video.player ?: return@let item
         val position = player.position
         when {
             player.watched -> item.copy(played = true, playbackPositionTicks = 0)
@@ -291,7 +283,8 @@ private fun TaVideoContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (state.offline) {
+            // In offline mode every page is a copy, so it goes without saying
+            if (state.offline && !LocalOfflineMode.current) {
                 Text(
                     text = stringResource(CoreR.string.ta_offline_copy),
                     style = MaterialTheme.typography.bodySmall,

@@ -8,6 +8,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiApiException
 import dev.jdtech.jellyfin.jrwi.JrwiFeature
 import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiLibrary
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiTagCount
@@ -55,13 +56,17 @@ data class JrwiSearchState(
 
 /**
  * Searches the archive's posts as the web app's feed does: by their title and text, kept to a show,
- * tab or tag, newest or oldest first. Every post is listed on its own, as in the feed.
+ * tab or tag, newest or oldest first. Every post is listed on its own, as in the feed. In offline
+ * mode it searches what's on the phone.
  */
 @HiltViewModel
 class JrwiSearchViewModel
 @Inject
-constructor(private val jrwiApi: JrwiApi, private val jrwiProgress: JrwiProgressSync) :
-    ViewModel() {
+constructor(
+    private val jrwiApi: JrwiApi,
+    private val library: JrwiLibrary,
+    private val jrwiProgress: JrwiProgressSync,
+) : ViewModel() {
     private val _state = MutableStateFlow(JrwiSearchState())
     val state = _state.asStateFlow()
 
@@ -85,7 +90,7 @@ constructor(private val jrwiApi: JrwiApi, private val jrwiProgress: JrwiProgress
     /** The shows and tags to pick from. */
     private suspend fun loadFilters() {
         try {
-            val shows = jrwiApi.getShows()
+            val shows = library.shows()
             _state.update { it.copy(shows = shows) }
         } catch (e: CancellationException) {
             throw e
@@ -93,12 +98,12 @@ constructor(private val jrwiApi: JrwiApi, private val jrwiProgress: JrwiProgress
             Timber.d(e, "The shows could not be loaded for the search")
         }
         // An archiver that lists its features and not tags has none to give
-        if (jrwiApi.has(JrwiFeature.TAGS) == false) {
+        if (!library.offline && jrwiApi.has(JrwiFeature.TAGS) == false) {
             _state.update { it.copy(tagsUnsupported = true) }
             return
         }
         try {
-            val tags = jrwiApi.getTags().sortedBy { it.name.lowercase() }
+            val tags = library.tags().sortedBy { it.name.lowercase() }
             _state.update { it.copy(tags = tags, tagsUnsupported = false) }
         } catch (e: CancellationException) {
             throw e
@@ -182,7 +187,7 @@ constructor(private val jrwiApi: JrwiApi, private val jrwiProgress: JrwiProgress
         _state.update { it.copy(loading = true, error = null) }
         try {
             val result =
-                jrwiApi.getPosts(
+                library.posts(
                     page = next,
                     pageSize = PAGE_SIZE,
                     order = state.order,

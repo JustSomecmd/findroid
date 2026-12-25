@@ -115,20 +115,6 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
         }
     }
 
-    /** [save], without waiting for it. */
-    fun saveLater(
-        youtubeId: String? = null,
-        jellyfinItem: UUID? = null,
-        positionSeconds: Double,
-        durationSeconds: Double? = null,
-        player: String? = null,
-        finished: Boolean? = null,
-    ) {
-        scope.launch {
-            save(youtubeId, jellyfinItem, positionSeconds, durationSeconds, player, finished)
-        }
-    }
-
     /**
      * The places the coordinator keeps for a TubeArchivist video or a Jellyfin item, with the
      * device and player that saved them; null when it doesn't take saves or can't be reached.

@@ -11,6 +11,7 @@ import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
@@ -77,15 +78,13 @@ class TaChannelsViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
+    private val library: TaLibrary,
     private val playlistCache: TaPlaylistCache,
     private val taPlaylists: TaPlaylistRepository,
     private val appPreferences: AppPreferences,
     private val coordinatorApi: CoordinatorApi,
     private val seenVideos: TaSeenVideos,
 ) : ViewModel() {
-    private val _tab = MutableStateFlow(TaChannelsTab.SUBSCRIBED)
-    val tab = _tab.asStateFlow()
-
     private val _subscribed = MutableStateFlow(TaListState<TaChannel>())
     val subscribed = _subscribed.asStateFlow()
 
@@ -171,14 +170,16 @@ constructor(
     val messages = _messages.receiveAsFlow()
 
     /**
-     * Loads the next page of playlists, and keeps the list for when TubeArchivist can't be reached.
-     * Without a connection the list saved before shows instead.
+     * Loads the next page of playlists, and keeps the list for when TubeArchivist can't be reached:
+     * it shows instead then, and offline those with a video on the phone do.
      */
     private suspend fun loadMorePlaylists() {
         _playlists.loadNextPage(key = { it.id }) { page -> taPlaylists.page(page) }
+        if (library.offline) return
         val state = _playlists.value
         if (state.error == null) {
-            playlistCache.savePlaylists(state.items)
+            // Not a part of it over the whole list, which the background keeps too
+            if (!state.hasMore) playlistCache.savePlaylists(state.items)
         } else if (state.items.isEmpty()) {
             val saved = playlistCache.loadPlaylists()
             if (saved.isNotEmpty()) {
@@ -202,21 +203,16 @@ constructor(
         }
     }
 
-    /** Remembers the shown tab. Each tab's list loads its pages as it scrolls. */
-    fun selectTab(tab: TaChannelsTab) {
-        _tab.value = tab
-    }
-
-    /** Loads the next page of a tab's list, the shown tab's by default. */
-    fun loadMore(tab: TaChannelsTab = _tab.value) {
+    /** Loads the next page of a tab's list, as it scrolls. */
+    fun loadMore(tab: TaChannelsTab) {
         viewModelScope.launch {
             when (tab) {
                 TaChannelsTab.SUBSCRIBED ->
                     _subscribed.loadNextPage(key = { it.id }) { page ->
-                        taApi.getChannels(page = page, subscribedOnly = true)
+                        library.channels(page = page, subscribedOnly = true)
                     }
                 TaChannelsTab.ALL ->
-                    _all.loadNextPage(key = { it.id }) { page -> taApi.getChannels(page = page) }
+                    _all.loadNextPage(key = { it.id }) { page -> library.channels(page = page) }
                 TaChannelsTab.PLAYLISTS -> loadMorePlaylists()
             }
         }
@@ -295,7 +291,7 @@ constructor(
     fun loadActivity(channelIds: List<String>) {
         if (!metricSizesRead) {
             metricSizesRead = true
-            viewModelScope.launch { _metricSizes.value = taApi.usesMetricSizes() }
+            viewModelScope.launch { _metricSizes.value = library.usesMetricSizes() }
         }
         for (id in channelIds) {
             if (id in _activity.value || !activityLoading.add(id)) continue
@@ -319,7 +315,7 @@ constructor(
                                 var page = 1
                                 while (page <= RECENT_PAGES) {
                                     val videos =
-                                        taApi.getVideos(
+                                        library.videos(
                                             channel = id,
                                             sort = "downloaded",
                                             order = "desc",
@@ -348,7 +344,7 @@ constructor(
                                 try {
                                     sizesAsync().await()?.let { sizes ->
                                         sizes[id]?.mediaSize ?: 0L
-                                    } ?: taApi.getChannelTotals(id).mediaSize
+                                    } ?: library.channelTotals(id).mediaSize
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -373,7 +369,8 @@ constructor(
         }
     }
 
-    fun refresh() {
+    /** Starts every tab's list again: [tab]'s now, and the others as they're turned to. */
+    fun refresh(tab: TaChannelsTab) {
         _activity.value = emptyMap()
         sizesJob = null
         countsJob = null
@@ -381,7 +378,7 @@ constructor(
         _subscribed.value = TaListState()
         _all.value = TaListState()
         _playlists.value = TaListState()
-        loadMore()
+        loadMore(tab)
     }
 
     /**

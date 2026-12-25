@@ -26,16 +26,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.components.BaseDialog
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.darkScheme
 import dev.jdtech.jellyfin.presentation.theme.lightScheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.settings.R as SettingsR
-import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.settings.presentation.models.PreferenceSelect
 
 @Composable
@@ -106,26 +101,6 @@ private fun SettingsSelectDialogItem(
             Spacer(modifier = Modifier.width(MaterialTheme.spacings.medium))
         }
         Text(text = option.second, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Preview
-@Composable
-private fun SettingsSelectDialogPreview() {
-    FindroidTheme {
-        SettingsSelectDialog(
-            preference =
-                PreferenceSelect(
-                    nameStringResource = SettingsR.string.settings_preferred_audio_language,
-                    iconDrawableId = CoreR.drawable.ic_speaker,
-                    backendPreference = Preference("", ""),
-                    options = SettingsR.array.languages,
-                    optionValues = SettingsR.array.languages_values,
-                ),
-            options = listOf("a" to "Option A", "b" to "Option B", "c" to "Option C"),
-            onUpdate = {},
-            onDismissRequest = {},
-        )
     }
 }
 

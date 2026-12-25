@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,10 +52,12 @@ import dev.jdtech.jellyfin.film.presentation.tube.PlayQueueViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.VideoActionsViewModel
 import dev.jdtech.jellyfin.playqueue.PlayQueue
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
+import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.ReorderableItem
 import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
 import dev.jdtech.jellyfin.presentation.components.reorderHandle
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -126,14 +125,7 @@ fun PlayQueueScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(CoreR.string.play_queue)) },
-                navigationIcon = {
-                    IconButton(onClick = navigateBack) {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_arrow_left),
-                            contentDescription = null,
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onClick = navigateBack) },
                 actions = {
                     if (!queue.isEmpty) {
                         IconButton(onClick = { menuOpen = true }) {
@@ -178,7 +170,7 @@ fun PlayQueueScreen(
                         }
                     }
                 },
-                windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                windowInsets = TopBarInsets,
             )
         },
         snackbarHost = {
@@ -187,7 +179,7 @@ fun PlayQueueScreen(
                 modifier = Modifier.padding(WindowInsets.navigationBars.asPaddingValues()),
             )
         },
-        contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = TopBarInsets,
     ) { innerPadding ->
         val list = rememberLazyListState()
         val reorder =

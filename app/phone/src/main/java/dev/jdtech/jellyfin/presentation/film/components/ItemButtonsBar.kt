@@ -1,12 +1,5 @@
 package dev.jdtech.jellyfin.presentation.film.components
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Environment
-import android.os.StatFs
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,22 +24,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidMovie
 import dev.jdtech.jellyfin.models.FindroidShow
 import dev.jdtech.jellyfin.models.isDownloaded
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
+import dev.jdtech.jellyfin.presentation.components.rememberAskToNotify
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalVideoMenu
 import dev.jdtech.jellyfin.presentation.tube.VideoMenuRequest
 import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
-import dev.jdtech.jellyfin.utils.DownloadStatus
 
 @Composable
 fun ItemButtonsBar(
@@ -66,19 +56,8 @@ fun ItemButtonsBar(
 ) {
     val context = LocalContext.current
 
-    // Download progress is shown in a notification, which needs this permission on Android 13+.
-    // The download starts whether or not it is granted.
-    val notificationPermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    val requestNotificationPermission: () -> Unit = {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    val askToNotify = rememberAskToNotify()
+    val requestNotificationPermission: () -> Unit = { askToNotify() }
     val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
 
     val trailerUri =
@@ -97,7 +76,6 @@ fun ItemButtonsBar(
     var deleteDownloadDialogOpen by remember { mutableStateOf(false) }
 
     var selectedStorageIndex by remember { mutableIntStateOf(0) }
-    var storageLocations = remember { context.getExternalFilesDirs(null) }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Column(
@@ -203,8 +181,7 @@ fun ItemButtonsBar(
                         FilledTonalIconButton(
                             onClick = {
                                 requestNotificationPermission()
-                                storageLocations = context.getExternalFilesDirs(null)
-                                if (storageLocations.size > 1) {
+                                if (context.hasSeveralStorages()) {
                                     storageSelectionDialogOpen = true
                                 } else {
                                     selectedStorageIndex = 0
@@ -242,20 +219,7 @@ fun ItemButtonsBar(
             }
         }
         if (storageSelectionDialogOpen) {
-            val locations = remember {
-                storageLocations.map { dir ->
-                    val locationStringRes =
-                        if (Environment.isExternalStorageRemovable(dir)) CoreR.string.external
-                        else CoreR.string.internal
-                    val locationString = context.getString(locationStringRes)
-
-                    val stat = StatFs(dir.path)
-                    val availableMegaBytes = stat.availableBytes.div(1000000)
-                    context.getString(CoreR.string.storage_name, locationString, availableMegaBytes)
-                }
-            }
             StorageSelectionDialog(
-                storageLocations = locations,
                 onSelect = { storageIndex ->
                     selectedStorageIndex = storageIndex
                     onDownloadClick(selectedStorageIndex)
@@ -282,40 +246,5 @@ fun ItemButtonsBar(
                 onDismiss = { deleteDownloadDialogOpen = false },
             )
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ItemButtonsBarPreview() {
-    FindroidTheme {
-        ItemButtonsBar(
-            item = dummyEpisode,
-            onPlayClick = {},
-            onMarkAsPlayedClick = {},
-            onMarkAsFavoriteClick = {},
-            onDownloadClick = {},
-            onDownloadCancelClick = {},
-            onDownloadDeleteClick = {},
-            onTrailerClick = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun ItemButtonsBarDownloadingPreview() {
-    FindroidTheme {
-        ItemButtonsBar(
-            item = dummyEpisode,
-            downloaderState = DownloaderState(status = DownloadStatus.RUNNING, progress = 0.3f),
-            onPlayClick = {},
-            onMarkAsPlayedClick = {},
-            onMarkAsFavoriteClick = {},
-            onDownloadClick = {},
-            onDownloadCancelClick = {},
-            onDownloadDeleteClick = {},
-            onTrailerClick = {},
-        )
     }
 }

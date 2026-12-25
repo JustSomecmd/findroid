@@ -12,10 +12,5 @@ android {
 
     defaultConfig { minSdk = Versions.MIN_SDK }
 
-    buildTypes {
-        named("release") { isMinifyEnabled = false }
-        register("staging") { initWith(getByName("release")) }
-    }
+    buildTypes { named("release") { isMinifyEnabled = false } }
 }
-
-dependencies { implementation(libs.timber) }

@@ -23,12 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.jdtech.jellyfin.core.presentation.dummy.dummyEpisode
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.isDownloaded
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.episodeTitle
 import dev.jdtech.jellyfin.presentation.utils.rememberFormattedText
@@ -116,10 +113,4 @@ fun EpisodeCard(
             }
         }
     }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EpisodeCardPreview() {
-    FindroidTheme { EpisodeCard(episode = dummyEpisode, onClick = {}) }
 }
