@@ -146,10 +146,19 @@ internal fun FollowArchiver(
     LaunchedEffect(lifecycle, viewModel, details) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             shown()
+            // Read at once, whatever the stream does, and again within seconds until that worked,
+            // as the phone's network can take a moment when the app is opened again
+            val opened = launch {
+                var quick = true
+                while (!viewModel.refresh(details = details, quick = quick)) {
+                    quick = false
+                    delay(SERVER_RETRY_MILLIS)
+                }
+            }
             // The archiver's stream while it has one, which says when anything changes; this
             // returns without it, or once it's been lost a while, to ask as before
             viewModel.followStream(details)
-            viewModel.refresh(details = details)
+            if (opened.isCompleted) viewModel.refresh(details = details) else opened.join()
             // Every few seconds too while the archiver times transcripts, which reports how far
             // it has got every few seconds
             viewModel.state
@@ -166,4 +175,5 @@ internal fun FollowArchiver(
 }
 
 internal const val SERVER_REFRESH_MILLIS = 5_000L
+private const val SERVER_RETRY_MILLIS = 3_000L
 internal const val SERVER_IDLE_REFRESH_MILLIS = 60_000L

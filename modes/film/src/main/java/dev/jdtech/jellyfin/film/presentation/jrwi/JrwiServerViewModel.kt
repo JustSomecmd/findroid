@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.errorText
+import dev.jdtech.jellyfin.film.presentation.tube.within
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiCheckRun
 import dev.jdtech.jellyfin.jrwi.JrwiEvent
@@ -78,11 +79,18 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
     /**
      * Reads the status again, for a page that keeps it up to date. With [details], the posts it
      * couldn't fully save, the recent events and the podcast feed too: the first time, after a
-     * check has finished since, or with [force].
+     * check has finished since, or with [force]. False when the archiver couldn't be asked. With
+     * [quick] it's given up on after a few seconds without an answer.
      */
-    suspend fun refresh(force: Boolean = false, details: Boolean = false) {
+    suspend fun refresh(
+        force: Boolean = false,
+        details: Boolean = false,
+        quick: Boolean = false,
+    ): Boolean {
         try {
-            val status = jrwiApi.getStatus()
+            val status =
+                if (quick) viewModelScope.within(QUICK_READ_MILLIS) { jrwiApi.getStatus() }
+                else jrwiApi.getStatus()
             val finished = status.lastCheckFinished
             val canStop = jrwiApi.has(JrwiFeature.STOP) == true
             val canReread = jrwiApi.has(JrwiFeature.REPARSE) == true
@@ -101,10 +109,12 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
                 detailsCheck = finished
                 loadDetails(hasPodcast)
             }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(error = e.errorText()) }
+            return false
         }
     }
 
@@ -112,7 +122,9 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
      * Follows the archiver's stream while the page shows (v0.34): its status as a check or the
      * background moves, and with [details] the events that change the problems and what happened
      * lately, rather than asking every few seconds. Returns without it (an archiver with no
-     * stream), or once it has been lost for a minute, for the page to ask as before.
+     * stream), or once it has been lost for a minute, for the page to ask as before. The page reads
+     * the archiver itself as it opens: a stream that something else holds already only tells of
+     * what changes from then on.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun followStream(details: Boolean) {
@@ -278,6 +290,7 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
         // The events shown: those of the last week, at most this many
         const val EVENT_DAYS = 7L
         const val MAX_EVENTS = 30
+        const val QUICK_READ_MILLIS = 8_000L
         const val PODCAST_READ_WAIT_MILLIS = 3_000L
         // Waited for the archiver's stream to be held before asking as before
         const val STREAM_START_WAIT_MILLIS = 15_000L

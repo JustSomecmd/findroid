@@ -1,9 +1,13 @@
 package dev.jdtech.jellyfin.film.presentation.tube
 
 import dev.jdtech.jellyfin.tubearchivist.TaPage
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** A list from TubeArchivist that is loaded a page at a time as it is scrolled. */
@@ -62,14 +66,15 @@ suspend fun <T> MutableStateFlow<TaListState<T>>.loadNextPage(
 /**
  * Loads the pages shown so far again and swaps them in all at once, so changed items update in
  * place without the list emptying or showing as loading. Keeps the list as it is if that fails.
+ * False when it couldn't be read, or while a page is loading, so it isn't known to be up to date.
  */
 suspend fun <T> MutableStateFlow<TaListState<T>>.reloadInPlace(
     key: (T) -> String,
     isCurrent: () -> Boolean = { true },
     fetch: suspend (page: Int) -> TaPage<T>,
-) {
+): Boolean {
     // A page that is loading now would be overwritten, so that one finishes first
-    if (value.loading) return
+    if (value.loading) return false
     val pages = value.page.coerceAtLeast(1)
     val items = mutableListOf<T>()
     var last: TaPage<T>? = null
@@ -86,11 +91,11 @@ suspend fun <T> MutableStateFlow<TaListState<T>>.reloadInPlace(
         throw e
     } catch (e: Exception) {
         Timber.w(e, "Could not reload the list")
-        return
+        return false
     }
-    val result = last ?: return
+    val result = last ?: return false
     // The list may have been started over for something else in the meantime
-    if (!isCurrent()) return
+    if (!isCurrent()) return true
     update { state ->
         state.copy(
             items = items.distinctBy(key),
@@ -100,6 +105,18 @@ suspend fun <T> MutableStateFlow<TaListState<T>>.reloadInPlace(
             total = result.paginate?.totalHits ?: state.total,
         )
     }
+    return true
+}
+
+/**
+ * What [ask] answers, or an [IOException] once [millis] have gone by. For the first request after
+ * the app is opened again: a connection from before can be dead without the phone knowing, and
+ * would keep the page waiting half a minute. The request itself is left to end by itself.
+ */
+suspend fun <T : Any> CoroutineScope.within(millis: Long, ask: suspend () -> T): T {
+    val asked = async { ask() }
+    return withTimeoutOrNull(millis) { asked.await() }
+        ?: throw IOException("No answer from the server")
 }
 
 fun Throwable.errorText(): String = localizedMessage ?: javaClass.simpleName

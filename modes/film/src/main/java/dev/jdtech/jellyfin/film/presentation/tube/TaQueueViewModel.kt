@@ -12,6 +12,7 @@ import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
 import dev.jdtech.jellyfin.tubearchivist.TaNotification
+import dev.jdtech.jellyfin.tubearchivist.TaPage
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -97,6 +98,8 @@ constructor(
     // Wakes the tasks' check when the coordinator says a video moved on
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var refreshJob: Job? = null
+    private var refreshAgain = false
+    private var listJob: Job? = null
 
     fun selectFilter(filter: TaQueueFilter) {
         if (filter == _filter.value) return
@@ -128,21 +131,62 @@ constructor(
 
     /**
      * Brings the list up to date in place, so videos that finished or were added slide out or in
-     * instead of the whole list loading again.
+     * instead of the whole list loading again. One at a time; asked for while one is on its way,
+     * the list is read once more after it, as that one may have missed what changed.
      */
     fun refresh() {
-        if (_items.value.page == 0) {
-            loadMore()
+        if (refreshJob?.isActive == true) {
+            refreshAgain = true
             return
         }
-        // Checks often while tasks run, so one at a time
-        if (refreshJob?.isActive == true) return
-        val filter = _filter.value
         refreshJob = viewModelScope.launch {
-            _items.reloadInPlace(key = { it.youtubeId }, isCurrent = { _filter.value == filter }) {
-                page ->
-                taApi.getDownloads(page = page, filter = filter.apiValue)
-            }
+            do {
+                refreshAgain = false
+                val read = readList()
+            } while (refreshAgain && read)
+        }
+    }
+
+    /**
+     * Reads the list, all of it that's shown, or its first page while there's none. False when it
+     * couldn't be. With [quick] it's given up on after a few seconds without an answer.
+     */
+    private suspend fun readList(quick: Boolean = false): Boolean {
+        val filter = _filter.value
+        val fetch: suspend (Int) -> TaPage<TaDownloadItem> = { page ->
+            taApi.getDownloads(page = page, filter = filter.apiValue)
+        }
+        if (_items.value.page == 0) {
+            _items.loadNextPage(key = { it.youtubeId }, fetch = fetch)
+            return _items.value.page > 0
+        }
+        return _items.reloadInPlace(
+            key = { it.youtubeId },
+            isCurrent = { _filter.value == filter },
+        ) { page ->
+            if (quick) viewModelScope.within(QUICK_READ_MS) { fetch(page) } else fetch(page)
+        }
+    }
+
+    /**
+     * Keeps the list up to date while the queue shows: read at once, again within seconds until
+     * that worked, as the phone's network can take a moment when the app is opened again, and once
+     * a minute after, for what neither the tasks nor the coordinator told of.
+     */
+    private suspend fun keepListRead() {
+        // One still waiting from before the app was left may never be answered
+        refreshJob?.cancel()
+        var quick = true
+        while (true) {
+            var read = false
+            refreshAgain = false
+            val job = viewModelScope.launch { read = readList(quick) }
+            refreshJob = job
+            job.join()
+            if (read && refreshAgain) refresh()
+            quick = false
+            delay(if (read) LIST_WATCH_MS else LIST_RETRY_MS)
+            refreshJob?.join()
         }
     }
 
@@ -152,7 +196,7 @@ constructor(
      */
     fun startWatchingTasks() {
         if (pollJob?.isActive == true) return
-        refresh()
+        listJob = viewModelScope.launch { keepListRead() }
         // The VPN's address and place, read again now and then while the queue shows: gluetun can
         // move to another server by itself, which the coordinator has no event for
         vpnWatchJob = viewModelScope.launch {
@@ -211,7 +255,7 @@ constructor(
                 _tasks.value = now.filter { it.group != DOWNLOAD_GROUP }
                 // A task moved on, finished or started, such as the next video downloading, so the
                 // queue may have changed too
-                if (now != before) refresh()
+                if (now != before && refreshJob?.isActive != true) refresh()
                 // While nothing runs and the coordinator's stream is held, its events say when
                 // something changes, so the server is asked less often
                 val wait =
@@ -228,6 +272,8 @@ constructor(
     fun stopWatchingTasks() {
         pollJob?.cancel()
         pollJob = null
+        listJob?.cancel()
+        listJob = null
         vpnWatchJob?.cancel()
         vpnWatchJob = null
         streamJob?.cancel()
@@ -453,6 +499,9 @@ constructor(
         private const val IDLE_POLL_MS = 4_000L
         // Idle with the coordinator's stream held, which tells of videos found and downloaded
         private const val STREAM_IDLE_POLL_MS = 30_000L
+        private const val QUICK_READ_MS = 8_000L
+        private const val LIST_RETRY_MS = 3_000L
+        private const val LIST_WATCH_MS = 60_000L
         private const val VPN_POLL_MS = 3_000L
         private const val VPN_WATCH_MS = 60_000L
         // The coordinator waits up to 90 seconds for each of its tries

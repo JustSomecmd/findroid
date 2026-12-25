@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,7 +89,20 @@ internal fun JrwiArchiverContent(
                     Text(text = error, color = MaterialTheme.colorScheme.error)
                 }
             }
-            val status = state.status ?: return@LazyVerticalGrid
+            val status = state.status
+            if (status == null) {
+                if (state.error == null) {
+                    jrwiWideItem("loading") {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                        }
+                    }
+                }
+                return@LazyVerticalGrid
+            }
             item(key = "status") {
                 // With the archiver's admin page, which this side follows, at its top right
                 JrwiStatusCard(status, state.lastRun, linkUrl = jrwiUrl(JRWI_ADMIN_PATH))
