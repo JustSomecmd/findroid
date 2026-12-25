@@ -734,7 +734,7 @@ constructor(
         }
     }
 
-    /** The page of what's playing, which tapping its title opens. */
+    /** The page of what's playing. */
     sealed interface ItemPage {
         data class Jrwi(val postId: Long) : ItemPage
 
@@ -767,6 +767,19 @@ constructor(
         val mediaId = player.currentMediaItem?.mediaId ?: return null
         val item = items.firstOrNull { it.itemId.toString() == mediaId } ?: return null
         return ItemPage.Jellyfin(item.itemId, isEpisode = item.indexNumber != null)
+    }
+
+    /**
+     * The page that tapping the title opens: [currentItemPage], or for a JRWI episode that plays
+     * through TubeArchivist its JRWI page, unless that's turned off in the settings. It goes by the
+     * same as the player's colors do ([UiState.isJrwi]).
+     */
+    fun titlePage(): ItemPage? {
+        val page = currentItemPage()
+        val jrwiItemId = (page as? ItemPage.TubeArchivist)?.jrwiItemId ?: return page
+        return if (appPreferences.getValue(appPreferences.playerJrwiTitles)) {
+            ItemPage.Jrwi(jrwiItemId)
+        } else page
     }
 
     /** Whether [mediaId] is the audio of a JRWI episode, played from the archiver. */
@@ -2512,7 +2525,7 @@ constructor(
         val itemId = runCatching { UUID.fromString(mediaId) }.getOrNull() ?: return
         val item = items.firstOrNull { it.itemId == itemId } ?: return
         if (!item.isLocal) return
-        playedDownloads.playedVideo(itemId, item.name, jrwi = if (jrwiItem != null) true else null)
+        playedDownloads.playedVideo(itemId, item.name, jrwiItemId = jrwiItem?.id)
     }
 
     // The video whose download was last offered for deleting, so it's asked about once

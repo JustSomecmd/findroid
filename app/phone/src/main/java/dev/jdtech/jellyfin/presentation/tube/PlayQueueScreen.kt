@@ -272,6 +272,7 @@ fun PlayQueueRow(
                 VideoMenuRequest.of(
                     entry,
                     extra = listOf(VideoMenuAction(CoreR.drawable.ic_trash, remove, onRemove)),
+                    fromQueue = true,
                 ),
         )
     }

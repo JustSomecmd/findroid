@@ -1397,7 +1397,7 @@ class PlayerActivity : BasePlayerActivity() {
     /** Opens the page of what's playing, from its title: its post, video, episode or movie. */
     private fun openItemPage() {
         val route =
-            when (val page = viewModel.currentItemPage() ?: return) {
+            when (val page = viewModel.titlePage() ?: return) {
                 is PlayerViewModel.ItemPage.Jrwi -> JrwiItemRoute(page.postId)
                 is PlayerViewModel.ItemPage.TubeArchivist ->
                     TaVideoRoute(page.videoId, page.playlistId)

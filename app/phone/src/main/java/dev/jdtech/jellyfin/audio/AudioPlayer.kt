@@ -893,6 +893,17 @@ constructor(
         }
     }
 
+    /**
+     * The JRWI episode whose page the title of the video that plays opens: the one it is, unless
+     * the settings have TubeArchivist's page come first for one that's there too.
+     */
+    fun titleJrwiId(): Long? {
+        val video = _state.value.episode as? AudioEpisode.Video ?: return null
+        return _state.value.linkedJrwiId?.takeIf {
+            video.videoId == null || appPreferences.getValue(appPreferences.playerJrwiTitles)
+        }
+    }
+
     private fun updateHasNext() {
         val hasNext =
             _state.value.episode != null && (sourceHasNext || !playQueue.queue.value.isEmpty)
@@ -1799,7 +1810,9 @@ constructor(
         }
         loaded.offered = true
         loaded.jrwiItemId?.let { playedDownloads.playedJrwiAudio(it, loaded.title) }
-        loaded.videoItemId?.let { playedDownloads.playedVideo(it, loaded.title) }
+        loaded.videoItemId?.let {
+            playedDownloads.playedVideo(it, loaded.title, _state.value.linkedJrwiId)
+        }
     }
 
     private fun start(mediaItem: MediaItem, startMs: Long) {

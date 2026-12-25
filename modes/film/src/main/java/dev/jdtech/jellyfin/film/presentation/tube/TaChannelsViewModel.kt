@@ -433,6 +433,7 @@ object TaMessages {
     const val SAVED_FOR_LATER = "ta:saved_for_later"
     const val PLAYS_NEXT = "ta:plays_next"
     const val QUEUED = "ta:queued"
+    const val UNQUEUED = "ta:unqueued"
     const val NOTHING_PLAYABLE = "ta:nothing_playable"
     const val ERRORS_CLEARED = "ta:errors_cleared"
     const val VPN_SWITCHING = "ta:vpn_switching"

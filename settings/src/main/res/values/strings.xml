@@ -31,6 +31,8 @@
     <string name="pref_player_autoplay_summary">Play the next video when a TubeArchivist or Jellyfin video ends. Can also be switched in the player.</string>
     <string name="pref_player_autoplay_jrwi">Autoplay in JRWI</string>
     <string name="pref_player_autoplay_jrwi_summary">Play the next episode when a JRWI episode ends, as video or audio. Can also be switched in the player.</string>
+    <string name="pref_player_jrwi_titles">JRWI titles open in JRWI</string>
+    <string name="pref_player_jrwi_titles_summary">Tapping a JRWI episode\'s title in the players opens its JRWI page. When off, an episode that\'s also on TubeArchivist opens there.</string>
     <string name="pref_player_offer_delete_downloads">Offer to delete played downloads</string>
     <string name="pref_player_offer_delete_downloads_summary">When something downloaded finishes, a small popup asks whether to delete its download</string>
     <string name="pref_player_after_rolled">After a JRWI episode with a Rolled</string>

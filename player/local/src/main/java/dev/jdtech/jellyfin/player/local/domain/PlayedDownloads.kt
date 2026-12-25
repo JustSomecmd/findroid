@@ -52,7 +52,7 @@ data class PlayedDownload(
 /**
  * The page of something played, as its title in the player opens it: the TubeArchivist video
  * [taVideoId], the JRWI post [jrwiPostId], or else the Jellyfin [jellyfinItemId], an [episode] or a
- * movie.
+ * movie. A JRWI episode on TubeArchivist has both, until [PlayedDownloads.page] picks one.
  */
 @Serializable
 data class PlayedDownloadPage(
@@ -109,10 +109,11 @@ constructor(
         appPreferences.getValue(appPreferences.playerOfferDeleteDownloads)
 
     /**
-     * The Jellyfin video [itemId], [title], has played: offered when it's downloaded. [jrwi] when
-     * it's a JRWI episode's, or null to tell from what's kept with its download.
+     * The Jellyfin video [itemId], [title], has played: offered when it's downloaded. [jrwiItemId]
+     * is the archiver's item when it's known to be a JRWI episode's, or null to tell from what's
+     * kept with its download.
      */
-    fun playedVideo(itemId: UUID, title: String, jrwi: Boolean? = null) {
+    fun playedVideo(itemId: UUID, title: String, jrwiItemId: Long? = null) {
         if (!enabled()) return
         scope.launch {
             val downloaded =
@@ -123,13 +124,19 @@ constructor(
                     false
                 }
             if (!downloaded) return@launch
-            val isJrwi =
-                jrwi
+            val jrwiId =
+                jrwiItemId
                     ?: withContext(Dispatchers.IO) {
-                        jrwiDownloads.savedVideoForEpisode(itemId.toString()) != null
+                        jrwiDownloads.savedVideoForEpisode(itemId.toString())?.item?.id
                     }
-            val page = withContext(Dispatchers.IO) { videoPage(itemId) }
-            add(PlayedDownload(title, isJrwi, jellyfinItemId = itemId.toString(), page = page))
+            add(
+                PlayedDownload(
+                    title,
+                    jrwi = jrwiId != null,
+                    jellyfinItemId = itemId.toString(),
+                    page = withContext(Dispatchers.IO) { videoPage(itemId, jrwiId) },
+                )
+            )
         }
     }
 
@@ -154,29 +161,37 @@ constructor(
      * the popup opened pages, while its download is still there.
      */
     suspend fun page(offer: PlayedDownload): PlayedDownloadPage? {
-        offer.page?.let {
-            return it
-        }
+        val page = offer.page ?: findPage(offer) ?: return null
+        if (page.taVideoId == null || page.jrwiPostId == null) return page
+        // On both: as the setting has the players' titles
+        return if (appPreferences.getValue(appPreferences.playerJrwiTitles)) {
+            page.copy(taVideoId = null)
+        } else page.copy(jrwiPostId = null)
+    }
+
+    private suspend fun findPage(offer: PlayedDownload): PlayedDownloadPage? {
         val jellyfinId = offer.jellyfinItemId
         val audioId = offer.jrwiAudioItemId
         return withContext(Dispatchers.IO) {
             when {
                 jellyfinId != null ->
-                    runCatching { UUID.fromString(jellyfinId) }.getOrNull()?.let { videoPage(it) }
+                    runCatching { UUID.fromString(jellyfinId) }
+                        .getOrNull()
+                        ?.let {
+                            videoPage(it, jrwiDownloads.savedVideoForEpisode(jellyfinId)?.item?.id)
+                        }
                 audioId != null -> audioPage(audioId)
                 else -> null
             }
         }
     }
 
-    // As the player's title: TubeArchivist's video first, as a JRWI episode only on YouTube plays
-    // as one, then the archived JRWI episode, then Jellyfin's episode or movie
-    private suspend fun videoPage(itemId: UUID): PlayedDownloadPage? {
-        taOfflineStore.videoIdForItem(itemId)?.let {
-            return PlayedDownloadPage(taVideoId = it)
-        }
-        jrwiDownloads.savedVideoForEpisode(itemId.toString())?.let {
-            return PlayedDownloadPage(jrwiPostId = it.item.id)
+    // As the player's title: TubeArchivist's video and the JRWI episode [jrwiItemId], whichever it
+    // is or both, else Jellyfin's episode or movie
+    private suspend fun videoPage(itemId: UUID, jrwiItemId: Long?): PlayedDownloadPage? {
+        val videoId = taOfflineStore.videoIdForItem(itemId)
+        if (videoId != null || jrwiItemId != null) {
+            return PlayedDownloadPage(taVideoId = videoId, jrwiPostId = jrwiItemId)
         }
         val id = itemId.toString()
         return when {

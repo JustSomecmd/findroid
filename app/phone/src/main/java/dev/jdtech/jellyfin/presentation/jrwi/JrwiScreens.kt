@@ -18,11 +18,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -73,8 +71,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -189,6 +185,7 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiShowsState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiShowsViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiStatsViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.pages
+import dev.jdtech.jellyfin.film.presentation.jrwi.toQueueEntry
 import dev.jdtech.jellyfin.jrwi.JrwiAuthor
 import dev.jdtech.jellyfin.jrwi.JrwiBadge
 import dev.jdtech.jellyfin.jrwi.JrwiCheckRun
@@ -218,15 +215,17 @@ import dev.jdtech.jellyfin.presentation.film.components.StorageSelectionDialog
 import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.LocalVideoMenu
+import dev.jdtech.jellyfin.presentation.tube.PlayQueueCard
 import dev.jdtech.jellyfin.presentation.tube.TA_CARD_MIN_WIDTH
 import dev.jdtech.jellyfin.presentation.tube.TaSectionTitle
 import dev.jdtech.jellyfin.presentation.tube.TaServerCard
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
-import dev.jdtech.jellyfin.presentation.tube.VideoMenuButton
-import dev.jdtech.jellyfin.presentation.tube.VideoMenuRequest
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuAction
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.fullDate
+import dev.jdtech.jellyfin.presentation.tube.jrwiClickable
 import dev.jdtech.jellyfin.presentation.tube.recalculateWindowInsetsUnlessPaged
 import dev.jdtech.jellyfin.presentation.tube.relativeDate
 import dev.jdtech.jellyfin.presentation.tube.rememberSeparateRowScroll
@@ -234,7 +233,6 @@ import dev.jdtech.jellyfin.presentation.tube.serverSideShown
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
 import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.tube.taUrl
-import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
 import dev.jdtech.jellyfin.thumbs.JellyfinUserPicture
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 import dev.jdtech.jellyfin.thumbs.JrwiSiteLook
@@ -766,6 +764,8 @@ private fun JrwiHomeList(
     onHideUpNext: (show: String) -> Unit = {},
 ) {
     val showNames = remember(state.shows) { state.shows.associate { it.id to it.name } }
+    val menu = LocalVideoMenu.current
+    val queue = menu?.queue?.collectAsStateWithLifecycle()?.value
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(MaterialTheme.spacings.medium),
@@ -806,6 +806,16 @@ private fun JrwiHomeList(
                 )
             }
         }
+        // What waits in the play queue, as TubeArchivist's Home has it
+        if (menu != null && queue != null && !queue.isEmpty) {
+            item(key = "play_queue") {
+                PlayQueueCard(
+                    queue = queue,
+                    onClick = menu.openQueue,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
         if (state.offline && state.continueWatching.isEmpty()) {
             item(key = "offline") {
                 Text(
@@ -826,6 +836,7 @@ private fun JrwiHomeList(
                     items(continueRest, key = { "continue:" + it.item.id }) { entry ->
                         JrwiContinueCard(
                             entry = entry,
+                            showName = showNames[entry.item.show],
                             // On the version it was played in
                             onClick = { onItemClick(entry.progress.postId ?: entry.item.id) },
                             modifier = Modifier.width(240.dp),
@@ -961,7 +972,7 @@ private fun JrwiFeedCard(
                     if (LocalJrwiPattern.current != null) Color.Transparent else JrwiColors.Card
                 )
                 .border(1.dp, JrwiColors.Line, JrwiShape)
-                .clickable(onClick = onClick)
+                .jrwiClickable(post, showName, onClick = onClick)
     ) {
         JrwiFeedMedia(
             post = post,
@@ -1531,10 +1542,9 @@ private fun JrwiItemRow(title: String, content: LazyListScope.() -> Unit) {
 /**
  * A show's card in Up next: what comes next in it, with the version it opens on (the one played
  * last in the show) or a lock when it's above the user's tier, and under its title whether it's the
- * show's Just Rolled With It or its next episode. A long press offers to hide the show until one of
- * its episodes is played again.
+ * show's Just Rolled With It or its next episode. Its menu, on a long press, also offers to hide
+ * the show until one of its episodes is played again.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun JrwiUpNextCard(
     entry: JrwiUpNext,
@@ -1544,81 +1554,81 @@ private fun JrwiUpNextCard(
     modifier: Modifier,
 ) {
     val item = entry.item
-    var menu by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        Column(
-            modifier =
-                Modifier.clip(JrwiShape)
-                    .combinedClickable(onClick = onClick, onLongClick = { menu = true })
-        ) {
-            JrwiThumbnail(item = item, modifier = Modifier.fillMaxWidth()) {
-                val icon =
-                    when {
-                        item.locked -> CoreR.drawable.ic_lock
-                        entry.version == "audio" -> CoreR.drawable.ic_headphones
-                        entry.version == "video" -> CoreR.drawable.ic_film
-                        else -> null
-                    }
-                if (icon != null) {
-                    Icon(
-                        painter = painterResource(icon),
-                        contentDescription =
-                            stringResource(
-                                when {
-                                    item.locked -> CoreR.string.jrwi_locked
-                                    entry.version == "audio" -> CoreR.string.jrwi_audio
-                                    else -> CoreR.string.jrwi_video
-                                }
-                            ),
-                        tint = JrwiColors.AccentInk,
-                        modifier =
-                            Modifier.align(Alignment.TopStart)
-                                .padding(6.dp)
-                                .clip(JrwiShape)
-                                .background(JrwiColors.Accent)
-                                .padding(4.dp)
-                                .size(14.dp),
-                    )
+    val hide =
+        VideoMenuAction(
+            CoreR.drawable.ic_eye_off,
+            stringResource(CoreR.string.jrwi_up_next_hide),
+            onHide,
+        )
+    Column(
+        modifier =
+            modifier
+                .clip(JrwiShape)
+                .jrwiClickable(item, showName, extra = listOf(hide), onClick = onClick)
+    ) {
+        JrwiThumbnail(item = item, modifier = Modifier.fillMaxWidth()) {
+            val icon =
+                when {
+                    item.locked -> CoreR.drawable.ic_lock
+                    entry.version == "audio" -> CoreR.drawable.ic_headphones
+                    entry.version == "video" -> CoreR.drawable.ic_film
+                    else -> null
                 }
+            if (icon != null) {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription =
+                        stringResource(
+                            when {
+                                item.locked -> CoreR.string.jrwi_locked
+                                entry.version == "audio" -> CoreR.string.jrwi_audio
+                                else -> CoreR.string.jrwi_video
+                            }
+                        ),
+                    tint = JrwiColors.AccentInk,
+                    modifier =
+                        Modifier.align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(JrwiShape)
+                            .background(JrwiColors.Accent)
+                            .padding(4.dp)
+                            .size(14.dp),
+                )
             }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-            )
-            Text(
-                text =
-                    listOfNotNull(
-                            if (entry.rolled) {
-                                stringResource(CoreR.string.jrwi_up_next_rolled)
-                            } else showName,
-                            itemDetails(item),
-                        )
-                        .joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                minLines = 1,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreR.string.jrwi_up_next_hide)) },
-                onClick = {
-                    menu = false
-                    onHide()
-                },
-            )
-        }
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleSmall,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+        )
+        Text(
+            text =
+                listOfNotNull(
+                        if (entry.rolled) {
+                            stringResource(CoreR.string.jrwi_up_next_rolled)
+                        } else showName,
+                        itemDetails(item),
+                    )
+                    .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            minLines = 1,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
-private fun JrwiContinueCard(entry: JrwiContinue, onClick: () -> Unit, modifier: Modifier) {
+private fun JrwiContinueCard(
+    entry: JrwiContinue,
+    showName: String?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     val item = entry.item
     val progress = entry.progress
     val audio = progress.postId != null && progress.postId == item.audio?.postId
@@ -1626,7 +1636,7 @@ private fun JrwiContinueCard(entry: JrwiContinue, onClick: () -> Unit, modifier:
         progress.duration
             ?: (if (audio) item.audio?.duration else item.video?.duration)
             ?: item.duration
-    Column(modifier = modifier.clip(JrwiShape).clickable(onClick = onClick)) {
+    Column(modifier = modifier.clip(JrwiShape).jrwiClickable(item, showName, onClick = onClick)) {
         JrwiThumbnail(item = item, marks = false, modifier = Modifier.fillMaxWidth()) {
             Icon(
                 painter =
@@ -2459,6 +2469,7 @@ private fun JrwiTabList(
                 // Posts the site's tags place here from another show say which show they're from
                 otherShow = showNames[item.show]?.takeIf { item.show != showId },
                 onClick = { onItemClick(item.id) },
+                showName = showNames[item.show],
             )
         }
         list.error?.let { error ->
@@ -2696,10 +2707,15 @@ internal fun JrwiItemRow(
     onClick: () -> Unit,
     otherShow: String? = null,
     label: String? = null,
+    /** The show it's from, for its menu, when [otherShow] doesn't say it. */
+    showName: String? = otherShow,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
-        modifier = Modifier.fillMaxWidth().clip(JrwiShape).clickable(onClick = onClick),
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(JrwiShape)
+                .jrwiClickable(item, showName, onClick = onClick),
     ) {
         JrwiThumbnail(item = item, modifier = Modifier.width(160.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -2887,12 +2903,6 @@ fun JrwiItemScreen(
                                     )
                                 }
                             }
-                        // Its video can wait in the play queue, and one on YouTube goes in
-                        // TubeArchivist's playlists
-                        val youtubeId = item?.video?.takeIf { it.isYoutube }?.youtubeId
-                        state.jellyfinEpisode?.toQueueEntry(youtubeId)?.let { entry ->
-                            VideoMenuButton(VideoMenuRequest.of(entry))
-                        }
                         // The shown version's post in the archiver's web app, as a TubeArchivist
                         // video's page opens it in TubeArchivist
                         if (item != null) {
@@ -2946,6 +2956,14 @@ fun JrwiItemScreen(
                 }
                 if (item.video != null || item.audio != null) {
                     item(key = "buttons") {
+                        // Its video can wait in the play queue, and one on YouTube goes in
+                        // TubeArchivist's playlists
+                        val menu = LocalVideoMenu.current
+                        val queue = menu?.queue?.collectAsStateWithLifecycle()?.value
+                        val entry =
+                            remember(item, state.jellyfinEpisode, state.show) {
+                                item.toQueueEntry(state.jellyfinEpisode, state.show?.name)
+                            }
                         JrwiItemButtons(
                             item = item,
                             playsAudio = playsAudio,
@@ -2959,6 +2977,20 @@ fun JrwiItemScreen(
                                 else playVideo(fromStart)
                             },
                             onToggleWatched = { viewModel.setWatched(!state.finished) },
+                            queued = queue != null && entry != null && entry.key in queue,
+                            onQueue =
+                                menu
+                                    ?.takeIf { item.video != null }
+                                    ?.let {
+                                        {
+                                            // Looked up in the menu while Jellyfin's copy isn't in
+                                            it.openJrwi(
+                                                item,
+                                                state.show?.name,
+                                                entry.takeIf { state.jellyfinEpisode != null },
+                                            )
+                                        }
+                                    },
                             audioDownload = download,
                             onDownloadAudio = viewModel::downloadAudio,
                             onRemoveAudio = viewModel::removeDownload,

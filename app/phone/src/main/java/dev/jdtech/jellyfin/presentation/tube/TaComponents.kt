@@ -690,6 +690,7 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.SAVED_FOR_LATER -> context.getString(CoreR.string.ta_saved_watch_later)
         TaMessages.PLAYS_NEXT -> context.getString(CoreR.string.play_queue_added_next)
         TaMessages.QUEUED -> context.getString(CoreR.string.play_queue_added)
+        TaMessages.UNQUEUED -> context.getString(CoreR.string.play_queue_removed)
         TaMessages.NOTHING_PLAYABLE -> context.getString(CoreR.string.play_queue_nothing_playable)
         TaMessages.TASK_STARTED -> context.getString(CoreR.string.ta_task_started)
         TaMessages.SAVED -> context.getString(CoreR.string.ta_saved)

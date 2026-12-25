@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -56,15 +57,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.VideoActionsViewModel
+import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidMovie
+import dev.jdtech.jellyfin.playqueue.PlayQueue
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiItemPicture
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.toQueueEntry
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
 
@@ -84,6 +90,12 @@ class VideoMenuRequest(
     val extra: List<VideoMenuAction> = emptyList(),
     /** What Share sends, for something that's on YouTube. */
     val link: String? = null,
+    /** The JRWI episode it's opened for, which gives the menu JRWI's look and its picture. */
+    val jrwi: JrwiItem? = null,
+    /** Still looking up what the [jrwi] episode has to play, so without [entries] yet. */
+    val loading: Boolean = false,
+    /** Opened from the play queue itself, whose own [extra] takes it out. */
+    val fromQueue: Boolean = false,
 ) {
     /** Those that are TubeArchivist's, which its playlists can hold. */
     val videoIds: List<String>
@@ -93,14 +105,40 @@ class VideoMenuRequest(
         fun of(video: TaVideo, extra: List<VideoMenuAction> = emptyList()) =
             of(video.toQueueEntry(), extra)
 
-        fun of(entry: PlayQueueEntry, extra: List<VideoMenuAction> = emptyList()) =
+        fun of(
+            entry: PlayQueueEntry,
+            extra: List<VideoMenuAction> = emptyList(),
+            fromQueue: Boolean = false,
+        ) =
             VideoMenuRequest(
                 title = entry.title,
                 subtitle = entry.subtitle,
                 thumbUrl = entry.thumbUrl,
                 entries = listOf(entry),
                 extra = extra,
-                link = entry.videoId?.let { "https://youtu.be/$it" },
+                link = entry.videoId?.let(::youtubeLink),
+                fromQueue = fromQueue,
+            )
+
+        private fun youtubeLink(videoId: String) = "https://youtu.be/$videoId"
+
+        /** For a JRWI episode, whose [entry] is null while it's looked up or when it has none. */
+        internal fun of(
+            item: JrwiItem,
+            showName: String?,
+            entry: PlayQueueEntry?,
+            loading: Boolean,
+            extra: List<VideoMenuAction>,
+        ) =
+            VideoMenuRequest(
+                title = item.title,
+                subtitle = showName,
+                thumbUrl = null,
+                entries = listOfNotNull(entry),
+                extra = extra,
+                link = entry?.videoId?.let(::youtubeLink),
+                jrwi = item,
+                loading = loading,
             )
     }
 }
@@ -128,8 +166,27 @@ fun FindroidItem.toQueueEntry(videoId: String? = null): PlayQueueEntry? {
 private const val TICKS_PER_SECOND = 10_000_000.0
 
 /** Opens the menu of a video, from anywhere in the app that shows one. */
-class VideoMenu internal constructor(private val show: (VideoMenuRequest, Boolean) -> Unit) {
+class VideoMenu
+internal constructor(
+    /** What waits in the play queue, for a page to show what's in it. */
+    val queue: StateFlow<PlayQueue>,
+    /** Opens the play queue's page. */
+    val openQueue: () -> Unit,
+    private val showJrwi: (JrwiItem, String?, PlayQueueEntry?, List<VideoMenuAction>) -> Unit,
+    private val show: (VideoMenuRequest, Boolean) -> Unit,
+) {
     fun open(request: VideoMenuRequest) = show(request, false)
+
+    /**
+     * The menu of the JRWI episode [item], in JRWI's look. What it has to play is looked up while
+     * the menu is open, unless the page has it already ([entry]).
+     */
+    fun openJrwi(
+        item: JrwiItem,
+        showName: String?,
+        entry: PlayQueueEntry? = null,
+        extra: List<VideoMenuAction> = emptyList(),
+    ) = showJrwi(item, showName, entry, extra)
 
     /** Straight to the playlists to save the videos to. */
     fun saveToPlaylist(request: VideoMenuRequest) = show(request, true)
@@ -153,6 +210,30 @@ fun Modifier.videoClickable(request: VideoMenuRequest, onClick: () -> Unit): Mod
     )
 }
 
+/**
+ * A tap opens the JRWI episode, and holding it its menu, with [extra] besides the play queue. One
+ * that has neither a video nor an [extra] only opens.
+ */
+@Composable
+fun Modifier.jrwiClickable(
+    item: JrwiItem,
+    showName: String?,
+    extra: List<VideoMenuAction> = emptyList(),
+    onClick: () -> Unit,
+): Modifier {
+    val menu = LocalVideoMenu.current
+    if (menu == null || (item.video == null && extra.isEmpty())) return clickable(onClick = onClick)
+    val haptic = LocalHapticFeedback.current
+    return combinedClickable(
+        onClick = onClick,
+        onLongClickLabel = stringResource(CoreR.string.video_menu),
+        onLongClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            menu.openJrwi(item, showName, extra = extra)
+        },
+    )
+}
+
 /** The three dots of a video, or nothing where the page has no menu. */
 @Composable
 fun VideoMenuButton(request: VideoMenuRequest, modifier: Modifier = Modifier) {
@@ -170,14 +251,35 @@ fun VideoMenuButton(request: VideoMenuRequest, modifier: Modifier = Modifier) {
 /** Has [LocalVideoMenu] for [content], and shows the menu and the playlists it opens. */
 @Composable
 fun VideoMenuHost(
+    onOpenQueue: () -> Unit,
     viewModel: VideoActionsViewModel = hiltViewModel(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var request by remember { mutableStateOf<VideoMenuRequest?>(null) }
     var saving by remember { mutableStateOf<VideoMenuRequest?>(null) }
+    val scope = rememberCoroutineScope()
+    val openQueue by rememberUpdatedState(onOpenQueue)
     val menu = remember {
-        VideoMenu { asked, toPlaylist ->
+        VideoMenu(
+            queue = viewModel.queue,
+            openQueue = { openQueue() },
+            showJrwi = { item, showName, known, extra ->
+                val lookUp = known == null && item.video != null
+                val asked = VideoMenuRequest.of(item, showName, known, loading = lookUp, extra)
+                request = asked
+                if (lookUp) {
+                    scope.launch {
+                        val found = viewModel.jrwiEntry(item, showName)
+                        // Closed meanwhile, or opened for something else
+                        if (request === asked) {
+                            request =
+                                VideoMenuRequest.of(item, showName, found, loading = false, extra)
+                        }
+                    }
+                }
+            },
+        ) { asked, toPlaylist ->
             if (toPlaylist) {
                 viewModel.loadOwn()
                 saving = asked
@@ -193,39 +295,69 @@ fun VideoMenuHost(
     CompositionLocalProvider(LocalVideoMenu provides menu, content = content)
 
     request?.let { asked ->
-        VideoMenuSheet(
-            request = asked,
-            actions =
-                videoActions(context, asked, viewModel) { menu.saveToPlaylist(asked) } +
-                    asked.extra,
-            onDismiss = { request = null },
-        )
+        val queue by viewModel.queue.collectAsStateWithLifecycle()
+        VideoMenuLook(asked) {
+            VideoMenuSheet(
+                request = asked,
+                actions = videoActions(context, asked, viewModel, queue, menu) + asked.extra,
+                onDismiss = { request = null },
+            )
+        }
     }
     saving?.let { asked ->
         val own by viewModel.own.collectAsStateWithLifecycle()
-        SaveToPlaylistDialog(
-            playlists = own,
-            videoIds = asked.videoIds,
-            onToggle = { playlist, on -> viewModel.setInPlaylist(playlist, asked.videoIds, on) },
-            onCreate = { name -> viewModel.create(name, asked.videoIds) },
-            onDismiss = { saving = null },
-        )
+        VideoMenuLook(asked) {
+            SaveToPlaylistDialog(
+                playlists = own,
+                videoIds = asked.videoIds,
+                onToggle = { playlist, on ->
+                    viewModel.setInPlaylist(playlist, asked.videoIds, on)
+                },
+                onCreate = { name -> viewModel.create(name, asked.videoIds) },
+                onDismiss = { saving = null },
+            )
+        }
     }
+}
+
+/** A JRWI episode's menu in the archiver's colours, as its page is; others in the app's. */
+@Composable
+private fun VideoMenuLook(request: VideoMenuRequest, content: @Composable () -> Unit) {
+    if (request.jrwi != null) JrwiTheme(content) else content()
 }
 
 private fun videoActions(
     context: Context,
     request: VideoMenuRequest,
     viewModel: VideoActionsViewModel,
-    onSaveToPlaylist: () -> Unit,
+    queue: PlayQueue,
+    menu: VideoMenu,
 ): List<VideoMenuAction> = buildList {
     fun add(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
         add(VideoMenuAction(icon, context.getString(label), onClick))
-    add(CoreR.drawable.ic_list_start, CoreR.string.play_queue_next) {
-        viewModel.playNext(request.entries)
+    val entries = request.entries
+    if (entries.isNotEmpty()) {
+        add(CoreR.drawable.ic_list_start, CoreR.string.play_queue_next) {
+            viewModel.playNext(entries)
+        }
+        if (!request.fromQueue && entries.all { it.key in queue }) {
+            add(CoreR.drawable.ic_x, CoreR.string.play_queue_remove) {
+                viewModel.removeFromQueue(entries)
+            }
+        } else {
+            add(CoreR.drawable.ic_list_end, CoreR.string.play_queue_add) {
+                viewModel.addToQueue(entries)
+            }
+        }
     }
-    add(CoreR.drawable.ic_list_end, CoreR.string.play_queue_add) {
-        viewModel.addToQueue(request.entries)
+    if (!request.fromQueue && !queue.isEmpty) {
+        add(
+            VideoMenuAction(
+                CoreR.drawable.ic_list_video,
+                context.getString(CoreR.string.play_queue_open, queue.entries.size),
+                menu.openQueue,
+            )
+        )
     }
     val videoIds = request.videoIds
     if (videoIds.isNotEmpty() && viewModel.online) {
@@ -238,7 +370,7 @@ private fun videoActions(
             CoreR.drawable.ic_list_plus,
             if (videoIds.size == 1) CoreR.string.ta_save_to_playlist
             else CoreR.string.ta_playlist_add_all,
-            onSaveToPlaylist,
+            { menu.saveToPlaylist(request) },
         )
     }
     request.link?.let { link ->
@@ -273,13 +405,10 @@ private fun VideoMenuSheet(
                         bottom = MaterialTheme.spacings.medium,
                     ),
             ) {
-                TaImage(
-                    path = request.thumbUrl,
-                    modifier =
-                        Modifier.width(96.dp)
-                            .aspectRatio(16f / 9f)
-                            .clip(MaterialTheme.shapes.small),
-                )
+                val picture =
+                    Modifier.width(96.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)
+                if (request.jrwi != null) JrwiItemPicture(request.jrwi, picture)
+                else TaImage(path = request.thumbUrl, modifier = picture)
                 Spacer(Modifier.width(MaterialTheme.spacings.medium))
                 Column {
                     Text(
@@ -300,6 +429,25 @@ private fun VideoMenuSheet(
                 }
             }
             HorizontalDivider()
+            if (request.loading) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                }
+            } else if (request.jrwi?.video != null && request.entries.isEmpty()) {
+                Text(
+                    text = stringResource(CoreR.string.jrwi_not_in_jellyfin),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier =
+                        Modifier.padding(
+                            horizontal = MaterialTheme.spacings.default,
+                            vertical = 14.dp,
+                        ),
+                )
+            }
             actions.forEach { action ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

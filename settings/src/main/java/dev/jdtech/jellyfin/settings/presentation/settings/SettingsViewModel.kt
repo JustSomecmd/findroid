@@ -465,6 +465,15 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                 ),
                                                 PreferenceSwitch(
                                                     nameStringResource =
+                                                        R.string.pref_player_jrwi_titles,
+                                                    descriptionStringRes =
+                                                        R.string.pref_player_jrwi_titles_summary,
+                                                    supportedDeviceTypes = listOf(DeviceType.PHONE),
+                                                    backendPreference =
+                                                        appPreferences.playerJrwiTitles,
+                                                ),
+                                                PreferenceSwitch(
+                                                    nameStringResource =
                                                         R.string.pref_player_offer_delete_downloads,
                                                     descriptionStringRes =
                                                         R.string

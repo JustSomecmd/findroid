@@ -3,8 +3,12 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.film.presentation.jrwi.toQueueEntry
+import dev.jdtech.jellyfin.jrwi.JrwiItem
+import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
+import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
@@ -16,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /**
  * What a video's menu does, wherever in the app the video is shown: putting it in the play queue,
@@ -27,6 +32,8 @@ class VideoActionsViewModel
 constructor(
     private val playQueue: PlayQueueStore,
     private val playlists: TaPlaylistRepository,
+    private val repository: JellyfinRepository,
+    private val jrwiShowNext: JrwiShowNext,
     private val appPreferences: AppPreferences,
 ) : ViewModel() {
     private val _messages = Channel<String>(Channel.BUFFERED)
@@ -40,6 +47,9 @@ constructor(
     val online: Boolean
         get() = !appPreferences.getValue(appPreferences.offlineMode)
 
+    /** What waits in the play queue. */
+    val queue = playQueue.queue
+
     fun playNext(entries: List<PlayQueueEntry>) {
         playQueue.playNext(entries)
         _messages.trySend(TaMessages.PLAYS_NEXT)
@@ -48,6 +58,28 @@ constructor(
     fun addToQueue(entries: List<PlayQueueEntry>) {
         playQueue.addLast(entries)
         _messages.trySend(TaMessages.QUEUED)
+    }
+
+    fun removeFromQueue(entries: List<PlayQueueEntry>) {
+        entries.forEach { playQueue.remove(it.key) }
+        _messages.trySend(TaMessages.UNQUEUED)
+    }
+
+    /**
+     * What waits in the queue for the JRWI episode [item], from its show [showName], with
+     * Jellyfin's copy of its video looked up. Null when it has none.
+     */
+    suspend fun jrwiEntry(item: JrwiItem, showName: String?): PlayQueueEntry? {
+        val episode =
+            try {
+                jrwiShowNext.videoEpisodeId(item)?.let { repository.getEpisode(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not load the video of ${item.id}")
+                null
+            }
+        return item.toQueueEntry(episode, showName)
     }
 
     fun saveForLater(videoIds: List<String>) = change {

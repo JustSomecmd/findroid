@@ -154,6 +154,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
      */
     val playerJrwiNextVersion = Preference<String?>("pref_player_jrwi_next_version", "video")
     /**
+     * The title of a JRWI episode that plays through TubeArchivist opens its JRWI page in the
+     * players, rather than its TubeArchivist page.
+     */
+    val playerJrwiTitles = Preference("pref_player_jrwi_titles", true)
+    /**
      * Once something downloaded has played, a small popup over the app asks whether to delete its
      * download.
      */

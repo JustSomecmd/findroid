@@ -373,7 +373,7 @@ fun NavigationRoot(
                 LocalJrwiBaseUrl provides jrwiBaseUrl,
             ) {
                 // Every page's videos open the same menu, over the bars too
-                VideoMenuHost {
+                VideoMenuHost(onOpenQueue = { navigator.navigateOrReuse(PlayQueueRoute) }) {
                     MainNavigation(
                         navigationState = navigationState,
                         navigator = navigator,
@@ -1807,15 +1807,15 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
                     when (episode) {
                         is AudioEpisode.Jrwi ->
                             episode.item.audio?.let { navigator.navigate(JrwiItemRoute(it.postId)) }
-                        // As the video player opens it: the TubeArchivist video, the JRWI episode,
+                        // As the video player opens it: the JRWI episode, the TubeArchivist video,
                         // or the Jellyfin episode or movie
                         is AudioEpisode.Video -> {
-                            val jrwiId = audioViewModel.player.state.value.linkedJrwiId
+                            val jrwiId = audioViewModel.player.titleJrwiId()
                             navigator.navigate(
                                 when {
+                                    jrwiId != null -> JrwiItemRoute(jrwiId)
                                     episode.videoId != null ->
                                         TaVideoRoute(episode.videoId, episode.playlistId)
-                                    jrwiId != null -> JrwiItemRoute(jrwiId)
                                     episode.kind == BaseItemKind.MOVIE ->
                                         MovieRoute(movieId = episode.itemId.toString())
                                     else -> EpisodeRoute(episodeId = episode.itemId.toString())

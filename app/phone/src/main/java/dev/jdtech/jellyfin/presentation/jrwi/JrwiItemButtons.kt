@@ -64,9 +64,10 @@ import kotlin.math.ceil
 /**
  * An episode's buttons in the archiver's yellow: Play across the page, saying Resume and the
  * minutes left once it's started, then one row of actions with their names under them: from the
- * start once it's a minute in, watched or not, and the download of the version picked: the audio
- * from the archiver, or the video through Jellyfin like the app's other downloads. Either asks
- * first whether to keep the post's files with it, when the post has any ([hasFiles]).
+ * start once it's a minute in, watched or not, the play queue ([onQueue], for an episode with a
+ * video) with [queued] once it waits there, and the download of the version picked: the audio from
+ * the archiver, or the video through Jellyfin like the app's other downloads. Either asks first
+ * whether to keep the post's files with it, when the post has any ([hasFiles]).
  */
 @Composable
 fun JrwiItemButtons(
@@ -77,6 +78,8 @@ fun JrwiItemButtons(
     lookingUp: Boolean,
     onPlay: (fromStart: Boolean) -> Unit,
     onToggleWatched: () -> Unit,
+    queued: Boolean,
+    onQueue: (() -> Unit)?,
     audioDownload: JrwiDownloadEntry?,
     onDownloadAudio: (withFiles: Boolean) -> Unit,
     onRemoveAudio: () -> Unit,
@@ -146,6 +149,20 @@ fun JrwiItemButtons(
                 onClick = onToggleWatched,
                 on = finished,
             )
+            // The play queue, and for an episode on YouTube TubeArchivist's lists
+            if (onQueue != null) {
+                JrwiAction(
+                    icon =
+                        if (queued) CoreR.drawable.ic_list_video else CoreR.drawable.ic_list_plus,
+                    label =
+                        stringResource(
+                            if (queued) CoreR.string.jrwi_action_queued
+                            else CoreR.string.jrwi_action_queue
+                        ),
+                    onClick = onQueue,
+                    on = queued,
+                )
+            }
             if (playsAudio) {
                 if (item.audio != null) {
                     JrwiAudioDownloadButton(audioDownload, hasFiles, onDownloadAudio, onRemoveAudio)
