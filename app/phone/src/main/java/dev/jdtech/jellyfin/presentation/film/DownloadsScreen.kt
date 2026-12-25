@@ -126,6 +126,14 @@ fun DownloadsScreen(
     val jrwiKeptShows by jrwiViewModel.keptShows.collectAsStateWithLifecycle()
     val channelBanners by viewModel.channelBanners.collectAsStateWithLifecycle()
 
+    // On JRWI's side TubeArchivist's copy of an episode opens on the episode's page too, whether
+    // it's still in the queue or on the phone
+    val onVideoClick: (FindroidItem) -> Unit = { item ->
+        val jrwiItemId =
+            if (scope == DownloadsScope.JRWI) jrwiFromTa[item.id.toString()]?.itemId else null
+        if (jrwiItemId != null) onJrwiItemClick(jrwiItemId) else onItemClick(item)
+    }
+
     LaunchedEffect(scope) {
         viewModel.setScope(scope)
         viewModel.loadItems()
@@ -147,7 +155,7 @@ fun DownloadsScreen(
         channelBanners = channelBanners,
         onJrwiItemClick = onJrwiItemClick,
         onJrwiRemove = jrwiViewModel::remove,
-        onActiveDownloadClick = { item -> onItemClick(item) },
+        onActiveDownloadClick = onVideoClick,
         onReorderQueue = { itemIds -> viewModel.reorderQueue(itemIds) },
         embedded = embedded,
         topBarHeight = topBarHeight,
@@ -155,7 +163,7 @@ fun DownloadsScreen(
         gridState = viewModel.gridState(scope.name),
         onAction = { action ->
             when (action) {
-                is CollectionAction.OnItemClick -> onItemClick(action.item)
+                is CollectionAction.OnItemClick -> onVideoClick(action.item)
                 is CollectionAction.OnBackClick -> Unit
             }
         },
@@ -430,14 +438,7 @@ private fun DownloadsScreenLayout(
                                                 JrwiDownloadTile(
                                                     card = card,
                                                     onVideoClick = { item ->
-                                                        val fromTa = jrwiFromTa[item.id.toString()]
-                                                        if (fromTa != null) {
-                                                            onJrwiItemClick(fromTa.itemId)
-                                                        } else {
-                                                            onAction(
-                                                                CollectionAction.OnItemClick(item)
-                                                            )
-                                                        }
+                                                        onAction(CollectionAction.OnItemClick(item))
                                                     },
                                                     onAudioClick = onJrwiItemClick,
                                                     onAudioRemove = onJrwiRemove,
