@@ -55,6 +55,10 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          # Keeps the libraries for the next release. Not what's built (--build-cache): anyone's
+          # pull request can read this cache, and the build has the signing passwords
+          cache-read-only: false
 
       - name: Build signed APKs
         env:
@@ -62,7 +66,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:phone:assembleLibreRelease \
+          ./gradlew :app:phone:assembleLibreRelease --parallel \
             -PcustomBuildNumber=${{ github.run_number }} \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \

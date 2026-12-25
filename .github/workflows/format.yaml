@@ -24,5 +24,8 @@ jobs:
           distribution: temurin
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          # What's compiled is kept for the branch's next run, where only main's would be
+          cache-read-only: false
       - name: Check with ktfmt
-        run: ./gradlew ktfmtCheck
+        run: ./gradlew ktfmtCheck --build-cache --parallel
