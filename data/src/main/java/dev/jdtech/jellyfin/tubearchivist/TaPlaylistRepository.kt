@@ -233,8 +233,7 @@ class TaPlaylistRepository(
             (if (page == 1) coordinator.playlists() else null)?.let {
                 // Every one is in it, so the list has its total
                 TaPage(it, TaPaginate(currentPage = 1, lastPage = 1, totalHits = it.size))
-            }
-                ?: taApi.getPlaylists(page = page)
+            } ?: taApi.getPlaylists(page = page)
 
     /** TubeArchivist's own playlists, which videos can be put in, Watch Later first. */
     suspend fun own(): List<TaPlaylist> =
