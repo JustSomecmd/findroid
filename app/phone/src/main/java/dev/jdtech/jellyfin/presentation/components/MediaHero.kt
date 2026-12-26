@@ -191,12 +191,13 @@ private const val FADE_END = 0.97f
  * Makes what it's on see-through on the way down, by [stops]. The page itself shows through, with
  * JRWI's pattern and glow, where a fade to the page's plain colour would end in an edge.
  */
-private fun Modifier.fadeOut(stops: Array<Pair<Float, Color>>): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawRect(brush = Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
-        }
+private fun Modifier.fadeOut(stops: Array<Pair<Float, Color>>): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}
+    .drawWithContent {
+        drawContent()
+        drawRect(brush = Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
+    }
 
 // How far above the picture's foot the text starts: the small line's height and the gap over it
 private val KICKER_OVERLAP = 28.dp

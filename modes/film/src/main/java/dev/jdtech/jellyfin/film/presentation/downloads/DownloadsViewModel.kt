@@ -168,6 +168,11 @@ constructor(
         }
     }
 
+    /** Takes [item]'s download off the phone. The list is read again as that's told. */
+    fun delete(item: FindroidItem) {
+        viewModelScope.launch { downloader.deleteDownload(item.id) }
+    }
+
     /**
      * Saves the order the user dragged the downloads into. The list includes the running download.
      * When a waiting download is put above it and stays there for two seconds, it starts, and the

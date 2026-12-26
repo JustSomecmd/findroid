@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,8 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -44,20 +46,22 @@ import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsSection
 import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadsViewModel
+import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.presentation.components.SectionLine
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
+import dev.jdtech.jellyfin.presentation.film.components.DeleteDownloadDialog
 import dev.jdtech.jellyfin.presentation.film.components.Direction
-import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupCard
-import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupTile
+import dev.jdtech.jellyfin.presentation.film.components.DownloadGroup
+import dev.jdtech.jellyfin.presentation.film.components.DownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.FOLD_MILLIS
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
 import dev.jdtech.jellyfin.presentation.film.components.rememberBannerColor
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadTile
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadRow
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowDownloads
@@ -65,15 +69,18 @@ import dev.jdtech.jellyfin.presentation.jrwi.jrwiDownloadsByShow
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiQueued
 import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiShowColors
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.LocalVideoMenu
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuAction
+import dev.jdtech.jellyfin.presentation.tube.VideoMenuRequest
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
 import dev.jdtech.jellyfin.presentation.tube.taUrl
+import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
 import dev.jdtech.jellyfin.utils.DownloadStatus
 import java.util.UUID
 
 /**
  * What's on the phone, for the phone side of both modes' Downloads: the downloads still to come at
- * the top, then a card for each channel or show with its downloads, which folds to two rows so many
- * downloads don't make a long page.
+ * the top, then each channel or show under its banner, which opens to its downloads.
  */
 @Composable
 fun DownloadsScreen(
@@ -148,13 +155,18 @@ fun DownloadsScreen(
     OpenOnQueue(queueShown, listState)
 
     var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // The open ones that show all their downloads
+    var whole by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val toggle: (String) -> Unit = { key ->
         opened = if (key in opened) opened - key else opened + key
+        whole -= key
     }
+    val showAll: (String) -> Unit = { key -> whole += key }
+    var deleting by remember { mutableStateOf<FindroidItem?>(null) }
     val spacing = MaterialTheme.spacings.default
-    // As wide as the list, to know how many tiles make a row
+    // As wide as the list, to know how many go side by side
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val rowSize = downloadsRowSize(maxWidth, padding = spacing, spacing = spacing)
+        val rowSize = (maxWidth / MIN_ROW_WIDTH).toInt().coerceAtLeast(1)
         if (state.loaded && !queueShown && sections.isEmpty() && shows.isEmpty()) {
             Text(
                 text = stringResource(CoreR.string.no_downloads),
@@ -165,8 +177,8 @@ fun DownloadsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
+            // The banners go from edge to edge
+            contentPadding = PaddingValues(bottom = spacing),
         ) {
             if (queueShown) {
                 item(key = "active_downloads") {
@@ -178,6 +190,7 @@ fun DownloadsScreen(
                         onReorder = { viewModel.reorderQueue(it) },
                         listState = listState,
                         jrwi = scope == DownloadsScope.JRWI,
+                        modifier = Modifier.padding(spacing),
                     )
                 }
                 if (sections.isNotEmpty() || shows.isNotEmpty()) {
@@ -187,46 +200,61 @@ fun DownloadsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineColor = MaterialTheme.colorScheme.outlineVariant,
                             thickness = 1.dp,
-                            modifier = foldingItem(),
+                            modifier =
+                                foldingItem()
+                                    .padding(start = spacing, end = spacing, bottom = spacing),
                         )
                     }
                 }
             }
-            itemsIndexed(
+            items(
                 items = sections,
-                key = { _, section -> "section:" + section.key },
-                contentType = { _, _ -> "download_group" },
-            ) { index, section ->
-                ChannelDownloadsCard(
+                key = { section -> "section:" + section.key },
+                contentType = { "download_group" },
+            ) { section ->
+                ChannelDownloads(
                     section = section,
                     expanded = section.key in opened,
-                    first = index == 0,
+                    showAll = section.key in whole,
                     onToggle = { toggle(section.key) },
+                    onShowAll = { showAll(section.key) },
                     rowSize = rowSize,
                     onItemClick = onVideoClick,
+                    onDelete = { deleting = it },
                     modifier = foldingItem(),
                 )
             }
-            itemsIndexed(
+            items(
                 items = shows,
-                key = { _, show -> "jrwi:" + show.name },
-                contentType = { _, _ -> "download_group" },
-            ) { index, show ->
+                key = { show -> "jrwi:" + show.name },
+                contentType = { "download_group" },
+            ) { show ->
                 val key = "jrwi:" + show.name
-                ShowDownloadsCard(
+                ShowDownloads(
                     show = show,
                     kept = show.showId?.let { jrwiKeptShows[it] },
                     expanded = key in opened,
-                    first = index == 0 && sections.isEmpty(),
+                    showAll = key in whole,
                     onToggle = { toggle(key) },
+                    onShowAll = { showAll(key) },
                     rowSize = rowSize,
                     onVideoClick = onVideoClick,
+                    onVideoDelete = { deleting = it },
                     onPostClick = onJrwiItemClick,
                     onRemove = jrwiViewModel::remove,
                     modifier = foldingItem(),
                 )
             }
         }
+    }
+    deleting?.let { item ->
+        DeleteDownloadDialog(
+            onDelete = {
+                viewModel.delete(item)
+                deleting = null
+            },
+            onDismiss = { deleting = null },
+        )
     }
 }
 
@@ -257,10 +285,11 @@ private fun DownloadsQueue(
     onReorder: (List<UUID>) -> Unit,
     listState: LazyListState,
     jrwi: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     // Grows and shrinks smoothly as downloads start, finish or leave the list
     Column(
-        modifier = Modifier.animateContentSize(),
+        modifier = modifier.animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
     ) {
         SectionLine(
@@ -305,13 +334,15 @@ private fun DownloadsQueue(
 
 /** A TubeArchivist channel's, or another show's, videos on the phone; or the movies there. */
 @Composable
-private fun ChannelDownloadsCard(
+private fun ChannelDownloads(
     section: DownloadsSection,
     expanded: Boolean,
-    first: Boolean,
+    showAll: Boolean,
     onToggle: () -> Unit,
+    onShowAll: () -> Unit,
     rowSize: Int,
     onItemClick: (FindroidItem) -> Unit,
+    onDelete: (FindroidItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalContext.current.resources
@@ -319,7 +350,7 @@ private fun ChannelDownloadsCard(
     val banner: Any? =
         section.banner?.let { taUrl(it) }
             ?: section.items.firstNotNullOfOrNull { (it as? FindroidEpisode)?.images?.showBackdrop }
-    DownloadGroupCard(
+    DownloadGroup(
         modifier = modifier,
         name = section.name ?: stringResource(CoreR.string.movies_label),
         detail =
@@ -332,16 +363,20 @@ private fun ChannelDownloadsCard(
         color = rememberBannerColor(banner),
         expanded = expanded,
         count = section.items.size,
-        first = first,
+        atFirst = rowSize * ROWS_AT_FIRST,
+        showAll = showAll,
         onToggle = onToggle,
-        collapsed = rowSize * FOLDED_ROWS,
+        onShowAll = onShowAll,
     ) { shown ->
-        TileRows(section.items.take(shown), rowSize) { item, tile ->
-            DownloadItemTile(
+        SideBySide(section.items.take(shown), rowSize) { item, row ->
+            VideoDownloadRow(
                 item = item,
-                bytes = item.bytesOnPhone(),
+                title = item.name,
+                size = item.bytesOnPhone().takeIf { it > 0 }?.let { formatBytes(it) },
+                length = item.runtimeTicks.takeIf { it > 0 }?.let { formatLength(it / 10_000) },
                 onClick = { onItemClick(item) },
-                modifier = tile,
+                onDelete = { onDelete(item) },
+                modifier = row,
             )
         }
     }
@@ -349,21 +384,23 @@ private fun ChannelDownloadsCard(
 
 /** A JRWI show's videos, audio and posts on the phone, in the show's own colour. */
 @Composable
-private fun ShowDownloadsCard(
+private fun ShowDownloads(
     show: JrwiShowDownloads,
     kept: JrwiKeptShow?,
     expanded: Boolean,
-    first: Boolean,
+    showAll: Boolean,
     onToggle: () -> Unit,
+    onShowAll: () -> Unit,
     rowSize: Int,
     onVideoClick: (FindroidItem) -> Unit,
+    onVideoDelete: (FindroidItem) -> Unit,
     onPostClick: (postId: Long) -> Unit,
     onRemove: (itemId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalContext.current.resources
     val showColors = rememberJrwiShowColors()
-    DownloadGroupCard(
+    DownloadGroup(
         modifier = modifier,
         name = show.name,
         detail = downloadsDetail(resources, show.cards.size, show.cards.sumOf { it.bytes ?: 0L }),
@@ -373,50 +410,70 @@ private fun ShowDownloadsCard(
         color = show.showId?.let { showColors.main(it) } ?: JrwiPurple.Card,
         expanded = expanded,
         count = show.cards.size,
-        first = first,
+        atFirst = rowSize * ROWS_AT_FIRST,
+        showAll = showAll,
         onToggle = onToggle,
-        collapsed = rowSize * FOLDED_ROWS,
+        onShowAll = onShowAll,
     ) { shown ->
-        TileRows(show.cards.take(shown), rowSize) { card, tile ->
-            JrwiDownloadTile(
+        SideBySide(show.cards.take(shown), rowSize) { card, row ->
+            JrwiDownloadRow(
                 card = card,
+                showName = show.name,
                 onVideoClick = onVideoClick,
+                onVideoDelete = onVideoDelete,
                 onPostClick = onPostClick,
                 onRemove = onRemove,
-                modifier = tile,
+                modifier = row,
             )
         }
     }
 }
 
-/** [tiles] in rows of [rowSize], the last row's as wide as the others'. */
+/** [items] in rows of [rowSize], the last row's as wide as the others'. */
 @Composable
-private fun <T> TileRows(tiles: List<T>, rowSize: Int, tile: @Composable (T, Modifier) -> Unit) {
-    tiles.chunked(rowSize).forEach { row ->
+private fun <T> SideBySide(items: List<T>, rowSize: Int, item: @Composable (T, Modifier) -> Unit) {
+    items.chunked(rowSize).forEach { row ->
         Row(modifier = Modifier.fillMaxWidth()) {
-            row.forEach { tile(it, Modifier.weight(1f)) }
+            row.forEach { item(it, Modifier.weight(1f)) }
             repeat(rowSize - row.size) { Spacer(modifier = Modifier.weight(1f)) }
         }
     }
 }
 
 /**
- * A downloaded video as a tile in its channel's card: its picture with its size and length in the
- * corner, and its title under it.
+ * A downloaded video as a row of its channel's or show's. Its menu has what every video's has, and
+ * [onDelete]; a [jrwi] episode's is in JRWI's look, with its [showName].
  */
 @Composable
-private fun DownloadItemTile(
+fun VideoDownloadRow(
     item: FindroidItem,
-    bytes: Long,
+    title: String,
+    size: String?,
+    length: String?,
     onClick: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    jrwi: JrwiItem? = null,
+    showName: String? = null,
 ) {
-    val length = item.runtimeTicks.takeIf { it > 0 }?.let { formatLength(it / 10_000) }
-    val size = bytes.takeIf { it > 0 }?.let { formatBytes(it) }
-    DownloadGroupTile(
-        title = item.name,
-        label = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
+    val menu = LocalVideoMenu.current
+    val delete =
+        VideoMenuAction(
+            CoreR.drawable.ic_trash,
+            stringResource(CoreR.string.delete_download),
+            onDelete,
+        )
+    val openMenu: () -> Unit = {
+        val entry = item.toQueueEntry()
+        if (jrwi != null) menu?.openJrwi(jrwi, showName, entry, listOf(delete))
+        else if (entry != null) menu?.open(VideoMenuRequest.of(entry, listOf(delete)))
+    }
+    DownloadRow(
+        title = title,
+        detail = size,
+        length = length,
         onClick = onClick,
+        onLongClick = openMenu,
         modifier = modifier,
         picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
         played =
@@ -424,7 +481,21 @@ private fun DownloadItemTile(
                 .takeIf { it > 0 }
                 ?.let { (item.playbackPositionTicks.toFloat() / it).coerceIn(0f, 1f) },
         watched = item.played,
+        menu = { DownloadMenuButton(onClick = openMenu) },
     )
+}
+
+/** The three dots of a download. */
+@Composable
+fun DownloadMenuButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_more_vertical),
+            contentDescription = stringResource(CoreR.string.video_menu),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }
 
 /** How many downloads, and their size on the phone when known: "12 downloads · 4.3 GB". */
@@ -445,16 +516,7 @@ internal fun formatLength(ms: Long): String {
 internal fun FindroidItem.bytesOnPhone(): Long =
     sources.filter { it.type == FindroidSourceType.LOCAL }.sumOf { it.size }
 
-/**
- * How many tiles fit in a row at [width]: at least 160 dp each and at least two, with [padding] on
- * each side and [spacing] between.
- */
-private fun downloadsRowSize(width: Dp, padding: Dp, spacing: Dp): Int {
-    val available = width - padding * 2
-    return maxOf(((available + spacing) / (160.dp + spacing)).toInt(), 2)
-}
-
-/** How a card fades in and out and moves as another opens or closes. */
+/** How a group fades in and out and moves as another opens or closes. */
 private fun LazyItemScope.foldingItem(): Modifier =
     Modifier.animateItem(
         fadeInSpec = tween(FOLD_MILLIS, delayMillis = FOLD_MILLIS / 4),
@@ -462,8 +524,11 @@ private fun LazyItemScope.foldingItem(): Modifier =
         fadeOutSpec = tween(FOLD_MILLIS / 2),
     )
 
-/** How many rows of tiles a card shows while it's closed. */
-private const val FOLDED_ROWS = 2
+/** How many rows of downloads a channel or show opens with. */
+private const val ROWS_AT_FIRST = 4
+
+// The narrowest a download's row gets before two go side by side
+private val MIN_ROW_WIDTH = 340.dp
 
 // How long after the page opens the queue showing up still counts as the page opening on it
 private const val OPENING_MS = 2_000L

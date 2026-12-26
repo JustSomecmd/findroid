@@ -45,6 +45,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
+import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.TaMessages
@@ -60,7 +61,7 @@ val LocalTaBaseUrl = staticCompositionLocalOf<String?> { null }
 @Composable
 fun taUrl(path: String?): String? {
     if (path.isNullOrBlank()) return null
-    if ("://" in path) return path
+    if ("://" in path || path.startsWith(PHONE_PICTURES)) return path
     val base = LocalTaBaseUrl.current ?: return null
     return base + (if (path.startsWith("/")) path else "/$path")
 }

@@ -44,10 +44,10 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.presentation.film.DownloadMenuButton
+import dev.jdtech.jellyfin.presentation.film.VideoDownloadRow
 import dev.jdtech.jellyfin.presentation.film.bytesOnPhone
-import dev.jdtech.jellyfin.presentation.film.components.Direction
-import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupTile
-import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
+import dev.jdtech.jellyfin.presentation.film.components.DownloadRow
 import dev.jdtech.jellyfin.presentation.film.formatLength
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatBytes
@@ -209,13 +209,16 @@ private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =
 private const val TICKS_PER_SECOND = 10_000_000.0
 
 /**
- * A JRWI download as a tile in its show's card on Downloads: a video as the other downloads, an
- * audio or a post with a mark that says so, and a long press to remove it.
+ * A JRWI download as a row of its show's on Downloads: a video as the other downloads, an audio or
+ * a post with a mark that says so. Its menu takes it off the phone, and for a video has what every
+ * video's has.
  */
 @Composable
-fun JrwiDownloadTile(
+fun JrwiDownloadRow(
     card: JrwiDownloadCard,
+    showName: String,
     onVideoClick: (FindroidItem) -> Unit,
+    onVideoDelete: (FindroidItem) -> Unit,
     onPostClick: (postId: Long) -> Unit,
     onRemove: (itemId: Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -228,17 +231,16 @@ fun JrwiDownloadTile(
                 (card.jrwi?.video?.duration?.times(1000)?.toLong()
                         ?: item.runtimeTicks.takeIf { it > 0 }?.div(10_000))
                     ?.let { formatLength(it) }
-            DownloadGroupTile(
+            VideoDownloadRow(
+                item = item,
                 title = card.jrwi?.title?.takeIf { it.isNotBlank() } ?: item.name,
-                label = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
+                size = size,
+                length = length,
                 onClick = { onVideoClick(item) },
+                onDelete = { onVideoDelete(item) },
                 modifier = modifier,
-                picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
-                played =
-                    item.runtimeTicks
-                        .takeIf { it > 0 }
-                        ?.let { (item.playbackPositionTicks.toFloat() / it).coerceIn(0f, 1f) },
-                watched = item.played,
+                jrwi = card.jrwi,
+                showName = showName,
             )
         }
         is JrwiDownloadCard.Kept -> {
@@ -247,40 +249,44 @@ fun JrwiDownloadTile(
             val watch = entry.watch
             var menuOpen by remember { mutableStateOf(false) }
             val length = entry.item?.audio?.duration?.let { formatLength((it * 1000).toLong()) }
-            Box(modifier = modifier) {
-                DownloadGroupTile(
-                    title = download.title,
-                    label = listOfNotNull(size, length).joinToString(" · ").ifEmpty { null },
-                    onClick = { onPostClick(download.pagePostId) },
-                    onLongClick = { menuOpen = true },
-                    picture = { modifier -> KeptPicture(entry, 28.dp, modifier) },
-                    played =
-                        watch
-                            ?.takeIf { !it.finished && it.position > 0 }
-                            ?.duration
-                            ?.takeIf { it > 0 }
-                            ?.let { (watch.position / it).toFloat() },
-                    watched = watch?.finished == true,
-                    badges = {
-                        Icon(
-                            painter = painterResource(entry.icon),
-                            contentDescription = entry.kind(),
-                            tint = Color.White,
-                            modifier =
-                                Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp),
-                        )
-                    },
-                )
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(CoreR.string.jrwi_download_remove)) },
-                        onClick = {
-                            menuOpen = false
-                            onRemove(download.itemId)
-                        },
+            DownloadRow(
+                title = download.title,
+                detail = size,
+                length = length,
+                onClick = { onPostClick(download.pagePostId) },
+                onLongClick = { menuOpen = true },
+                picture = { modifier -> KeptPicture(entry, 28.dp, modifier) },
+                modifier = modifier,
+                played =
+                    watch
+                        ?.takeIf { !it.finished && it.position > 0 }
+                        ?.duration
+                        ?.takeIf { it > 0 }
+                        ?.let { (watch.position / it).toFloat() },
+                watched = watch?.finished == true,
+                badges = {
+                    Icon(
+                        painter = painterResource(entry.icon),
+                        contentDescription = entry.kind(),
+                        tint = Color.White,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp),
                     )
-                }
-            }
+                },
+                menu = {
+                    Box {
+                        DownloadMenuButton(onClick = { menuOpen = true })
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(CoreR.string.jrwi_download_remove)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onRemove(download.itemId)
+                                },
+                            )
+                        }
+                    }
+                },
+            )
         }
     }
 }

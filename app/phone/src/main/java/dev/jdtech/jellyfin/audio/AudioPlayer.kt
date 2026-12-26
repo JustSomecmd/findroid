@@ -37,6 +37,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.MainActivity
 import dev.jdtech.jellyfin.MediaButtons
+import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.PlaybackService
 import dev.jdtech.jellyfin.PlayerActivity
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
@@ -1288,7 +1289,8 @@ constructor(
 
     /** The full address of a queued video's picture, which TubeArchivist gives as a path. */
     private fun queuePicture(path: String): String =
-        if (path.startsWith("/")) taApi.baseUrl.orEmpty() + path else path
+        if (path.startsWith("/") && !path.startsWith(PHONE_PICTURES)) taApi.baseUrl.orEmpty() + path
+        else path
 
     /**
      * Goes on from a JRWI episode's video, the archiver's item [itemId], at [videoPositionMs]: in

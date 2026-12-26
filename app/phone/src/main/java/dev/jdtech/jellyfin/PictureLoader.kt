@@ -81,6 +81,9 @@ constructor(
     }
 }
 
+/** Where a Jellyfin download's pictures are in the app's files, as it names them. */
+const val PHONE_PICTURES = "/images/"
+
 /**
  * Finds the pictures kept on the phone: those of a Jellyfin download, which it names by their place
  * in the app's files, or where else [KeptPictures] knows of one when it isn't there, and
@@ -91,9 +94,16 @@ private class PhonePictures(private val context: Context, private val kept: Kept
     Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val data = chain.request.data
-        if (data is Uri && data.scheme == null) {
-            var result = chain.from(File(context.filesDir, data.path.orEmpty()))
-            for (url in kept.elsewhere(data.path.orEmpty())) {
+        // As text too, as a video in the play queue or its menu has it
+        val place =
+            when (data) {
+                is Uri -> data.path.orEmpty().takeIf { data.scheme == null }
+                is String -> data.takeIf { it.startsWith(PHONE_PICTURES) }
+                else -> null
+            }
+        if (place != null) {
+            var result = chain.from(File(context.filesDir, place))
+            for (url in kept.elsewhere(place)) {
                 if (result !is ErrorResult) break
                 val copy = kept.file(url)
                 if (copy != null) result = chain.from(copy)

@@ -4,11 +4,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -18,8 +16,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -49,34 +49,37 @@ import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.jrwi.spreadBackground
 import dev.jdtech.jellyfin.presentation.theme.SharedShapes
+import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import dev.jdtech.jellyfin.presentation.utils.pictureColor
 
 /**
- * A channel's or show's downloads on the Downloads page as one card: its banner across the top with
- * its name, how many downloads it has and their size, and its downloads as rows under it, on the
- * banner's colour, so they read as the banner's own. Closed, it shows its first [collapsed] and how
- * many more there are; a tap on the banner or on that opens it.
+ * A channel's or show's downloads on the Downloads page (D of its mockups): its banner across the
+ * whole page as it is, then its name with how many downloads it has and their size, on the page's
+ * own background. A tap opens its downloads as a list under it, the first [atFirst] of them until
+ * [onShowAll].
  *
- * [color] is the card's colour; without one it's the surface's.
+ * [color] holds the banner's place while it loads, and is behind one that's shown whole
+ * ([bannerFit]). Without a [banner] there's only the name.
  */
 @Composable
-fun DownloadGroupCard(
+fun DownloadGroup(
     name: String,
     detail: String?,
     banner: Any?,
     color: Color?,
     expanded: Boolean,
     count: Int,
-    first: Boolean,
+    atFirst: Int,
+    showAll: Boolean,
     onToggle: () -> Unit,
-    collapsed: Int,
+    onShowAll: () -> Unit,
     modifier: Modifier = Modifier,
     bannerFit: Boolean = false,
     rows: @Composable ColumnScope.(shown: Int) -> Unit,
 ) {
-    val canExpand = count > collapsed
-    val shown = if (expanded || !canExpand) count else collapsed
-    val base = color ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    // Not "4 of 5, 1 more", which takes the room of the one left out
+    val shown = if (showAll || count <= atFirst + 1) count else atFirst
     val turn by
         animateFloatAsState(
             targetValue = if (expanded) 180f else 0f,
@@ -85,96 +88,66 @@ fun DownloadGroupCard(
         )
     val state =
         stringResource(if (expanded) CoreR.string.section_expanded else CoreR.string.section_folded)
-    Box(
-        modifier =
-            modifier
-                .padding(top = if (first) 0.dp else GROUP_GAP)
-                .fillMaxWidth()
-                .clip(SharedShapes.Card)
-                .background(base)
-    ) {
-        // The banner across the top, fading into the card's colour under the name
-        if (banner != null) {
-            AsyncImage(
-                model = banner,
-                contentDescription = null,
-                contentScale = if (bannerFit) ContentScale.Fit else ContentScale.Crop,
-                alignment = if (bannerFit) Alignment.CenterEnd else Alignment.Center,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .height(BANNER_HEIGHT)
-                        .then(if (bannerFit) Modifier.padding(8.dp) else Modifier),
-            )
-        }
-        Box(
-            Modifier.fillMaxWidth()
-                .height(BANNER_HEIGHT)
-                .background(
-                    Brush.verticalGradient(
-                        0f to base.copy(alpha = 0.25f),
-                        0.55f to base.copy(alpha = 0.7f),
-                        1f to base,
-                    )
+    Column(modifier = modifier.fillMaxWidth().animateContentSize(tween(FOLD_MILLIS))) {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics {
+                        heading()
+                        stateDescription = state
+                    }
+        ) {
+            if (banner != null) {
+                AsyncImage(
+                    model = banner,
+                    contentDescription = null,
+                    contentScale = if (bannerFit) ContentScale.Fit else ContentScale.Crop,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .then(
+                                if (isWideLayout()) Modifier.height(WIDE_BANNER_HEIGHT)
+                                else Modifier.aspectRatio(BANNER_RATIO)
+                            )
+                            .background(color ?: MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .then(if (bannerFit) Modifier.padding(8.dp) else Modifier),
                 )
-        )
-        Box(
-            Modifier.fillMaxWidth()
-                .height(BANNER_HEIGHT)
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.45f),
-                        0.7f to Color.Transparent,
-                    )
-                )
-        )
-        Column(modifier = Modifier.animateContentSize(tween(FOLD_MILLIS))) {
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier.fillMaxWidth()
-                        .semantics { if (canExpand) stateDescription = state }
-                        .then(
-                            if (canExpand) {
-                                Modifier.clickable(role = Role.Button, onClick = onToggle)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = MaterialTheme.spacings.medium, vertical = 10.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     detail?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                if (canExpand) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_chevron_down),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.rotate(turn),
-                    )
-                }
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp).rotate(turn),
+                )
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.padding(horizontal = 6.dp),
-            ) {
-                rows(shown)
-            }
-            if (canExpand && !expanded) {
+        }
+        if (expanded) {
+            rows(shown)
+            if (shown < count) {
                 Text(
                     text =
                         pluralStringResource(
@@ -183,45 +156,49 @@ fun DownloadGroupCard(
                             count - shown,
                         ),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.primary,
                     modifier =
                         Modifier.fillMaxWidth()
-                            .clickable(onClick = onToggle)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .clickable(role = Role.Button, onClick = onShowAll)
+                            .padding(horizontal = MaterialTheme.spacings.medium, vertical = 14.dp),
                 )
-            } else {
-                Box(Modifier.height(6.dp))
             }
+            Box(Modifier.height(MaterialTheme.spacings.small))
         }
     }
 }
 
 /**
- * One download in a [DownloadGroupCard] as a tile of a grid: its picture as wide as the tile, with
- * [label] (its size and length, say) in the picture's corner, and its title under it. [played]
- * draws how far it was watched along the picture's foot, [watched] a tick; [badges] go over the
- * picture too, and [below] under the title, such as a download's bar.
+ * One download in a [DownloadGroup]: its picture with [length] in the corner, its title with
+ * [detail], such as its size, under it, and its menu's button ([menu]). [played] draws how far it
+ * was watched along the picture's foot, [watched] a tick; [badges] go over the picture too. Holding
+ * it does [onLongClick], which is to open the same menu.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DownloadGroupTile(
+fun DownloadRow(
     title: String,
-    label: String?,
+    detail: String?,
+    length: String?,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     picture: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     played: Float? = null,
     watched: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
     badges: @Composable BoxScope.() -> Unit = {},
-    below: @Composable () -> Unit = {},
+    menu: @Composable () -> Unit = {},
 ) {
-    Column(
+    Row(
         modifier =
             modifier
-                .clip(SharedShapes.Tile)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(4.dp)
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClickLabel = stringResource(CoreR.string.video_menu),
+                    onLongClick = onLongClick,
+                )
+                .padding(start = MaterialTheme.spacings.medium, end = 4.dp)
+                .padding(vertical = 8.dp)
     ) {
         DownloadPicture(
             picture = picture,
@@ -229,7 +206,7 @@ fun DownloadGroupTile(
             watched = watched,
             badges = {
                 badges()
-                label?.let {
+                length?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelSmall,
@@ -239,24 +216,32 @@ fun DownloadGroupTile(
                             Modifier.align(Alignment.BottomEnd)
                                 .padding(4.dp)
                                 .clip(SharedShapes.Label)
-                                .background(Color.Black.copy(alpha = 0.65f))
+                                .background(Color.Black.copy(alpha = 0.75f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.width(PICTURE_WIDTH),
         )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = Color.White,
-            maxLines = 2,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
-        )
-        below()
+        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            detail?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        menu()
     }
 }
 
@@ -314,8 +299,8 @@ private fun DownloadPicture(
 private val bannerColors = mutableStateMapOf<String, Color>()
 
 /**
- * The colour of the picture [banner], deepened so white text reads on it, as a JRWI show's band
- * takes its picture's; null until it's found, or for no picture.
+ * The colour of the picture [banner], which holds its place while it loads, or when it can't; null
+ * until it's found, or for no picture.
  */
 @Composable
 fun rememberBannerColor(banner: Any?): Color? {
@@ -328,9 +313,10 @@ fun rememberBannerColor(banner: Any?): Color? {
     return bannerColors[key]
 }
 
-/** How long a card takes to open or close. */
+/** How long a group takes to open or close. */
 const val FOLD_MILLIS = 450
 
-private val BANNER_HEIGHT = 110.dp
-// More room between two groups than inside one, so each reads as one
-private val GROUP_GAP = 20.dp
+// Near YouTube's own banners, which are about 6:1, so little of one is cut off
+private const val BANNER_RATIO = 5f
+private val WIDE_BANNER_HEIGHT = 120.dp
+private val PICTURE_WIDTH = 136.dp
