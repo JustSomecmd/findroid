@@ -142,9 +142,11 @@ class AvSyncGuard(val enabled: Boolean) {
         val player = player ?: return null
         val nowMs = SystemClock.elapsedRealtime()
         pendingResync?.let { reason ->
-            if (nowMs >= pendingResyncAtMs) {
+            // Waits its turn when it's too soon after the last one: nothing else puts right what
+            // it was asked for
+            if (nowMs >= pendingResyncAtMs && player.isPlaying && mayResync(nowMs)) {
                 pendingResync = null
-                if (player.isPlaying && mayResync(nowMs)) return reason
+                return reason
             }
         }
         // Tunneled frames are shown by the phone's video hardware, which doesn't say when
@@ -332,7 +334,9 @@ class AvSyncGuard(val enabled: Boolean) {
                 mediaItem: MediaItem?,
                 reason: Int,
             ) {
-                wasReady = false
+                // A video that plays straight on from the last one is loaded already, and nothing
+                // says so again: any loading from here on is a rebuffer
+                wasReady = player?.playbackState == Player.STATE_READY
                 settling = false
                 rebufferSinceMs = 0
                 pictureLateMs = null
@@ -383,7 +387,11 @@ class AvSyncGuard(val enabled: Boolean) {
                         wasReady = true
                         settling = false
                     }
-                    else -> rebufferSinceMs = 0
+                    else -> {
+                        // At its end, or stopped by an error: loading again isn't a rebuffer
+                        rebufferSinceMs = 0
+                        wasReady = false
+                    }
                 }
             }
 
@@ -398,8 +406,16 @@ class AvSyncGuard(val enabled: Boolean) {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
-                // Loading after a skip isn't a rebuffer
-                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) settling = true
+                // Loading after a skip isn't a rebuffer. Where it plays on without loading, as when
+                // the sound's timestamps jump, the next loading is one
+                if (
+                    reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                        player?.playbackState != Player.STATE_READY
+                ) {
+                    settling = true
+                }
+                // A skip puts sound and picture back in step by itself
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) pendingResync = null
                 notSteady(player?.isPlaying == true)
                 // A skip of the viewer's own, which a resync is not
                 val ownSkip =
