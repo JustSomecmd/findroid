@@ -2,20 +2,33 @@ package dev.jdtech.jellyfin.progress
 
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.jrwi.JRWI_DEVICE_NAME
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiApiException
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiProgressStore
+import dev.jdtech.jellyfin.links.jellyfinId
+import dev.jdtech.jellyfin.links.jellyfinUuid
 import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.FindroidMovie
+import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaApiException
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import java.io.File
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -41,8 +54,20 @@ class DownloadMarks(
     // When each video and episode was last asked about on its own
     private val askedAt = ConcurrentHashMap<String, Long>()
 
-    /** Brings them all up to date. False when a server couldn't be reached. */
-    suspend fun update(): Boolean {
+    private val _finished = MutableSharedFlow<DownloadFinished>(extraBufferCapacity = 256)
+
+    /** The downloads the servers say are finished, by another device than this, as they're read. */
+    val finished: SharedFlow<DownloadFinished> = _finished.asSharedFlow()
+
+    /**
+     * Brings them all up to date. False when a server couldn't be reached. With [again] also those
+     * asked about a moment ago.
+     */
+    suspend fun update(again: Boolean = false): Boolean {
+        if (again) {
+            coordinatorAskedAt = 0
+            askedAt.clear()
+        }
         val archive = reached("the archive") { followArchive() }
         return reached("TubeArchivist") {
             if (taApi.isConfigured && taApi.isOnline) {
@@ -69,17 +94,70 @@ class DownloadMarks(
         if (now - coordinatorAskedAt < COORDINATOR_EVERY_MS) return emptySet()
         coordinatorAskedAt = now
         val downloads = downloads()
-        if (downloads.isEmpty()) return emptySet()
-        return coordinatorApi.getProgress(youtubeIds = downloads.keys.toList()).mapNotNullTo(
-            HashSet<String>()
-        ) { saved ->
+        val others = jellyfinDownloads()
+        if (downloads.isEmpty() && others.isEmpty()) return emptySet()
+        val thisPhone = coordinatorApi.deviceName()
+        val places =
+            coordinatorApi.getProgress(
+                youtubeIds = downloads.keys.toList(),
+                jellyfinIds = others.keys.map(::jellyfinId),
+            )
+        return places.mapNotNullTo(HashSet<String>()) { saved ->
             // No place: never saved, so there's nothing to follow
-            val videoId = saved.youtubeId?.takeIf { saved.finished || saved.position != null }
-            val episode = downloads[videoId] ?: return@mapNotNullTo null
-            take(episode, saved.finished, saved.position)
+            if (!saved.finished && saved.position == null) return@mapNotNullTo null
+            val videoId = saved.youtubeId
+            val item =
+                if (videoId != null) downloads[videoId]
+                else saved.jellyfinId?.let(::jellyfinUuid)?.let(others::get)
+            if (item == null) return@mapNotNullTo null
+            // Without a device it may be this phone's own mark, which its copy has already
+            if (saved.finished && saved.device != thisPhone) {
+                if (saved.device != null || !item.played) tell(item, saved.updatedAt)
+            }
+            if (videoId == null) return@mapNotNullTo null
+            (item as? FindroidEpisode)?.let { take(it, saved.finished, saved.position) }
             videoId
         }
     }
+
+    /**
+     * Jellyfin's own movies and episodes on the phone, by ID. Not the JRWI ones, whose places the
+     * archive has.
+     */
+    private suspend fun jellyfinDownloads(): Map<UUID, FindroidItem> =
+        withContext(Dispatchers.IO) {
+            val jrwi = jrwiDownloads.savedVideos().map { it.episodeId }.toSet()
+            (repository().getDownloads().filterIsInstance<FindroidMovie>() +
+                    repository().getDownloadedEpisodes())
+                .filter {
+                    it.id.toString() !in jrwi && taOfflineStore.videoIdForItem(it.id) == null
+                }
+                .associateBy { it.id }
+        }
+
+    // A JRWI episode's is told from the archive, which knows the device where this is its copy
+    private suspend fun tell(item: FindroidItem, at: String?) {
+        val downloadedAt = item.downloadedAt() ?: return
+        withContext(Dispatchers.IO) {
+            if (jrwiDownloads.savedVideoForEpisode(item.id.toString()) != null) return@withContext
+            _finished.tryEmit(
+                DownloadFinished(item.name, millis(at), downloadedAt, videoItemId = item.id)
+            )
+        }
+    }
+
+    /** When the file of a whole download was last written, or null without one. */
+    private fun FindroidItem.downloadedAt(): Long? =
+        sources
+            .firstOrNull { it.type == FindroidSourceType.LOCAL && !it.path.endsWith(".download") }
+            ?.let { File(it.path).lastModified() }
+
+    private fun millis(at: String?): Long =
+        try {
+            at?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() }
+        } catch (_: DateTimeParseException) {
+            null
+        } ?: System.currentTimeMillis()
 
     /** The rest one by one, as TubeArchivist has them. */
     private suspend fun followTubeArchivist(downloads: Map<String, FindroidEpisode>) {
@@ -92,7 +170,11 @@ class DownloadMarks(
                     Timber.d(e, "TubeArchivist doesn't have $videoId")
                     null
                 }
-            if (player != null) take(episode, player.watched, player.position)
+            if (player != null) {
+                // The phone's own marks are on its copy already, so this is another device's
+                if (player.watched && !episode.played) tell(episode, null)
+                take(episode, player.watched, player.position)
+            }
         }
     }
 
@@ -118,8 +200,40 @@ class DownloadMarks(
                 }
             val newer = there?.updatedAt.orEmpty() > jrwiProgress.last(id)?.updatedAt.orEmpty()
             if (there != null && newer) jrwiProgress.remember(id, there)
+            if (there != null && there.finished && there.device != JRWI_DEVICE_NAME) {
+                tellJrwi(id, there.updatedAt)
+            }
         }
     }
+
+    // Its audio and its video, whichever are on the phone
+    private suspend fun tellJrwi(itemId: Long, at: String?) =
+        withContext(Dispatchers.IO) {
+            val audio = jrwiDownloads.get(itemId)?.takeIf { it.done && it.isAudio }
+            if (audio != null) {
+                val downloadedAt = jrwiDownloads.audioFile(itemId).lastModified()
+                _finished.tryEmit(
+                    DownloadFinished(audio.title, millis(at), downloadedAt, jrwiAudioId = itemId)
+                )
+            }
+            val video = jrwiDownloads.savedVideos().firstOrNull { it.item.id == itemId }
+            if (video != null) {
+                val episode =
+                    repository().getDownloadedEpisodes().firstOrNull {
+                        it.id.toString() == video.episodeId
+                    }
+                val downloadedAt = episode?.downloadedAt() ?: return@withContext
+                _finished.tryEmit(
+                    DownloadFinished(
+                        video.item.title,
+                        millis(at),
+                        downloadedAt,
+                        videoItemId = episode.id,
+                        jrwiItemId = itemId,
+                    )
+                )
+            }
+        }
 
     /** TubeArchivist's downloads by video ID, without those that wait to be sent themselves. */
     private suspend fun downloads(): Map<String, FindroidEpisode> =
@@ -169,3 +283,17 @@ class DownloadMarks(
         const val SLACK_SECONDS = 15L
     }
 }
+
+/**
+ * A download finished on another device at [finishedAt], in milliseconds as the rest: a video by
+ * its Jellyfin item [videoItemId], with [jrwiItemId] when it's a JRWI episode's, or a JRWI
+ * episode's audio, [jrwiAudioId]. Its file was there from [downloadedAt].
+ */
+data class DownloadFinished(
+    val title: String,
+    val finishedAt: Long,
+    val downloadedAt: Long,
+    val videoItemId: UUID? = null,
+    val jrwiItemId: Long? = null,
+    val jrwiAudioId: Long? = null,
+)

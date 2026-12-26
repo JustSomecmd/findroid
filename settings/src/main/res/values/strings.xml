@@ -29,7 +29,7 @@
     <string name="pref_player_jrwi_titles">JRWI titles open in JRWI</string>
     <string name="pref_player_jrwi_titles_summary">Tapping a JRWI episode\'s title in the players opens its JRWI page. When off, an episode that\'s also on TubeArchivist opens there.</string>
     <string name="pref_player_offer_delete_downloads">Offer to delete played downloads</string>
-    <string name="pref_player_offer_delete_downloads_summary">When something downloaded finishes, a small popup asks whether to delete its download</string>
+    <string name="pref_player_offer_delete_downloads_summary">When something downloaded finishes, here or on another device, a small popup asks whether to delete its download</string>
     <string name="pref_player_after_rolled">After a JRWI episode with a Rolled</string>
     <string name="pref_player_after_rolled_summary">When an episode ends that a Just Rolled With It is about, you\'re asked where to go next. With autoplay in JRWI on, this plays if you don\'t choose within a few seconds</string>
     <string name="after_rolled_rolled">Just Rolled With It</string>

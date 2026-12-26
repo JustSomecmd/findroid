@@ -28,6 +28,7 @@ import dev.jdtech.jellyfin.held.HeldEvents
 import dev.jdtech.jellyfin.held.HoldingsReport
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
+import dev.jdtech.jellyfin.player.local.domain.FinishedElsewhere
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.utils.DownloadRemover
@@ -59,6 +60,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
 
     @Inject lateinit var coordinatorAccount: CoordinatorAccount
     @Inject lateinit var holdingsReport: HoldingsReport
+    @Inject lateinit var finishedElsewhere: FinishedElsewhere
     @Inject lateinit var jrwiHandOvers: JrwiHandOvers
     @Inject lateinit var jrwiTranscripts: JrwiTranscripts
 
@@ -105,9 +107,12 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                 launch { coordinatorAccount.run() }
                 // What's downloaded, for the coordinator to tell of changes to it (phase 6)
                 launch { holdingsReport.run() }
+                // Whether to delete downloads finished on another device
+                launch { finishedElsewhere.run() }
                 liveNotifier.run()
             }
         }
+        ProcessLifecycleOwner.get().lifecycleScope.launch { finishedElsewhere.follow() }
         // Changes to downloaded copies, from the stream or a push, for as long as the app runs
         ProcessLifecycleOwner.get().lifecycleScope.launch {
             HeldEvents.events.collect { event ->

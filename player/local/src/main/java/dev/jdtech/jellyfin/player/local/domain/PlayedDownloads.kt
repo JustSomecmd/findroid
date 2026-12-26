@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
+import dev.jdtech.jellyfin.progress.DownloadFinished
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.utils.DownloadRemover
@@ -27,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 
@@ -46,8 +49,10 @@ data class PlayedDownload(
     val page: PlayedDownloadPage? = null,
 ) {
     val key: String
-        get() = jellyfinItemId ?: "jrwi-audio-$jrwiAudioItemId"
+        get() = jellyfinItemId ?: audioKey(jrwiAudioItemId)
 }
+
+private fun audioKey(itemId: Long?): String = "jrwi-audio-$itemId"
 
 /**
  * The page of something played, as its title in the player opens it: the TubeArchivist video
@@ -95,12 +100,17 @@ constructor(
 
     // Kept, as the preferences only hold listeners weakly
     private val settingListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == appPreferences.playerOfferDeleteDownloads.backendName && !enabled()) {
-            set(emptyList())
+        if (key == appPreferences.playerOfferDeleteDownloads.backendName) {
+            if (enabled()) askFromNow() else set(emptyList())
         }
     }
 
+    // When each was last asked about, in milliseconds, by key, so finishing it is asked about once
+    private var asked: Map<String, Long> = readAsked()
+
     init {
+        // What was finished elsewhere before this was first used isn't asked about
+        if (!prefs.contains(KEY_SINCE)) askFromNow()
         appPreferences.sharedPreferences.registerOnSharedPreferenceChangeListener(settingListener)
         if (!enabled()) set(emptyList()) else dropGone()
     }
@@ -113,7 +123,12 @@ constructor(
      * is the archiver's item when it's known to be a JRWI episode's, or null to tell from what's
      * kept with its download.
      */
-    fun playedVideo(itemId: UUID, title: String, jrwiItemId: Long? = null) {
+    fun playedVideo(
+        itemId: UUID,
+        title: String,
+        jrwiItemId: Long? = null,
+        finishedAt: Long = System.currentTimeMillis(),
+    ) {
         if (!enabled()) return
         scope.launch {
             val downloaded =
@@ -135,15 +150,42 @@ constructor(
                     jrwi = jrwiId != null,
                     jellyfinItemId = itemId.toString(),
                     page = withContext(Dispatchers.IO) { videoPage(itemId, jrwiId) },
-                )
+                ),
+                finishedAt,
             )
+        }
+    }
+
+    private fun askFromNow() {
+        prefs.edit().putLong(KEY_SINCE, System.currentTimeMillis()).apply()
+    }
+
+    /**
+     * A download was finished on another device: offered as if it had played here, unless that was
+     * before it was downloaded or it was asked about since.
+     */
+    fun finishedElsewhere(finished: DownloadFinished) {
+        if (!enabled()) return
+        val videoId = finished.videoItemId
+        val audioId = finished.jrwiAudioId
+        val key = videoId?.toString() ?: audioId?.let(::audioKey) ?: return
+        val from = maxOf(finished.downloadedAt, prefs.getLong(KEY_SINCE, 0), asked[key] ?: 0)
+        if (finished.finishedAt <= from) return
+        if (videoId != null) {
+            playedVideo(videoId, finished.title, finished.jrwiItemId, finished.finishedAt)
+        } else if (audioId != null) {
+            playedJrwiAudio(audioId, finished.title, finished.finishedAt)
         }
     }
 
     /**
      * The audio of the JRWI episode [itemId], [title], has played: offered when it's downloaded.
      */
-    fun playedJrwiAudio(itemId: Long, title: String) {
+    fun playedJrwiAudio(
+        itemId: Long,
+        title: String,
+        finishedAt: Long = System.currentTimeMillis(),
+    ) {
         if (!enabled()) return
         if (jrwiDownloads.get(itemId)?.done != true) return
         add(
@@ -152,7 +194,8 @@ constructor(
                 jrwi = true,
                 jrwiAudioItemId = itemId,
                 page = audioPage(itemId),
-            )
+            ),
+            finishedAt,
         )
     }
 
@@ -207,8 +250,15 @@ constructor(
     private fun audioPage(itemId: Long): PlayedDownloadPage? =
         jrwiDownloads.get(itemId)?.let { PlayedDownloadPage(jrwiPostId = it.pagePostId) }
 
-    private fun add(offer: PlayedDownload) {
+    private fun add(offer: PlayedDownload, finishedAt: Long) {
         if (!enabled()) return
+        // The servers can note the same finish a little later than the phone does
+        val at = maxOf(finishedAt, System.currentTimeMillis()) + ASKED_SLACK_MS
+        asked =
+            (asked - offer.key + (offer.key to at)).entries.toList().takeLast(MAX_ASKED).associate {
+                it.key to it.value
+            }
+        prefs.edit().putString(KEY_ASKED, json.encodeToString(askedSerializer, asked)).apply()
         set(listOf(offer) + _waiting.value.filter { it.key != offer.key })
     }
 
@@ -293,8 +343,24 @@ constructor(
             emptyList()
         }
 
+    private fun readAsked(): Map<String, Long> =
+        try {
+            prefs
+                .getString(KEY_ASKED, null)
+                ?.let { json.decodeFromString(askedSerializer, it) }
+                .orEmpty()
+        } catch (e: Exception) {
+            Timber.w(e, "Could not read which played downloads were asked about")
+            emptyMap()
+        }
+
     private companion object {
         const val PREFS = "played_downloads"
         const val KEY = "waiting"
+        const val KEY_ASKED = "asked"
+        const val KEY_SINCE = "since"
+        const val MAX_ASKED = 300
+        const val ASKED_SLACK_MS = 60_000L
+        val askedSerializer = MapSerializer(String.serializer(), Long.serializer())
     }
 }

@@ -126,7 +126,7 @@ class JrwiProgressSync(
                 progress.duration,
                 finishedToSend(progress.finished, progress.position, progress.duration),
                 updatedAt = progress.updatedAt,
-                device = DEVICE_NAME,
+                device = JRWI_DEVICE_NAME,
                 player = progress.player,
             )
         store.clearPending(itemId, progress)
@@ -340,7 +340,7 @@ class JrwiProgressSync(
                 audio.duration ?: durationSeconds,
                 false,
                 JrwiProgressStore.now(),
-                device = DEVICE_NAME,
+                device = JRWI_DEVICE_NAME,
                 player = player,
             )
         store.remember(item.id, made)
@@ -500,7 +500,7 @@ class JrwiProgressSync(
                 duration,
                 finished,
                 JrwiProgressStore.now(),
-                device = DEVICE_NAME,
+                device = JRWI_DEVICE_NAME,
                 player = player,
             )
         store.remember(item.id, made)
@@ -511,7 +511,7 @@ class JrwiProgressSync(
                     position,
                     duration,
                     if (outright) finished else finishedToSend(finished, position, duration),
-                    device = DEVICE_NAME,
+                    device = JRWI_DEVICE_NAME,
                     player = player,
                 )
             } catch (e: CancellationException) {
@@ -603,7 +603,8 @@ class JrwiProgressSync(
         const val CONTINUE_LIMIT = 12
         // How far through an episode counted as watched for archivers that don't decide it
         const val OLD_WATCHED_PART = 0.9
-        // This phone, as the archive names the device a save came from (v0.33)
-        val DEVICE_NAME: String = (android.os.Build.MODEL ?: "Android").take(64)
     }
 }
+
+/** This phone, as the archive names the device a save came from (v0.33). */
+val JRWI_DEVICE_NAME: String = (android.os.Build.MODEL ?: "Android").take(64)
