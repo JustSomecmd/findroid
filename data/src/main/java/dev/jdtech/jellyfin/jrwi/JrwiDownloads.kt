@@ -249,9 +249,20 @@ class JrwiDownloads(context: Context) {
         }
     }
 
+    /** Keeps the order the archiver lists its shows in, [showIds], for listing them the same. */
+    fun keepShowOrder(showIds: List<String>) {
+        showsDir.mkdirs()
+        File(showsDir, SHOW_ORDER).writeText(showIds.joinToString("\n"))
+    }
+
+    /** The shows in the archiver's order, as last read from it; empty before it was. */
+    fun showOrder(): List<String> =
+        File(showsDir, SHOW_ORDER).takeIf { it.isFile }?.readLines().orEmpty()
+
     /** Forgets the kept shows that none of [showIds] is. */
     fun forgetShowsBut(showIds: Set<String>) {
         showsDir.listFiles()?.forEach { file ->
+            if (file.name == SHOW_ORDER) return@forEach
             val id = file.name.substringBefore('.')
             if (id !in showIds) file.delete()
         }
@@ -638,6 +649,7 @@ class JrwiDownloads(context: Context) {
         const val SHOW_SUFFIX = ".json"
         const val PICTURE_SUFFIX = ".picture"
         const val PICTURE_FROM_SUFFIX = ".picture_from"
+        const val SHOW_ORDER = "order"
         const val TRANSCRIPTS = "transcripts"
         // What's kept of the post's files, which a video's download can keep without the audio
         val FILE_PARTS = listOf(FILES, FILE_DIR, PREVIEW_DIR)

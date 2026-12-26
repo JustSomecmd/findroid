@@ -42,19 +42,29 @@ class JrwiDetailsKeeper(private val jrwiApi: JrwiApi, private val downloads: Jrw
                         downloads.update(download.itemId) { it.copy(showId = show) }
                     }
                 }
+        // Every show each is listed in, as the archive has them: some episodes are in another
+        // show's Extras too
         val showIds =
-            (downloads.downloads.value.mapNotNull {
-                    downloads.savedItem(it.itemId)?.show ?: it.showId
-                } + downloads.savedVideos().map { it.item.show })
+            (downloads.downloads.value.flatMap {
+                    downloads.savedItem(it.itemId)?.allShows ?: listOfNotNull(it.showId)
+                } + downloads.savedVideos().flatMap { it.item.allShows })
                 .toSet()
+        val order =
+            showIds.isEmpty() ||
+                kept("the shows' order") {
+                    downloads.keepShowOrder(jrwiApi.getShows().map { it.id })
+                }
         val shows = showIds.map { showId ->
             kept("the show $showId") {
                 downloads.keepShow(jrwiApi.getShow(showId)) { jrwiApi.openImage(it) }
             }
         }
         downloads.forgetShowsBut(showIds)
-        return (found + shows).all { it }
+        return order && (found + shows).all { it }
     }
+
+    private val JrwiItem.allShows: List<String>
+        get() = listOf(show) + places.map { it.show }
 
     /** Keeps the text and comments of each downloaded video's own post, once. */
     private suspend fun keepVideoPosts(): Boolean =

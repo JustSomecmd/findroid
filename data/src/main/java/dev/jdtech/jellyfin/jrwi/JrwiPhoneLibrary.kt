@@ -112,13 +112,16 @@ class JrwiPhoneLibrary(
             .eachCount()
             .map { (name, count) -> JrwiTagCount(name = name, count = count) }
 
-    /** The shows that have something on the phone, by name. */
+    /** The shows that have something on the phone, in the archiver's order, any others by name. */
     suspend fun shows(): List<JrwiShow> {
         val items = all()
         val showIds = items.flatMap { item -> item.allPlaces.map { it.show } }.distinct()
         return withContext(Dispatchers.IO) {
             val kept = downloads.keptShows().associateBy { it.show.id }
-            showIds.map { showOf(it, items, kept[it]) }.sortedBy { it.name.lowercase() }
+            val order = downloads.showOrder().withIndex().associate { it.value to it.index }
+            showIds
+                .map { showOf(it, items, kept[it]) }
+                .sortedWith(compareBy({ order[it.id] ?: Int.MAX_VALUE }, { it.name.lowercase() }))
         }
     }
 
@@ -171,7 +174,7 @@ class JrwiPhoneLibrary(
         items.firstNotNullOfOrNull { item ->
             if (item.show != showId) return@firstNotNullOfOrNull null
             downloads.get(item.id)?.showName ?: downloads.savedVideo(item.id)?.showName
-        } ?: showId
+        } ?: showId.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
     /**
      * The episodes started on this phone and not finished that are on it, the one played last
