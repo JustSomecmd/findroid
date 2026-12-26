@@ -30,6 +30,7 @@ import android.os.Process
 import android.text.format.DateUtils
 import android.util.Rational
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -399,6 +400,7 @@ class PlayerActivity : BasePlayerActivity() {
             menuButton,
         )
         hideEmptyBottomPill()
+        popPlayPauseWhenPressed()
         applyPlayerColors()
 
         lifecycleScope.launch {
@@ -659,7 +661,6 @@ class PlayerActivity : BasePlayerActivity() {
                                 finishPlayback()
                             }
                             is PlayerEvents.IsPlayingChanged -> {
-                                popPlayPause()
                                 if (event.isPlaying) {
                                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                                 } else {
@@ -1977,12 +1978,28 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
-     * A short pop of the play/pause button as it changes: it dips and springs back. Android's
-     * animation scale applies, so it doesn't move with animations turned off.
+     * Pops the play/pause button when it's pressed, and only then: the player also stops for a
+     * moment while it loads after a skip. The press itself is left to the player's own controls,
+     * which is why this watches the touch instead of taking the button's click.
      */
-    private fun popPlayPause() {
-        val button = binding.playerView.findViewById<ImageButton>(R.id.exo_play_pause) ?: return
-        if (!button.isShown) return
+    @Suppress("ClickableViewAccessibility")
+    private fun popPlayPauseWhenPressed() {
+        binding.playerView.findViewById<ImageButton>(R.id.exo_play_pause)?.setOnTouchListener {
+            button,
+            event ->
+            // Not when the finger has slid off it before letting go
+            val onButton =
+                event.x in 0f..button.width.toFloat() && event.y in 0f..button.height.toFloat()
+            if (event.actionMasked == MotionEvent.ACTION_UP && onButton) pop(button)
+            false
+        }
+    }
+
+    /**
+     * A short pop of a button: it dips and springs back. Android's animation scale applies, so it
+     * doesn't move with animations turned off.
+     */
+    private fun pop(button: View) {
         button.animate().cancel()
         button.scaleX = 0.82f
         button.scaleY = 0.82f

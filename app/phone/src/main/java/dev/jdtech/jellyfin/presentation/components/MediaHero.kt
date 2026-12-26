@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.presentation.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,7 +69,6 @@ fun MediaHero(
     // The buttons' corners: Material's pills, or the square ones of the JRWI pages
     buttonShape: Shape = ButtonDefaults.shape,
 ) {
-    val background = MaterialTheme.colorScheme.background
     BoxWithConstraints(modifier = modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         // 16:9 across the width, no taller than 420 dp on a wide screen
         val pictureHeight = min(maxWidth * 9f / 16f, 420.dp)
@@ -74,20 +76,9 @@ fun MediaHero(
         // the picture is as tall as the screen, so there the title and buttons lie over it
         val wide = isWideLayout()
         val textTop = if (wide) pictureHeight * 0.62f else pictureHeight - KICKER_OVERLAP
-        Box(modifier = Modifier.fillMaxWidth().height(pictureHeight)) {
-            picture(Modifier.fillMaxWidth().height(pictureHeight))
-            Canvas(modifier = Modifier.fillMaxWidth().height(pictureHeight)) {
-                drawRect(
-                    brush =
-                        Brush.verticalGradient(
-                            0f to background.copy(alpha = 0f),
-                            (if (wide) 0.45f else 0.65f) to background.copy(alpha = 0f),
-                            (if (wide) 0.8f else 0.9f) to background.copy(alpha = 0.85f),
-                            1f to background,
-                        )
-                )
-            }
-        }
+        picture(
+            Modifier.fillMaxWidth().height(pictureHeight).fadeOut(if (wide) WIDE_FADE else FADE)
+        )
         Column(
             modifier =
                 Modifier.padding(horizontal = MaterialTheme.spacings.medium)
@@ -179,6 +170,33 @@ fun MediaHero(
         }
     }
 }
+
+// How much of the picture shows on the way down. Eased at both ends, so it has no edge where the
+// fade starts or where the picture ends. Sideways it starts higher, as the text lies over it
+private val FADE = fade(from = 0.5f)
+private val WIDE_FADE = fade(from = 0.3f)
+
+private fun fade(from: Float): Array<Pair<Float, Color>> =
+    Array(FADE_STEPS + 1) { i ->
+        val at = i / FADE_STEPS.toFloat()
+        val gone = at * at * (3 - 2 * at)
+        // Gone a little above the foot
+        from + (FADE_END - from) * at to Color.Black.copy(alpha = 1f - gone)
+    }
+
+private const val FADE_STEPS = 12
+private const val FADE_END = 0.97f
+
+/**
+ * Makes what it's on see-through on the way down, by [stops]. The page itself shows through, with
+ * JRWI's pattern and glow, where a fade to the page's plain colour would end in an edge.
+ */
+private fun Modifier.fadeOut(stops: Array<Pair<Float, Color>>): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(brush = Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
+        }
 
 // How far above the picture's foot the text starts: the small line's height and the gap over it
 private val KICKER_OVERLAP = 28.dp
