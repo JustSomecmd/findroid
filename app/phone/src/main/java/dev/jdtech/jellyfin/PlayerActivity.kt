@@ -21,7 +21,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
-import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -131,6 +130,7 @@ import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import dev.jdtech.jellyfin.settings.domain.PlayerButtonLayout
 import dev.jdtech.jellyfin.settings.domain.PlayerButtonPlacement
 import dev.jdtech.jellyfin.utils.ChapterScrubListener
+import dev.jdtech.jellyfin.utils.LitIcon
 import dev.jdtech.jellyfin.utils.PlayerGestureHelper
 import dev.jdtech.jellyfin.utils.PreviewScrubListener
 import java.lang.ref.WeakReference
@@ -1494,9 +1494,7 @@ class PlayerActivity : BasePlayerActivity() {
         val lit = ContextCompat.getDrawable(this, part)?.mutate() ?: return
         whole.setTint(Color.WHITE)
         lit.setTint(accent)
-        // The layers have their own colours, which one tint over both would take away
-        button.imageTintList = null
-        button.setImageDrawable(LayerDrawable(arrayOf(whole, lit)))
+        button.setImageDrawable(LitIcon(whole, lit))
     }
 
     // White, and dimmed while a button can't be used
