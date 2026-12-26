@@ -21,6 +21,8 @@ sealed interface SettingsEvent {
 
     data object NavigateToCoordinator : SettingsEvent
 
+    data object NavigateToWatchHistory : SettingsEvent
+
     data class UpdateTheme(val theme: String) : SettingsEvent
 
     data class LaunchIntent(val intent: Intent) : SettingsEvent

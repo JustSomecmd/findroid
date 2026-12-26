@@ -319,7 +319,6 @@ private fun MainPage(
                     onManageServers = dropUnlessResumed { navigator.navigate(ServersRoute) },
                     onTubeArchivistSettings = openTaSettings,
                     onRemovedVideosClick = dropUnlessResumed { navigator.navigate(TaRemovedRoute) },
-                    onHistoryClick = dropUnlessResumed { navigator.navigate(WatchHistoryRoute) },
                     onPlayQueueClick = dropUnlessResumed { navigator.navigate(PlayQueueRoute) },
                     sides = sides(route),
                 )

@@ -107,7 +107,6 @@ fun TaHomeScreen(
     onTubeArchivistSettings: () -> Unit,
     /** Opens every video gone from YouTube, from the stats' Video types. */
     onRemovedVideosClick: () -> Unit,
-    onHistoryClick: () -> Unit,
     onPlayQueueClick: () -> Unit,
     /**
      * The server's stats and Home, in that order, which the main pager turns. The stats are to the
@@ -285,7 +284,6 @@ fun TaHomeScreen(
                                     watchLaterUnwatched = watchLaterUnwatched,
                                     onWatchLater = { viewModel.openWatchLater() },
                                     onPlaylists = onPlaylistsClick,
-                                    onHistory = onHistoryClick.takeIf { viewModel.historyShown },
                                     modifier =
                                         Modifier.padding(bottom = MaterialTheme.spacings.small),
                                 )
@@ -514,7 +512,6 @@ private fun TaHomeShortcuts(
     watchLaterUnwatched: Int?,
     onWatchLater: () -> Unit,
     onPlaylists: () -> Unit,
-    onHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val count = watchLaterUnwatched?.takeIf { it > 0 }
@@ -561,32 +558,8 @@ private fun TaHomeShortcuts(
                     modifier = Modifier.size(20.dp),
                 )
             },
-            // With History beside it, as wide as its name, so Watch Later keeps room for its
-            // name and count
-            modifier = if (onHistory == null) shared else Modifier,
-            stretch = onHistory == null,
+            modifier = shared,
         )
-        // What was watched each day, with a coordinator: a square with only its icon, so the two
-        // beside it keep room for their names
-        if (onHistory != null) {
-            val history = stringResource(CoreR.string.watch_history)
-            Surface(
-                onClick = onHistory,
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier =
-                    Modifier.size(48.dp).clearAndSetSemantics { contentDescription = history },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_history),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -603,9 +576,6 @@ private fun TaShortcut(
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
-    // False for a shortcut only as wide as its name: a name that stretches would make it take the
-    // whole row from the ones beside it
-    stretch: Boolean = true,
 ) {
     Surface(
         onClick = onClick,
@@ -627,7 +597,7 @@ private fun TaShortcut(
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (stretch) Modifier.weight(1f) else Modifier,
+                modifier = Modifier.weight(1f),
             )
             if (badge != null) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {

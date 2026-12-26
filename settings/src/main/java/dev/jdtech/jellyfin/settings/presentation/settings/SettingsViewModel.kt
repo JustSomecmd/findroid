@@ -54,6 +54,20 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                 )
         )
 
+    // What was watched each day, which the coordinator keeps
+    private val watchHistoryGroup =
+        PreferenceGroup(
+            preferences =
+                listOf(
+                    PreferenceCategory(
+                        nameStringResource = R.string.settings_watch_history,
+                        descriptionStringRes = R.string.settings_watch_history_summary,
+                        iconDrawableId = R.drawable.ic_history,
+                        onClick = { send(SettingsEvent.NavigateToWatchHistory) },
+                    )
+                )
+        )
+
     private val topLevelPreferences =
         listOf(
             PreferenceGroup(
@@ -68,6 +82,7 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                         )
                     )
             ),
+            watchHistoryGroup,
             PreferenceGroup(
                 preferences =
                     listOf(
@@ -930,6 +945,14 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                 if (preference != null) {
                     preferences = preference.nestedPreferenceGroups
                 }
+            }
+
+            // The watch history only with a coordinator to ask for it
+            if (
+                appPreferences.getValue(appPreferences.offlineMode) ||
+                    appPreferences.getValue(appPreferences.coordinatorUrl).isNullOrBlank()
+            ) {
+                preferences = preferences - watchHistoryGroup
             }
 
             // What this phone's Android has, as it's saved now

@@ -313,6 +313,7 @@ private fun EntryProviderScope<NavKey>.settingsEntries(navigator: Navigator) {
             navigateToJrwi = dropUnlessResumed { navigator.navigate(JrwiSettingsRoute) },
             navigateToCoordinator =
                 dropUnlessResumed { navigator.navigate(CoordinatorSettingsRoute) },
+            navigateToWatchHistory = dropUnlessResumed { navigator.navigate(WatchHistoryRoute) },
             navigateToServers = dropUnlessResumed { navigator.navigate(ServersRoute) },
             navigateToUsers = dropUnlessResumed { navigator.navigate(UsersRoute) },
             navigateToAbout = dropUnlessResumed { navigator.navigate(AboutRoute) },

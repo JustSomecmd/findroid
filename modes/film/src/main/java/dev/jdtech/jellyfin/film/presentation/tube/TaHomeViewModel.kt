@@ -65,9 +65,6 @@ constructor(
     /** What waits to be played, for a way to its page while there's something in it. */
     val playQueue = playQueueStore.queue
 
-    /** Whether Home offers the watch history, which the coordinator keeps. */
-    val historyShown = coordinatorApi.isConfigured && !library.offline
-
     private val _servers = MutableStateFlow(TaServersInfo(offline = library.offline))
     /** The Jellyfin and TubeArchivist servers the app is connected to. */
     val servers = _servers.asStateFlow()
