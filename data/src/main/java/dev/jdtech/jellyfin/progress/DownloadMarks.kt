@@ -138,6 +138,9 @@ class DownloadMarks(
     // A JRWI episode's is told from the archive, which knows the device where this is its copy
     private suspend fun tell(item: FindroidItem, at: String?) {
         val downloadedAt = item.downloadedAt() ?: return
+        // Without a time, one watched before it was downloaded looks the same. That's seen at the
+        // first look, soon after the download, and its copy is marked then
+        if (at == null && System.currentTimeMillis() - downloadedAt < FIRST_LOOK_MS) return
         withContext(Dispatchers.IO) {
             if (jrwiDownloads.savedVideoForEpisode(item.id.toString()) != null) return@withContext
             _finished.tryEmit(
@@ -278,6 +281,7 @@ class DownloadMarks(
     private companion object {
         const val COORDINATOR_EVERY_MS = 30_000L
         const val EACH_EVERY_MS = 10 * 60_000L
+        const val FIRST_LOOK_MS = 10 * 60_000L
         const val TICKS_PER_SECOND = 10_000_000L
         // A place this close to the phone's isn't worth changing
         const val SLACK_SECONDS = 15L
