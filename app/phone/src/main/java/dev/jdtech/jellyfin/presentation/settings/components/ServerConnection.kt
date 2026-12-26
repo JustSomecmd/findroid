@@ -103,7 +103,11 @@ fun ServerConnection(
                             painterResource(
                                 if (showToken) CoreR.drawable.ic_eye_off else CoreR.drawable.ic_eye
                             ),
-                        contentDescription = null,
+                        contentDescription =
+                            stringResource(
+                                if (showToken) CoreR.string.hide_shown_text
+                                else CoreR.string.show_hidden_text
+                            ),
                     )
                 }
             },

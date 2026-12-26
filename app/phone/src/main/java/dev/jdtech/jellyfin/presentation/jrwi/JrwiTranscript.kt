@@ -357,8 +357,8 @@ private fun TranscriptLine(
                 text = lineTime(start),
                 style =
                     TextStyle(
-                        fontSize = 9.sp,
-                        lineHeight = 10.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 12.sp,
                         fontFeatureSettings = "tnum",
                         letterSpacing = 0.2.sp,
                         lineHeightStyle =

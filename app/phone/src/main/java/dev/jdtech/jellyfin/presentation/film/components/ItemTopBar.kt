@@ -63,7 +63,10 @@ fun ItemTopBar(
                         contentColor = Color.White,
                     ),
             ) {
-                Icon(painter = painterResource(CoreR.drawable.ic_home), contentDescription = null)
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_home),
+                    contentDescription = stringResource(CoreR.string.title_home),
+                )
             }
         }
         content()

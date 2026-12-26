@@ -97,7 +97,7 @@ private fun TaActionLabel(text: String) {
         maxLines = 1,
         autoSize =
             TextAutoSize.StepBased(
-                minFontSize = 10.sp,
+                minFontSize = 11.sp,
                 maxFontSize = if (style.fontSize.isSp) style.fontSize else 14.sp,
                 stepSize = 0.5.sp,
             ),

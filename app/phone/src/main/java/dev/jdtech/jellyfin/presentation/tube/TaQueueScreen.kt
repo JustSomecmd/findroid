@@ -713,7 +713,7 @@ private fun TaQueueItem(
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
                     painter = painterResource(CoreR.drawable.ic_more_vertical),
-                    contentDescription = null,
+                    contentDescription = stringResource(CoreR.string.more_options),
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

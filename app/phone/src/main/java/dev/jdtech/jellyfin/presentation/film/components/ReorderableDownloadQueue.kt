@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import dev.jdtech.jellyfin.film.presentation.downloads.ActiveDownload
+import dev.jdtech.jellyfin.presentation.components.MoveButton
 import dev.jdtech.jellyfin.presentation.components.ReorderableColumn
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import java.util.UUID
@@ -27,10 +28,14 @@ fun ReorderableDownloadQueue(
         onReorder = onReorder,
         spacing = MaterialTheme.spacings.small,
         scrollState = scrollState,
-    ) { id ->
+    ) { id, moves ->
         val download = byId[id]
         if (download != null) {
-            ActiveDownloadRow(download = download, onClick = { onClick(download) })
+            ActiveDownloadRow(
+                download = download,
+                onClick = { onClick(download) },
+                end = { MoveButton(moves) },
+            )
         }
     }
 }

@@ -38,6 +38,7 @@ import kotlin.math.roundToInt
 fun ActiveDownloadRow(
     download: ActiveDownload,
     onClick: () -> Unit,
+    end: @Composable () -> Unit = {},
 ) {
     val item = download.item
     val info = download.info
@@ -126,5 +127,6 @@ fun ActiveDownloadRow(
                 )
             }
         }
+        end()
     }
 }

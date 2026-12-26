@@ -98,7 +98,8 @@ fun ItemButtonsBar(
                         FilledTonalIconButton(onClick = { onPlayClick(true) }) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_rotate_ccw),
-                                contentDescription = null,
+                                contentDescription =
+                                    stringResource(CoreR.string.play_from_beginning),
                             )
                         }
                     }
@@ -119,7 +120,8 @@ fun ItemButtonsBar(
                         FilledTonalIconButton(onClick = { onPlayClick(true) }) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_rotate_ccw),
-                                contentDescription = null,
+                                contentDescription =
+                                    stringResource(CoreR.string.play_from_beginning),
                             )
                         }
                     }
@@ -128,14 +130,18 @@ fun ItemButtonsBar(
                     FilledTonalIconButton(onClick = { onTrailerClick(uri) }) {
                         Icon(
                             painter = painterResource(CoreR.drawable.ic_film),
-                            contentDescription = null,
+                            contentDescription = stringResource(CoreR.string.play_trailer),
                         )
                     }
                 }
                 FilledTonalIconButton(onClick = onMarkAsPlayedClick) {
                     Icon(
                         painter = painterResource(CoreR.drawable.ic_check),
-                        contentDescription = null,
+                        contentDescription =
+                            stringResource(
+                                if (item.played) CoreR.string.ta_mark_unwatched
+                                else CoreR.string.ta_mark_watched
+                            ),
                         tint = if (item.played) Color.Red else LocalContentColor.current,
                     )
                 }
@@ -144,14 +150,14 @@ fun ItemButtonsBar(
                         true -> {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_heart_filled),
-                                contentDescription = null,
+                                contentDescription = stringResource(CoreR.string.ta_liked),
                                 tint = Color.Red,
                             )
                         }
                         false -> {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_heart),
-                                contentDescription = null,
+                                contentDescription = stringResource(CoreR.string.ta_like),
                             )
                         }
                     }
@@ -174,7 +180,7 @@ fun ItemButtonsBar(
                         FilledTonalIconButton(onClick = { deleteDownloadDialogOpen = true }) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_trash),
-                                contentDescription = null,
+                                contentDescription = stringResource(CoreR.string.delete_download),
                             )
                         }
                     } else if (item.canDownload) {
@@ -191,7 +197,8 @@ fun ItemButtonsBar(
                         ) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_download),
-                                contentDescription = null,
+                                contentDescription =
+                                    stringResource(CoreR.string.jrwi_action_download),
                             )
                         }
                     }

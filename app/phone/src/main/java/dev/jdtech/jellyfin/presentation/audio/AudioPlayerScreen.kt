@@ -187,7 +187,7 @@ fun AudioPlayerScreen(
                         IconButton(onClick = navigateBack) {
                             Icon(
                                 painterResource(CoreR.drawable.ic_chevron_down),
-                                contentDescription = null,
+                                contentDescription = stringResource(CoreR.string.close),
                             )
                         }
                     },

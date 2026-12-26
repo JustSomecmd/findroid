@@ -101,6 +101,10 @@ androidComponents {
     }
 }
 
+// What Settings > About lists besides the libraries: the icons' license, which asks to be kept
+// with copies
+aboutLibraries { collect { configPath = file("../../config/aboutlibraries") } }
+
 dependencies {
     implementation(projects.core)
     implementation(projects.data)

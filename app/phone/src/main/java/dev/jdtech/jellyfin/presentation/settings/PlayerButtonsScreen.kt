@@ -41,6 +41,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.MoveButton
+import dev.jdtech.jellyfin.presentation.components.Moves
 import dev.jdtech.jellyfin.presentation.components.ReorderableColumn
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.settings.R as SettingsR
@@ -94,11 +96,12 @@ fun PlayerButtonsScreen(
                     onReorder = { viewModel.reorder(it) },
                     spacing = MaterialTheme.spacings.small,
                     scrollState = scrollState,
-                ) { button ->
+                ) { button, moves ->
                     val config = byButton[button]
                     if (config != null) {
                         PlayerButtonRow(
                             config = config,
+                            moves = moves,
                             onPlacementChange = { viewModel.setPlacement(button, it) },
                         )
                     }
@@ -111,6 +114,7 @@ fun PlayerButtonsScreen(
 @Composable
 private fun PlayerButtonRow(
     config: PlayerButtonConfig,
+    moves: Moves,
     onPlacementChange: (PlayerButtonPlacement) -> Unit,
 ) {
     val hidden = config.placement == PlayerButtonPlacement.HIDDEN
@@ -124,19 +128,15 @@ private fun PlayerButtonRow(
             modifier =
                 Modifier.fillMaxWidth()
                     .padding(
-                        start = MaterialTheme.spacings.medium,
+                        start = MaterialTheme.spacings.extraSmall,
                         end = MaterialTheme.spacings.small,
                         top = MaterialTheme.spacings.small,
                         bottom = MaterialTheme.spacings.small,
                     ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_arrow_down_up),
-                contentDescription = null,
-                modifier = Modifier.alpha(0.6f),
-            )
-            Spacer(Modifier.width(MaterialTheme.spacings.medium))
+            MoveButton(moves)
+            Spacer(Modifier.width(MaterialTheme.spacings.extraSmall))
             Icon(
                 painter = painterResource(config.button.iconRes()),
                 contentDescription = null,

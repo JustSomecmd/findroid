@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,6 +43,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -53,7 +56,9 @@ import dev.jdtech.jellyfin.film.presentation.tube.VideoActionsViewModel
 import dev.jdtech.jellyfin.playqueue.PlayQueue
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.Moves
 import dev.jdtech.jellyfin.presentation.components.ReorderableItem
+import dev.jdtech.jellyfin.presentation.components.moved
 import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
 import dev.jdtech.jellyfin.presentation.components.reorderHandle
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -218,11 +223,18 @@ fun PlayQueueScreen(
                     }
                 }
             }
-            items(reorder.order.mapNotNull(byKey::get), key = { it.key }) { entry ->
+            itemsIndexed(
+                reorder.order.mapNotNull(byKey::get),
+                key = { _, entry -> entry.key },
+            ) { index, entry ->
                 ReorderableItem(reorder, entry.key) {
                     PlayQueueRow(
                         entry = entry,
                         handle = Modifier.reorderHandle(reorder, entry.key),
+                        moves =
+                            Moves(index, reorder.order.size) { target ->
+                                viewModel.reorder(reorder.order.moved(index, target))
+                            },
                         onClick = { if (!playElsewhere(entry)) viewModel.play(entry) },
                         onRemove = {
                             undoable(CoreR.string.play_queue_removed) { viewModel.remove(entry) }
@@ -251,21 +263,39 @@ fun PlayQueueScreen(
 fun PlayQueueRow(
     entry: PlayQueueEntry,
     handle: Modifier,
+    moves: Moves,
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val remove = stringResource(CoreR.string.play_queue_remove)
+    val toTop = stringResource(CoreR.string.ta_playlist_move_top)
+    val toBottom = stringResource(CoreR.string.ta_playlist_move_bottom)
+    val last = moves.count - 1
+    val actions = buildList {
+        if (moves.index > 0) {
+            add(VideoMenuAction(CoreR.drawable.ic_arrow_up_to_line, toTop) { moves.to(0) })
+        }
+        if (moves.index < last) {
+            add(VideoMenuAction(CoreR.drawable.ic_arrow_down_to_line, toBottom) { moves.to(last) })
+        }
+        add(VideoMenuAction(CoreR.drawable.ic_trash, remove, onRemove))
+    }
     SwipeToRemove(label = remove, onRemove = onRemove) {
         VideoListRow(
             video = entry.toRowVideo(),
             onClick = onClick,
             handle = handle,
-            menu =
-                VideoMenuRequest.of(
-                    entry,
-                    extra = listOf(VideoMenuAction(CoreR.drawable.ic_trash, remove, onRemove)),
-                    fromQueue = true,
-                ),
+            menu = VideoMenuRequest.of(entry, extra = actions, fromQueue = true),
+            // Also for a screen reader, as in the player there's no menu to have them in
+            modifier =
+                Modifier.semantics {
+                    customActions = actions.map { action ->
+                        CustomAccessibilityAction(action.label) {
+                            action.onClick()
+                            true
+                        }
+                    }
+                },
         )
     }
 }

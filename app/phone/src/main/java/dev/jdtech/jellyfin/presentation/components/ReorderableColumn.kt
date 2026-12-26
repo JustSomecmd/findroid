@@ -57,7 +57,8 @@ fun <K : Any> ReorderableColumn(
     spacing: Dp,
     modifier: Modifier = Modifier,
     scrollState: ScrollableState? = null,
-    row: @Composable (key: K) -> Unit,
+    /** One row, with the ways to move it besides dragging, for a [MoveButton]. */
+    row: @Composable (key: K, moves: Moves) -> Unit,
 ) {
     val currentKeys by rememberUpdatedState(keys)
     val currentOnReorder by rememberUpdatedState(onReorder)
@@ -173,6 +174,15 @@ fun <K : Any> ReorderableColumn(
         }
     }
 
+    /** Puts a row at another place without dragging it. */
+    fun move(rowKey: K, target: Int) {
+        if (draggedKey != null || settling) return
+        val shown = visibleOrder()
+        val newOrder = shown.moved(shown.indexOf(rowKey), target)
+        order = newOrder + currentKeys.filter { it !in newOrder }
+        currentOnReorder(order)
+    }
+
     // Scrolls the list while the dragged row is held near an edge of the visible area. The row
     // moves along with the list so it stays under the finger.
     LaunchedEffect(draggedKey, scrollState) {
@@ -263,7 +273,10 @@ fun <K : Any> ReorderableColumn(
                                 scaleY = if (isDragged) 1.02f else 1f
                             }
                     ) {
-                        row(rowKey)
+                        row(
+                            rowKey,
+                            Moves(index, rows.size) { target -> move(rowKey, target) },
+                        )
                     }
                 }
             }

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,7 +54,9 @@ import androidx.compose.ui.unit.min
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
+import dev.jdtech.jellyfin.presentation.components.Moves
 import dev.jdtech.jellyfin.presentation.components.ReorderableItem
+import dev.jdtech.jellyfin.presentation.components.moved
 import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
 import dev.jdtech.jellyfin.presentation.components.reorderHandle
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -175,11 +176,18 @@ private fun UpNextLists(open: Boolean, upNext: PlayerUpNext, actions: PlayerUpNe
                     }
                 }
             }
-            items(reorder.order.mapNotNull(queued::get), key = { it.key }) { entry ->
+            itemsIndexed(
+                reorder.order.mapNotNull(queued::get),
+                key = { _, entry -> entry.key },
+            ) { index, entry ->
                 ReorderableItem(reorder, entry.key) {
                     PlayQueueRow(
                         entry = entry,
                         handle = Modifier.reorderHandle(reorder, entry.key),
+                        moves =
+                            Moves(index, reorder.order.size) { target ->
+                                actions.onReorderQueue(reorder.order.moved(index, target))
+                            },
                         onClick = { actions.onPlayQueued(entry.key) },
                         onRemove = { actions.onRemoveQueued(entry.key) },
                     )

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -161,15 +162,21 @@ internal fun JrwiCommentHeader(comment: JrwiComment, onOpen: (String) -> Unit) {
         )
         JrwiCommentAge(comment, Modifier.padding(start = MaterialTheme.spacings.small))
         comment.link?.let { link ->
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_external_link),
-                contentDescription = stringResource(CoreR.string.jrwi_open_comment),
-                tint = JrwiColors.Muted,
+            // Wider than it shows, for a finger
+            Box(
+                contentAlignment = Alignment.CenterEnd,
                 modifier =
-                    Modifier.padding(start = MaterialTheme.spacings.small).size(16.dp).clickable {
+                    Modifier.size(width = 40.dp, height = 24.dp).clickable(role = Role.Button) {
                         onOpen(link)
                     },
-            )
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_external_link),
+                    contentDescription = stringResource(CoreR.string.jrwi_open_comment),
+                    tint = JrwiColors.Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

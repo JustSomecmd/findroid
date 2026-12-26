@@ -1,0 +1,16 @@
+{
+  "uniqueId": "lucide",
+  "developers": [
+    {
+      "name": "Lucide Icons and Contributors",
+      "organisationUrl": "https://github.com/lucide-icons"
+    }
+  ],
+  "artifactVersion": "",
+  "description": "The icons, most of them. Some are changed, or drawn to match.",
+  "name": "Lucide",
+  "website": "https://lucide.dev",
+  "licenses": [
+    "lucide"
+  ]
+}
