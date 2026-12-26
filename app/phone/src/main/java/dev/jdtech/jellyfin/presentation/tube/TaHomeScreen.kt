@@ -64,6 +64,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -230,7 +231,7 @@ fun TaHomeScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = TA_CARD_MIN_WIDTH),
+                            columns = GridCells.Adaptive(minSize = TA_ROW_MIN_WIDTH),
                             state = gridState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(MaterialTheme.spacings.medium),
@@ -331,6 +332,7 @@ fun TaHomeScreen(
                                                         TaVideoSmallCard(
                                                             video = item.video,
                                                             width = TA_CONTINUE_CARD_WIDTH,
+                                                            titleWeight = FontWeight.Medium,
                                                             onClick = {
                                                                 onVideoClick(item.video.youtubeId)
                                                             },
@@ -392,7 +394,7 @@ fun TaHomeScreen(
                                         video = video,
                                         nowMillis = now,
                                         onClick = { onVideoClick(video.youtubeId) },
-                                        modifier = Modifier.animateItem(),
+                                        modifier = Modifier.animateItem().padding(bottom = 6.dp),
                                     )
                                 }
                             }
@@ -661,32 +663,39 @@ private fun TaVideoRow(
             modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).videoClickable(menu, onClick),
     ) {
         TaVideoThumbnail(video = video, modifier = Modifier.width(TA_ROW_THUMBNAIL_WIDTH))
-        Spacer(Modifier.width(MaterialTheme.spacings.medium))
-        Column(modifier = Modifier.weight(1f).padding(vertical = 2.dp)) {
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = video.channel?.name.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            video.dateDownloaded?.let {
+        Spacer(Modifier.width(12.dp))
+        // The menu lies in the corner, so the line under it has the whole width
+        Box(modifier = Modifier.weight(1f)) {
+            Column {
                 Text(
-                    text = stringResource(CoreR.string.ta_downloaded_ago, timeAgo(it, nowMillis)),
+                    text = video.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 32.dp),
+                )
+                Text(
+                    text = video.channel?.name.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp, end = 32.dp),
                 )
+                video.dateDownloaded?.let {
+                    Text(
+                        text =
+                            stringResource(CoreR.string.ta_downloaded_ago, timeAgo(it, nowMillis)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            VideoMenuButton(menu, modifier = Modifier.align(Alignment.TopEnd))
         }
-        VideoMenuButton(menu)
     }
 }
 
@@ -945,6 +954,7 @@ private fun TaPlaylistResumeCard(
             Text(
                 text = item.name,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1009,8 +1019,11 @@ private fun TaHomeHero(
 }
 
 // The Continue watching cards' width, and the thumbnails' in Latest videos' rows
-private val TA_CONTINUE_CARD_WIDTH = 180.dp
-private val TA_ROW_THUMBNAIL_WIDTH = 140.dp
+private val TA_CONTINUE_CARD_WIDTH = 216.dp
+private val TA_ROW_THUMBNAIL_WIDTH = 168.dp
+
+// Latest videos' rows are at least this wide, so two are only side by side with room for their text
+private val TA_ROW_MIN_WIDTH = 340.dp
 
 // How long after Home shows the stats start loading, so Home itself comes first
 private const val STATS_PRELOAD_DELAY_MS = 1_500L

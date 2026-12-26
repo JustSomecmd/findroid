@@ -31,6 +31,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,7 @@ fun TaVideoSmallCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     width: Dp = 240.dp,
+    titleWeight: FontWeight? = null,
 ) {
     Column(
         modifier =
@@ -106,6 +108,7 @@ fun TaVideoSmallCard(
                 Text(
                     text = video.title,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = titleWeight,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
