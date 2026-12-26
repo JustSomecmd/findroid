@@ -1928,8 +1928,8 @@ class PlayerActivity : BasePlayerActivity() {
     /**
      * The player's colours: the app's dark grey behind the controls and in the pills, or the
      * archiver's dark purple for a JRWI episode, with the accent on the progress bar, the channel's
-     * name and Up next. The play button and the time played have the accent too, unless that's
-     * turned off in the player settings; the other buttons are white.
+     * name and Up next. The play button, the time played and the cogwheel have the accent too,
+     * unless that's turned off in the player settings; the other buttons are white.
      */
     private fun applyPlayerColors() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
@@ -1964,6 +1964,8 @@ class PlayerActivity : BasePlayerActivity() {
             backgroundTintList = if (accentControls) ColorStateList.valueOf(accent) else pillTint
             imageTintList = ColorStateList.valueOf(if (accentControls) onAccent else Color.WHITE)
         }
+        player.findViewById<ImageButton>(R.id.btn_menu)?.imageTintList =
+            if (accentControls) ColorStateList.valueOf(accent) else icons
         listOf(R.id.time_pill, R.id.bottom_buttons_scroll, R.id.btn_skip_segment).forEach { id ->
             player.findViewById<View>(id)?.backgroundTintList = pillTint
         }
