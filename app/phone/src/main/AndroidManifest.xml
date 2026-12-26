@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Asks about a played download over other apps, once it's allowed in Android's settings -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <uses-feature
@@ -46,6 +48,11 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Delete and Keep on the notification about a played download -->
+        <receiver
+            android:name=".PlayedDownloadReceiver"
+            android:exported="false" />
 
         <!-- The media coordinator's events by UnifiedPush, from the distributor (the ntfy app) -->
         <service

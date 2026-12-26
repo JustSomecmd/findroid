@@ -61,6 +61,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var coordinatorAccount: CoordinatorAccount
     @Inject lateinit var holdingsReport: HoldingsReport
     @Inject lateinit var finishedElsewhere: FinishedElsewhere
+    @Inject lateinit var playedDownloadOverApps: PlayedDownloadOverApps
     @Inject lateinit var jrwiHandOvers: JrwiHandOvers
     @Inject lateinit var jrwiTranscripts: JrwiTranscripts
 
@@ -113,6 +114,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
             }
         }
         ProcessLifecycleOwner.get().lifecycleScope.launch { finishedElsewhere.follow() }
+        playedDownloadOverApps.start(this)
         // Changes to downloaded copies, from the stream or a push, for as long as the app runs
         ProcessLifecycleOwner.get().lifecycleScope.launch {
             HeldEvents.events.collect { event ->

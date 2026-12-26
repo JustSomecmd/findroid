@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
@@ -111,6 +112,18 @@ fun SettingsScreen(
             is SettingsEvent.LaunchIntent -> {
                 try {
                     context.startActivity(event.intent)
+                } catch (e: Exception) {
+                    Timber.e(e)
+                }
+            }
+            is SettingsEvent.AllowOverOtherApps -> {
+                try {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.fromParts("package", context.packageName, null),
+                        )
+                    )
                 } catch (e: Exception) {
                     Timber.e(e)
                 }

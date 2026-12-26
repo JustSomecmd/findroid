@@ -25,6 +25,9 @@ sealed interface SettingsEvent {
 
     data class LaunchIntent(val intent: Intent) : SettingsEvent
 
+    /** Opens Android's setting for drawing over other apps. */
+    data object AllowOverOtherApps : SettingsEvent
+
     data object RestartActivity : SettingsEvent
 
     /** Takes the app's leftover players out of Android's media controls. */

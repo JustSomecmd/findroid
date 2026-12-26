@@ -95,15 +95,17 @@ private class LastOffer {
  * first, while any wait for an answer. Shown over the whole app and the players, but not in
  * picture-in-picture. Once one is deleted, the popup narrows to say so, then drops away before the
  * next question comes. A tap on it away from its buttons opens the page of what it's about, with
- * [onOpen].
+ * [onOpen]. With [only] it's about those alone, by their keys.
  */
 @Composable
 fun PlayedDownloadPopup(
     playedDownloads: PlayedDownloads,
     onOpen: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
+    only: Set<String>? = null,
 ) {
-    val waiting by playedDownloads.waiting.collectAsStateWithLifecycle()
+    val all by playedDownloads.waiting.collectAsStateWithLifecycle()
+    val waiting = if (only == null) all else all.filter { it.key in only }
     val scope = rememberCoroutineScope()
     // Those deleted from their own page meanwhile aren't asked about
     LaunchedEffect(playedDownloads) { playedDownloads.dropGone() }

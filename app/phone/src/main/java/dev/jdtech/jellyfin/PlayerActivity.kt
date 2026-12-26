@@ -145,6 +145,7 @@ class PlayerActivity : BasePlayerActivity() {
     private var inPip by mutableStateOf(false)
 
     @Inject lateinit var playedDownloads: PlayedDownloads
+    @Inject lateinit var overOtherApps: PlayedDownloadOverApps
 
     // Whether a JRWI episode's transcript is open beside the video, and where and how big it is
     private var transcriptOpen by mutableStateOf(false)
@@ -1988,6 +1989,7 @@ class PlayerActivity : BasePlayerActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         viewModel.isInPictureInPictureMode = isInPictureInPictureMode
         inPip = isInPictureInPictureMode
+        overOtherApps.inSmallWindow(isInPictureInPictureMode)
         when (isInPictureInPictureMode) {
             true -> {
                 upNextOpen = false

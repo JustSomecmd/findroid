@@ -385,6 +385,21 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                     backendPreference =
                                                         appPreferences.playerOfferDeleteDownloads,
                                                 ),
+                                                PreferenceCategory(
+                                                    nameStringResource =
+                                                        R.string.pref_player_offer_over_apps,
+                                                    descriptionStringRes =
+                                                        R.string
+                                                            .pref_player_offer_over_apps_summary,
+                                                    dependencies =
+                                                        listOf(
+                                                            appPreferences
+                                                                .playerOfferDeleteDownloads
+                                                        ),
+                                                    onClick = {
+                                                        send(SettingsEvent.AllowOverOtherApps)
+                                                    },
+                                                ),
                                                 PreferenceSwitch(
                                                     nameStringResource =
                                                         R.string.pref_player_accent_controls,
