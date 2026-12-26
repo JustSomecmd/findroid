@@ -87,6 +87,7 @@
     <string name="download_speed">%1$s/s</string>
     <string name="download_size_and_speed">%1$s · %2$s/s</string>
     <string name="downloads_in_progress">In progress</string>
+    <string name="downloaded_badge">Downloaded</string>
     <string name="downloads_on_phone">On this phone</string>
     <string name="download_downloading">Downloading…</string>
     <string name="download_failed">Failed to download</string>

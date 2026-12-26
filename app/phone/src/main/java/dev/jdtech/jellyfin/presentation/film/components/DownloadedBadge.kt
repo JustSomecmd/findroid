@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 
@@ -15,7 +16,7 @@ fun DownloadedBadge(modifier: Modifier = Modifier) {
     BaseBadge(modifier = modifier) {
         Icon(
             painter = painterResource(CoreR.drawable.ic_download),
-            contentDescription = "",
+            contentDescription = stringResource(CoreR.string.downloaded_badge),
             tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(16.dp).align(Alignment.Center),
         )

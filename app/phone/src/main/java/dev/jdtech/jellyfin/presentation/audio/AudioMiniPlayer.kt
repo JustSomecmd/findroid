@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiImage
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
+import dev.jdtech.jellyfin.presentation.theme.SharedShapes
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import kotlin.math.ceil
 
@@ -113,7 +113,7 @@ fun AudioMiniPlayer(
                         modifier =
                             Modifier.width(64.dp)
                                 .aspectRatio(16f / 9f)
-                                .clip(if (look.jrwi) JrwiShape else RoundedCornerShape(6.dp)),
+                                .clip(if (look.jrwi) JrwiShape else SharedShapes.SmallPicture),
                     )
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text(

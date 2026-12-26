@@ -5,9 +5,7 @@ import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,14 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,13 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -57,6 +48,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidSourceType
+import dev.jdtech.jellyfin.presentation.components.SectionLine
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadGroupCard
@@ -308,39 +300,6 @@ private fun DownloadsQueue(
         jrwiDownloads.forEach { entry ->
             JrwiQueueRow(entry = entry, onClick = { onJrwiClick(entry.download.itemId) })
         }
-    }
-}
-
-/**
- * What the part of the page under it holds, [text] centred between two lines. With [jrwi] in
- * capitals between the diamonds of JRWI's look.
- */
-@Composable
-private fun SectionLine(
-    text: String,
-    color: Color,
-    thickness: Dp,
-    modifier: Modifier = Modifier,
-    lineColor: Color = color,
-    jrwi: Boolean = false,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (jrwi) 10.dp else 14.dp),
-    ) {
-        val line = Modifier.weight(1f).height(thickness).background(lineColor, CircleShape)
-        val diamond = Modifier.size(8.dp).rotate(45f).background(lineColor)
-        Box(line)
-        if (jrwi) Box(diamond)
-        Text(
-            text = if (jrwi) text.uppercase() else text,
-            color = color,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        if (jrwi) Box(diamond)
-        Box(line)
     }
 }
 

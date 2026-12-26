@@ -1,7 +1,6 @@
 package dev.jdtech.jellyfin.presentation.audio
 
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,7 +13,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiBarTrack
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
@@ -80,8 +78,9 @@ private val JrwiLook =
 internal fun PlayerLookTheme(appLook: Boolean, content: @Composable () -> Unit) {
     if (appLook) {
         val colors = MaterialTheme.colorScheme
+        val shapes = MaterialTheme.shapes
         val look =
-            remember(colors) {
+            remember(colors, shapes) {
                 PlayerLook(
                     jrwi = false,
                     accent = colors.primary,
@@ -97,7 +96,7 @@ internal fun PlayerLookTheme(appLook: Boolean, content: @Composable () -> Unit) 
                     sheet = colors.surfaceContainerLow,
                     picture = colors.surfaceContainerHighest,
                     buttonShape = CircleShape,
-                    pictureShape = RoundedCornerShape(12.dp),
+                    pictureShape = shapes.medium,
                 )
             }
         CompositionLocalProvider(LocalPlayerLook provides look, content = content)

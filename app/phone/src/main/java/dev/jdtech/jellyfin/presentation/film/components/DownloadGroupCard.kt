@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.jrwi.spreadBackground
+import dev.jdtech.jellyfin.presentation.theme.SharedShapes
 import dev.jdtech.jellyfin.presentation.utils.pictureColor
 
 /**
@@ -89,7 +90,7 @@ fun DownloadGroupCard(
             modifier
                 .padding(top = if (first) 0.dp else GROUP_GAP)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(SharedShapes.Card)
                 .background(base)
     ) {
         // The banner across the top, fading into the card's colour under the name
@@ -218,7 +219,7 @@ fun DownloadGroupTile(
     Column(
         modifier =
             modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SharedShapes.Tile)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(4.dp)
     ) {
@@ -237,7 +238,7 @@ fun DownloadGroupTile(
                         modifier =
                             Modifier.align(Alignment.BottomEnd)
                                 .padding(4.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(SharedShapes.Label)
                                 .background(Color.Black.copy(alpha = 0.65f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                     )
@@ -275,7 +276,7 @@ private fun DownloadPicture(
         modifier =
             modifier
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(SharedShapes.TilePicture)
                 .background(Color.Black.copy(alpha = 0.3f))
     ) {
         picture(Modifier.fillMaxSize())
@@ -287,7 +288,7 @@ private fun DownloadPicture(
                     Modifier.align(Alignment.TopEnd)
                         .padding(4.dp)
                         .size(18.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
             ) {
                 Icon(
