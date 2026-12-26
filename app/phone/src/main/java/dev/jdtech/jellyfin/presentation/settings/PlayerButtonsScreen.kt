@@ -193,6 +193,7 @@ private fun PlayerButton.nameRes(): Int =
         PlayerButton.PLAYLIST -> SettingsR.string.player_button_playlist
         PlayerButton.LISTEN -> SettingsR.string.player_button_listen
         PlayerButton.TRANSCRIPT -> SettingsR.string.player_button_transcript
+        PlayerButton.COMMENTS -> SettingsR.string.player_button_comments
     }
 
 @DrawableRes
@@ -212,18 +213,21 @@ private fun PlayerButton.iconRes(): Int =
         PlayerButton.PLAYLIST -> CoreR.drawable.ic_list_video
         PlayerButton.LISTEN -> CoreR.drawable.ic_headphones
         PlayerButton.TRANSCRIPT -> CoreR.drawable.ic_transcript
+        PlayerButton.COMMENTS -> CoreR.drawable.ic_message_square
     }
 
 /**
  * Chapters and subtitles only show for videos that have them, a transcript for JRWI episodes that
- * have one, quality only for streams, PiP only if allowed, and Up next only while a playlist plays
- * or something waits in the play queue.
+ * have one, comments for videos of TubeArchivist and the JRWI archive, quality only for streams,
+ * PiP only if allowed, and Up next only while a playlist plays or something waits in the play
+ * queue.
  */
 private fun PlayerButton.isConditional(): Boolean =
     when (this) {
         PlayerButton.CHAPTERS,
         PlayerButton.SUBTITLES,
         PlayerButton.TRANSCRIPT,
+        PlayerButton.COMMENTS,
         PlayerButton.QUALITY,
         PlayerButton.PIP,
         PlayerButton.PLAYLIST -> true

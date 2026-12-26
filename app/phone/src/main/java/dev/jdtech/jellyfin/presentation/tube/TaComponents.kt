@@ -50,6 +50,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.TaMessages
 import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.openUrl
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Address of the TubeArchivist server, for the images it serves. */
@@ -159,18 +160,22 @@ fun LoadMoreEffect(state: LazyListState, onLoadMore: () -> Unit) {
 
 private const val LOAD_MORE_THRESHOLD = 4
 
-/** Text with web addresses that can be tapped. */
+/**
+ * Text with web addresses that can be tapped, which open as every other link does. The text itself
+ * is only ever shown: it's anyone's, as a comment is.
+ */
 @Composable
 fun rememberLinkedText(text: String): AnnotatedString {
+    val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
-    return remember(text, linkColor) {
+    return remember(text, linkColor, context) {
         val styles = TextLinkStyles(style = SpanStyle(color = linkColor))
         buildAnnotatedString {
             var last = 0
             urlPattern.findAll(text).forEach { match ->
                 append(text.substring(last, match.range.first))
                 val url = match.value.trimEnd('.', ',', ')', '!', '?', ':', ';')
-                withLink(LinkAnnotation.Url(url, styles)) { append(url) }
+                withLink(LinkAnnotation.Url(url, styles) { openUrl(context, url) }) { append(url) }
                 last = match.range.first + url.length
             }
             append(text.substring(last))
@@ -178,7 +183,8 @@ fun rememberLinkedText(text: String): AnnotatedString {
     }
 }
 
-private val urlPattern = Regex("""https?://[^\s<>"]+""")
+// Without the invisible characters that can make an address read as another
+private val urlPattern = Regex("""https?://[^\s<>"\p{Cf}]+""")
 
 /** Turns a message from a TubeArchivist screen into text. */
 fun taMessageText(context: Context, message: String): String =

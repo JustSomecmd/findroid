@@ -42,6 +42,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.player.local.domain.AvSyncGuard
+import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownload
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
@@ -189,6 +190,8 @@ constructor(
          * video, or its audio while that plays here. Null without a transcript (v0.23).
          */
         val transcriptPostId: Long? = null,
+        /** Whose comments go with what plays, as its page has them; null without such a page. */
+        val commentSource: CommentSource? = null,
     )
 
     /**
@@ -383,6 +386,7 @@ constructor(
         set(value) {
             field = value
             TaNowPlaying.set(value, isPlayingNow)
+            updateCommentSource()
         }
 
     /**
@@ -419,15 +423,30 @@ constructor(
                     autoplay = autoplay,
                 )
             }
+            updateCommentSource()
         }
 
-    /** The post whose transcript lines are timed for what plays of [item]: its audio or video. */
-    private fun transcriptPost(item: JrwiItem): Long? {
-        val audio = item.audio
-        val playsAudio =
-            audio != null && jrwiAudioMediaId == jrwiAudioMediaId(audio.postId).toString()
-        return item.transcriptPost(audio = playsAudio)
+    /** The page that the title opens says whose comments they are ([titlePage]). */
+    private fun updateCommentSource() {
+        val jrwi = jrwiItem
+        val videoId =
+            if (taVideoId == null) null else taVideoIdFor(player.currentMediaItem?.mediaId)
+        val source =
+            when {
+                jrwi != null &&
+                    (videoId == null || appPreferences.getValue(appPreferences.playerJrwiTitles)) ->
+                    CommentSource.Jrwi.of(jrwi, audio = playsJrwiAudio(jrwi))
+                else -> videoId?.let { CommentSource.TubeArchivist(it) }
+            }
+        _uiState.update { it.copy(commentSource = source) }
     }
+
+    private fun playsJrwiAudio(item: JrwiItem): Boolean =
+        item.audio?.let { jrwiAudioMediaId == jrwiAudioMediaId(it.postId).toString() } == true
+
+    /** The post whose transcript lines are timed for what plays of [item]: its audio or video. */
+    private fun transcriptPost(item: JrwiItem): Long? =
+        item.transcriptPost(audio = playsJrwiAudio(item))
 
     /**
      * The JRWI show's next episode when it goes on in its audio, by the media ID of the episode
@@ -2303,6 +2322,10 @@ constructor(
     /** The address of TubeArchivist, for the thumbnails in the player's playlist. */
     val taBaseUrl: String?
         get() = taApi.baseUrl
+
+    /** The address of the JRWI archiver, for the pictures of its comments. */
+    val jrwiBaseUrl: String?
+        get() = jrwiApi.baseUrl
 
     /** Notes where the TubeArchivist playlist is, so Home can carry on from there. */
     private fun rememberPlaylistPosition() {

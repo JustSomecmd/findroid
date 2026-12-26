@@ -382,7 +382,7 @@ constructor(
                 Timber.w(e, "Could not load comments")
                 taOfflineStore.load(video.youtubeId)?.comments.orEmpty()
             }
-        _state.update { it.copy(comments = comments) }
+        _state.update { it.copy(comments = comments.distinctBy { c -> c.id }) }
     }
 
     private suspend fun loadSimilar(videoId: String) {

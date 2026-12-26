@@ -284,7 +284,7 @@ fun JrwiItemScreen(
                 return@JrwiScaffold
             }
             val comments = state.content.comments
-            val flatComments = remember(comments.items) { comments.items.flattenReplies() }
+            val flatComments = remember(comments.items) { comments.items.withReplies() }
             val offlineMode = LocalOfflineMode.current
             LazyColumn(
                 contentPadding = PaddingValues(bottom = MaterialTheme.spacings.large),

@@ -55,6 +55,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.OpusHeaderRenderersFactory
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
@@ -184,6 +185,8 @@ data class AudioState(
      * or the video of the JRWI episode whose sound this is. Null without a transcript (v0.23).
      */
     val transcriptPostId: Long? = null,
+    /** Whose comments go with what plays, as its page has them; null without such a page. */
+    val commentSource: CommentSource? = null,
     /** The chapters of the video whose sound this is, to name while the bar is dragged. */
     val chapters: List<PlayerChapter> = emptyList(),
 ) {
@@ -1037,6 +1040,7 @@ constructor(
                 error = null,
                 ended = false,
                 transcriptPostId = item.transcriptPost(audio = true),
+                commentSource = CommentSource.Jrwi.of(item, audio = true),
             )
         }
         lookUpNextJrwi(item)
@@ -1579,6 +1583,7 @@ constructor(
                 afterChoice = null,
                 linkedJrwiId = null,
                 transcriptPostId = null,
+                commentSource = videoId?.let { CommentSource.TubeArchivist(it) },
                 chapters = item.chapters,
             )
         }
@@ -1637,6 +1642,9 @@ constructor(
                         appLook = item == null,
                         // The video's own sound, so the lines timed for the video
                         transcriptPostId = transcriptPost,
+                        commentSource =
+                            item?.let { jrwi -> CommentSource.Jrwi.of(jrwi, audio = false) }
+                                ?: it.commentSource,
                     )
                 }
             }

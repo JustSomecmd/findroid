@@ -67,7 +67,10 @@ private val WHITESPACE = Regex("\\s+")
 
 internal data class FlatComment(val comment: JrwiComment, val depth: Int)
 
-/** The comments with their replies under each, as deep as they go. */
+/** The comments with their replies under each, as deep as they go, each ID once. */
+internal fun List<JrwiComment>.withReplies(): List<FlatComment> =
+    flattenReplies().distinctBy { it.comment.id }
+
 internal fun List<JrwiComment>.flattenReplies(depth: Int = 0): List<FlatComment> = flatMap {
     listOf(FlatComment(it, depth)) + it.replies.flattenReplies(depth + 1)
 }

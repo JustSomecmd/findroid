@@ -499,7 +499,7 @@ private fun TaVideoContent(
 }
 
 @Composable
-private fun TaCommentItem(comment: TaComment, modifier: Modifier = Modifier) {
+internal fun TaCommentItem(comment: TaComment, modifier: Modifier = Modifier) {
     var showReplies by rememberSaveable(comment.id) { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
         TaCommentBody(comment = comment)

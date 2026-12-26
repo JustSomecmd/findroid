@@ -388,6 +388,15 @@ class JrwiDownloads(context: Context) {
     /** A file fetched only to be shown, such as a PDF to draw, which Android can clear. */
     fun cacheFileFor(path: String): File = File(File(cacheDir, CACHE_DIR), storedName(path))
 
+    /** Clears the files fetched only to be shown that were fetched more than a week ago. */
+    fun trimCache() {
+        val oldest = System.currentTimeMillis() - CACHE_KEPT_MS
+        File(cacheDir, CACHE_DIR)
+            .listFiles()
+            ?.filter { it.lastModified() < oldest }
+            ?.forEach { it.delete() }
+    }
+
     /** The archiver's addresses of the item's files mapped to the phone's copies. */
     private fun localUrls(itemId: Long): Map<String, String> =
         savedFiles(itemId)
@@ -641,6 +650,7 @@ class JrwiDownloads(context: Context) {
         const val FILE_DIR = "files"
         const val PREVIEW_DIR = "previews"
         const val CACHE_DIR = "jrwi-files"
+        const val CACHE_KEPT_MS = 7 * 24 * 60 * 60 * 1000L
         const val AUDIO = "audio"
         const val THUMBNAIL = "thumbnail"
         const val AUDIO_IMAGE = "audio_image"

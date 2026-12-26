@@ -18,6 +18,9 @@ enum class PlayerButton(val key: String, val defaultPlacement: PlayerButtonPlace
     SUBTITLES("subtitles", PlayerButtonPlacement.TOP),
     // A JRWI episode's transcript beside the video; only there when it has one
     TRANSCRIPT("transcript", PlayerButtonPlacement.TOP),
+    // The comments beside the video, in the transcript's place; only there for a video with a page
+    // that has them
+    COMMENTS("comments", PlayerButtonPlacement.BOTTOM),
     LOCK("lock", PlayerButtonPlacement.MENU),
     SLEEP_TIMER("sleep", PlayerButtonPlacement.MENU),
     PIP("pip", PlayerButtonPlacement.MENU),

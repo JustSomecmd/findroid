@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -27,13 +28,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.text.HtmlCompat
+import dev.jdtech.jellyfin.presentation.utils.canOpen
+import dev.jdtech.jellyfin.presentation.utils.openUrl
 import java.util.Locale
 
 /**
  * A post's or comment's text as the archive's web app shows it: each paragraph and heading apart,
  * [gap] between them, headings in capitals and larger, lists with their bullets or numbers, and
- * links in the accent colour. Without [html], the plain [text] is split into paragraphs at its
- * empty lines.
+ * links in the accent colour, which open only web and mail addresses. Without [html], the plain
+ * [text] is split into paragraphs at its empty lines.
  */
 @Composable
 internal fun JrwiHtmlText(
@@ -43,11 +46,14 @@ internal fun JrwiHtmlText(
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     gap: Dp = JRWI_PARAGRAPH_GAP,
 ) {
+    val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
     val paragraphs =
-        remember(html, text, linkColor) {
+        remember(html, text, linkColor, context) {
             if (html != null) {
-                jrwiHtmlParagraphs(html, TextLinkStyles(style = SpanStyle(color = linkColor)))
+                jrwiHtmlParagraphs(html, TextLinkStyles(style = SpanStyle(color = linkColor))) {
+                    openUrl(context, it)
+                }
             } else {
                 text
                     .split(BLANK_LINE)
@@ -81,11 +87,15 @@ internal data class JrwiParagraph(val text: AnnotatedString, val heading: Float?
  * blocks and a single line break between list items, as the web app's margins do; pictures in the
  * text are left out, as the post's pictures are shown under it.
  */
-internal fun jrwiHtmlParagraphs(html: String, links: TextLinkStyles): List<JrwiParagraph> {
+internal fun jrwiHtmlParagraphs(
+    html: String,
+    links: TextLinkStyles,
+    onOpen: (String) -> Unit,
+): List<JrwiParagraph> {
     val prepared = markListItems(html.replace(IMAGE_TAG, ""))
     val spanned = HtmlCompat.fromHtml(prepared, HtmlCompat.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM)
     val (text, headings) = withHeadings(spanned)
-    val annotated = spanned.toAnnotatedString(text, links)
+    val annotated = spanned.toAnnotatedString(text, links, onOpen)
     val paragraphs = mutableListOf<JrwiParagraph>()
     var start = 0
     fun add(end: Int) {
@@ -138,44 +148,50 @@ private fun withHeadings(spanned: Spanned): Pair<String, List<Heading>> {
     return String(chars) to headings
 }
 
-private fun Spanned.toAnnotatedString(text: String, links: TextLinkStyles): AnnotatedString =
-    buildAnnotatedString {
-        append(text)
-        val spanned = this@toAnnotatedString
-        spanned.getSpans(0, spanned.length, Any::class.java).forEach { span ->
-            val start = spanned.getSpanStart(span)
-            val end = spanned.getSpanEnd(span)
-            if (start < 0 || end <= start) return@forEach
-            when (span) {
-                is StyleSpan ->
-                    when (span.style) {
-                        Typeface.BOLD ->
-                            addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
-                        Typeface.ITALIC ->
-                            addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
-                        Typeface.BOLD_ITALIC ->
-                            addStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.Bold,
-                                    fontStyle = FontStyle.Italic,
-                                ),
-                                start,
-                                end,
-                            )
-                    }
-                is UnderlineSpan ->
-                    addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, end)
-                is StrikethroughSpan ->
-                    addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
-                is URLSpan -> span.url?.let { addLink(LinkAnnotation.Url(it, links), start, end) }
-                // Headings are sized as whole paragraphs; <big> and <small> keep their size
-                is RelativeSizeSpan ->
-                    if (span.sizeChange !in ANDROID_HEADING_SIZES) {
-                        addStyle(SpanStyle(fontSize = span.sizeChange.em), start, end)
-                    }
-            }
+private fun Spanned.toAnnotatedString(
+    text: String,
+    links: TextLinkStyles,
+    onOpen: (String) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val spanned = this@toAnnotatedString
+    spanned.getSpans(0, spanned.length, Any::class.java).forEach { span ->
+        val start = spanned.getSpanStart(span)
+        val end = spanned.getSpanEnd(span)
+        if (start < 0 || end <= start) return@forEach
+        when (span) {
+            is StyleSpan ->
+                when (span.style) {
+                    Typeface.BOLD -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+                    Typeface.ITALIC -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
+                    Typeface.BOLD_ITALIC ->
+                        addStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.Bold,
+                                fontStyle = FontStyle.Italic,
+                            ),
+                            start,
+                            end,
+                        )
+                }
+            is UnderlineSpan ->
+                addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, end)
+            is StrikethroughSpan ->
+                addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
+            // Anyone can write a comment, and its link can name any kind of address, such as a
+            // call or another app's own; those stay plain text
+            is URLSpan ->
+                span.url?.trim()?.takeIf(::canOpen)?.let { url ->
+                    addLink(LinkAnnotation.Url(url, links) { onOpen(url) }, start, end)
+                }
+            // Headings are sized as whole paragraphs; <big> and <small> keep their size
+            is RelativeSizeSpan ->
+                if (span.sizeChange !in ANDROID_HEADING_SIZES) {
+                    addStyle(SpanStyle(fontSize = span.sizeChange.em), start, end)
+                }
         }
     }
+}
 
 /**
  * Puts each list item's bullet, or its number in a numbered list, in front of its text, as the web

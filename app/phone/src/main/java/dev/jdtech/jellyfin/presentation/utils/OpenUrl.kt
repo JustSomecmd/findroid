@@ -11,13 +11,15 @@ import dev.jdtech.jellyfin.presentation.components.openInApp
  */
 fun openUrl(context: Context, url: String?) {
     if (url == null) return
-    val uri = url.toUri()
-    if (uri.scheme?.lowercase() !in OPENABLE_SCHEMES) {
+    if (!canOpen(url)) {
         Toast.makeText(context, url, Toast.LENGTH_LONG).show()
         return
     }
     // Inside the app, as Gmail opens links; YouTube's in its app
     openInApp(context, url)
 }
+
+/** Whether [url] is a web or mail address, the only kinds [openUrl] hands on. */
+fun canOpen(url: String): Boolean = url.toUri().scheme?.lowercase() in OPENABLE_SCHEMES
 
 private val OPENABLE_SCHEMES = setOf("http", "https", "mailto")

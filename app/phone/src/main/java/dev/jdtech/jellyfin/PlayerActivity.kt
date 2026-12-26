@@ -45,17 +45,22 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -86,25 +91,32 @@ import dev.jdtech.jellyfin.databinding.ActivityPlayerBinding
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
+import dev.jdtech.jellyfin.player.local.domain.PlayingComments
 import dev.jdtech.jellyfin.player.local.domain.getTrackNames
 import dev.jdtech.jellyfin.player.local.presentation.PlayerEvents
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
+import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
 import dev.jdtech.jellyfin.presentation.player.ChapterSelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuDialogFragment
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuItem
-import dev.jdtech.jellyfin.presentation.player.PlayerTranscriptPanel
+import dev.jdtech.jellyfin.presentation.player.PlayerSidePanel
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNext
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNextActions
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNextPanel
+import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.QualitySelectionDialogFragment
+import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SleepTimerDialogFragment
 import dev.jdtech.jellyfin.presentation.player.SpeedSelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.player.TrackSelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.darkAppColorScheme
+import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalTaBaseUrl
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
@@ -134,6 +146,7 @@ class PlayerActivity : BasePlayerActivity() {
     @Inject lateinit var audioPlayer: AudioPlayer
 
     @Inject lateinit var jrwiTranscripts: JrwiTranscripts
+    @Inject lateinit var playingComments: PlayingComments
 
     lateinit var binding: ActivityPlayerBinding
     private var playerGestureHelper: PlayerGestureHelper? = null
@@ -147,9 +160,10 @@ class PlayerActivity : BasePlayerActivity() {
     @Inject lateinit var playedDownloads: PlayedDownloads
     @Inject lateinit var overOtherApps: PlayedDownloadOverApps
 
-    // Whether a JRWI episode's transcript is open beside the video, and where and how big it is
-    private var transcriptOpen by mutableStateOf(false)
-    // The screen lock, for the transcript panel, which doesn't take taps while it's on
+    // What's open beside the video, a JRWI episode's transcript or the comments, and where and how
+    // big it is
+    private var sidePanel by mutableStateOf<SidePanel?>(null)
+    // The screen lock, for that panel, which doesn't take taps while it's on
     private var controlsLocked by mutableStateOf(false)
 
     private var transcriptSpace by mutableStateOf(TranscriptSpace(wide = true, size = 0))
@@ -222,7 +236,7 @@ class PlayerActivity : BasePlayerActivity() {
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         addUpNextPanel()
-        addTranscriptPanel()
+        addSidePanel()
         addPlayedDownloadPopup()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -265,6 +279,7 @@ class PlayerActivity : BasePlayerActivity() {
         val audioButton = binding.playerView.findViewById<ImageButton>(R.id.btn_audio_track)
         val subtitleButton = binding.playerView.findViewById<ImageButton>(R.id.btn_subtitle)
         val transcriptButton = binding.playerView.findViewById<ImageButton>(R.id.btn_transcript)
+        val commentsButton = binding.playerView.findViewById<ImageButton>(R.id.btn_comments)
         val speedButton = binding.playerView.findViewById<ImageButton>(R.id.btn_speed)
         val chaptersButton = binding.playerView.findViewById<ImageButton>(R.id.btn_chapters)
         val qualityButton = binding.playerView.findViewById<ImageButton>(R.id.btn_quality)
@@ -366,6 +381,7 @@ class PlayerActivity : BasePlayerActivity() {
                 PlayerButton.AUDIO to audioButton,
                 PlayerButton.SUBTITLES to subtitleButton,
                 PlayerButton.TRANSCRIPT to transcriptButton,
+                PlayerButton.COMMENTS to commentsButton,
                 PlayerButton.ROTATE to rotateButton,
                 PlayerButton.PLAYLIST to playlistButton,
             ),
@@ -573,8 +589,10 @@ class PlayerActivity : BasePlayerActivity() {
 
                             // A JRWI episode's transcript: only when it has one
                             transcriptButton.isVisible = transcriptPostId != null
-                            if (transcriptPostId == null && transcriptOpen) closeTranscript()
-                            updateTranscriptButton(transcriptButton)
+                            // The comments: of a TubeArchivist video or a JRWI post
+                            commentsButton.isVisible = commentSource != null
+                            if (sidePanel?.let(::canOpen) == false) closeSidePanel()
+                            updateSidePanelButtons()
 
                             audioOnlyOverlay?.isVisible = isAudioOnly
 
@@ -736,10 +754,9 @@ class PlayerActivity : BasePlayerActivity() {
             true
         }
 
-        transcriptButton.setOnClickListener {
-            if (transcriptOpen) closeTranscript() else openTranscript()
-            updateTranscriptButton(transcriptButton)
-        }
+        transcriptButton.setOnClickListener { toggleSidePanel(SidePanel.TRANSCRIPT) }
+
+        commentsButton.setOnClickListener { toggleSidePanel(SidePanel.COMMENTS) }
 
         speedButton.setOnClickListener {
             SpeedSelectionDialogFragment(viewModel)
@@ -916,10 +933,10 @@ class PlayerActivity : BasePlayerActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateOrientationLayout(newConfig.orientation == Configuration.ORIENTATION_PORTRAIT)
-        // The transcript moves to the side or the bottom, once the screen has its new size
-        if (transcriptOpen) {
+        // The panel moves to the side or the bottom, once the screen has its new size
+        if (sidePanel != null) {
             binding.root.doOnNextLayout {
-                if (!transcriptOpen) return@doOnNextLayout
+                if (sidePanel == null) return@doOnNextLayout
                 makeRoomForTranscript(0, animate = false)
                 transcriptSpace = transcriptSpaceNow()
                 makeRoomForTranscript(transcriptSpace.size, animate = false)
@@ -1269,32 +1286,38 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
-     * The transcript of a JRWI episode, beside the video, hidden until it's opened. Only the panel
-     * takes taps; the rest go through to the player.
+     * What's read beside the video, the transcript of a JRWI episode or the comments, hidden until
+     * it's opened. Only the panel takes taps; the rest go through to the player.
      */
-    private fun addTranscriptPanel() {
+    private fun addSidePanel() {
         val panel =
             ComposeView(this).apply {
                 setContent {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
                     val space = transcriptSpace
                     val size = with(LocalDensity.current) { space.size.toDp() }
+                    // Out here, so closing the comments doesn't lose the place in them
+                    val commentsState = remember(state.commentSource) { LazyListState() }
                     PlayerTheme {
-                        PlayerTranscriptPanel(
-                            open = transcriptOpen,
-                            wide = space.wide,
-                            size = size,
-                            postId = state.transcriptPostId,
-                            transcripts = jrwiTranscripts,
-                            positionMs = { viewModel.player.currentPosition },
-                            onPlayFrom = { position ->
-                                viewModel.player.seekTo(position)
-                                viewModel.player.play()
-                            },
-                            onClose = { closeTranscript() },
-                            slideMillis = TRANSCRIPT_SLIDE_MS.toInt(),
-                            locked = controlsLocked,
-                        )
+                        CompositionLocalProvider(
+                            LocalTaBaseUrl provides viewModel.taBaseUrl,
+                            LocalJrwiBaseUrl provides viewModel.jrwiBaseUrl,
+                        ) {
+                            PlayerSidePanel(
+                                panel = sidePanel,
+                                jrwiLook = {
+                                    it == SidePanel.TRANSCRIPT ||
+                                        state.commentSource is CommentSource.Jrwi
+                                },
+                                wide = space.wide,
+                                size = size,
+                                onClose = { closeSidePanel() },
+                                slideMillis = TRANSCRIPT_SLIDE_MS.toInt(),
+                                locked = controlsLocked,
+                            ) {
+                                SidePanelContent(it, state, commentsState)
+                            }
+                        }
                     }
                 }
             }
@@ -1307,43 +1330,100 @@ class PlayerActivity : BasePlayerActivity() {
         )
     }
 
-    /**
-     * Opens the transcript beside the video, which moves over to make room and stays whole: a
-     * picture zoomed to fill the screen goes back to fitting it while the transcript is open.
-     */
-    private fun openTranscript() {
-        if (transcriptOpen || viewModel.uiState.value.transcriptPostId == null) return
-        upNextOpen = false
-        binding.playerView.hideController()
-        zoomBeforeTranscript = playerGestureHelper?.isZoomEnabled == true
-        if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(false)
-        transcriptSpace = transcriptSpaceNow()
-        transcriptOpen = true
-        makeRoomForTranscript(transcriptSpace.size, animate = true)
-    }
-
-    private fun closeTranscript(animate: Boolean = true) {
-        if (!transcriptOpen) return
-        transcriptOpen = false
-        makeRoomForTranscript(0, animate)
-        if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(true)
-        zoomBeforeTranscript = false
-        binding.playerView.findViewById<ImageButton>(R.id.btn_transcript)?.let {
-            updateTranscriptButton(it)
+    @Composable
+    private fun SidePanelContent(
+        panel: SidePanel,
+        state: PlayerViewModel.UiState,
+        commentsState: LazyListState,
+    ) {
+        when (panel) {
+            SidePanel.TRANSCRIPT ->
+                state.transcriptPostId?.let { postId ->
+                    JrwiTranscriptLines(
+                        postId = postId,
+                        transcripts = jrwiTranscripts,
+                        positionMs = { viewModel.player.currentPosition },
+                        onPlayFrom = { position ->
+                            viewModel.player.seekTo(position)
+                            viewModel.player.play()
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        contentPadding = PaddingValues(MaterialTheme.spacings.small),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            SidePanel.COMMENTS ->
+                state.commentSource?.let { source ->
+                    PlayingCommentList(
+                        source = source,
+                        comments = playingComments,
+                        listState = commentsState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
         }
     }
 
+    /** Whether what plays has [panel]. */
+    private fun canOpen(panel: SidePanel): Boolean =
+        when (panel) {
+            SidePanel.TRANSCRIPT -> viewModel.uiState.value.transcriptPostId != null
+            SidePanel.COMMENTS -> viewModel.uiState.value.commentSource != null
+        }
+
+    private fun toggleSidePanel(panel: SidePanel) {
+        if (sidePanel == panel) closeSidePanel() else openSidePanel(panel)
+    }
+
     /**
-     * As bright as the buttons beside it whether the lines are open or not, as a dimmed one reads
-     * as unavailable; the panel itself shows they're open.
+     * Opens [panel] beside the video, which moves over to make room and stays whole: a picture
+     * zoomed to fill the screen goes back to fitting it while the panel is open. There's room for
+     * one, so it takes the place of another that's open.
      */
-    private fun updateTranscriptButton(button: ImageButton) {
-        button.imageAlpha = 255
-        button.contentDescription =
-            getString(
-                if (transcriptOpen) CoreR.string.jrwi_transcript_hide
-                else CoreR.string.jrwi_transcript_show
-            )
+    private fun openSidePanel(panel: SidePanel) {
+        if (!canOpen(panel)) return
+        upNextOpen = false
+        binding.playerView.hideController()
+        val another = sidePanel != null
+        sidePanel = panel
+        updateSidePanelButtons()
+        if (another) return
+        zoomBeforeTranscript = playerGestureHelper?.isZoomEnabled == true
+        if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(false)
+        transcriptSpace = transcriptSpaceNow()
+        makeRoomForTranscript(transcriptSpace.size, animate = true)
+    }
+
+    private fun closeSidePanel(animate: Boolean = true) {
+        if (sidePanel == null) return
+        sidePanel = null
+        makeRoomForTranscript(0, animate)
+        if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(true)
+        zoomBeforeTranscript = false
+        updateSidePanelButtons()
+    }
+
+    /**
+     * As bright as the buttons beside them whether their panel is open or not, as a dimmed one
+     * reads as unavailable; the panel itself shows it's open.
+     */
+    private fun updateSidePanelButtons() {
+        binding.playerView.findViewById<ImageButton>(R.id.btn_transcript)?.let {
+            it.imageAlpha = 255
+            it.contentDescription =
+                getString(
+                    if (sidePanel == SidePanel.TRANSCRIPT) CoreR.string.jrwi_transcript_hide
+                    else CoreR.string.jrwi_transcript_show
+                )
+        }
+        binding.playerView.findViewById<ImageButton>(R.id.btn_comments)?.let {
+            it.imageAlpha = 255
+            it.contentDescription =
+                getString(
+                    if (sidePanel == SidePanel.COMMENTS) CoreR.string.comments_hide
+                    else CoreR.string.comments_show
+                )
+        }
     }
 
     /**
@@ -1508,7 +1588,19 @@ class PlayerActivity : BasePlayerActivity() {
                 PlayerMenuItem(
                     icon = CoreR.drawable.ic_transcript,
                     title = getString(CoreR.string.jrwi_transcript),
-                    value = if (transcriptOpen) getString(PlayerR.string.player_on) else off,
+                    value =
+                        if (sidePanel == SidePanel.TRANSCRIPT) getString(PlayerR.string.player_on)
+                        else off,
+                ) {
+                    view.performClick()
+                }
+            PlayerButton.COMMENTS ->
+                PlayerMenuItem(
+                    icon = CoreR.drawable.ic_message_square,
+                    title = getString(CoreR.string.ta_comments),
+                    value =
+                        if (sidePanel == SidePanel.COMMENTS) getString(PlayerR.string.player_on)
+                        else off,
                 ) {
                     view.performClick()
                 }
@@ -1994,7 +2086,7 @@ class PlayerActivity : BasePlayerActivity() {
             true -> {
                 upNextOpen = false
                 // The small window shows the video alone
-                if (transcriptOpen) closeTranscript(animate = false)
+                closeSidePanel(animate = false)
                 binding.playerView.useController = false
                 skipSegmentButton.isVisible = false
 

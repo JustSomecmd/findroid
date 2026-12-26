@@ -230,6 +230,19 @@
                 android:visibility="gone"
                 app:tint="@android:color/white" />
 
+            <!-- The comments beside the video, in the transcript's place -->
+            <ImageButton
+                android:id="@+id/btn_comments"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:background="@drawable/transparent_circle_background"
+                android:contentDescription="@string/comments_show"
+                android:padding="16dp"
+                android:src="@drawable/ic_message_square"
+                android:visibility="gone"
+                app:tint="@android:color/white" />
+
             <!-- Opens the menu with the buttons put there; always last -->
             <ImageButton
                 android:id="@+id/btn_menu"

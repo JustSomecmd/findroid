@@ -27,6 +27,7 @@ import dev.jdtech.jellyfin.utils.OfflineMode
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlin.concurrent.thread
 import okio.Path.Companion.toOkioPath
 
 /** Makes the loader that every picture in the app comes through. */
@@ -39,8 +40,12 @@ constructor(
     private val jrwiApi: JrwiApi,
 ) {
     @OptIn(ExperimentalCoilApi::class)
-    fun create(context: Context): ImageLoader =
-        ImageLoader.Builder(context)
+    fun create(context: Context): ImageLoader {
+        val cacheDir = context.cacheDir.resolve("image_cache")
+        val cached = appPreferences.getValue(appPreferences.imageCache)
+        // Turned off, what it had goes too
+        if (!cached) thread { cacheDir.deleteRecursively() }
+        return ImageLoader.Builder(context)
             .components {
                 add(PhonePictures(context, keptPictures))
                 add(
@@ -58,13 +63,10 @@ constructor(
                 )
                 add(SvgDecoder.Factory())
             }
-            .diskCachePolicy(
-                if (appPreferences.getValue(appPreferences.imageCache)) CachePolicy.ENABLED
-                else CachePolicy.DISABLED
-            )
+            .diskCachePolicy(if (cached) CachePolicy.ENABLED else CachePolicy.DISABLED)
             .diskCache {
                 DiskCache.Builder()
-                    .directory(context.cacheDir.resolve("image_cache").toOkioPath())
+                    .directory(cacheDir.toOkioPath())
                     .maxSizeBytes(
                         appPreferences.getValue(appPreferences.imageCacheSize) * BYTES_PER_MB
                     )
@@ -72,6 +74,7 @@ constructor(
             }
             .crossfade(true)
             .build()
+    }
 
     private companion object {
         const val BYTES_PER_MB = 1024L * 1024
@@ -80,19 +83,23 @@ constructor(
 
 /**
  * Finds the pictures kept on the phone: those of a Jellyfin download, which it names by their place
- * in the app's files, or Jellyfin's own until they're there, and [KeptPictures]' copy of one that's
- * asked of a server, in offline mode or when the server doesn't give it.
+ * in the app's files, or where else [KeptPictures] knows of one when it isn't there, and
+ * [KeptPictures]' copy of one that's asked of a server, in offline mode or when the server doesn't
+ * give it.
  */
 private class PhonePictures(private val context: Context, private val kept: KeptPictures) :
     Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val data = chain.request.data
         if (data is Uri && data.scheme == null) {
-            val file = File(context.filesDir, data.path.orEmpty())
-            val url =
-                if (file.isFile || OfflineMode.isOn(context)) null
-                else kept.jellyfinUrl(data.path.orEmpty())
-            return if (url == null) chain.from(file) else chain.from(url)
+            var result = chain.from(File(context.filesDir, data.path.orEmpty()))
+            for (url in kept.elsewhere(data.path.orEmpty())) {
+                if (result !is ErrorResult) break
+                val copy = kept.file(url)
+                if (copy != null) result = chain.from(copy)
+                else if (!OfflineMode.isOn(context)) result = chain.from(url)
+            }
+            return result
         }
         val copy = (data as? String ?: (data as? Uri)?.toString())?.let(kept::file)
         if (copy == null) return chain.proceed()

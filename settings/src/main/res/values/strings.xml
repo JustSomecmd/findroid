@@ -208,6 +208,7 @@
     <string name="player_button_playlist">Up next</string>
     <string name="player_button_listen">Sound only</string>
     <string name="player_button_transcript">Transcript</string>
+    <string name="player_button_comments">Comments</string>
     <string name="player_button_conditional">Only shown when available</string>
     <string name="bottom_bar">Bottom bar</string>
     <string name="tabs_open_on_phone">Always open the phone\'s side</string>

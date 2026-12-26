@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -90,6 +91,8 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiScaffold
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiUrl
+import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
+import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import kotlin.math.max
@@ -128,10 +131,21 @@ fun AudioPlayerScreen(
     var sleepOpen by rememberSaveable { mutableStateOf(false) }
     // The end of the bar shows the time left, or with a tap the whole length
     var showLength by rememberSaveable { mutableStateOf(false) }
-    // The transcript in the picture's place, for an episode that has one
-    var transcriptOpen by rememberSaveable { mutableStateOf(false) }
+    // The transcript or the comments in the picture's place, for what has them; one at a time
+    var openPanel by rememberSaveable { mutableStateOf<SidePanel?>(null) }
     val transcriptPost = state.transcriptPostId
-    val showTranscript = transcriptOpen && transcriptPost != null
+    val commentSource = state.commentSource
+    val panel = openPanel?.takeIf {
+        when (it) {
+            SidePanel.TRANSCRIPT -> transcriptPost != null
+            SidePanel.COMMENTS -> commentSource != null
+        }
+    }
+    fun toggle(which: SidePanel) {
+        openPanel = if (panel == which) null else which
+    }
+    // Out here, so closing the comments doesn't lose the place in them
+    val commentsState = remember(commentSource) { LazyListState() }
     val episode = state.episode
 
     PlayerLookTheme(appLook = state.appLook) {
@@ -360,11 +374,24 @@ fun AudioPlayerScreen(
                             icon = CoreR.drawable.ic_transcript,
                             contentDescription =
                                 stringResource(
-                                    if (showTranscript) CoreR.string.jrwi_transcript_hide
+                                    if (panel == SidePanel.TRANSCRIPT)
+                                        CoreR.string.jrwi_transcript_hide
                                     else CoreR.string.jrwi_transcript_show
                                 ),
-                            on = showTranscript,
-                            onClick = { transcriptOpen = !transcriptOpen },
+                            on = panel == SidePanel.TRANSCRIPT,
+                            onClick = { toggle(SidePanel.TRANSCRIPT) },
+                        )
+                    }
+                    if (commentSource != null) {
+                        QuietButton(
+                            icon = CoreR.drawable.ic_message_square,
+                            contentDescription =
+                                stringResource(
+                                    if (panel == SidePanel.COMMENTS) CoreR.string.comments_hide
+                                    else CoreR.string.comments_show
+                                ),
+                            on = panel == SidePanel.COMMENTS,
+                            onClick = { toggle(SidePanel.COMMENTS) },
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -405,13 +432,32 @@ fun AudioPlayerScreen(
                         )
                     }
                 }
-                // The picture, or the transcript in its place, fills the space the buttons leave;
+                val commentsBox: @Composable (Modifier) -> Unit = { boxModifier ->
+                    if (commentSource != null) {
+                        PlayingCommentList(
+                            source = commentSource,
+                            comments = viewModel.comments,
+                            listState = commentsState,
+                            modifier =
+                                boxModifier
+                                    .clip(look.pictureShape)
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        look.pictureShape,
+                                    )
+                                    .background(TranscriptBackground),
+                        )
+                    }
+                }
+                // The picture, or the transcript or comments in its place, fills the space the
+                // buttons leave;
                 // the buttons stay as they are whichever shows, so nothing under it moves
                 val media: @Composable (Modifier) -> Unit = { areaModifier ->
                     AnimatedContent(
-                        targetState = showTranscript,
+                        targetState = panel,
                         transitionSpec = {
-                            if (targetState) {
+                            if (targetState != null) {
                                 // The transcript rises out of where its button is, under the
                                 // picture, as the picture steps back
                                 (fadeIn(tween(TRANSCRIPT_IN_MS, delayMillis = 60)) +
@@ -445,15 +491,16 @@ fun AudioPlayerScreen(
                         contentAlignment = Alignment.Center,
                         label = "transcript",
                         modifier = areaModifier,
-                    ) { transcriptShown ->
-                        if (transcriptShown) {
-                            transcriptBox(Modifier.fillMaxSize())
-                        } else {
-                            FittedArtwork(
-                                path = state.picture,
-                                loading = state.loading,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                    ) { shown ->
+                        when (shown) {
+                            SidePanel.TRANSCRIPT -> transcriptBox(Modifier.fillMaxSize())
+                            SidePanel.COMMENTS -> commentsBox(Modifier.fillMaxSize())
+                            null ->
+                                FittedArtwork(
+                                    path = state.picture,
+                                    loading = state.loading,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                         }
                     }
                 }

@@ -145,6 +145,9 @@
     <string name="ta_similar_videos">Similar videos</string>
     <string name="ta_comments">Comments</string>
     <string name="ta_comments_count">Comments (%1$d)</string>
+    <string name="comments_show">Show the comments</string>
+    <string name="comments_hide">Hide the comments</string>
+    <string name="comments_failed">The comments couldn\'t be loaded.</string>
     <string name="ta_no_comments">No comments were saved for this video</string>
     <string name="ta_show_replies">Show %1$d replies</string>
     <string name="ta_hide_replies">Hide %1$d replies</string>
