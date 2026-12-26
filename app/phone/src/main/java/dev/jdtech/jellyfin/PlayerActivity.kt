@@ -21,6 +21,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
+import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -408,6 +409,7 @@ class PlayerActivity : BasePlayerActivity() {
                         Timber.d("$uiState")
                         uiState.apply {
                             applyJrwiLook(isJrwi)
+                            updateStateIcons()
                             // Title, with the channel or show under it
                             videoNameTextView.text = currentItemTitle
                             videoSubtitleTextView.text = currentItemSubtitle
@@ -436,29 +438,16 @@ class PlayerActivity : BasePlayerActivity() {
                             hasCurrentSegment = currentSegment != null
 
                             // Autoplay: the switch, and the next video near the end of this one
-                            autoplayButton.setImageResource(
-                                if (autoplay) CoreR.drawable.ic_autoplay_on
-                                else CoreR.drawable.ic_autoplay_off
-                            )
                             autoplayButton.contentDescription =
                                 getString(
                                     if (autoplay) PlayerR.string.player_autoplay_on
                                     else PlayerR.string.player_autoplay_off
                                 )
-                            loopButton.setImageResource(
-                                if (loopVideo) CoreR.drawable.ic_loop_on
-                                else CoreR.drawable.ic_loop_off
-                            )
                             loopButton.contentDescription =
                                 getString(
                                     if (loopVideo) PlayerR.string.player_loop_on
                                     else PlayerR.string.player_loop_off
                                 )
-                            // Filled in while the sleep timer runs
-                            sleepTimerButton.setImageResource(
-                                if (sleepTimer != null) CoreR.drawable.ic_moon_filled
-                                else CoreR.drawable.ic_moon
-                            )
                             sleepTimerButton.contentDescription =
                                 getString(
                                     if (sleepTimer != null) PlayerR.string.player_sleep_timer_on
@@ -1435,7 +1424,91 @@ class PlayerActivity : BasePlayerActivity() {
                     else CoreR.string.comments_show
                 )
         }
+        updateStateIcons()
     }
+
+    // The accent of what's on, null while the player settings leave it off, and the icons drawn
+    // last by button, so they're only made anew when something about them changed
+    private var stateAccent: Int? = null
+    private val stateIcons = mutableMapOf<Int, Triple<Int, Boolean, Int?>>()
+
+    /**
+     * The icons of the buttons that can be on: autoplay, looping, the sleep timer, captions and the
+     * two panels. While one is on, the part of its icon that says so has the accent, or all of it
+     * where it's a single shape; the other icons stay white, so the accent keeps meaning "on".
+     */
+    private fun updateStateIcons() {
+        val state = viewModel.uiState.value
+        stateIcon(
+            R.id.btn_autoplay,
+            if (state.autoplay) CoreR.drawable.ic_autoplay_on else CoreR.drawable.ic_autoplay_off,
+            state.autoplay,
+            CoreR.drawable.ic_autoplay_on_part,
+        )
+        stateIcon(
+            R.id.btn_loop,
+            if (state.loopVideo) CoreR.drawable.ic_loop_on else CoreR.drawable.ic_loop_off,
+            state.loopVideo,
+            CoreR.drawable.ic_loop_on_part,
+        )
+        // Filled in while the sleep timer runs
+        stateIcon(
+            R.id.btn_sleep_timer,
+            if (state.sleepTimer != null) CoreR.drawable.ic_moon_filled
+            else CoreR.drawable.ic_moon,
+            state.sleepTimer != null,
+            null,
+        )
+        stateIcon(
+            R.id.btn_subtitle,
+            CoreR.drawable.ic_closed_caption,
+            state.subtitlesOn,
+            CoreR.drawable.ic_closed_caption_part,
+        )
+        stateIcon(
+            R.id.btn_transcript,
+            CoreR.drawable.ic_transcript,
+            sidePanel == SidePanel.TRANSCRIPT,
+            CoreR.drawable.ic_transcript_part,
+        )
+        stateIcon(
+            R.id.btn_comments,
+            CoreR.drawable.ic_message_square,
+            sidePanel == SidePanel.COMMENTS,
+            null,
+        )
+    }
+
+    /** Draws [icon] on the button [id], with [part] of it, or all of it, in the accent if [on]. */
+    private fun stateIcon(id: Int, icon: Int, on: Boolean, part: Int?) {
+        val button = binding.playerView.findViewById<ImageButton>(id) ?: return
+        val accent = stateAccent.takeIf { on }
+        val now = Triple(icon, on, accent)
+        if (stateIcons[id] == now) return
+        stateIcons[id] = now
+        if (accent == null || part == null) {
+            button.setImageResource(icon)
+            button.imageTintList = accent?.let(ColorStateList::valueOf) ?: whiteIcons
+            return
+        }
+        val whole = ContextCompat.getDrawable(this, icon)?.mutate() ?: return
+        val lit = ContextCompat.getDrawable(this, part)?.mutate() ?: return
+        whole.setTint(Color.WHITE)
+        lit.setTint(accent)
+        // The layers have their own colours, which one tint over both would take away
+        button.imageTintList = null
+        button.setImageDrawable(LayerDrawable(arrayOf(whole, lit)))
+    }
+
+    // White, and dimmed while a button can't be used
+    private val whiteIcons =
+        ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(
+                ColorUtils.setAlphaComponent(Color.WHITE, DISABLED_ICON_ALPHA),
+                Color.WHITE,
+            ),
+        )
 
     /**
      * Where the transcript goes on the screen as it's held now: at the side, at most 40% of a
@@ -1928,8 +2001,8 @@ class PlayerActivity : BasePlayerActivity() {
     /**
      * The player's colours: the app's dark grey behind the controls and in the pills, or the
      * archiver's dark purple for a JRWI episode, with the accent on the progress bar, the channel's
-     * name and Up next. The play button, the time played and the cogwheel have the accent too,
-     * unless that's turned off in the player settings; the other buttons are white.
+     * name and Up next. The play button, the time played, the cogwheel and what's on have the accent
+     * too, unless that's turned off in the player settings; the other buttons are white.
      */
     private fun applyPlayerColors() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
@@ -1944,28 +2017,24 @@ class PlayerActivity : BasePlayerActivity() {
         val accent = if (jrwiLook) jrwiAccent else scheme.primary.toArgb()
         val onAccent = (if (jrwiLook) JrwiPurple.Ink else scheme.onPrimary).toArgb()
         val pillTint = ColorStateList.valueOf(pill)
-        val icons =
-            ColorStateList(
-                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(
-                    ColorUtils.setAlphaComponent(Color.WHITE, DISABLED_ICON_ALPHA),
-                    Color.WHITE,
-                ),
-            )
         val player = binding.playerView
         applyBackground()
         player
             .findViewById<View>(R.id.player_controls)
             ?.setBackgroundColor(ColorUtils.setAlphaComponent(mainColor, SHADE_ALPHA))
         listOf(R.id.player_controls, R.id.locked_player_view).forEach { id ->
-            player.findViewById<ViewGroup>(id)?.let { tintImageButtons(it, icons) }
+            player.findViewById<ViewGroup>(id)?.let { tintImageButtons(it, whiteIcons) }
         }
+        // All were just made white, so those that are on are drawn again
+        stateAccent = accent.takeIf { accentControls }
+        stateIcons.clear()
+        updateStateIcons()
         player.findViewById<ImageButton>(R.id.exo_play_pause)?.apply {
             backgroundTintList = if (accentControls) ColorStateList.valueOf(accent) else pillTint
             imageTintList = ColorStateList.valueOf(if (accentControls) onAccent else Color.WHITE)
         }
         player.findViewById<ImageButton>(R.id.btn_menu)?.imageTintList =
-            if (accentControls) ColorStateList.valueOf(accent) else icons
+            if (accentControls) ColorStateList.valueOf(accent) else whiteIcons
         listOf(R.id.time_pill, R.id.bottom_buttons_scroll, R.id.btn_skip_segment).forEach { id ->
             player.findViewById<View>(id)?.backgroundTintList = pillTint
         }
