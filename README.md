@@ -87,6 +87,8 @@ Download the APK from the [latest release](../../releases/latest). The arm64-v8a
 
 Tubedroid is a modified version of [Findroid](https://github.com/jarnedemeulemeester/findroid) by Jarne Demeulemeester. The changes start from Findroid's commit `101e2d0` of 16 November 2026. Like Findroid, it is licensed under [GPLv3](LICENSE).
 
+Most icons are from [Lucide](https://lucide.dev). Its license, and the other work used in the app, are in [CREDITS.md](CREDITS.md).
+
 Tubedroid is not affiliated with TubeArchivist, Jellyfin or YouTube.
 
 Android is a trademark of Google LLC.
