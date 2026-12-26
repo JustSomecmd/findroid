@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Decode keystore
         env:
@@ -48,13 +48,13 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
 
       - name: Set up JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: 17
           distribution: temurin
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # Keeps the libraries for the next release. Not what's built (--build-cache): anyone's
           # pull request can read this cache, and the build has the signing passwords
@@ -77,6 +77,10 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
 
+      # Not published with more access to the phone than .github/app-access.txt lists
+      - name: Check what the app can reach
+        run: python3 .github/check_app_access.py .github/app-access.txt app/phone/build/outputs/apk/libre/release/*.apk
+
       # The release is named after the app's version, so update checkers like Obtainium can
       # compare it with the installed version
       - name: Read version
@@ -88,7 +92,7 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Publish release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ env.VERSION }}
           name: Tubedroid ${{ env.VERSION }}

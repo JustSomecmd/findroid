@@ -1,0 +1,31 @@
+# All that a released Tubedroid may reach, checked by check_app_access.py before each release. A
+# release that has anything more in it, whether from this code or from a library, isn't published.
+# Add a line only for access the app is meant to have.
+
+# Android permissions
+permission android.permission.ACCESS_LOCAL_NETWORK
+permission android.permission.ACCESS_NETWORK_STATE
+permission android.permission.FOREGROUND_SERVICE
+permission android.permission.FOREGROUND_SERVICE_DATA_SYNC
+permission android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+permission android.permission.INTERNET
+permission android.permission.POST_NOTIFICATIONS
+permission android.permission.RECEIVE_BOOT_COMPLETED
+permission android.permission.SYSTEM_ALERT_WINDOW
+permission android.permission.WAKE_LOCK
+permission dev.jdtech.jellyfin.custom.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+
+# What other apps or Android can open or start: its name, and the permission they need for it
+open activity androidx.media3.session.BluetoothValidationActivity android.permission.BLUETOOTH_PRIVILEGED
+open activity dev.jdtech.jellyfin.MainActivity -
+open receiver androidx.media3.session.MediaButtonReceiver -
+open receiver androidx.profileinstaller.ProfileInstallReceiver android.permission.DUMP
+open receiver androidx.work.impl.diagnostics.DiagnosticsReceiver android.permission.DUMP
+open receiver org.unifiedpush.android.connector.internal.MessagingReceiverImpl -
+open service androidx.work.impl.background.systemjob.SystemJobService android.permission.BIND_JOB_SERVICE
+open service dev.jdtech.jellyfin.PlaybackService -
+open service dev.jdtech.jellyfin.audio.AudioService -
+open service org.unifiedpush.android.connector.internal.RaiseToForegroundService -
+
+# The only code that may make a window over other apps
+overlay dev.jdtech.jellyfin.PlayedDownloadOverApps$Popup.<init>

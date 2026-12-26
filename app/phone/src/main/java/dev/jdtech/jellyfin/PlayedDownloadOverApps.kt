@@ -15,10 +15,13 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
@@ -54,10 +57,10 @@ import timber.log.Timber
 
 /**
  * Asks whether to delete a played download over other apps, when it played to its end in the small
- * window (picture-in-picture) with nothing else of the app on screen: the same popup, at the top of
- * the screen, where Android allows the app to draw over others, or else a notification with Delete
- * and Keep. Only about what ends then, not what was left unanswered before. The popup goes by
- * itself after a while; the question then waits in the app as ever.
+ * window (picture-in-picture) with nothing else of the app on screen: the same popup, at the bottom
+ * of the screen, where Android allows the app to draw over others, or else a notification with
+ * Delete and Keep. Only about what ends then, not what was left unanswered before. The popup goes
+ * by itself after a while; the question then waits in the app as ever.
  */
 @Singleton
 class PlayedDownloadOverApps
@@ -201,15 +204,21 @@ constructor(
                     dynamicColor = appPreferences.getValue(appPreferences.dynamicColors),
                     accentColor = appPreferences.getValue(appPreferences.accentColor),
                 ) {
-                    PlayedDownloadPopup(
-                        playedDownloads = playedDownloads,
-                        onOpen = { route ->
-                            PendingNavigation.request(route)
-                            openIntent()?.let(context::startActivity)
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        only = keys,
-                    )
+                    // As wide as the window only around the popup, so it narrows as in the app
+                    Box(
+                        contentAlignment = Alignment.BottomCenter,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        PlayedDownloadPopup(
+                            playedDownloads = playedDownloads,
+                            onOpen = { route ->
+                                PendingNavigation.request(route)
+                                openIntent()?.let(context::startActivity)
+                            },
+                            modifier = Modifier.padding(12.dp),
+                            only = keys,
+                        )
+                    }
                 }
             }
             registry.currentState = Lifecycle.State.RESUMED
@@ -224,7 +233,11 @@ constructor(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT,
                 )
-            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Above the keyboard too, when the app under it has one open
+                params.fitInsetsTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.ime()
+            }
             windows.addView(view, params)
         }
 
