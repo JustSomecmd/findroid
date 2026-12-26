@@ -1454,8 +1454,7 @@ class PlayerActivity : BasePlayerActivity() {
         // Filled in while the sleep timer runs
         stateIcon(
             R.id.btn_sleep_timer,
-            if (state.sleepTimer != null) CoreR.drawable.ic_moon_filled
-            else CoreR.drawable.ic_moon,
+            if (state.sleepTimer != null) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_moon,
             state.sleepTimer != null,
             null,
         )
@@ -2001,8 +2000,8 @@ class PlayerActivity : BasePlayerActivity() {
     /**
      * The player's colours: the app's dark grey behind the controls and in the pills, or the
      * archiver's dark purple for a JRWI episode, with the accent on the progress bar, the channel's
-     * name and Up next. The play button, the time played, the cogwheel and what's on have the accent
-     * too, unless that's turned off in the player settings; the other buttons are white.
+     * name and Up next. The play button, the time played, the cogwheel and what's on have the
+     * accent too, unless that's turned off in the player settings; the other buttons are white.
      */
     private fun applyPlayerColors() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
