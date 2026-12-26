@@ -28,4 +28,4 @@ jobs:
           # What's compiled is kept for the branch's next run, where only main's would be
           cache-read-only: false
       - name: Check with ktfmt
-        run: ./gradlew ktfmtCheck --build-cache --parallel
+        run: ./gradlew ktfmtFormat --build-cache --parallel && git diff

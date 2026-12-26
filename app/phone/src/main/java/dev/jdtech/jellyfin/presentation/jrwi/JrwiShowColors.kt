@@ -3,13 +3,20 @@ package dev.jdtech.jellyfin.presentation.jrwi
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
+import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.presentation.utils.pictureColor
+import dev.jdtech.jellyfin.presentation.utils.rememberKept
+import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 
 /**
  * Each JRWI show's two colours: its main colour, behind its spread on the Shows tab, and its
@@ -97,6 +104,53 @@ class JrwiShowColors private constructor(context: Context) {
 fun rememberJrwiShowColors(): JrwiShowColors {
     val context = LocalContext.current
     return remember { JrwiShowColors.get(context) }
+}
+
+/**
+ * Finds the accent of [showId] in its picture kept on the phone, unless it's known already. Until
+ * then, and for a show without a picture of its own, [JrwiShowColors.accent] has none.
+ */
+internal suspend fun JrwiShowColors.findAccent(
+    context: Context,
+    pictures: JrwiShowPictures,
+    showId: String,
+) {
+    if (accent(showId) != null) return
+    val picture = pictures.saved(showId) ?: return
+    context.pictureColor(picture)?.let { fromPicture[showId] = it }
+}
+
+/**
+ * The accent the players take from a show's: the same, lightened when it's too dark to be seen on
+ * the players' purple. JRWI's own purple for null, a show whose accent isn't known.
+ */
+internal fun jrwiPlayerAccent(accent: Color?): Color {
+    var argb = (accent ?: return JrwiPurple.Accent).copy(alpha = 1f).toArgb()
+    val behind = JrwiPurple.Card.toArgb()
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(argb, hsl)
+    // Lighter in its own hue, rather than mixed with white, which would grey it
+    while (hsl[2] < 1f && ColorUtils.calculateContrast(argb, behind) < PLAYER_ACCENT_CONTRAST) {
+        hsl[2] = (hsl[2] + 0.02f).coerceAtMost(1f)
+        argb = ColorUtils.HSLToColor(hsl)
+    }
+    return Color(argb)
+}
+
+// Enough for the time played, which is text in the accent
+private const val PLAYER_ACCENT_CONTRAST = 4.5
+
+/** The players' accent for an episode of [showId], as [jrwiPlayerAccent] has it. */
+@Composable
+internal fun rememberJrwiPlayerAccent(showId: String?): Color {
+    val context = LocalContext.current
+    val colors = rememberJrwiShowColors()
+    val pictures = rememberKept { jrwiShowPictures() }
+    val changes by pictures.changes.collectAsStateWithLifecycle()
+    LaunchedEffect(showId, changes) {
+        if (showId != null) colors.findAccent(context, pictures, showId)
+    }
+    return jrwiPlayerAccent(showId?.let(colors::accent))
 }
 
 /** A spread's band from a picture's colour: its hue, deep enough for white text on it. */

@@ -69,7 +69,7 @@ fun AudioMiniPlayer(
         exit = shrinkVertically(shrinkTowards = Alignment.Top),
         modifier = modifier,
     ) {
-        PlayerLookTheme(appLook = state.appLook) {
+        PlayerLookTheme(appLook = state.appLook, jrwiShow = state.jrwiItem?.show) {
             val look = LocalPlayerLook.current
             Column(
                 modifier =
