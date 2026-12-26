@@ -43,6 +43,9 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     // The bottom bar's double tap turns a tab to its server side, and holding it changes mode, in
     // place of the other way round
     val barGesturesSwapped = Preference<Boolean>("bar_gestures_swapped", false)
+    // Home and Downloads always open on the phone's side, never on the server side they were left
+    // on
+    val tabsOpenOnPhone = Preference<Boolean>("tabs_open_on_phone", true)
     val showCastMovies = Preference("pref_show_cast_movies", true)
     val showCastShows = Preference("pref_show_cast_shows", true)
     val newItemNotifications = Preference("pref_new_item_notifications", true)

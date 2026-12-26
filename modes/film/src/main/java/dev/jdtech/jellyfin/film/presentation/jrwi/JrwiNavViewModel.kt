@@ -36,4 +36,14 @@ class JrwiNavViewModel @Inject constructor(appPreferences: AppPreferences, jrwiA
                 SharingStarted.Eagerly,
                 appPreferences.getValue(appPreferences.barGesturesSwapped),
             )
+
+    /** Whether Home and Downloads always open on the phone's side (Settings > Interface). */
+    val tabsOpenOnPhone =
+        appPreferences
+            .observe(appPreferences.tabsOpenOnPhone)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                appPreferences.getValue(appPreferences.tabsOpenOnPhone),
+            )
 }

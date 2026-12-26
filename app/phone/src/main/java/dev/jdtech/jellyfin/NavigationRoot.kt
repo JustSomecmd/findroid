@@ -78,6 +78,7 @@ fun NavigationRoot(
     val jrwiNavViewModel: JrwiNavViewModel = hiltViewModel()
     val jrwiBaseUrl by jrwiNavViewModel.baseUrl.collectAsStateWithLifecycle()
     val barGesturesSwapped by jrwiNavViewModel.barGesturesSwapped.collectAsStateWithLifecycle()
+    val tabsOpenOnPhone by jrwiNavViewModel.tabsOpenOnPhone.collectAsStateWithLifecycle()
 
     val setupStartRoute: NavKey =
         when {
@@ -154,6 +155,7 @@ fun NavigationRoot(
                         entryDecorators = entryDecorators,
                         jrwiShown = jrwiBaseUrl != null,
                         barGesturesSwapped = barGesturesSwapped,
+                        tabsOpenOnPhone = tabsOpenOnPhone,
                         permissionViewModel = permissionViewModel,
                         permissionApplicable = permissionState.currentRequest != null,
                     )
@@ -183,6 +185,7 @@ private fun MainNavigation(
     entryDecorators: List<NavEntryDecorator<NavKey>>,
     jrwiShown: Boolean,
     barGesturesSwapped: Boolean,
+    tabsOpenOnPhone: Boolean,
     permissionViewModel: PermissionViewModel,
     permissionApplicable: Boolean,
 ) {
@@ -235,13 +238,13 @@ private fun MainNavigation(
 
     // Flips between the modes, to the match there of the open tab (or [tapped], from the bar): Home
     // to Home, Channels to Shows, Downloads to Downloads. Home and Downloads stay on their server
-    // side when they're on it.
+    // side when they're on it, unless tabs always open on the phone's.
     val switchMode: (NavKey?) -> Unit = { tapped ->
         val from = if (jrwiMode) JRWI_TABS.routes else TA_TABS.routes
         val to = if (jrwiMode) TA_TABS.routes else JRWI_TABS.routes
         val route = to[from.indexOf(tapped ?: topLevelRoute).coerceAtLeast(0)]
         mainPagerTurns.startOnServer = route.takeIf {
-            mainPagerTurns.serverSideShown?.invoke() == true
+            !tabsOpenOnPhone && mainPagerTurns.serverSideShown?.invoke() == true
         }
         navigator.navigate(route)
     }
@@ -253,6 +256,7 @@ private fun MainNavigation(
         jrwiShown = jrwiShown,
         selected = swipeTarget.value ?: topLevelRoute,
         gesturesSwapped = barGesturesSwapped,
+        openOnPhone = tabsOpenOnPhone,
         // A tap on the open tab, once it's at rest
         atRest = { route -> route == topLevelRoute && atTabRoot && swipeTarget.value == null },
         onOpen = { route ->
@@ -261,6 +265,7 @@ private fun MainNavigation(
             navigator.navigate(route)
         },
         onOtherSide = { route -> tabSides.show(route, server = null) },
+        onPhoneSide = { route -> tabSides.show(route, server = false) },
         onSwitchMode = switchMode,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -297,6 +302,7 @@ private fun MainNavigation(
                         swipeTarget = swipeTarget,
                         turns = mainPagerTurns,
                         tabSides = tabSides,
+                        openOnPhone = tabsOpenOnPhone,
                         jrwiShown = jrwiShown,
                     )
                 }

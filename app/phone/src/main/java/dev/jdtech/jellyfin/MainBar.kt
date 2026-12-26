@@ -83,7 +83,8 @@ val MAIN_ROUTES: Set<NavKey> = (TA_TABS + JRWI_TABS).map { it.route }.toSet()
  *
  * A tap opens a tab, and on the open one turns it to its other side ([onOtherSide]). Holding a tab
  * does that too, and a double tap goes to its match in the other mode; with [gesturesSwapped] these
- * two are the other way round.
+ * two are the other way round. With [openOnPhone] a tap always shows a tab's own side, the phone's,
+ * and never turns it to the server's.
  */
 @Composable
 fun MainBar(
@@ -94,10 +95,13 @@ fun MainBar(
     /** The tab that lights up: the open one, or the one a swipe is heading to. */
     selected: NavKey,
     gesturesSwapped: Boolean,
+    openOnPhone: Boolean,
     /** Whether the tab is the open one with nothing over it, and not being swiped. */
     atRest: (NavKey) -> Boolean,
     onOpen: (NavKey) -> Unit,
     onOtherSide: (NavKey) -> Unit,
+    /** Turns a tab to its own side, if it isn't on it. */
+    onPhoneSide: (NavKey) -> Unit,
     /** Goes to the other mode, to the match there of a tab, or of the open one for null. */
     onSwitchMode: (NavKey?) -> Unit,
     content: @Composable () -> Unit,
@@ -161,8 +165,19 @@ fun MainBar(
                         if (doubleTap) {
                             onDoubleTap(tab.route)
                         } else {
-                            // Not with the gestures swapped, as a double tap does that then
-                            if (!gesturesSwapped && atRest(tab.route)) {
+                            if (openOnPhone) {
+                                // The open tab once it's clear this isn't a double tap, which may
+                                // go by the side it's on
+                                if (atRest(tab.route)) {
+                                    pendingSide.value = scope.launch {
+                                        delay(doubleTapMillis)
+                                        onPhoneSide(tab.route)
+                                    }
+                                } else {
+                                    onPhoneSide(tab.route)
+                                }
+                            } else if (!gesturesSwapped && atRest(tab.route)) {
+                                // Not with the gestures swapped, as a double tap does that then
                                 pendingSide.value = scope.launch {
                                     delay(doubleTapMillis)
                                     onOtherSide(tab.route)

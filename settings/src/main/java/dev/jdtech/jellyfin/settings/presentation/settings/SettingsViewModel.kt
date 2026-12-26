@@ -172,12 +172,20 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                             listOf(
                                                 PreferenceSwitch(
                                                     nameStringResource =
+                                                        R.string.tabs_open_on_phone,
+                                                    descriptionStringRes =
+                                                        R.string.tabs_open_on_phone_summary,
+                                                    backendPreference =
+                                                        appPreferences.tabsOpenOnPhone,
+                                                ),
+                                                PreferenceSwitch(
+                                                    nameStringResource =
                                                         R.string.bar_gestures_swapped,
                                                     descriptionStringRes =
                                                         R.string.bar_gestures_swapped_summary,
                                                     backendPreference =
                                                         appPreferences.barGesturesSwapped,
-                                                )
+                                                ),
                                             ),
                                     ),
                                     PreferenceGroup(

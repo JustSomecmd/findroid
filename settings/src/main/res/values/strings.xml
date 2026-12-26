@@ -208,6 +208,8 @@
     <string name="player_button_transcript">Transcript</string>
     <string name="player_button_conditional">Only shown when available</string>
     <string name="bottom_bar">Bottom bar</string>
+    <string name="tabs_open_on_phone">Always open the phone\'s side</string>
+    <string name="tabs_open_on_phone_summary">Tapping Home or Downloads always shows the phone\'s side, also after switching modes or opening the app again. The server side is a swipe, the switch at the top or a hold on the tab away</string>
     <string name="bar_gestures_swapped">Swap double tap and hold</string>
     <string name="bar_gestures_swapped_summary">Double tap a tab to turn it to its other side (server or phone), and hold it to open its match in the other mode. A single tap on the open tab then only opens it</string>
     <string name="settings_category_debug">Debug</string>

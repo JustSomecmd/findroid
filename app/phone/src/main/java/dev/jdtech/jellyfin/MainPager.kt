@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin
 
+import android.os.Process
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.recalculateWindowInsets
@@ -12,9 +13,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -67,8 +71,8 @@ class MainPagerTurns {
 
 /**
  * Which side the tabs with a server side show: Home and Downloads in both modes, whose sides are
- * pages of the main pager. A tab opens on its own side, a tap on it while it's open turns it to its
- * other side, and a double tap opens it on its server side.
+ * pages of the main pager. A tab opens on its own side, and what turns it to its other side is up
+ * to the bottom bar ([MainBar]).
  */
 class TabSides {
     private val requests = MutableSharedFlow<SideRequest>(extraBufferCapacity = 4)
@@ -103,6 +107,8 @@ fun MainPager(
     swipeTarget: MutableState<NavKey?>,
     turns: MainPagerTurns,
     tabSides: TabSides,
+    /** Tabs always open on their own side, the phone's, also when the app is started again. */
+    openOnPhone: Boolean,
     /** JRWI has a mode of its own, whose Downloads has its downloads. */
     jrwiShown: Boolean,
 ) {
@@ -139,6 +145,16 @@ fun MainPager(
             ),
         )
     fun sidesOf(route: NavKey?): TwoSides? = sides.firstOrNull { it.route == route }
+    // Android closes the app in the background when it needs the memory, and then has it open as it
+    // was, with the sides it was left on. Turning the phone keeps the app going, and the sides
+    var startedIn by rememberSaveable { mutableIntStateOf(Process.myPid()) }
+    DisposableEffect(Unit) {
+        if (startedIn != Process.myPid()) {
+            startedIn = Process.myPid()
+            if (openOnPhone) sides.forEach { it.pages.requestOwnSide(it.serverFirst) }
+        }
+        onDispose {}
+    }
     val swiper = rememberPageSwiper(pages)
     swiper.innerPages = { page ->
         when (val route = currentPages.getOrNull(page)) {
@@ -160,7 +176,13 @@ fun MainPager(
         sides.forEach { tab ->
             launch {
                 tabSides.requestsFor(tab.route).collect {
-                    tab.pages.showSide(sideScope, server = it, serverFirst = tab.serverFirst)
+                    val inView = currentPages.getOrNull(pages.currentPage) == tab.route
+                    if (it == false && !inView) {
+                        // Out of sight, so at once: it's on its own side as it comes in
+                        tab.pages.requestOwnSide(tab.serverFirst)
+                    } else {
+                        tab.pages.showSide(sideScope, server = it, serverFirst = tab.serverFirst)
+                    }
                 }
             }
         }
