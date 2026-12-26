@@ -148,7 +148,7 @@ fun AudioPlayerScreen(
     val commentsState = remember(commentSource) { LazyListState() }
     val episode = state.episode
 
-    PlayerLookTheme(appLook = state.appLook) {
+    PlayerLookTheme(appLook = state.appLook, jrwiShow = state.jrwiItem?.show) {
         val look = LocalPlayerLook.current
         // The episode's picture tints the top of the page, as Spotify's player does
         val artwork = rememberArtworkColor(state.picture)

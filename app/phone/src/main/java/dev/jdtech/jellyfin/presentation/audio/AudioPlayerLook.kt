@@ -20,11 +20,12 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTheme
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTonal
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiUrl
+import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiPlayerAccent
 import dev.jdtech.jellyfin.presentation.utils.pictureColor
 
 /**
  * The player's colours and shapes: for JRWI audio the archiver's colours, its yellow buttons with
- * square corners, and JRWI mode's purple on the bars; for a TubeArchivist video the app's own
+ * square corners, and the show's accent on the bars; for a TubeArchivist video the app's own
  * colours and round buttons.
  */
 @Immutable
@@ -52,12 +53,11 @@ internal class PlayerLook(
 
 internal val LocalPlayerLook = staticCompositionLocalOf<PlayerLook> { error("No player look") }
 
-// The archiver's yellow buttons, with JRWI mode's purple, as the bottom bar lights up in, on the
-// bars
-private val JrwiLook =
+// The archiver's yellow buttons, with the show's accent on the bars, as in the video player
+private fun jrwiLook(accent: Color) =
     PlayerLook(
         jrwi = true,
-        accent = JrwiPurple.Accent,
+        accent = accent,
         onAccent = JrwiPurple.Ink,
         button = JrwiColors.Accent,
         onButton = JrwiColors.AccentInk,
@@ -73,9 +73,16 @@ private val JrwiLook =
         pictureShape = JrwiShape,
     )
 
-/** In the archiver's look for JRWI audio, or the app's for a video's sound. */
+/**
+ * In the archiver's look for JRWI audio, with the accent of its show [jrwiShow], or the app's for a
+ * video's sound.
+ */
 @Composable
-internal fun PlayerLookTheme(appLook: Boolean, content: @Composable () -> Unit) {
+internal fun PlayerLookTheme(
+    appLook: Boolean,
+    jrwiShow: String?,
+    content: @Composable () -> Unit,
+) {
     if (appLook) {
         val colors = MaterialTheme.colorScheme
         val shapes = MaterialTheme.shapes
@@ -101,21 +108,23 @@ internal fun PlayerLookTheme(appLook: Boolean, content: @Composable () -> Unit) 
             }
         CompositionLocalProvider(LocalPlayerLook provides look, content = content)
     } else {
+        val accent = rememberJrwiPlayerAccent(jrwiShow)
+        val look = remember(accent) { jrwiLook(accent) }
         JrwiTheme {
-            // What takes the theme's accent, such as the sheets' switches, in the purple too
+            // What takes the theme's accent, such as the sheets' switches, in the show's too
             MaterialTheme(
                 colorScheme =
                     MaterialTheme.colorScheme.copy(
-                        primary = JrwiPurple.Accent,
+                        primary = accent,
                         onPrimary = JrwiPurple.Ink,
-                        primaryContainer = JrwiPurple.Accent,
+                        primaryContainer = accent,
                         onPrimaryContainer = JrwiPurple.Ink,
-                        inversePrimary = JrwiPurple.Accent,
+                        inversePrimary = accent,
                     ),
                 typography = MaterialTheme.typography,
                 shapes = MaterialTheme.shapes,
             ) {
-                CompositionLocalProvider(LocalPlayerLook provides JrwiLook, content = content)
+                CompositionLocalProvider(LocalPlayerLook provides look, content = content)
             }
         }
     }

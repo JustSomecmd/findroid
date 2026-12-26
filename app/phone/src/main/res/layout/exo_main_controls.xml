@@ -325,7 +325,9 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingHorizontal="16dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp">
 
         <ImageView
             android:id="@+id/image_preview"
@@ -356,92 +358,111 @@
             tools:text="The Dragon's Lair"
             tools:visibility="visible" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="0dp">
-
-            <TextView
-                android:id="@+id/exo_position"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                tools:text="00:00" />
-
-            <Space
-                android:layout_width="8dp"
-                android:layout_height="0dp" />
-
-            <View
-                android:layout_width="4dp"
-                android:layout_height="1dp"
-                android:background="@android:color/white" />
-
-            <Space
-                android:layout_width="8dp"
-                android:layout_height="0dp" />
-
-            <TextView
-                android:id="@+id/exo_duration"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                tools:text="24:21" />
-
-            <HorizontalScrollView
-                android:id="@+id/bottom_buttons_scroll"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/bottom_buttons"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="end"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageButton
-                        android:id="@+id/btn_rotate"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/transparent_circle_background"
-                        android:contentDescription="@string/player_controls_rotate"
-                        android:padding="12dp"
-                        android:src="@drawable/ic_rotate_to_portrait"
-                        app:tint="@android:color/white" />
-
-                    <ImageButton
-                        android:id="@+id/btn_playlist"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/transparent_circle_background"
-                        android:contentDescription="@string/player_playlist"
-                        android:padding="12dp"
-                        android:src="@drawable/ic_list_video"
-                        android:visibility="gone"
-                        app:tint="@android:color/white" />
-
-                </LinearLayout>
-
-            </HorizontalScrollView>
-        </LinearLayout>
-
-
         <androidx.media3.ui.DefaultTimeBar
             android:id="@+id/exo_progress"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:contentDescription="@string/player_controls_progress"
             app:played_color="?attr/colorPrimary" />
+
+        <!-- Under the bar, the time in one pill and the buttons in another -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <LinearLayout
+                android:id="@+id/time_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/player_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="0dp">
+
+                <TextView
+                    android:id="@+id/exo_position"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                    android:textColor="@android:color/white"
+                    android:textSize="14sp"
+                    tools:text="00:00" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:paddingHorizontal="4dp"
+                    android:text="/"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                    android:textColor="@android:color/white"
+                    android:textSize="14sp"
+                    tools:ignore="HardcodedText" />
+
+                <TextView
+                    android:id="@+id/exo_duration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                    android:textColor="@android:color/white"
+                    android:textSize="14sp"
+                    tools:text="24:21" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1">
+
+                <!-- As wide as its buttons, and scrolls sideways when they don't fit -->
+                <HorizontalScrollView
+                    android:id="@+id/bottom_buttons_scroll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:background="@drawable/player_pill"
+                    android:padding="0dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/bottom_buttons"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="4dp">
+
+                        <ImageButton
+                            android:id="@+id/btn_rotate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/transparent_circle_background"
+                            android:contentDescription="@string/player_controls_rotate"
+                            android:padding="12dp"
+                            android:src="@drawable/ic_rotate_to_portrait"
+                            app:tint="@android:color/white" />
+
+                        <ImageButton
+                            android:id="@+id/btn_playlist"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/transparent_circle_background"
+                            android:contentDescription="@string/player_playlist"
+                            android:padding="12dp"
+                            android:src="@drawable/ic_list_video"
+                            android:visibility="gone"
+                            app:tint="@android:color/white" />
+
+                    </LinearLayout>
+
+                </HorizontalScrollView>
+            </FrameLayout>
+        </LinearLayout>
 
     </LinearLayout>
 

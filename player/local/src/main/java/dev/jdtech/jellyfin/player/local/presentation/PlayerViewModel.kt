@@ -185,6 +185,8 @@ constructor(
         val queue: List<PlayQueueEntry> = emptyList(),
         /** Whether it's a JRWI episode, archived or on YouTube, for the player's JRWI look. */
         val isJrwi: Boolean = false,
+        /** The show of that episode, whose accent the player takes. */
+        val jrwiShow: String? = null,
         /**
          * The JRWI post whose transcript follows what plays, timed in its timeline: the episode's
          * video, or its audio while that plays here. Null without a transcript (v0.23).
@@ -419,6 +421,7 @@ constructor(
             _uiState.update {
                 it.copy(
                     isJrwi = value != null,
+                    jrwiShow = value?.show,
                     transcriptPostId = value?.let(::transcriptPost),
                     autoplay = autoplay,
                 )
