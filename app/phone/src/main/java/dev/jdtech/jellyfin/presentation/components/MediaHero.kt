@@ -173,7 +173,7 @@ fun MediaHero(
 
 // How much of the picture shows on the way down. Eased at both ends, so it has no edge where the
 // fade starts or where the picture ends. Sideways it starts higher, as the text lies over it
-private val FADE = fade(from = 0.5f)
+private val FADE = fade(from = 2f / 3)
 private val WIDE_FADE = fade(from = 0.3f)
 
 private fun fade(from: Float): Array<Pair<Float, Color>> =
