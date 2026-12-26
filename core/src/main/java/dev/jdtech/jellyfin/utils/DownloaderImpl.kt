@@ -592,10 +592,10 @@ class DownloaderImpl(
         val sources = database.getSources(itemId)
         val partial = sources.firstOrNull { it.path.endsWith(MediaDownloadWorker.DOWNLOAD_SUFFIX) }
         if (partial == null) {
-            // A finished download's work is kept after the download is deleted, such as from the
-            // question after watching it, so it only counts while its file is kept too
-            val kept = sources.any { it.type == FindroidSourceType.LOCAL }
-            return if (state == WorkInfo.State.SUCCEEDED && kept) {
+            // By its file alone: a finished download's work outlives a deleted download, and
+            // Android forgets it a day or so after, while the download is still there. A page then
+            // couldn't tell that it was deleted elsewhere, such as from the question after watching
+            return if (sources.any { it.type == FindroidSourceType.LOCAL }) {
                 DownloadInfo(status = DownloadStatus.SUCCESSFUL, progress = 1f)
             } else {
                 DownloadInfo(status = DownloadStatus.NONE)

@@ -514,6 +514,8 @@ class JrwiDownloaderImpl(private val context: Context, private val downloads: Jr
                 mime = audio?.mime,
                 failed = false,
                 withFiles = withFiles,
+                thumbnail =
+                    item.thumbnail?.takeUnless { it.startsWith("file:") } ?: download.thumbnail,
             )
         )
         // Files kept by an earlier download go, unless the video's download keeps them

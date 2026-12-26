@@ -5,7 +5,9 @@ import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,16 +15,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -179,7 +185,19 @@ fun DownloadsScreen(
                         onJrwiClick = onJrwiItemClick,
                         onReorder = { viewModel.reorderQueue(it) },
                         listState = listState,
+                        jrwi = scope == DownloadsScope.JRWI,
                     )
+                }
+                if (sections.isNotEmpty() || shows.isNotEmpty()) {
+                    item(key = "on_phone") {
+                        SectionLine(
+                            text = stringResource(CoreR.string.downloads_on_phone),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineColor = MaterialTheme.colorScheme.outlineVariant,
+                            thickness = 1.dp,
+                            modifier = foldingItem(),
+                        )
+                    }
                 }
             }
             itemsIndexed(
@@ -246,36 +264,22 @@ private fun DownloadsQueue(
     onJrwiClick: (itemId: Long) -> Unit,
     onReorder: (List<UUID>) -> Unit,
     listState: LazyListState,
+    jrwi: Boolean,
 ) {
     // Grows and shrinks smoothly as downloads start, finish or leave the list
     Column(
         modifier = Modifier.animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
     ) {
-        Card {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(CoreR.string.downloads_in_progress),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.width(MaterialTheme.spacings.small))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(
-                        text = (downloads.size + jrwiDownloads.size).toString(),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-        }
+        SectionLine(
+            text =
+                stringResource(CoreR.string.downloads_in_progress) +
+                    " · ${downloads.size + jrwiDownloads.size}",
+            color = MaterialTheme.colorScheme.primary,
+            thickness = 2.dp,
+            jrwi = jrwi,
+            modifier = Modifier.padding(bottom = MaterialTheme.spacings.small),
+        )
         // The running download and the queue can be reordered together (paused downloads keep their
         // place). Putting a waiting download above the running one makes it start. The rest
         // follows below.
@@ -304,6 +308,39 @@ private fun DownloadsQueue(
         jrwiDownloads.forEach { entry ->
             JrwiQueueRow(entry = entry, onClick = { onJrwiClick(entry.download.itemId) })
         }
+    }
+}
+
+/**
+ * What the part of the page under it holds, [text] centred between two lines. With [jrwi] in
+ * capitals between the diamonds of JRWI's look.
+ */
+@Composable
+private fun SectionLine(
+    text: String,
+    color: Color,
+    thickness: Dp,
+    modifier: Modifier = Modifier,
+    lineColor: Color = color,
+    jrwi: Boolean = false,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (jrwi) 10.dp else 14.dp),
+    ) {
+        val line = Modifier.weight(1f).height(thickness).background(lineColor, CircleShape)
+        val diamond = Modifier.size(8.dp).rotate(45f).background(lineColor)
+        Box(line)
+        if (jrwi) Box(diamond)
+        Text(
+            text = if (jrwi) text.uppercase() else text,
+            color = color,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        if (jrwi) Box(diamond)
+        Box(line)
     }
 }
 

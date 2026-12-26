@@ -191,6 +191,8 @@ constructor(
 
         init {
             savedState.performRestore(null)
+            // A tap meant for something another app draws on top of it never deletes anything
+            view.filterTouchesWhenObscured = true
             view.setViewTreeLifecycleOwner(this)
             view.setViewTreeSavedStateRegistryOwner(this)
             view.setContent {

@@ -102,8 +102,8 @@ fun TaVideoScreen(
 
     ObserveAsEvents(downloaderViewModel.events) { event ->
         when (event) {
-            is DownloaderEvent.Successful,
-            is DownloaderEvent.Deleted -> viewModel.reloadEpisode()
+            is DownloaderEvent.Successful -> viewModel.reloadEpisode()
+            is DownloaderEvent.Deleted -> viewModel.downloadDeleted()
         }
     }
 

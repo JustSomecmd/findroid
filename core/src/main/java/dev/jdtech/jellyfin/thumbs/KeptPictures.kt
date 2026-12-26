@@ -60,6 +60,21 @@ class KeptPictures(
     fun file(url: String): File? = name(url).takeIf { it in kept }?.let { File(dir, it) }
 
     /**
+     * Where Jellyfin has the picture [path] of a download, named by its place in the app's files,
+     * for one that isn't here yet, as of a video that was just put in the queue.
+     */
+    fun jellyfinUrl(path: String): String? {
+        val (itemId, name) =
+            path.trim('/').split('/').takeIf { it.size == 3 }?.drop(1) ?: return null
+        val type = if (name == "backdrop") "Backdrop/0" else "Primary"
+        val server =
+            repository().getBaseUrl().trimEnd('/').ifEmpty {
+                return null
+            }
+        return "$server/Items/$itemId/Images/$type"
+    }
+
+    /**
      * Fetches the pictures that aren't here yet, and forgets those no download needs any more.
      * False when some couldn't be fetched, to be tried again.
      */
@@ -136,7 +151,9 @@ class KeptPictures(
             listOf("primary" to images.primary, "backdrop" to images.backdrop).map { (name, uri) ->
                 uri == null || fetch(uri.toString(), File(folder, name))
             }
-        return fetched.all { it }.also { if (it) complete.createNewFile() }
+        // Jellyfin can still be making one for a new video, so it's asked for again without
+        if (images.primary != null && fetched.all { it }) complete.createNewFile()
+        return fetched.all { it }
     }
 
     /** True once the picture at [url] is in [file], or when its server says there's none. */

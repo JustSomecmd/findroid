@@ -10,6 +10,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
@@ -120,6 +121,23 @@ constructor(
     fun reloadEpisode() {
         val video = _state.value.video ?: return
         viewModelScope.launch { findEpisode(video) }
+    }
+
+    /**
+     * The download was deleted, here or elsewhere: no longer on the phone, even if Jellyfin fails.
+     */
+    fun downloadDeleted() {
+        _state.update { state ->
+            state.copy(
+                episode =
+                    state.episode?.let { episode ->
+                        episode.copy(
+                            sources = episode.sources.filter { it.type != FindroidSourceType.LOCAL }
+                        )
+                    }
+            )
+        }
+        reloadEpisode()
     }
 
     fun toggleWatched() {

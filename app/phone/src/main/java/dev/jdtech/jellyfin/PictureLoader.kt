@@ -80,15 +80,19 @@ constructor(
 
 /**
  * Finds the pictures kept on the phone: those of a Jellyfin download, which it names by their place
- * in the app's files, and [KeptPictures]' copy of one that's asked of a server, in offline mode or
- * when the server doesn't give it.
+ * in the app's files, or Jellyfin's own until they're there, and [KeptPictures]' copy of one that's
+ * asked of a server, in offline mode or when the server doesn't give it.
  */
 private class PhonePictures(private val context: Context, private val kept: KeptPictures) :
     Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val data = chain.request.data
         if (data is Uri && data.scheme == null) {
-            return chain.from(File(context.filesDir, data.path.orEmpty()))
+            val file = File(context.filesDir, data.path.orEmpty())
+            val url =
+                if (file.isFile || OfflineMode.isOn(context)) null
+                else kept.jellyfinUrl(data.path.orEmpty())
+            return if (url == null) chain.from(file) else chain.from(url)
         }
         val copy = (data as? String ?: (data as? Uri)?.toString())?.let(kept::file)
         if (copy == null) return chain.proceed()
@@ -97,8 +101,8 @@ private class PhonePictures(private val context: Context, private val kept: Kept
         return if (result is ErrorResult) chain.from(copy) else result
     }
 
-    private suspend fun Interceptor.Chain.from(file: File): ImageResult =
-        withRequest(request.newBuilder().data(file).build()).proceed()
+    private suspend fun Interceptor.Chain.from(data: Any): ImageResult =
+        withRequest(request.newBuilder().data(data).build()).proceed()
 }
 
 /**

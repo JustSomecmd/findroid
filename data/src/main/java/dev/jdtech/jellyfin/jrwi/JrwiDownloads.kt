@@ -46,6 +46,8 @@ data class JrwiDownload(
     val addedAt: Long = 0,
     /** The post's files are kept too (decision 17), unless they were left out when it started. */
     val withFiles: Boolean = true,
+    /** Where the archiver has its picture, for the queue until the picture is on the phone. */
+    val thumbnail: String? = null,
 ) {
     val isAudio: Boolean
         get() = audioPostId != null

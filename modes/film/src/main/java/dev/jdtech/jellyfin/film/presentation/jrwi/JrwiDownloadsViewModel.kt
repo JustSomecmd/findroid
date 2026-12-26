@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.film.presentation.jrwi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDetailsKeeper
 import dev.jdtech.jellyfin.jrwi.JrwiDownload
 import dev.jdtech.jellyfin.jrwi.JrwiDownloader
@@ -43,7 +44,7 @@ data class JrwiDownloadEntry(
     val download: JrwiDownload,
     /** From 0 to 1 while it downloads, or null while it waits. */
     val progress: Float?,
-    /** Its picture on the phone. */
+    /** Its picture on the phone, or on the archiver until its turn in the queue. */
     val picture: String? = null,
     /** Its season and episode number, as its show's Episodes number it; null for the rest. */
     val number: JrwiEpisodeNumber? = null,
@@ -68,6 +69,7 @@ constructor(
     private val jrwiProgress: JrwiProgressSync,
     private val handOvers: JrwiHandOvers,
     private val detailsKeeper: JrwiDetailsKeeper,
+    private val jrwiApi: JrwiApi,
 ) : ViewModel() {
     private val _keptShows = MutableStateFlow<Map<String, JrwiKeptShow>>(emptyMap())
 
@@ -125,7 +127,8 @@ constructor(
                         download =
                             if (showName != it.showName) it.copy(showName = showName) else it,
                         progress = progress[it.itemId],
-                        picture = downloads.thumbnailUri(it.itemId),
+                        picture =
+                            downloads.thumbnailUri(it.itemId) ?: jrwiApi.fileUrl(it.thumbnail),
                         number = numberOf(it.itemId),
                         watch = watch[it.itemId],
                         item = item,
