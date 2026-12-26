@@ -665,9 +665,6 @@ constructor(
         it > 0 && abs(it - savedMs) > CATCH_UP_TOLERANCE_MS
     }
 
-    // Whether the player may hand the sound to the phone's audio chip, until that once fails
-    private var offloading = false
-
     // Whether what plays is a file on the phone, and when a save last went out
     private var fromPhone = false
     private var lastSentMs = 0L
@@ -790,20 +787,6 @@ constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                val player = exo
-                // A phone that said its audio chip could play this and then couldn't: once more
-                // the usual way, from the same place
-                if (player != null && offloading && error.errorCode in AUDIO_TRACK_ERRORS) {
-                    Timber.w(error, "Audio offload failed, playing without it")
-                    offloading = false
-                    player.trackSelectionParameters =
-                        player.trackSelectionParameters
-                            .buildUpon()
-                            .setAudioOffloadPreferences(AudioOffloadPreferences.DEFAULT)
-                            .build()
-                    player.prepare()
-                    return
-                }
                 _state.update { it.copy(error = error.localizedMessage) }
             }
         }
@@ -2072,7 +2055,6 @@ constructor(
                 // sound stopped after a while as the player went on as if it played
                 .setAudioOffloadPreferences(AudioOffloadPreferences.DEFAULT)
                 .build()
-        offloading = false
         player.addListener(listener)
         exo = player
         jrwiPlayerId = UUID.randomUUID().toString()
@@ -2496,13 +2478,6 @@ constructor(
         /** Up next shows in the last 10 seconds, as in the video player. */
         private const val UP_NEXT_MS = 10_000L
 
-        private val AUDIO_TRACK_ERRORS =
-            setOf(
-                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
-                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
-                PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
-                PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED,
-            )
         private const val REWIND_AFTER_PAUSE_MS = 60_000L
         private const val REWIND_MS = 5_000L
         private const val SLEEP_FADE_MS = 10_000L
