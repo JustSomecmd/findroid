@@ -230,7 +230,10 @@ class TaPlaylistRepository(
     suspend fun page(page: Int): TaPage<TaPlaylist> =
         if (offline) phone.playlists()
         else
-            (if (page == 1) coordinator.playlists() else null)?.let { TaPage(it) }
+            (if (page == 1) coordinator.playlists() else null)?.let {
+                // Every one is in it, so the list has its total
+                TaPage(it, TaPaginate(currentPage = 1, lastPage = 1, totalHits = it.size))
+            }
                 ?: taApi.getPlaylists(page = page)
 
     /** TubeArchivist's own playlists, which videos can be put in, Watch Later first. */

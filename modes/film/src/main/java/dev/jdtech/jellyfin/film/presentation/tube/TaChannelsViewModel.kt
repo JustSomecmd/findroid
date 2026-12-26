@@ -183,7 +183,8 @@ constructor(
         } else if (state.items.isEmpty()) {
             val saved = playlistCache.loadPlaylists()
             if (saved.isNotEmpty()) {
-                _playlists.value = TaListState(items = saved, page = 0, hasMore = false)
+                _playlists.value =
+                    TaListState(items = saved, page = 0, hasMore = false, total = saved.size)
             }
         }
     }
