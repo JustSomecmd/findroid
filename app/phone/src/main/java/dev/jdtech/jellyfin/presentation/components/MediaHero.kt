@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 
 /**
  * The top of TubeArchivist's and JRWI's Home (option A of the Home mockups): the first of Continue
@@ -69,6 +70,10 @@ fun MediaHero(
     BoxWithConstraints(modifier = modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         // 16:9 across the width, no taller than 420 dp on a wide screen
         val pictureHeight = min(maxWidth * 9f / 16f, 420.dp)
+        // Only the small line is over the picture, at its foot, so the rest of it shows. Sideways
+        // the picture is as tall as the screen, so there the title and buttons lie over it
+        val wide = isWideLayout()
+        val textTop = if (wide) pictureHeight * 0.62f else pictureHeight - KICKER_OVERLAP
         Box(modifier = Modifier.fillMaxWidth().height(pictureHeight)) {
             picture(Modifier.fillMaxWidth().height(pictureHeight))
             Canvas(modifier = Modifier.fillMaxWidth().height(pictureHeight)) {
@@ -76,8 +81,8 @@ fun MediaHero(
                     brush =
                         Brush.verticalGradient(
                             0f to background.copy(alpha = 0f),
-                            0.45f to background.copy(alpha = 0f),
-                            0.8f to background.copy(alpha = 0.85f),
+                            (if (wide) 0.45f else 0.65f) to background.copy(alpha = 0f),
+                            (if (wide) 0.8f else 0.9f) to background.copy(alpha = 0.85f),
                             1f to background,
                         )
                 )
@@ -91,7 +96,7 @@ fun MediaHero(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         ) {
             // The text starts over the faded part of the picture
-            Spacer(Modifier.height(pictureHeight * 0.62f))
+            Spacer(Modifier.height(textTop))
             Text(
                 text = kicker.uppercase(),
                 style = MaterialTheme.typography.labelMedium,
@@ -174,6 +179,9 @@ fun MediaHero(
         }
     }
 }
+
+// How far above the picture's foot the text starts: the small line's height and the gap over it
+private val KICKER_OVERLAP = 28.dp
 
 @Composable
 private fun HeroProgress(progress: Float, accent: Color, modifier: Modifier = Modifier) {
