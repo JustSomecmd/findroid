@@ -1,0 +1,78 @@
+package dev.jdtech.jellyfin.player.local.domain
+
+import androidx.annotation.StringRes
+import androidx.media3.common.Player
+import dev.jdtech.jellyfin.models.FindroidSegment
+import dev.jdtech.jellyfin.models.FindroidSegmentType
+import dev.jdtech.jellyfin.player.local.R
+import dev.jdtech.jellyfin.settings.domain.AppPreferences
+
+/**
+ * The parts of a video to skip or offer to skip, the same in both players: Jellyfin's media
+ * segments, and a TubeArchivist video's SponsorBlock ones, as far as the settings ask for them
+ * ([rules]).
+ */
+class SegmentSkipper(
+    private val preferences: AppPreferences,
+    /** Null while there's none. */
+    private val player: () -> Player?,
+) {
+    /** Read as each video starts. */
+    var rules = SkipRules(preferences)
+        private set
+
+    var ofJellyfin: List<FindroidSegment> = emptyList()
+    var ofTubeArchivist: List<FindroidSegment> = emptyList()
+
+    /** The one last skipped by itself: once, as the seek takes a moment. */
+    private var skipped: FindroidSegment? = null
+
+    val isEmpty: Boolean
+        get() = ofJellyfin.isEmpty() && ofTubeArchivist.isEmpty()
+
+    /** Another video starts: the last one's aren't applied to it. */
+    fun start() {
+        rules = SkipRules(preferences)
+        ofJellyfin = emptyList()
+        ofTubeArchivist = emptyList()
+        skipped = null
+    }
+
+    /**
+     * Skips the segment playing now when the settings say so, or gives it to show a button for,
+     * which stays while the segment plays. [inPip] while the player is the small window.
+     */
+    fun skipOrOffer(inPip: Boolean): FindroidSegment? {
+        val positionMs = player()?.currentPosition ?: return null
+        val segment = (ofJellyfin + ofTubeArchivist).at(positionMs)
+        if (segment != skipped) skipped = null
+        if (segment == null) return null
+        return when (rules.actionAt(segment, inPip)) {
+            SkipAction.SKIP -> {
+                if (skipped == null) skip(segment)
+                skipped = segment
+                null
+            }
+            SkipAction.OFFER -> segment
+            SkipAction.NOTHING -> null
+        }
+    }
+
+    fun skip(segment: FindroidSegment) {
+        val player = player() ?: return
+        if (leadsToNext(segment)) player.seekToNextMediaItem() else player.seekTo(segment.endTicks)
+    }
+
+    /** What the button that skips [segment] says. */
+    @StringRes
+    fun labelOf(segment: FindroidSegment): Int =
+        if (leadsToNext(segment)) R.string.player_controls_next_episode else segment.skipLabel
+
+    /** An outro that ends close enough to the video's end to go on to the next one instead. */
+    private fun leadsToNext(segment: FindroidSegment): Boolean {
+        val player = player() ?: return false
+        if (segment.type != FindroidSegmentType.OUTRO || !player.hasNextMediaItem()) return false
+        val close = preferences.getValue(preferences.playerMediaSegmentsNextEpisodeThreshold)
+        return segment.endTicks > player.duration - close
+    }
+}

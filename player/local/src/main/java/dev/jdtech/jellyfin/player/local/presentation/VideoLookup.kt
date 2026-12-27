@@ -4,7 +4,8 @@ import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
-import dev.jdtech.jellyfin.player.local.domain.sponsorBlockSegments
+import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
+import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
@@ -54,7 +55,8 @@ internal class VideoLookup(
     private val jrwiApi: JrwiApi,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
-    private val segments: VideoSegments,
+    private val segments: SegmentSkipper,
+    private val segmentLoader: SegmentLoader,
     /** TubeArchivist's part is done, found or not. */
     private val onLookedUp: (VideoIdentity) -> Unit,
     /** The JRWI episode the video [mediaId] is from, or the YouTube upload of. */
@@ -74,7 +76,7 @@ internal class VideoLookup(
         looking?.cancel()
         if (_video.value.mediaId != mediaId) {
             _video.value = VideoIdentity(mediaId)
-            segments.clear()
+            segments.start()
         }
         looking = scope.launch {
             // Apart from each other, so a slow server doesn't hold the rest up
@@ -84,7 +86,9 @@ internal class VideoLookup(
             onLookedUp(_video.value)
             if (videoId == null) return@launch
             launch { findYoutubeEpisode(itemId, videoId) }
-            if (segments.rules.usesSponsorBlock) launch { loadSponsorBlock(videoId) }
+            if (segments.rules.usesSponsorBlock) {
+                segmentLoader.ofTubeArchivist(videoId).collect { segments.ofTubeArchivist = it }
+            }
         }
     }
 
@@ -115,20 +119,6 @@ internal class VideoLookup(
             Timber.w(e, "Could not look $itemId up in TubeArchivist")
             null
         }
-
-    private suspend fun loadSponsorBlock(videoId: String) {
-        // Kept with a download too, until TubeArchivist answers
-        taOfflineStore.load(videoId)?.let {
-            segments.ofTubeArchivist = it.video.sponsorBlockSegments()
-        }
-        try {
-            segments.ofTubeArchivist = taApi.getVideo(videoId).sponsorBlockSegments()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not load the segments of $videoId")
-        }
-    }
 
     /**
      * Whether a TubeArchivist video is one of the archiver's YouTube-only videos, so its place goes

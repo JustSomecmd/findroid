@@ -1,43 +1,24 @@
 package dev.jdtech.jellyfin
 
-import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.AppOpsManager
-import android.app.PendingIntent
-import android.app.PictureInPictureParams
-import android.app.RemoteAction
-import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.text.format.DateUtils
-import android.util.Rational
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.animation.PathInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -76,19 +57,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
-import androidx.core.view.children
-import androidx.core.view.doOnNextLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.C
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
@@ -98,47 +72,45 @@ import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.databinding.ActivityPlayerBinding
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
-import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayingComments
-import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.presentation.ItemPage
 import dev.jdtech.jellyfin.player.local.presentation.PlayerEvents
 import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
-import dev.jdtech.jellyfin.player.local.presentation.TrackChoice
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
 import dev.jdtech.jellyfin.presentation.player.BarButton
+import dev.jdtech.jellyfin.presentation.player.ControlsFade
 import dev.jdtech.jellyfin.presentation.player.ICON_SIZE
 import dev.jdtech.jellyfin.presentation.player.NextCards
-import dev.jdtech.jellyfin.presentation.player.PlaybackInfoDialog
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonBar
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonState
-import dev.jdtech.jellyfin.presentation.player.PlayerChoiceSheet
 import dev.jdtech.jellyfin.presentation.player.PlayerControlsState
 import dev.jdtech.jellyfin.presentation.player.PlayerIcon
 import dev.jdtech.jellyfin.presentation.player.PlayerLook
 import dev.jdtech.jellyfin.presentation.player.PlayerLookTheme
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuLine
-import dev.jdtech.jellyfin.presentation.player.PlayerMenuSheet
 import dev.jdtech.jellyfin.presentation.player.PlayerSheet
+import dev.jdtech.jellyfin.presentation.player.PlayerSheetHost
 import dev.jdtech.jellyfin.presentation.player.PlayerSidePanel
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNext
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNextActions
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNextPanel
 import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.SidePanel
+import dev.jdtech.jellyfin.presentation.player.SidePanelRoom
 import dev.jdtech.jellyfin.presentation.player.SleepMark
-import dev.jdtech.jellyfin.presentation.player.SleepSheet
-import dev.jdtech.jellyfin.presentation.player.SpeedSheet
-import dev.jdtech.jellyfin.presentation.player.chapterChoices
+import dev.jdtech.jellyfin.presentation.player.SmallWindow
+import dev.jdtech.jellyfin.presentation.player.applyLook
 import dev.jdtech.jellyfin.presentation.player.overVideo
 import dev.jdtech.jellyfin.presentation.player.playerLook
+import dev.jdtech.jellyfin.presentation.player.popPlayPauseWhenPressed
 import dev.jdtech.jellyfin.presentation.player.state
+import dev.jdtech.jellyfin.presentation.player.switchTimeWhenTapped
 import dev.jdtech.jellyfin.presentation.player.title
 import dev.jdtech.jellyfin.presentation.theme.AppTheme
 import dev.jdtech.jellyfin.presentation.theme.appColorScheme
@@ -156,7 +128,6 @@ import java.lang.ref.WeakReference
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -188,9 +159,11 @@ class PlayerActivity : BasePlayerActivity() {
     @Inject lateinit var playedDownloads: PlayedDownloads
     @Inject lateinit var overOtherApps: PlayedDownloadOverApps
 
-    // What's open beside the video, a JRWI episode's transcript or the comments, and where and how
-    // big it is
+    // What's open beside the video, a JRWI episode's transcript or the comments, and the room for
+    // it
     private var sidePanel by mutableStateOf<SidePanel?>(null)
+    private val panelRoom by lazy { SidePanelRoom(binding.root) }
+
     // The screen lock: the gestures and the panel beside the video take nothing while it's on
     private var controlsLocked by mutableStateOf(false)
 
@@ -224,17 +197,9 @@ class PlayerActivity : BasePlayerActivity() {
         PlayerButtonLayout.parse(appPreferences.getValue(appPreferences.playerButtons))
     }
 
-    private var transcriptSpace by mutableStateOf(TranscriptSpace(wide = true, size = 0))
+    // Whether the picture was zoomed to fill the screen before the panel opened
+    private var zoomBeforePanel = false
 
-    // How far the video is moved over for the transcript now, and the animation doing it
-    private var transcriptShownPx = 0
-    private var transcriptAnimator: ValueAnimator? = null
-
-    // The margins each view of the screen had before the transcript made room
-    private val plainMargins = HashMap<View, IntArray>()
-
-    // Whether the picture was zoomed to fill the screen before the transcript opened
-    private var zoomBeforeTranscript = false
     override val viewModel: PlayerViewModel by viewModels()
 
     override fun isBackgroundPlaybackEnabled(): Boolean =
@@ -253,24 +218,24 @@ class PlayerActivity : BasePlayerActivity() {
     private var wasZoom: Boolean = false
     private var skipButtonTimeoutExpired: Boolean = true
     private var hasCurrentSegment: Boolean = false
-    private var controllerFadingOut: Boolean = false
+    private val controlsFade by lazy { ControlsFade(binding.playerView) }
 
     private lateinit var skipSegmentButton: Button
     private lateinit var nextCards: NextCards
 
-    private val isPipSupported by lazy {
-        // Check if device has PiP feature
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            return@lazy false
-        }
-
-        // Check if PiP is enabled for the app
-        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager?
-        appOps?.checkOpNoThrow(
-            AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
-            Process.myUid(),
-            packageName,
-        ) == AppOpsManager.MODE_ALLOWED
+    private val smallWindow by lazy {
+        SmallWindow(
+            activity = this,
+            playerView = binding.playerView,
+            withButtons = backgroundPlayback,
+            onPlay = { viewModel.player.play() },
+            onPause = { viewModel.player.pause() },
+            onToBackground = {
+                // Closes the window; the player keeps going in the background
+                continueInBackgroundAfterPip = true
+                moveTaskToBack(true)
+            },
+        )
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -352,8 +317,8 @@ class PlayerActivity : BasePlayerActivity() {
 
         addButtons()
         addSheets()
-        popPlayPauseWhenPressed()
-        switchTimeWhenTapped()
+        binding.playerView.popPlayPauseWhenPressed()
+        binding.playerView.switchTimeWhenTapped(appPreferences)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -475,12 +440,8 @@ class PlayerActivity : BasePlayerActivity() {
                                 val pipGesture =
                                     appPreferences.getValue(appPreferences.playerPipGesture)
                                 // Also keeps the play/pause button in the PiP window current
-                                if (pipGesture || (backgroundPlayback && isPipSupported)) {
-                                    try {
-                                        setPictureInPictureParams(
-                                            pipParams(pipGesture && event.isPlaying)
-                                        )
-                                    } catch (_: IllegalArgumentException) {}
+                                if (pipGesture || (backgroundPlayback && smallWindow.isSupported)) {
+                                    smallWindow.update(opensItself = pipGesture && event.isPlaying)
                                 }
                             }
                         }
@@ -537,15 +498,7 @@ class PlayerActivity : BasePlayerActivity() {
             timeBar.addListener(previewScrubListener!!)
         }
 
-        if (backgroundPlayback && isPipSupported) {
-            ContextCompat.registerReceiver(
-                this,
-                pipControlReceiver,
-                IntentFilter(ACTION_PIP_CONTROL),
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            pipControlReceiverRegistered = true
-        }
+        smallWindow.listen()
 
         if (intent.getBooleanExtra(EXTRA_SHOW_VIDEO, false)) viewModel.preferVideo()
         viewModel.initializePlayer(
@@ -665,14 +618,7 @@ class PlayerActivity : BasePlayerActivity() {
         super.onConfigurationChanged(newConfig)
         updateOrientationLayout(newConfig.orientation == Configuration.ORIENTATION_PORTRAIT)
         // The panel moves to the side or the bottom, once the screen has its new size
-        if (sidePanel != null) {
-            binding.root.doOnNextLayout {
-                if (sidePanel == null) return@doOnNextLayout
-                makeRoomForTranscript(0, animate = false)
-                transcriptSpace = transcriptSpaceNow()
-                makeRoomForTranscript(transcriptSpace.size, animate = false)
-            }
-        }
+        if (sidePanel != null) panelRoom.screenTurned(stillOpen = { sidePanel != null })
     }
 
     /**
@@ -747,7 +693,7 @@ class PlayerActivity : BasePlayerActivity() {
         buttons: List<PlayerButton>,
         playing: PlayerUiState,
     ): List<PlayerButtonState> {
-        val state = PlayerControlsState(playing, sidePanel, upright, isPipSupported)
+        val state = PlayerControlsState(playing, sidePanel, upright, smallWindow.isSupported)
         return buttons.mapNotNull { button -> key(button) { button.state(state) } }
     }
 
@@ -782,7 +728,7 @@ class PlayerActivity : BasePlayerActivity() {
             PlayerButton.COMMENTS -> toggleSidePanel(SidePanel.COMMENTS)
             PlayerButton.LOCK -> lockControls(true)
             PlayerButton.SLEEP_TIMER -> sheet = PlayerSheet.SLEEP_TIMER
-            PlayerButton.PIP -> pictureInPicture()
+            PlayerButton.PIP -> smallWindow.open()
             PlayerButton.AUDIO -> sheet = PlayerSheet.AUDIO_TRACK
             PlayerButton.CHAPTERS -> sheet = PlayerSheet.CHAPTERS
             PlayerButton.ROTATE -> {
@@ -815,55 +761,14 @@ class PlayerActivity : BasePlayerActivity() {
         binding.root.addView(
             ComposeView(this).apply {
                 setPlayerContent { playing ->
-                    val dismiss = { sheet = null }
-                    when (sheet) {
-                        null -> Unit
-                        PlayerSheet.MENU ->
-                            PlayerMenuSheet(menuLines(playing), controlsAccent, dismiss)
-                        PlayerSheet.QUALITY -> QualitySheet(playing.currentQuality, dismiss)
-                        PlayerSheet.SPEED ->
-                            SpeedSheet(
-                                speed = playing.speed,
-                                onSpeed = viewModel::selectSpeed,
-                                onDismiss = dismiss,
-                                fullScreen = true,
-                            )
-                        PlayerSheet.AUDIO_TRACK ->
-                            TrackSheet(
-                                title = PlayerR.string.select_audio_track,
-                                type = C.TRACK_TYPE_AUDIO,
-                                tracks = playing.audioTracks,
-                                onDismiss = dismiss,
-                            )
-                        PlayerSheet.CAPTIONS ->
-                            TrackSheet(
-                                title = PlayerR.string.select_subtitle_track,
-                                type = C.TRACK_TYPE_TEXT,
-                                tracks = playing.captions,
-                                onDismiss = dismiss,
-                            )
-                        PlayerSheet.CHAPTERS ->
-                            PlayerChoiceSheet(
-                                title = stringResource(PlayerR.string.chapters),
-                                choices = chapterChoices(playing.currentChapters),
-                                selected = remember { viewModel.chapters.current },
-                                onPick = {
-                                    viewModel.chapters.goTo(it)
-                                    sheet = null
-                                },
-                                onDismiss = dismiss,
-                            )
-                        PlayerSheet.SLEEP_TIMER -> SleepTimerSheet(playing.sleepTimer, dismiss)
-                        PlayerSheet.PLAYBACK_INFO ->
-                            PlaybackInfoDialog(
-                                info = ::playbackInfo,
-                                onCopy = {
-                                    copyPlaybackInfo(playbackInfo())
-                                    sheet = null
-                                },
-                                onDismiss = dismiss,
-                            )
-                    }
+                    PlayerSheetHost(
+                        sheet = sheet,
+                        playing = playing,
+                        viewModel = viewModel,
+                        menuLines = { menuLines(playing) },
+                        accent = controlsAccent,
+                        onDismiss = { sheet = null },
+                    )
                 }
             }
         )
@@ -920,130 +825,6 @@ class PlayerActivity : BasePlayerActivity() {
             ) {
                 sheet = PlayerSheet.PLAYBACK_INFO
             }
-    }
-
-    /**
-     * The original file or a lower quality converted by the server. Only the sound has a button of
-     * its own, which goes on in the app's audio player; when the video plays only its sound
-     * already, as Settings can start it, none is ticked.
-     */
-    @Composable
-    private fun QualitySheet(current: StreamQuality, onDismiss: () -> Unit) {
-        val qualities = StreamQuality.entries.filter { it != StreamQuality.AUDIO_ONLY }
-        PlayerChoiceSheet(
-            title = stringResource(PlayerR.string.select_quality),
-            choices =
-                qualities.map {
-                    if (it == StreamQuality.ORIGINAL) {
-                        stringResource(PlayerR.string.quality_original_summary)
-                    } else it.label
-                },
-            selected = qualities.indexOf(current).takeIf { it >= 0 },
-            onPick = {
-                viewModel.selectQuality(qualities[it])
-                onDismiss()
-            },
-            onDismiss = onDismiss,
-        )
-    }
-
-    /** The tracks of a [type] to pick from, or none of them, which comes first. */
-    @Composable
-    private fun TrackSheet(
-        @StringRes title: Int,
-        type: @C.TrackType Int,
-        tracks: TrackChoice,
-        onDismiss: () -> Unit,
-    ) {
-        PlayerChoiceSheet(
-            title = stringResource(title),
-            choices = listOf(stringResource(PlayerR.string.none)) + tracks.names,
-            selected = (tracks.selected ?: -1) + 1,
-            onPick = {
-                // None of them is the first choice
-                viewModel.tracks.pick(type, if (it == 0) null else it - 1)
-                onDismiss()
-            },
-            onDismiss = onDismiss,
-        )
-    }
-
-    @Composable
-    private fun SleepTimerSheet(timer: SleepTimer?, onDismiss: () -> Unit) {
-        SleepSheet(
-            timer = timer,
-            onMinutes = { minutes ->
-                viewModel.sleep.setMinutes(minutes)
-                val length =
-                    resources.getQuantityString(
-                        PlayerR.plurals.player_sleep_minutes,
-                        minutes,
-                        minutes,
-                    )
-                Toast.makeText(
-                        this,
-                        getString(PlayerR.string.player_sleep_set, length),
-                        Toast.LENGTH_SHORT,
-                    )
-                    .show()
-                onDismiss()
-            },
-            onAtEnd = {
-                viewModel.sleep.setAtEnd()
-                toast(PlayerR.string.player_sleep_set_end)
-                onDismiss()
-            },
-            onAdd = viewModel.sleep::addMinutes,
-            onOff = {
-                viewModel.sleep.cancel()
-                toast(PlayerR.string.player_sleep_cancelled)
-                onDismiss()
-            },
-            onDismiss = onDismiss,
-            fullScreen = true,
-        )
-    }
-
-    /**
-     * What's playing and how: formats, decoders, tunneling, frames, and how well sound and picture
-     * are in step, with what happened to them lately under it.
-     */
-    private fun playbackInfo(): String = buildString {
-        append(
-            viewModel.engine.info(viewModel.uiState.value.currentQuality).joinToString("\n") {
-                (label, value) ->
-                "$label: $value"
-            }
-        )
-        val record = viewModel.engine.record()
-        if (record.isNotEmpty()) {
-            append("\n\n")
-            append(record.joinToString("\n"))
-        }
-    }
-
-    /** Puts the Playback info on the clipboard, with which app and phone it's from. */
-    private fun copyPlaybackInfo(info: String) {
-        val version =
-            try {
-                packageManager.getPackageInfo(packageName, 0).versionName
-            } catch (_: PackageManager.NameNotFoundException) {
-                null
-            }
-        val text = buildString {
-            append("Tubedroid ${version.orEmpty()}\n")
-            append("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n\n")
-            append(info)
-        }
-        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(
-            ClipData.newPlainText(getString(PlayerR.string.player_playback_info), text)
-        )
-        // From Android 13 the phone shows what was copied itself
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(this, PlayerR.string.player_playback_info_copied, Toast.LENGTH_SHORT)
-                .show()
-        }
     }
 
     /** Shows [content] with what plays, in the player's look. */
@@ -1167,7 +948,7 @@ class PlayerActivity : BasePlayerActivity() {
         val panel =
             ComposeView(this).apply {
                 setPlayerContent { state ->
-                    val space = transcriptSpace
+                    val space = panelRoom.space
                     // Out here, so closing the comments doesn't lose the place in them
                     val commentsState = remember(state.commentSource) { LazyListState() }
                     CompositionLocalProvider(
@@ -1179,7 +960,7 @@ class PlayerActivity : BasePlayerActivity() {
                             wide = space.wide,
                             size = with(LocalDensity.current) { space.size.toDp() },
                             onClose = { closeSidePanel() },
-                            slideMillis = TRANSCRIPT_SLIDE_MS.toInt(),
+                            slideMillis = SidePanelRoom.SLIDE_MS.toInt(),
                             locked = controlsLocked,
                         ) {
                             SidePanelContent(it, state, commentsState)
@@ -1253,75 +1034,17 @@ class PlayerActivity : BasePlayerActivity() {
         val another = sidePanel != null
         sidePanel = panel
         if (another) return
-        zoomBeforeTranscript = playerGestureHelper?.isZoomEnabled == true
-        if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(false)
-        transcriptSpace = transcriptSpaceNow()
-        makeRoomForTranscript(transcriptSpace.size, animate = true)
+        zoomBeforePanel = playerGestureHelper?.isZoomEnabled == true
+        if (zoomBeforePanel) playerGestureHelper?.updateZoomMode(false)
+        panelRoom.open()
     }
 
     private fun closeSidePanel(animate: Boolean = true) {
         if (sidePanel == null) return
         sidePanel = null
-        makeRoomForTranscript(0, animate)
-        if (zoomBeforeTranscript) playerGestureHelper?.updateZoomMode(true)
-        zoomBeforeTranscript = false
-    }
-
-    /**
-     * Where the transcript goes on the screen as it's held now: at the side, at most 40% of a
-     * screen wider than tall; or at the bottom, below the video at the screen's width and room for
-     * its controls.
-     */
-    private fun transcriptSpaceNow(): TranscriptSpace {
-        val metrics = resources.displayMetrics
-        val width = binding.root.width.takeIf { it > 0 } ?: metrics.widthPixels
-        val height = binding.root.height.takeIf { it > 0 } ?: metrics.heightPixels
-        val density = metrics.density
-        return if (width > height) {
-            val size = min((width * 0.4f).toInt(), (TRANSCRIPT_MAX_WIDTH_DP * density).toInt())
-            TranscriptSpace(wide = true, size = size)
-        } else {
-            val video = (width * 9f / 16f + TRANSCRIPT_CONTROLS_DP * density).toInt()
-            val player = max(video, (height * 0.4f).toInt()).coerceAtMost((height * 0.6f).toInt())
-            TranscriptSpace(wide = false, size = height - player)
-        }
-    }
-
-    /**
-     * Moves the video and what's shown over it, such as the volume and brightness while they're
-     * changed, [px] away from the screen's end or bottom, for the transcript there: gliding as the
-     * transcript slides in or out with [animate].
-     */
-    private fun makeRoomForTranscript(px: Int, animate: Boolean) {
-        transcriptAnimator?.cancel()
-        transcriptAnimator = null
-        val wide = transcriptSpace.wide
-        if (!animate || transcriptShownPx == px) {
-            moveForTranscript(px, wide)
-            return
-        }
-        transcriptAnimator =
-            ValueAnimator.ofInt(transcriptShownPx, px).apply {
-                duration = TRANSCRIPT_SLIDE_MS
-                // As the panel's slide: Material's fast out, slow in
-                interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-                addUpdateListener { moveForTranscript(it.animatedValue as Int, wide) }
-                start()
-            }
-    }
-
-    private fun moveForTranscript(px: Int, wide: Boolean) {
-        transcriptShownPx = px
-        for (child in binding.root.children) {
-            // The panels themselves stay over the whole screen
-            if (child is ComposeView) continue
-            val params = child.layoutParams as? FrameLayout.LayoutParams ?: continue
-            val plain =
-                plainMargins.getOrPut(child) { intArrayOf(params.marginEnd, params.bottomMargin) }
-            params.marginEnd = plain[0] + if (wide) px else 0
-            params.bottomMargin = plain[1] + if (wide) 0 else px
-            child.layoutParams = params
-        }
+        panelRoom.close(animate)
+        if (zoomBeforePanel) playerGestureHelper?.updateZoomMode(true)
+        zoomBeforePanel = false
     }
 
     /** Opens the page of what's playing, from its title: its post, video, episode or movie. */
@@ -1343,16 +1066,7 @@ class PlayerActivity : BasePlayerActivity() {
      */
     private fun openPage(route: NavKey) {
         PendingNavigation.request(route)
-        val inWindow =
-            isPipSupported &&
-                try {
-                    enterPictureInPictureMode(pipParams())
-                } catch (e: RuntimeException) {
-                    // Such as a video whose size isn't known yet
-                    Timber.w(e, "Could not open the small window")
-                    false
-                }
-        if (!inWindow) finishPlayback()
+        if (!smallWindow.open()) finishPlayback()
     }
 
     private fun onControllerVisibilityChanged(visibility: Int) {
@@ -1362,37 +1076,10 @@ class PlayerActivity : BasePlayerActivity() {
         if (skipButtonTimeoutExpired && hasCurrentSegment) {
             skipSegmentButton.visibility = visibility
         }
-        fadeController(visibility)
-    }
-
-    /**
-     * The player shows and hides its controls instantly; this fades them instead. To fade out, the
-     * controls are made visible again right after the player hides them, and hidden for real once
-     * they are fully transparent. Showing them again in the middle of a fade picks up from there.
-     */
-    private fun fadeController(visibility: Int) {
-        val controller = binding.playerView.findViewById<View>(R.id.exo_controller) ?: return
-        controller.animate().cancel()
-
-        if (isInPictureInPictureMode || !binding.playerView.useController) {
-            controllerFadingOut = false
-            controller.alpha = 1f
-            return
-        }
-
-        if (visibility == View.VISIBLE) {
-            if (!controllerFadingOut) controller.alpha = 0f
-            controllerFadingOut = false
-            controller.animate().alpha(1f).setDuration(CONTROLS_FADE_IN_MS)
-        } else {
-            controllerFadingOut = true
-            controller.visibility = View.VISIBLE
-            controller.animate().alpha(0f).setDuration(CONTROLS_FADE_OUT_MS).withEndAction {
-                controllerFadingOut = false
-                controller.visibility = View.GONE
-                controller.alpha = 1f
-            }
-        }
+        controlsFade.follow(
+            visibility,
+            fades = !isInPictureInPictureMode && binding.playerView.useController,
+        )
     }
 
     /** Set when the player was brought back to go straight into picture-in-picture. */
@@ -1415,14 +1102,7 @@ class PlayerActivity : BasePlayerActivity() {
         super.onResume()
         if (enterPipOnResume) {
             enterPipOnResume = false
-            val entered =
-                try {
-                    enterPictureInPictureMode(pipParams())
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not reopen picture-in-picture")
-                    false
-                }
-            if (!entered) {
+            if (!smallWindow.open()) {
                 pipReopenFailed = true
                 restoreOrientationAfterPip = false
                 requestedOrientation = playerOrientation()
@@ -1434,7 +1114,7 @@ class PlayerActivity : BasePlayerActivity() {
     override fun onStop() {
         super.onStop()
         // Playing on with nothing on screen: opening the app brings it back as a small window
-        if (!isFinishing && backgroundPlayback && isPipSupported && !pipReopenFailed) {
+        if (!isFinishing && backgroundPlayback && smallWindow.isSupported && !pipReopenFailed) {
             backgroundPlayer = WeakReference(this)
         }
     }
@@ -1447,7 +1127,7 @@ class PlayerActivity : BasePlayerActivity() {
                 viewModel.player.isPlaying &&
                 !controlsLocked
         ) {
-            pictureInPicture()
+            smallWindow.open()
         }
     }
 
@@ -1466,61 +1146,6 @@ class PlayerActivity : BasePlayerActivity() {
         finish()
     }
 
-    private fun pipParams(
-        enableAutoEnter: Boolean = viewModel.player.isPlaying
-    ): PictureInPictureParams {
-        val displayAspectRatio = Rational(binding.playerView.width, binding.playerView.height)
-
-        val aspectRatio =
-            binding.playerView.player?.videoSize?.let {
-                Rational(
-                    it.width.coerceAtMost((it.height * 2.39f).toInt()),
-                    it.height.coerceAtMost((it.width * 2.39f).toInt()),
-                )
-            }
-
-        val sourceRectHint =
-            if (displayAspectRatio < aspectRatio!!) {
-                val space =
-                    ((binding.playerView.height -
-                            (binding.playerView.width.toFloat() / aspectRatio.toFloat())) / 2)
-                        .toInt()
-                Rect(
-                    0,
-                    space,
-                    binding.playerView.width,
-                    (binding.playerView.width.toFloat() / aspectRatio.toFloat()).toInt() + space,
-                )
-            } else {
-                val space =
-                    ((binding.playerView.width -
-                            (binding.playerView.height.toFloat() * aspectRatio.toFloat())) / 2)
-                        .toInt()
-                Rect(
-                    space,
-                    0,
-                    (binding.playerView.height.toFloat() * aspectRatio.toFloat()).toInt() + space,
-                    binding.playerView.height,
-                )
-            }
-
-        val builder =
-            PictureInPictureParams.Builder()
-                .setAspectRatio(aspectRatio)
-                .setSourceRectHint(sourceRectHint)
-
-        if (backgroundPlayback) {
-            // Custom buttons replace the default media buttons, so play/pause is added as well
-            builder.setActions(pipActions(viewModel.player.isPlaying))
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(enableAutoEnter)
-        }
-
-        return builder.build()
-    }
-
     /** Keeps [look] the one for what plays, also when a show's accent is picked anew meanwhile. */
     private suspend fun followLook() {
         val shows = JrwiShowColors.get(this)
@@ -1531,132 +1156,10 @@ class PlayerActivity : BasePlayerActivity() {
                 snapshotFlow { playerLook(style, appColors, shows).overVideo() }
                     .collect {
                         look = it
-                        applyLook(it)
+                        binding.playerView.applyLook(it, accentControls)
+                        applyBackground()
                     }
             }
-    }
-
-    /**
-     * Pops the play/pause button when it's pressed, and only then: the player also stops for a
-     * moment while it loads after a skip. The press itself is left to the player's own controls,
-     * which is why this watches the touch instead of taking the button's click.
-     */
-    @Suppress("ClickableViewAccessibility")
-    private fun popPlayPauseWhenPressed() {
-        binding.playerView.findViewById<ImageButton>(R.id.exo_play_pause)?.setOnTouchListener {
-            button,
-            event ->
-            // Not when the finger has slid off it before letting go
-            val onButton =
-                event.x in 0f..button.width.toFloat() && event.y in 0f..button.height.toFloat()
-            if (event.actionMasked == MotionEvent.ACTION_UP && onButton) pop(button)
-            false
-        }
-    }
-
-    /**
-     * A tap on the time switches between how far the video is and how long until it ends, which is
-     * remembered. That takes the playback speed into account, as the audio player's does.
-     */
-    private fun switchTimeWhenTapped() {
-        val pill = binding.playerView.findViewById<View>(R.id.time_pill) ?: return
-        val position = pill.findViewById<TextView>(R.id.exo_position) ?: return
-        val duration = pill.findViewById<TextView>(R.id.exo_duration) ?: return
-        val left = pill.findViewById<TextView>(R.id.time_left) ?: return
-        fun show() {
-            // Read from the times shown, so it goes along while the bar is dragged
-            val total = secondsOf(duration.text)
-            val speed = binding.playerView.player?.playbackParameters?.speed ?: 1f
-            val seconds = ((total - secondsOf(position.text)).coerceAtLeast(0) / speed).toLong()
-            // A live video has no end
-            val showLeft = total > 0 && appPreferences.getValue(appPreferences.playerTimeLeft)
-            if (showLeft) left.text = getString(PlayerR.string.player_time_left, clock(seconds))
-            left.isVisible = showLeft
-            position.isVisible = !showLeft
-        }
-        position.doAfterTextChanged { show() }
-        duration.doAfterTextChanged { show() }
-        pill.setOnClickListener {
-            appPreferences.setValue(
-                appPreferences.playerTimeLeft,
-                !appPreferences.getValue(appPreferences.playerTimeLeft),
-            )
-            show()
-        }
-        ViewCompat.replaceAccessibilityAction(
-            pill,
-            AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-            getString(PlayerR.string.player_time_switch),
-            null,
-        )
-        show()
-    }
-
-    /** The seconds in a time as the player writes it, such as 1:02:03. */
-    private fun secondsOf(time: CharSequence): Long =
-        time.split(':').fold(0L) { sum, part ->
-            // In the phone's own digits, which may not be 0 to 9
-            sum * 60 + part.mapNotNull { it.digitToIntOrNull() }.fold(0L) { n, d -> n * 10 + d }
-        }
-
-    private fun clock(seconds: Long): String = DateUtils.formatElapsedTime(seconds)
-
-    /**
-     * A short pop of a button: it dips and springs back. Android's animation scale applies, so it
-     * doesn't move with animations turned off.
-     */
-    private fun pop(button: View) {
-        button.animate().cancel()
-        button.scaleX = 0.82f
-        button.scaleY = 0.82f
-        button
-            .animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(260)
-            .setInterpolator(android.view.animation.OvershootInterpolator(2.2f))
-            .start()
-    }
-
-    /**
-     * Gives the player's own views the colours of [look]: the main one around an upright video and
-     * on the cards, the pills', and the accent on the progress bar, the channel's name and Up next.
-     * The shade behind the controls is black, whichever plays (the layout's). The play button and
-     * the time played have the accent too, unless that's turned off in the player settings, as have
-     * the buttons drawn with Compose; the rest is white.
-     */
-    private fun applyLook(look: PlayerLook) {
-        val main = look.main.toArgb()
-        val pill = ColorStateList.valueOf(look.pill.toArgb())
-        val accent = look.accent.toArgb()
-        val onAccent = look.onAccent.toArgb()
-        val player = binding.playerView
-        applyBackground()
-        player.findViewById<ImageButton>(R.id.exo_play_pause)?.apply {
-            backgroundTintList = if (accentControls) ColorStateList.valueOf(accent) else pill
-            imageTintList = ColorStateList.valueOf(if (accentControls) onAccent else Color.WHITE)
-        }
-        listOf(R.id.time_pill, R.id.bottom_buttons_scroll, R.id.btn_skip_segment).forEach { id ->
-            player.findViewById<View>(id)?.backgroundTintList = pill
-        }
-        // These keep how see-through they are
-        listOf(R.id.up_next_card, R.id.where_to_next_card, R.id.chapter_note).forEach { id ->
-            player.findViewById<View>(id)?.backgroundTintList = ColorStateList.valueOf(main)
-        }
-        listOf(R.id.exo_position, R.id.time_left).forEach { id ->
-            player
-                .findViewById<TextView>(id)
-                ?.setTextColor(if (accentControls) accent else Color.WHITE)
-        }
-        player.findViewById<TextView>(R.id.video_subtitle)?.setTextColor(accent)
-        player.findViewById<DefaultTimeBar>(R.id.exo_progress)?.apply {
-            setPlayedColor(accent)
-            setScrubberColor(accent)
-        }
-        player.findViewById<Button>(R.id.up_next_play)?.apply {
-            backgroundTintList = ColorStateList.valueOf(accent)
-            setTextColor(onAccent)
-        }
     }
 
     /** The main colour around an upright video; black beside one that has the screen's width. */
@@ -1664,69 +1167,6 @@ class PlayerActivity : BasePlayerActivity() {
         val main = look?.main?.toArgb()
         binding.playerView.setBackgroundColor(main?.takeIf { upright } ?: Color.BLACK)
     }
-
-    private fun pipActions(isPlaying: Boolean): List<RemoteAction> {
-        val playPause =
-            if (isPlaying) {
-                pipAction(
-                    CoreR.drawable.ic_pause,
-                    getString(PlayerR.string.player_pip_pause),
-                    PIP_CONTROL_PAUSE,
-                )
-            } else {
-                pipAction(
-                    CoreR.drawable.ic_play,
-                    getString(PlayerR.string.player_pip_play),
-                    PIP_CONTROL_PLAY,
-                )
-            }
-        val background =
-            pipAction(
-                CoreR.drawable.ic_headphones,
-                getString(PlayerR.string.player_pip_background),
-                PIP_CONTROL_BACKGROUND,
-            )
-        // Android puts these in a row in the middle at the bottom, so an empty one on the left
-        // puts play and pause in the middle with the headphones to its right
-        return listOf(pipSpacer(), playPause, background)
-    }
-
-    /** A button that can't be seen or pressed, to take up a place in the window's row. */
-    private fun pipSpacer(): RemoteAction {
-        val empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        val intent = Intent(ACTION_PIP_CONTROL).setPackage(packageName)
-        val pendingIntent =
-            PendingIntent.getBroadcast(this, PIP_CONTROL_NONE, intent, PendingIntent.FLAG_IMMUTABLE)
-        return RemoteAction(Icon.createWithBitmap(empty), " ", " ", pendingIntent).apply {
-            isEnabled = false
-        }
-    }
-
-    private fun pipAction(iconRes: Int, title: String, control: Int): RemoteAction {
-        val intent =
-            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_PIP_CONTROL, control)
-        val pendingIntent =
-            PendingIntent.getBroadcast(this, control, intent, PendingIntent.FLAG_IMMUTABLE)
-        return RemoteAction(Icon.createWithResource(this, iconRes), title, title, pendingIntent)
-    }
-
-    private val pipControlReceiver =
-        object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action != ACTION_PIP_CONTROL) return
-                when (intent.getIntExtra(EXTRA_PIP_CONTROL, 0)) {
-                    PIP_CONTROL_PLAY -> viewModel.player.play()
-                    PIP_CONTROL_PAUSE -> viewModel.player.pause()
-                    PIP_CONTROL_BACKGROUND -> {
-                        // Closes the window; the player keeps going in the background
-                        continueInBackgroundAfterPip = true
-                        moveTaskToBack(true)
-                    }
-                }
-            }
-        }
-
-    private var pipControlReceiverRegistered = false
 
     /**
      * The show's next episode goes on in its audio, in the app's audio player, which opens over the
@@ -1748,21 +1188,8 @@ class PlayerActivity : BasePlayerActivity() {
         // Closed for good: Android keeps the video's card, so the audio player's comes back over it
         if (isFinishing && !handedToAudio) audioPlayer.reclaimMediaCard()
         if (backgroundPlayer?.get() === this) backgroundPlayer = null
-        if (pipControlReceiverRegistered) {
-            unregisterReceiver(pipControlReceiver)
-            pipControlReceiverRegistered = false
-        }
+        smallWindow.stop()
         super.onDestroy()
-    }
-
-    private fun pictureInPicture() {
-        if (!isPipSupported) {
-            return
-        }
-
-        try {
-            enterPictureInPictureMode(pipParams())
-        } catch (_: IllegalArgumentException) {}
     }
 
     override fun onPictureInPictureModeChanged(
@@ -1841,29 +1268,10 @@ class PlayerActivity : BasePlayerActivity() {
     }
 }
 
-private const val ACTION_PIP_CONTROL = "dev.jdtech.jellyfin.PIP_CONTROL"
 private const val EXTRA_REOPEN_IN_PIP = "reopenInPip"
 
 /** Shows the picture even when Settings stream only the sound, as asked from the audio player. */
 const val EXTRA_SHOW_VIDEO = "showVideo"
-private const val EXTRA_PIP_CONTROL = "control"
-private const val PIP_CONTROL_PLAY = 1
-private const val PIP_CONTROL_PAUSE = 2
-private const val PIP_CONTROL_BACKGROUND = 3
-
-// The empty button in the small window's row, which does nothing
-private const val PIP_CONTROL_NONE = 0
-private const val CONTROLS_FADE_IN_MS = 150L
 
 // Where Media3's bar starts and ends: half its handle, as large as that gets, in from its sides
 private val TIME_BAR_INSET = 8.dp
-
-/** Where the transcript is beside the video, and how wide or tall in pixels. */
-private data class TranscriptSpace(val wide: Boolean, val size: Int)
-
-// The transcript at the side is at most this wide, and below the video leaves the video's
-// controls this much room
-private const val TRANSCRIPT_MAX_WIDTH_DP = 420
-private const val TRANSCRIPT_CONTROLS_DP = 120
-private const val TRANSCRIPT_SLIDE_MS = 250L
-private const val CONTROLS_FADE_OUT_MS = 250L

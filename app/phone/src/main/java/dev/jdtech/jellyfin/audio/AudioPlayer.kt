@@ -1,10 +1,7 @@
 package dev.jdtech.jellyfin.audio
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -13,30 +10,18 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaLibraryService
-import androidx.media3.session.MediaSession
-import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionResult
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import dev.jdtech.jellyfin.MainActivity
-import dev.jdtech.jellyfin.MediaButtons
 import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.PlaybackService
 import dev.jdtech.jellyfin.PlayerActivity
@@ -46,11 +31,8 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiNextVersion
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
-import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.models.FindroidEpisode
-import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSourceType
-import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
@@ -59,22 +41,17 @@ import dev.jdtech.jellyfin.player.local.domain.JrwiFollowing
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.NextOption
 import dev.jdtech.jellyfin.player.local.domain.NextPick
-import dev.jdtech.jellyfin.player.local.domain.OpusHeaderRenderersFactory
 import dev.jdtech.jellyfin.player.local.domain.Place
 import dev.jdtech.jellyfin.player.local.domain.PlaceSync
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.Playing
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
-import dev.jdtech.jellyfin.player.local.domain.SkipAction
-import dev.jdtech.jellyfin.player.local.domain.SkipRules
-import dev.jdtech.jellyfin.player.local.domain.SleepTimer
+import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
+import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
-import dev.jdtech.jellyfin.player.local.domain.at
-import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
-import dev.jdtech.jellyfin.player.local.domain.sponsorBlockSegments
 import dev.jdtech.jellyfin.player.local.domain.upNextSeconds
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
@@ -90,7 +67,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
@@ -98,13 +74,11 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.max
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,86 +88,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
-
-/** What the audio player has loaded. */
-sealed interface AudioEpisode {
-    val title: String
-
-    /** A JRWI episode's audio, from the archiver or its download. */
-    data class Jrwi(val item: JrwiItem) : AudioEpisode {
-        override val title: String
-            get() = item.title
-    }
-
-    /**
-     * The sound of a video in Jellyfin, a movie or an episode ([kind]). [videoId] is its
-     * TubeArchivist video when it's one, which keeps its place too. [playlistId] is the
-     * TubeArchivist playlist it was played from, whose other videos follow it.
-     */
-    data class Video(
-        val itemId: UUID,
-        val kind: BaseItemKind,
-        val videoId: String?,
-        override val title: String,
-        val playlistId: String?,
-    ) : AudioEpisode
-}
-
-/** What the audio player is playing, and how. */
-data class AudioState(
-    val episode: AudioEpisode? = null,
-    /** Under the title: the JRWI show, or the video's channel or show. */
-    val subtitle: String? = null,
-    /** The episode's picture: an archiver path, a Jellyfin image, or the phone's copy. */
-    val picture: String? = null,
-    /** The archive's look for a JRWI episode, its audio or its video's sound, or the app's own. */
-    val style: PlayerStyle = PlayerStyle.App,
-    val loading: Boolean = false,
-    val playing: Boolean = false,
-    val buffering: Boolean = false,
-    val ended: Boolean = false,
-    val positionMs: Long = 0,
-    val durationMs: Long = 0,
-    val speed: Float = 1f,
-    val sleep: SleepTimer? = null,
-    /** Played from the copy on the phone. */
-    val fromPhone: Boolean = false,
-    val error: String? = null,
-    /** A segment playing now, which a button skips. */
-    val segment: FindroidSegment? = null,
-    /**
-     * Something waits in the play queue, the playlist has a video after this one, or the JRWI show
-     * an episode with audio.
-     */
-    val hasNext: Boolean = false,
-    /** The show's next episode, in the last seconds of this one when it's going to play on. */
-    val upNext: UpNext? = null,
-    /** The archiver's item of a JRWI episode whose video's sound this is, whose page it has. */
-    val linkedJrwiId: Long? = null,
-    /**
-     * The post whose transcript follows what plays, timed in its timeline: a JRWI episode's audio,
-     * or the video of the JRWI episode whose sound this is. Null without a transcript (v0.23).
-     */
-    val transcriptPostId: Long? = null,
-    /** Whose comments go with what plays, as its page has them; null without such a page. */
-    val commentSource: CommentSource? = null,
-    /** The chapters of the video whose sound this is, to name while the bar is dragged. */
-    val chapters: List<PlayerChapter> = emptyList(),
-) {
-    /** Something is loaded, playing or not, which the mini player shows. */
-    val active: Boolean
-        get() = episode != null || loading
-
-    val jrwiItem: JrwiItem?
-        get() = (episode as? AudioEpisode.Jrwi)?.item
-
-    val video: AudioEpisode.Video?
-        get() = episode as? AudioEpisode.Video
-}
 
 /** For starting the player from code that isn't injected, such as a play button's handler. */
 @EntryPoint
@@ -237,6 +134,7 @@ constructor(
     private val showNext: JrwiShowNext,
     private val progressSync: CoordinatorProgressSync,
     private val places: PlaceSync,
+    private val segmentLoader: SegmentLoader,
     // Online or offline as it is at the time, so asked for each time
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
@@ -250,175 +148,72 @@ constructor(
     private val _state = MutableStateFlow(AudioState(speed = savedSpeed()))
     val state: StateFlow<AudioState> = _state.asStateFlow()
 
+    private val jrwiAudio = JrwiAudioLoader(scope, jrwiApi, jrwiProgress, jrwiDownloads)
+
     private var exo: ExoPlayer? = null
 
     /** The sleep timer, which [AudioState.sleep] follows. */
     val sleep = SleepTimerControl(scope, player = { exo })
 
-    /** The session for the notification and Bluetooth controls, while something is loaded. */
-    var session: MediaLibraryService.MediaLibrarySession? = null
-        private set
-
-    /**
-     * Set while Android's media controls, headphones or the car carry on with what played last
-     * after the app was closed: the next start hands its item to the session, which plays it.
-     */
-    private var resuming: CompletableDeferred<Pair<MediaItem, Long>>? = null
-
-    /**
-     * The session for carrying on with what played last, when the app was closed and Android asks
-     * to play: the player is made without anything in it, and [resumeLast] fills it.
-     */
-    fun sessionForResumption(): MediaLibraryService.MediaLibrarySession? {
-        session?.let {
-            return it
-        }
-        if (lastPlayed.get() == null) return null
-        ensurePlayer()
-        return session
-    }
-
-    /**
-     * The session to give headphones or the car when they ask for one. A session made only for
-     * being asked, with nothing to carry on with any more, is let go of here and none is given.
-     * Android's media controls can't ask (see AudioService in the manifest), so a card goes when
-     * its player closes.
-     */
-    fun sessionToOffer(): MediaLibraryService.MediaLibrarySession? {
-        val current = session ?: return sessionForResumption()
-        if (holdsSomething() || lastPlayed.get() != null) return current
-        releaseEmptySession()
-        return null
-    }
-
-    /** Whether the player has, or is getting, something to play, rather than only a session. */
-    private fun holdsSomething(): Boolean =
-        _state.value.active ||
-            exo?.currentMediaItem != null ||
-            loadJob?.isActive == true ||
-            resuming != null
-
-    private fun releaseEmptySession() {
-        session?.release()
-        session = null
-        exo?.removeListener(listener)
-        exo?.release()
-        exo = null
-    }
-
-    /**
-     * Loads what played last, in either player, as its sound: a JRWI episode's audio, or a video's
-     * sound from where it was left. Its item and place go to the session, which plays it.
-     */
-    private fun resumeLast(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-        val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
-        val last = lastPlayed.get()
-        if (last == null) {
-            future.setException(IllegalStateException("Nothing played yet"))
-            return future
-        }
-        val waiting = CompletableDeferred<Pair<MediaItem, Long>>()
-        resuming = waiting
-        scope.launch {
-            try {
-                when (last) {
-                    is LastPlayed.Jrwi -> playJrwi(last.postId)
-                    is LastPlayed.Video ->
-                        playVideoSound(
-                            itemId = last.itemId,
-                            kind =
-                                runCatching { BaseItemKind.fromName(last.kind) }
-                                    .getOrDefault(BaseItemKind.EPISODE),
-                            videoId = last.videoId,
-                            positionMs = null,
-                            playlistId = null,
-                        )
-                }
-                val (item, startMs) = withTimeout(RESUME_TIMEOUT_MS) { waiting.await() }
-                future.set(MediaSession.MediaItemsWithStartPosition(listOf(item), 0, startMs))
-            } catch (e: Exception) {
-                Timber.w(e, "Could not carry on with what played last")
-                future.setException(e)
-            } finally {
-                if (resuming === waiting) resuming = null
-            }
-        }
-        return future
-    }
-
-    /** What played last, named for Android's media controls after a restart, without loading it. */
-    private fun lastPlayedPreview(): MediaSession.MediaItemsWithStartPosition? {
-        val last = lastPlayed.get() ?: return null
-        val item =
-            MediaItem.Builder()
-                .setMediaId("last-played")
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(last.title)
-                        .setArtist(last.subtitle)
-                        .setIsPlayable(true)
-                        .setIsBrowsable(false)
-                        .build()
-                )
-                .build()
-        return MediaSession.MediaItemsWithStartPosition(listOf(item), 0, C.TIME_UNSET)
-    }
-
-    /** The media controls' buttons: skipping by the player's steps, and its speed. */
-    private fun mediaButtons(): List<CommandButton> =
-        listOf(
-            MediaButtons.skipBack(backMs),
-            MediaButtons.skipForward(forwardMs),
-            MediaButtons.speed(_state.value.speed),
+    private val mediaSession =
+        AudioSession(
+            context = context,
+            scope = scope,
+            lastPlayed = lastPlayed,
+            pictures = ArchiverBitmapLoader(context, jrwiApi, keptPictures),
+            owner = SessionOwner(),
         )
 
-    private val sessionCallback =
-        object : MediaLibraryService.MediaLibrarySession.Callback {
-            override fun onConnect(
-                session: MediaSession,
-                controller: MediaSession.ControllerInfo,
-            ): MediaSession.ConnectionResult =
-                MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setAvailableSessionCommands(
-                        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                            .buildUpon()
-                            .add(MediaButtons.SPEED)
-                            .build()
-                    )
-                    .build()
+    /** The session for the notification and Bluetooth controls, while something is loaded. */
+    val session: MediaLibraryService.MediaLibrarySession?
+        get() = mediaSession.session
 
-            override fun onCustomCommand(
-                session: MediaSession,
-                controller: MediaSession.ControllerInfo,
-                customCommand: SessionCommand,
-                args: Bundle,
-            ): ListenableFuture<SessionResult> {
-                if (customCommand.customAction == MediaButtons.SPEED.customAction) {
-                    setSpeed(MediaButtons.nextSpeed(_state.value.speed))
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
-                return super.onCustomCommand(session, controller, customCommand, args)
-            }
+    /** The session to give headphones or the car when they ask for one, or none. */
+    fun sessionToOffer(): MediaLibraryService.MediaLibrarySession? = mediaSession.toOffer()
 
-            // Other apps on the phone (media controls, the car, headphones) can control what
-            // plays, but not hand the player addresses of their own to play
-            override fun onAddMediaItems(
-                mediaSession: MediaSession,
-                controller: MediaSession.ControllerInfo,
-                mediaItems: MutableList<MediaItem>,
-            ): ListenableFuture<MutableList<MediaItem>> =
-                Futures.immediateFailedFuture(UnsupportedOperationException())
+    /** The video player let go of its media card, to hand the video to this player. */
+    fun takeOverMediaCard() = mediaSession.takeOverCard()
 
-            override fun onPlaybackResumption(
-                mediaSession: MediaSession,
-                controller: MediaSession.ControllerInfo,
-                isForPlayback: Boolean,
-            ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-                if (isForPlayback) return resumeLast()
-                return lastPlayedPreview()?.let { Futures.immediateFuture(it) }
-                    ?: Futures.immediateFailedFuture(IllegalStateException("Nothing played yet"))
-            }
+    /** The video player closed: what this player holds gets its media card back. */
+    fun reclaimMediaCard() = mediaSession.reclaimCard()
+
+    private inner class SessionOwner : AudioSessionOwner {
+        override val speed: Float
+            get() = _state.value.speed
+
+        override val backMs: Long
+            get() = this@AudioPlayer.backMs
+
+        override val forwardMs: Long
+            get() = this@AudioPlayer.forwardMs
+
+        override val holdsSomething: Boolean
+            get() =
+                _state.value.active || exo?.currentMediaItem != null || loadJob?.isActive == true
+
+        override fun setSpeed(speed: Float) = this@AudioPlayer.setSpeed(speed)
+
+        override fun makePlayer() {
+            ensurePlayer()
         }
+
+        override fun releasePlayer() = this@AudioPlayer.releasePlayer()
+
+        override fun play(last: LastPlayed.Entry) =
+            when (last) {
+                is LastPlayed.Jrwi -> playJrwi(last.postId)
+                is LastPlayed.Video ->
+                    playVideoSound(
+                        itemId = last.itemId,
+                        kind =
+                            runCatching { BaseItemKind.fromName(last.kind) }
+                                .getOrDefault(BaseItemKind.EPISODE),
+                        videoId = last.videoId,
+                        positionMs = null,
+                        playlistId = null,
+                    )
+            }
+    }
 
     private val _openRequested = MutableStateFlow(false)
 
@@ -593,10 +388,7 @@ constructor(
     private var jellyfinStarted = false
     private var linkedJrwi: JrwiItem? = null
 
-    private var segments: List<FindroidSegment> = emptyList()
-    // Read as each video starts
-    private var skipRules = SkipRules(appPreferences)
-    private var skippedSegment: FindroidSegment? = null
+    private val segments = SegmentSkipper(appPreferences) { exo }
 
     private val listener =
         object : Player.Listener {
@@ -614,7 +406,7 @@ constructor(
                     // from the app or a button didn't bring it back, so the media controls showed
                     // it paused and, without the service in the foreground, Android cut the sound
                     // off a little later
-                    startService()
+                    mediaSession.startService()
                 } else if (player.playbackState != Player.STATE_ENDED) {
                     // Paused: saved, and handed to the video at the same moment
                     pausedAtMs = SystemClock.elapsedRealtime()
@@ -806,81 +598,20 @@ constructor(
 
     private suspend fun loadJrwi(postId: Long, fromStart: Boolean, startAt: Long?) {
         startLoading(PlayerStyle.Jrwi(show = null))
-        val download = jrwiDownloads.forAudio(postId)
-        val item =
+        val loaded =
             try {
-                jrwiApi.getItem(postId)
+                jrwiAudio.load(postId, fromStart, startAt)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Without a connection, what was kept with the download
-                download?.let { jrwiDownloads.savedItem(it.itemId) }
-                    ?: run {
-                        Timber.w(e, "Could not load JRWI audio $postId")
-                        _state.update { it.copy(loading = false, error = e.localizedMessage ?: "") }
-                        return
-                    }
+                _state.update { it.copy(loading = false, error = e.localizedMessage ?: "") }
+                return
             }
-        val audio = item.audio
-        val file = download?.let { jrwiDownloads.audioFile(it.itemId) }?.takeIf { it.exists() }
-        val url = file?.let { Uri.fromFile(it).toString() } ?: jrwiApi.fileUrlWithToken(audio?.url)
-        if (audio == null || url == null) {
+        if (loaded == null) {
             _state.update { it.copy(loading = false, error = "") }
             return
         }
-        val startMs =
-            startAt
-                ?: run {
-                    val progress =
-                        if (fromStart) null else jrwiProgress.progress(item, audio = true)
-                    ((progress?.takeIf { !it.finished }?.position ?: 0.0) * 1000).toLong()
-                }
-        val showName = jrwiProgress.showNameOrNull(item.show) ?: download?.showName
-        // The show's picture for audio players where the archive has one (v0.37), as the site's
-        // pictures for audio posts are small. A download keeps it on the phone; one made before
-        // it was kept, or before the picture changed, keeps it now when the archiver answers
-        val audioImage = item.audio?.image
-        val keptAudioImage = download?.let { kept ->
-            if (audioImage != null) {
-                // Waited for briefly, so a slow connection doesn't hold the audio up; it's
-                // kept for next time if it comes later
-                val keeping =
-                    scope.async(Dispatchers.IO) {
-                        try {
-                            jrwiDownloads.keepAudioImage(kept.itemId, audioImage) {
-                                jrwiApi.openImage(it)
-                            }
-                        } catch (e: IOException) {
-                            Timber.w(e, "Could not keep the audio picture of ${kept.itemId}")
-                            false
-                        }
-                    }
-                withTimeoutOrNull(AUDIO_IMAGE_WAIT_MS) { keeping.await() }
-            }
-            jrwiDownloads.audioImageFile(kept.itemId)
-        }
-        val localPicture =
-            keptAudioImage
-                ?: download?.let { jrwiDownloads.thumbnailFile(it.itemId) }?.takeIf { it.exists() }
-        val online = audioImage ?: item.thumbnail
-        val picture = localPicture?.let { Uri.fromFile(it).toString() } ?: online
-        // Without the token: the session shares this address with other apps' media controls, and
-        // its picture loader adds the token in the app
-        val artwork = localPicture?.let { Uri.fromFile(it) } ?: jrwiApi.fileUrl(online)?.toUri()
-        val mediaItem =
-            MediaItem.Builder()
-                .setMediaId("jrwi-audio-${audio.postId}")
-                .setUri(url)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(item.title)
-                        .setArtist(showName)
-                        .setAlbumTitle(JRWI_ALBUM)
-                        .setArtworkUri(artwork)
-                        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-                        .build()
-                )
-                .build()
+        val item = loaded.item
         upNextCancelledFor = null
         source = Source.Show(item)
         _state.update {
@@ -889,10 +620,10 @@ constructor(
                 style = PlayerStyle.Jrwi(item.show),
                 // The archive has no chapters
                 chapters = emptyList(),
-                subtitle = showName,
-                picture = picture,
+                subtitle = loaded.showName,
+                picture = loaded.picture,
                 loading = false,
-                fromPhone = file != null,
+                fromPhone = loaded.fromPhone,
                 error = null,
                 ended = false,
                 transcriptPostId = item.transcriptPost(audio = true),
@@ -900,7 +631,7 @@ constructor(
             )
         }
         lookUpNextJrwi(item)
-        start(mediaItem, startMs)
+        start(loaded.mediaItem, loaded.startMs)
     }
 
     /**
@@ -1270,8 +1001,8 @@ constructor(
     /**
      * Starts one of the videos: the first, one after it in the playlist or show, or one from the
      * play queue. [playlist] is the TubeArchivist playlist it plays from, if it does. A JRWI
-     * episode's sound has the archive's [style], as the video player has it; [loadVideoExtras]
-     * corrects it once the archive has said whether it is one.
+     * episode's sound has the archive's [style], as the video player has it; [findEpisode] corrects
+     * it once the archive has said whether it is one.
      */
     private suspend fun startVideo(
         item: PlayerItem,
@@ -1299,9 +1030,7 @@ constructor(
         val subtitle = item.subtitle ?: (details as? FindroidEpisode)?.seriesName
         jellyfinStarted = false
         linkedJrwi = null
-        segments = emptyList()
-        skippedSegment = null
-        skipRules = SkipRules(appPreferences)
+        segments.start()
         val mediaItem =
             MediaItem.Builder()
                 .setMediaId("video-audio-${item.itemId}")
@@ -1343,7 +1072,8 @@ constructor(
             taPlaylistSessions.update(playlist.id, playlist.name, videoId)
         }
         val itemId = item.itemId
-        scope.launch { loadVideoExtras(itemId, videoId) }
+        scope.launch { findEpisode(itemId, videoId) }
+        scope.launch { loadSegments(itemId, videoId) }
     }
 
     /** The video's TubeArchivist ID: kept with its download, or looked up in Jellyfin. */
@@ -1358,14 +1088,26 @@ constructor(
                 null
             }
 
-    /**
-     * The archiver's item when the video is a JRWI episode's, as the video player looks it up, and
-     * the segments to skip: Jellyfin's media segments, and a TubeArchivist video's SponsorBlock
-     * ones, as far as the video player's settings ask for them.
-     */
-    private suspend fun loadVideoExtras(itemId: UUID, videoId: String?) {
-        val isCurrent = { _state.value.video?.itemId == itemId }
-        val rules = skipRules
+    private fun isCurrent(itemId: UUID): Boolean = _state.value.video?.itemId == itemId
+
+    /** The segments of a video to skip, as far as the video player's settings ask for them. */
+    private suspend fun loadSegments(itemId: UUID, videoId: String?) {
+        if (segments.rules.usesMediaSegments) {
+            val found = segmentLoader.ofJellyfin(itemId)
+            if (!isCurrent(itemId)) return
+            segments.ofJellyfin = found
+            if (!segments.isEmpty) restartTicking()
+        }
+        if (videoId == null || !segments.rules.usesSponsorBlock) return
+        segmentLoader.ofTubeArchivist(videoId).collect {
+            if (!isCurrent(itemId)) return@collect
+            segments.ofTubeArchivist = it
+            if (!segments.isEmpty) restartTicking()
+        }
+    }
+
+    /** The archiver's item when the video is a JRWI episode's, as the video player looks it up. */
+    private suspend fun findEpisode(itemId: UUID, videoId: String?) {
         try {
             val item =
                 jrwiProgress.itemForEpisode(itemId)
@@ -1381,7 +1123,7 @@ constructor(
                 item?.transcriptPost(audio = false)
                     ?: if (item == null) videoId?.let { jrwiProgress.transcriptPostForYoutube(it) }
                     else null
-            if (isCurrent()) {
+            if (isCurrent(itemId)) {
                 linkedJrwi = item
                 _state.update {
                     it.copy(
@@ -1401,45 +1143,12 @@ constructor(
         } catch (e: Exception) {
             Timber.w(e, "Could not look $itemId up in the JRWI archive")
         }
-        val media =
-            if (!rules.usesMediaSegments) {
-                emptyList()
-            } else {
-                try {
-                    repositories.get().getSegments(itemId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not load the media segments of $itemId")
-                    emptyList()
-                }
-            }
-        val sponsor =
-            if (videoId == null || !rules.usesSponsorBlock) {
-                emptyList()
-            } else {
-                val video =
-                    taOfflineStore.savedVideo(videoId)
-                        ?: try {
-                            taApi.getVideo(videoId)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Timber.w(e, "Could not load the segments of $videoId")
-                            null
-                        }
-                video?.sponsorBlockSegments().orEmpty()
-            }
-        if (isCurrent()) {
-            segments = media + sponsor
-            if (segments.isNotEmpty()) restartTicking()
-        }
     }
 
     /** Skips the segment that's playing. */
     fun skipSegment() {
         val segment = _state.value.segment ?: return
-        exo?.seekTo(segment.endTicks)
+        segments.skip(segment)
         _state.update { it.copy(segment = null) }
     }
 
@@ -1497,8 +1206,7 @@ constructor(
         fromQueue = false
         sourceHasNext = false
         linkedJrwi = null
-        segments = emptyList()
-        skippedSegment = null
+        segments.start()
         jellyfinStarted = false
     }
 
@@ -1566,15 +1274,11 @@ constructor(
         pausedAtMs = null
         rememberLastPlayed()
         player.setPlaybackSpeed(_state.value.speed)
-        val resume = resuming
-        if (resume != null && !resume.isCompleted) {
-            // Android's media controls asked for it: the session sets it and plays
-            resume.complete(mediaItem to startMs)
-        } else {
+        if (!mediaSession.resumeWith(mediaItem, startMs)) {
             player.setMediaItem(mediaItem, startMs)
             player.prepare()
             player.play()
-            startService()
+            mediaSession.startService()
         }
         updateHasNext()
         publish()
@@ -1648,7 +1352,7 @@ constructor(
         prefs.edit().putFloat(SPEED, value).apply()
         exo?.setPlaybackSpeed(value)
         _state.update { it.copy(speed = value) }
-        session?.setMediaButtonPreferences(mediaButtons())
+        mediaSession.updateButtons()
     }
 
     /**
@@ -1699,13 +1403,10 @@ constructor(
         if (keepPlace) save(Save.LEAVE)
         sleep.cancel()
         tickJob?.cancel()
-        session?.release()
-        session = null
-        exo?.removeListener(listener)
-        exo?.release()
-        exo = null
+        mediaSession.close()
+        releasePlayer()
         forgetVideo()
-        context.stopService(Intent(context, AudioService::class.java))
+        mediaSession.stopService()
         _state.update { AudioState(speed = it.speed) }
     }
 
@@ -1722,132 +1423,19 @@ constructor(
         if (PlaybackService.currentSession == null) MediaLeftovers.cancel(context)
     }
 
-    private fun ensurePlayer(): ExoPlayer {
-        exo?.let {
-            return it
-        }
-        // The app's FFmpeg decoders too, for videos' sound that the phone can't play itself, and
-        // Opus from an MP4 given to the phone's decoder the right way round, so its first 0.3
-        // seconds aren't lost
-        val renderers =
-            OpusHeaderRenderersFactory(context)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        val player =
-            ExoPlayer.Builder(context, renderers)
-                // Offline, only what's on the phone plays
-                .setMediaSourceFactory(
-                    offlineAwareMediaSources(context) {
-                        appPreferences.getValue(appPreferences.offlineMode)
-                    }
-                )
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                        .build(),
-                    // Pauses for calls and other players, and the video player pauses it
-                    true,
-                )
-                // Pauses when headphones are unplugged
-                .setHandleAudioBecomingNoisy(true)
-                // Keeps the phone and Wi-Fi awake while it streams with the screen off; set for
-                // each episode, as one on the phone needs no Wi-Fi
-                .setWakeMode(C.WAKE_MODE_NETWORK)
-                // For the notification and Bluetooth, as far as the buttons
-                .setSeekBackIncrementMs(backMs)
-                .setSeekForwardIncrementMs(forwardMs)
-                .build()
-        // Only the sound of a video file on the phone, without decoding its picture
-        player.trackSelectionParameters =
-            player.trackSelectionParameters
-                .buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                // Not handed to the audio chip: on some phones, with the app in the background, the
-                // sound stopped after a while as the player went on as if it played
-                .setAudioOffloadPreferences(AudioOffloadPreferences.DEFAULT)
-                .build()
-        player.addListener(listener)
-        exo = player
-        places.renew()
-        session =
-            MediaLibraryService.MediaLibrarySession.Builder(context, player, sessionCallback)
-                // The video player has a session of its own
-                .setId(SESSION_ID)
-                .setSessionActivity(
-                    PendingIntent.getActivity(
-                        context,
-                        SESSION_ACTIVITY_REQUEST,
-                        Intent(context, MainActivity::class.java)
-                            .putExtra(EXTRA_OPEN_AUDIO_PLAYER, true)
-                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                )
-                // The archiver's pictures with its token, which the session doesn't share
-                .setBitmapLoader(ArchiverBitmapLoader(context, jrwiApi, keptPictures))
-                .setMediaButtonPreferences(mediaButtons())
-                .build()
-        return player
-    }
-
-    /** Until when the service, and so the media controls' card, waits after a hand-over. */
-    private var serviceHeldUntil = 0L
-    private var heldStart: Job? = null
-
-    /**
-     * The video player just let go of its session to hand the video to this player. Android turns
-     * the video's card into one it keeps for carrying on, which takes a moment; a card of this
-     * player's that came before that would sit beside it as a second one, while one that comes
-     * after takes its place. So the service starts a little later, while the sound plays already.
-     */
-    fun takeOverMediaCard() {
-        serviceHeldUntil = SystemClock.elapsedRealtime() + CARD_HANDOVER_MS
-    }
-
-    /**
-     * The video player closed. Android keeps its card as one for carrying on, still naming the
-     * video, while a play there reaches this player's session and plays what this player holds.
-     * When this player holds something and isn't playing it, its own card is put up again once
-     * Android has made that card, so it takes that card's place rather than leaving the video's.
-     */
-    fun reclaimMediaCard() {
-        scope.launch {
-            delay(CARD_HANDOVER_MS)
-            val player = session?.player
-            if (player == null || player.currentMediaItem == null) {
-                // Nothing here to put up instead: with what the video played finished, a session
-                // left only for Android to ask about carrying on goes
-                val done = !holdsSomething() && lastPlayed.get() == null
-                if (done && PlaybackService.currentSession == null) releaseEmptySession()
-                return@launch
+    private fun ensurePlayer(): ExoPlayer =
+        exo
+            ?: audioExoPlayer(context, appPreferences).also {
+                it.addListener(listener)
+                exo = it
+                places.renew()
+                mediaSession.open(it)
             }
-            if (player.isPlaying) return@launch
-            // The service lets go of the session as it ends, which takes its card down
-            context.stopService(Intent(context, AudioService::class.java))
-            takeOverMediaCard()
-            startService()
-        }
-    }
 
-    private fun startService() {
-        val wait = serviceHeldUntil - SystemClock.elapsedRealtime()
-        if (wait > 0) {
-            if (heldStart?.isActive != true) {
-                heldStart = scope.launch {
-                    delay(wait)
-                    startService()
-                }
-            }
-            return
-        }
-        try {
-            context.startService(Intent(context, AudioService::class.java))
-        } catch (e: IllegalStateException) {
-            // From the background while the service isn't running: a media button or the media
-            // controls start it themselves
-            Timber.w(e, "Could not start the audio service")
-        }
+    private fun releasePlayer() {
+        exo?.removeListener(listener)
+        exo?.release()
+        exo = null
     }
 
     /** Jellyfin hears that a video started, once it plays. */
@@ -1879,10 +1467,10 @@ constructor(
                 publish()
                 val player = exo ?: break
                 if (!player.isPlaying) break
-                checkSegment(player.currentPosition)
+                checkSegment()
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastSaveMs >= SAVE_EVERY_MS) save(Save.TICK)
-                if (segments.isNotEmpty() || _state.subscriptionCount.value > 0) {
+                if (!segments.isEmpty || _state.subscriptionCount.value > 0) {
                     delay(TICK_MS)
                 } else {
                     withTimeoutOrNull(SAVE_EVERY_MS) { _state.subscriptionCount.first { it > 0 } }
@@ -1901,21 +1489,11 @@ constructor(
 
     /**
      * Skips the segment playing now, or shows the button for it, as the video player's settings
-     * say. The button stays while the segment plays, as it does in the video player while its
-     * controls are showing, which they always are here.
+     * say. This player has no small window.
      */
-    private fun checkSegment(positionMs: Long) {
-        val segment = segments.at(positionMs)
-        // This player has no small window
-        val action = segment?.let { skipRules.actionAt(it, inPip = false) }
-        if (segment == null) skippedSegment = null
-        val offered = segment.takeIf { action == SkipAction.OFFER }
+    private fun checkSegment() {
+        val offered = segments.skipOrOffer(inPip = false)
         if (_state.value.segment != offered) _state.update { it.copy(segment = offered) }
-        // Once, as the seek takes a moment
-        if (segment != null && action == SkipAction.SKIP && skippedSegment != segment) {
-            skippedSegment = segment
-            exo?.seekTo(segment.endTicks)
-        }
     }
 
     private fun publish() {
@@ -2001,18 +1579,7 @@ constructor(
         // Kept from when it only played JRWI audio, so the speed set then stays
         private const val PREFS = "jrwi_audio"
         private const val SPEED = "speed"
-        private const val SESSION_ID = "audio"
 
-        // Long enough for Android to take the video player's card down after a hand-over
-        private const val CARD_HANDOVER_MS = 1_500L
-
-        /** How long a download's audio picture is waited for before playing without it. */
-        private const val AUDIO_IMAGE_WAIT_MS = 2_000L
-
-        // Long enough to look an episode up on a slow connection, short enough for a car to wait
-        private const val RESUME_TIMEOUT_MS = 20_000L
-        private const val SESSION_ACTIVITY_REQUEST = 7311
-        private const val JRWI_ALBUM = "JRWI"
         private const val SAVE_EVERY_MS = 15_000L
         // How often a save goes to the archiver while an episode on the phone plays unseen
         private const val SEND_EVERY_MS = 120_000L

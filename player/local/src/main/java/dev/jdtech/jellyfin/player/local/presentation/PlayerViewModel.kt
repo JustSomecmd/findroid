@@ -31,6 +31,8 @@ import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.Playing
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
+import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
+import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
@@ -90,6 +92,7 @@ constructor(
     private val showNext: JrwiShowNext,
     private val progressSync: CoordinatorProgressSync,
     private val places: PlaceSync,
+    private val segmentLoader: SegmentLoader,
     private val lastPlayed: LastPlayed,
 ) : ViewModel(), Player.Listener {
     /** What decodes the video, with its picture and sound in step. */
@@ -134,7 +137,7 @@ constructor(
     private val playlist =
         VideoPlaylist(viewModelScope, playlistManager, taPlaylists, taPlaylistSessions)
 
-    private val segments = VideoSegments(player, appPreferences)
+    private val segments = SegmentSkipper(appPreferences) { player }
 
     /** Which video plays, as TubeArchivist and the JRWI archive know it. */
     private val lookup =
@@ -147,6 +150,7 @@ constructor(
             jrwiProgress = jrwiProgress,
             jrwiDownloads = jrwiDownloads,
             segments = segments,
+            segmentLoader = segmentLoader,
             onLookedUp = ::onLookedUp,
             onEpisode = ::lookUpFollowing,
         )
@@ -606,7 +610,10 @@ constructor(
             )
         }
         if (segments.rules.usesMediaSegments) {
-            viewModelScope.launch { loadSegments(item.itemId) }
+            viewModelScope.launch {
+                val found = segmentLoader.ofJellyfin(item.itemId)
+                if (lineup.current?.itemId == item.itemId) segments.ofJellyfin = found
+            }
         }
         viewModelScope.launch {
             try {
@@ -1057,19 +1064,6 @@ constructor(
     fun selectSpeed(speed: Float) {
         player.setPlaybackSpeed(speed)
         _uiState.update { it.copy(speed = speed) }
-    }
-
-    private suspend fun loadSegments(itemId: UUID) {
-        val found =
-            try {
-                repository.getSegments(itemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.e(e)
-                emptyList()
-            }
-        if (player.currentMediaItem?.mediaId == itemId.toString()) segments.ofJellyfin = found
     }
 
     fun skipSegment(segment: FindroidSegment) {
