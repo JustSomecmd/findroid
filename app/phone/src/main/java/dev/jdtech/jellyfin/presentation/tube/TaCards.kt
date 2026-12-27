@@ -53,14 +53,14 @@ fun TaVideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showChannel: Boolean = true,
-    markUnwatched: Boolean = false,
+    unseen: Boolean = false,
 ) {
     val menu = VideoMenuRequest.of(video)
     Column(modifier = modifier.clip(MaterialTheme.shapes.medium).videoClickable(menu, onClick)) {
         TaVideoThumbnail(
             video = video,
             modifier = Modifier.fillMaxWidth(),
-            markUnwatched = markUnwatched,
+            unseen = unseen,
         )
         Row {
             // Kept clear of the rounded corners, which would cut off the first letters
@@ -145,14 +145,14 @@ private val TaCardTextPadding =
 val LocalTaNowPlaying = compositionLocalOf<TaNowPlaying.State?> { null }
 
 /**
- * A video's picture with its length, how far it was watched, and a tick when it was. With
- * [markUnwatched] one that wasn't has a dot in the tick's place, as on a channel's page.
+ * A video's picture with its length, how far it was watched, and a tick when it was. One that's
+ * [unseen], its page not opened yet, has a dot in that corner, as on a channel's page.
  */
 @Composable
 fun TaVideoThumbnail(
     video: TaVideo,
     modifier: Modifier = Modifier,
-    markUnwatched: Boolean = false,
+    unseen: Boolean = false,
 ) {
     Box(modifier = modifier.aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)) {
         TaImage(path = video.thumbUrl, modifier = Modifier.fillMaxSize())
@@ -168,22 +168,23 @@ fun TaVideoThumbnail(
                     Modifier.align(Alignment.BottomEnd).padding(MaterialTheme.spacings.small),
             )
         }
-        if (player?.watched == true) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.TopEnd).padding(MaterialTheme.spacings.small),
-            ) {
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_check),
-                    contentDescription = stringResource(CoreR.string.ta_watched),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(4.dp).size(14.dp),
-                )
+        // One watched on another device can still be unseen, and then has both
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.extraSmall),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.align(Alignment.TopEnd).padding(MaterialTheme.spacings.small),
+        ) {
+            if (unseen) UnseenDot()
+            if (player?.watched == true) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Icon(
+                        painter = painterResource(CoreR.drawable.ic_check),
+                        contentDescription = stringResource(CoreR.string.ta_watched),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(4.dp).size(14.dp),
+                    )
+                }
             }
-        }
-        if (markUnwatched && player?.watched == false) {
-            UnwatchedDot(Modifier.align(Alignment.TopEnd).padding(MaterialTheme.spacings.small))
         }
         val progress = player?.progress
         if (player?.watched != true && progress != null && progress > 0) {
@@ -193,20 +194,19 @@ fun TaVideoThumbnail(
 }
 
 /**
- * Marks a video that wasn't watched: a dot in the watched tick's colours, with a ring around it, so
- * it shows on any picture.
+ * Marks a video whose page wasn't opened yet: a dot in the watched tick's colours, with a ring
+ * around it, so it shows on any picture.
  */
 @Composable
-private fun UnwatchedDot(modifier: Modifier = Modifier) {
-    val unwatched = stringResource(CoreR.string.ta_unwatched_only)
+private fun UnseenDot() {
+    val unseen = stringResource(CoreR.string.ta_server_unseen)
     Box(
         modifier =
-            modifier
-                .size(16.dp)
+            Modifier.size(16.dp)
                 .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
                 .padding(2.dp)
                 .background(MaterialTheme.colorScheme.primary, CircleShape)
-                .semantics { contentDescription = unwatched }
+                .semantics { contentDescription = unseen }
     )
 }
 

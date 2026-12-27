@@ -119,6 +119,7 @@ fun TaChannelScreen(
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TaChannelSetting?>(null) }
     val globalConfig by viewModel.globalConfig.collectAsStateWithLifecycle()
+    val seen by viewModel.seen.collectAsStateWithLifecycle()
 
     LaunchedEffect(channelId) { viewModel.load(channelId) }
 
@@ -330,7 +331,7 @@ fun TaChannelScreen(
                                                 video = video,
                                                 onClick = { onVideoClick(video.youtubeId) },
                                                 showChannel = false,
-                                                markUnwatched = true,
+                                                unseen = seen[video.youtubeId] == false,
                                             )
                                         }
                                         item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
@@ -672,6 +673,7 @@ private fun TaChannelServerPage(
                 TaSelectableVideoRow(
                     video = video,
                     selected = video.youtubeId in selected,
+                    unseen = seen[video.youtubeId] == false,
                     metricSizes = state.metricSizes,
                     onToggle = { viewModel.toggleSelected(video.youtubeId) },
                     modifier = Modifier.animateItem(),
@@ -722,7 +724,7 @@ private fun TaChannelServerPage(
                     val picked = videos.items.filter { it.youtubeId in selected }
                     val allKnown = picked.size == selected.size
                     val allWatched = allKnown && picked.all { it.player?.watched == true }
-                    val allSeen = allKnown && picked.all { it.youtubeId in seen }
+                    val allSeen = allKnown && picked.all { seen[it.youtubeId] == true }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)
                     ) {
@@ -815,6 +817,7 @@ private fun PickedMarkButton(
 private fun TaSelectableVideoRow(
     video: TaVideo,
     selected: Boolean,
+    unseen: Boolean,
     metricSizes: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -836,7 +839,7 @@ private fun TaSelectableVideoRow(
         TaVideoThumbnail(
             video = video,
             modifier = Modifier.width(112.dp),
-            markUnwatched = true,
+            unseen = unseen,
         )
         Spacer(Modifier.width(MaterialTheme.spacings.small))
         Column(modifier = Modifier.weight(1f).padding(end = MaterialTheme.spacings.small)) {

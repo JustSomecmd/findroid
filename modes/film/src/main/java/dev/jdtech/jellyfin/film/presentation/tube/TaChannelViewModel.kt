@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -120,8 +119,11 @@ constructor(
     private val _marking = MutableStateFlow<TaMarking?>(null)
     val marking = _marking.asStateFlow()
 
-    /** Which of [serverVideos] are seen, by ID, for what the button for that offers. */
-    private val _seen = MutableStateFlow<Set<String>>(emptySet())
+    /**
+     * Whether each video of [videos] and [serverVideos] was seen, by ID, for the dot on those that
+     * weren't and for what the button offers. One that isn't in it hasn't been asked about yet.
+     */
+    private val _seen = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val seen = _seen.asStateFlow()
 
     // The videos marked here, until TubeArchivist was asked about each again
@@ -147,10 +149,16 @@ constructor(
             _videos.update { it.withPlayer(id, player) }
             _serverVideos.update { it.withPlayer(id, player) }
         }
-        // Seen or not, as more of the list comes in and as videos are marked, here or elsewhere
+        // Seen or not, as more of the lists comes in and as videos are opened or marked, here or
+        // elsewhere
         viewModelScope.launch {
             combine(
-                    _serverVideos.map { it.items }.distinctUntilChanged(),
+                    combine(_videos, _serverVideos) { page, server ->
+                            (page.items + server.items).distinctBy { it.youtubeId }
+                        }
+                        .distinctUntilChanged { old, new ->
+                            old.map { it.youtubeId } == new.map { it.youtubeId }
+                        },
                     seenVideos.seen,
                     seenVideos.markedUnseenVideos,
                     seenVideos.unseenCounts,
@@ -158,7 +166,9 @@ constructor(
                     videos
                 }
                 .collectLatest { videos ->
-                    if (videos.isNotEmpty()) _seen.value = seenVideos.seenAmong(videos)
+                    if (videos.isEmpty()) return@collectLatest
+                    val seen = seenVideos.seenAmong(videos)
+                    _seen.value = videos.associate { it.youtubeId to (it.youtubeId in seen) }
                 }
         }
     }
@@ -482,11 +492,10 @@ constructor(
         val ids = _selected.value
         if (ids.isEmpty() || _working.value) return
         _selected.value = emptySet()
+        _seen.update { it + ids.associateWith { seen } }
         if (seen) {
-            _seen.update { it + ids }
             seenVideos.markSeen(ids)
         } else {
-            _seen.update { it - ids }
             seenVideos.markUnseen(_serverVideos.value.items.filter { it.youtubeId in ids })
         }
         viewModelScope.launch {
