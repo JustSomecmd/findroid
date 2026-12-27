@@ -532,8 +532,7 @@
     <string name="jrwi_offline_copy">The archiver can\'t be reached, so this is the copy kept on this phone.</string>
     <string name="jrwi_not_saved">Not kept on this phone</string>
     <string name="jrwi_downloads_other">Other posts</string>
-    <string name="section_expanded">Open</string>
-    <string name="section_folded">Folded</string>
+    <string name="section_less">Show less</string>
     <plurals name="downloaded_count">
         <item quantity="one">%d download</item>
         <item quantity="other">%d downloads</item>
