@@ -40,6 +40,7 @@ import dev.jdtech.jellyfin.presentation.tube.LocalInMainPager
 import dev.jdtech.jellyfin.presentation.tube.TaChannelsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaDownloadsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaHomeScreen
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 /**
@@ -174,7 +175,11 @@ private fun MainPage(
             DownloadsRoute ->
                 TaDownloadsScreen(
                     onItemClick = openItem,
+                    onVideoClick = openVideo,
                     onChannelClick = openChannel,
+                    onShowClick =
+                        resumedAction<UUID> { navigator.navigate(ShowRoute(it.toString())) },
+                    onJrwiShowClick = openShow,
                     onJrwiItemClick = openPost,
                     sides = tabs.sidesOf(route),
                     // JRWI's are in its own mode's Downloads, while it has one
@@ -198,6 +203,7 @@ private fun MainPage(
                 JrwiDownloadsScreen(
                     onItemClick = openItem,
                     onJrwiItemClick = openPost,
+                    onShowClick = openShow,
                     sides = tabs.sidesOf(route),
                 )
             else -> Unit

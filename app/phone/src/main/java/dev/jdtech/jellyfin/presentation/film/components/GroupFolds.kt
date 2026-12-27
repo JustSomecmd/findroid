@@ -1,0 +1,177 @@
+package dev.jdtech.jellyfin.presentation.film.components
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+/** Whether one [DownloadGroup] is open, and how far it is while it opens or folds. */
+@Stable
+class GroupFold(open: Boolean) {
+    /** Open, or on its way there. */
+    var open by mutableStateOf(open)
+        internal set
+
+    /**
+     * How many of the rows past the first ones are made: all of them once it's open, and none once
+     * it's folded.
+     */
+    var rows by mutableIntStateOf(if (open) ALL else 0)
+        internal set
+
+    /** How much of those rows' height shows, from 0 to 1. Read only where they're laid out. */
+    internal var share by mutableFloatStateOf(if (open) 1f else 0f)
+
+    /** The rows go up along with the foot rather than stay under the group's name. */
+    internal var withFoot by mutableStateOf(false)
+
+    internal var job: Job? = null
+
+    internal companion object {
+        const val ALL = Int.MAX_VALUE
+    }
+}
+
+/**
+ * Opens and folds the groups of downloads in [list], by key. The rows, the line at the group's
+ * foot, the card around them and what's under it move as one: only the rows' height is animated,
+ * and the rest follows from it. When a group folds whose name is above the screen, the page goes
+ * back up to it in the same movement.
+ */
+@Stable
+class GroupFolds(
+    private val list: LazyListState,
+    private val scope: CoroutineScope,
+    opened: List<String>,
+) {
+    private val folds = opened.associateWith { GroupFold(open = true) }.toMutableMap()
+    private var movingCount by mutableIntStateOf(0)
+
+    /** A group is opening or folding, so what's under it moves with it, not after it. */
+    val moving: Boolean
+        get() = movingCount > 0
+
+    /** The keys of the open groups, to have them open again after the page was away. */
+    val opened: List<String>
+        get() = folds.filterValues { it.open }.keys.toList()
+
+    operator fun get(key: String): GroupFold = folds.getOrPut(key) { GroupFold(open = false) }
+
+    /**
+     * Opens or folds the group [key], which has [more] rows past its first ones; [fitting] of them
+     * fill the screen.
+     */
+    fun toggle(key: String, more: Int, fitting: Int) {
+        val fold = this[key]
+        fold.job?.cancel()
+        fold.open = !fold.open
+        fold.job = scope.launch {
+            movingCount++
+            try {
+                if (fold.open) open(fold, fitting) else close(fold, key)
+            } finally {
+                movingCount--
+            }
+            // The rows past the screen's foot, a few each frame, so a long list doesn't hold it up
+            if (fold.open) {
+                while (fold.rows < more) {
+                    withFrameNanos {}
+                    fold.rows += ROWS_A_FRAME
+                }
+                fold.rows = GroupFold.ALL
+            }
+        }
+    }
+
+    private suspend fun open(fold: GroupFold, fitting: Int) {
+        if (fold.share == 0f) fold.withFoot = false
+        fold.rows = maxOf(fold.rows, fitting)
+        // Made before they move, so making them doesn't take from the movement
+        repeat(2) { withFrameNanos {} }
+        fold.moveTo(1f)
+    }
+
+    private suspend fun close(fold: GroupFold, key: String) {
+        withFrameNanos {}
+        val above = -(offsetOf(key) ?: 0)
+        if (fold.share == 1f) fold.withFoot = above > 0
+        if (above > 0) {
+            val from = fold.share
+            try {
+                list.scroll {
+                    animate(0f, 1f, animationSpec = foldSpec) { gone, _ ->
+                        fold.share = from * (1f - gone)
+                        // The list can be ahead, as it follows its own end up when that's in sight
+                        val left = above * (1f - gone) + (offsetOf(key) ?: 0)
+                        if (left < 0f) scrollBy(left)
+                    }
+                }
+            } catch (e: CancellationException) {
+                // A finger on the page takes the scrolling over, and the group folds on
+                currentCoroutineContext().ensureActive()
+            }
+        }
+        fold.moveTo(0f)
+        fold.rows = 0
+    }
+
+    private suspend fun GroupFold.moveTo(target: Float) {
+        if (share == target) return
+        animate(share, target, animationSpec = foldSpec) { value, _ -> share = value }
+    }
+
+    /** Where the group starts on the screen; less than 0 when that's above it. */
+    private fun offsetOf(key: String): Int? =
+        list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset
+
+    private companion object {
+        val foldSpec = tween<Float>(FOLD_MILLIS, easing = FastOutSlowInEasing)
+
+        // How many more rows are made each frame once a group is open
+        const val ROWS_A_FRAME = 4
+    }
+}
+
+@Composable
+fun rememberGroupFolds(list: LazyListState): GroupFolds {
+    val scope = rememberCoroutineScope()
+    return rememberSaveable(
+        list,
+        saver =
+            listSaver(
+                save = { it.opened },
+                restore = { opened -> GroupFolds(list, scope, opened) },
+            ),
+    ) {
+        GroupFolds(list, scope, opened = emptyList())
+    }
+}
+
+/** The room of the rows past a group's first ones: as much of their height as [fold] shows. */
+internal fun Modifier.foldedBy(fold: GroupFold): Modifier =
+    clipToBounds().layout { measurable, constraints ->
+        val rows = measurable.measure(constraints)
+        val height = (rows.height * fold.share).roundToInt()
+        layout(rows.width, height) { rows.place(0, if (fold.withFoot) height - rows.height else 0) }
+    }

@@ -194,10 +194,10 @@ constructor(
 
     // Playing
 
-    /** Plays the playlist from its first video that Jellyfin has, or a random one. */
-    fun playAll(shuffle: Boolean) {
+    /** Plays the playlist from its first video that Jellyfin has. */
+    fun playAll() {
         val playlistId = playlistId ?: return
-        val videos = _state.value.videos.let { if (shuffle) it.shuffled() else it }
+        val videos = _state.value.videos
         viewModelScope.launch {
             for (video in videos) {
                 val episodeId = taEpisodes.findOrNull(video.youtubeId, video.title) ?: continue
@@ -208,7 +208,6 @@ constructor(
                             video.player?.takeIf { !it.watched && !_state.value.offline }?.position,
                         playlistId = playlistId,
                         videoId = video.youtubeId,
-                        shuffle = shuffle,
                     )
                 )
                 return@launch

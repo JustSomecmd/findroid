@@ -741,8 +741,6 @@ data class TaPlayRequest(
     val playlistId: String?,
     /** The TubeArchivist video, so Settings' sound-only streaming can play it as audio. */
     val videoId: String? = null,
-    /** The rest of the playlist plays in a random order. */
-    val shuffle: Boolean = false,
 )
 
 // The most pages of videos in progress read from TubeArchivist for Continue watching

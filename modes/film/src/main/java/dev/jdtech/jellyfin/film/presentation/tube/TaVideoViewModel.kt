@@ -4,14 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorHolder
-import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.held.HeldElsewhere
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
-import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidSourceType
-import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -23,6 +20,8 @@ import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
+import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
+import dev.jdtech.jellyfin.tubearchivist.markedAs
 import dev.jdtech.jellyfin.tubearchivist.playedAs
 import java.util.UUID
 import javax.inject.Inject
@@ -65,10 +64,10 @@ constructor(
     private val appPreferences: AppPreferences,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
-    private val progressSync: CoordinatorProgressSync,
     private val heldElsewhere: HeldElsewhere,
     private val seenVideos: TaSeenVideos,
     private val videoRemover: TaVideoRemover,
+    private val watchedMarks: TaWatchedMarks,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaVideoState())
     val state = _state.asStateFlow()
@@ -142,96 +141,30 @@ constructor(
 
     fun toggleWatched() {
         val video = _state.value.video ?: return
-        val player = video.player ?: return
-        val watched = !player.watched
-        _state.update {
-            // Unwatched starts over, as it's saved below, so the play button says so at once
-            it.copy(
-                video =
-                    video.copy(
-                        player =
-                            player.copy(
-                                watched = watched,
-                                progress = null,
-                                position = if (watched) player.position else 0.0,
-                            )
-                    )
-            )
-        }
+        val watched = !(video.player ?: return).watched
+        // Unwatched starts over, so the play button says so at once
+        _state.update { it.copy(video = video.markedAs(watched)) }
         viewModelScope.launch {
             if (appPreferences.getValue(appPreferences.offlineMode)) {
                 markOnPhone(video, watched)
                 return@launch
             }
-            // The coordinator keeps the mark too (phase 3), and writes it itself once it writes
-            // progress, to TubeArchivist and its copy in Jellyfin
-            val appWrites = progressSync.appWrites()
-            val kept =
-                progressSync.save(
-                    youtubeId = video.youtubeId,
-                    positionSeconds = if (watched) player.position ?: 0.0 else 0.0,
-                    durationSeconds = player.duration.takeIf { it > 0 },
-                    finished = watched,
+            try {
+                watchedMarks.set(
+                    video,
+                    watched,
+                    episodeId = _state.value.episode?.id,
+                    jrwiItemId = _state.value.jrwiItemId,
                 )
-            if (appWrites) {
-                try {
-                    progressSync.wrote(
-                        CoordinatorWriteTarget.TUBEARCHIVIST,
-                        video.youtubeId,
-                        null,
-                        watched,
-                    ) {
-                        taApi.setWatched(video.youtubeId, watched)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    _state.update { it.copy(video = video) }
-                    _messages.send(e.errorText())
-                    return@launch
-                }
-            } else if (kept == null) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 _state.update { it.copy(video = video) }
-                _messages.send("The media coordinator can't be reached, so the mark wasn't saved")
+                _messages.send(e.errorText())
                 return@launch
             }
-            MediaChanges.watched(videoId = video.youtubeId)
-            // A JRWI episode's YouTube version: the episode is watched, or not, in JRWI mode too,
-            // both its versions on the archive and its archived video
-            launch {
-                val jrwiId =
-                    _state.value.jrwiItemId ?: jrwiProgress.itemIdForYoutube(video.youtubeId)
-                if (jrwiId != null) jrwiProgress.setWatchedById(jrwiId, watched)
-            }
-            // The coordinator writes Jellyfin, but not the phone's download of it: its mark
-            // goes on the phone here, so Downloads shows it
-            if (!appWrites) {
-                _state.value.episode?.let { episode ->
-                    repository.setPlayedOnPhone(episode.id, watched, 0L)
-                }
-            }
-            // Keep Jellyfin in step, unless the coordinator does
-            _state.value.episode
-                ?.takeIf { appWrites }
-                ?.let { episode ->
-                    try {
-                        progressSync.wrote(
-                            CoordinatorWriteTarget.JELLYFIN,
-                            jellyfinId(episode.id),
-                            null,
-                            watched,
-                            played = video.youtubeId,
-                        ) {
-                            if (watched) repository.markAsPlayed(episode.id)
-                            else repository.markAsUnplayed(episode.id)
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e)
-                    }
-                    findEpisode(video)
-                }
+            // With the mark on its copy in Jellyfin
+            if (_state.value.episode != null) findEpisode(video)
         }
     }
 

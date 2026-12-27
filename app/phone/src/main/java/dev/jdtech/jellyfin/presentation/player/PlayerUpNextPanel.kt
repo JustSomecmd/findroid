@@ -73,7 +73,6 @@ class PlayerUpNext(
     val videos: List<TaVideo>,
     val currentVideoId: String?,
     val loop: Boolean,
-    val shuffle: Boolean,
 )
 
 /** What the Up next panel can be asked for. */
@@ -84,7 +83,6 @@ class PlayerUpNextActions(
     val onReorderQueue: (keys: List<String>) -> Unit,
     val onClearQueue: () -> Unit,
     val onLoopChange: (Boolean) -> Unit,
-    val onShuffleChange: (Boolean) -> Unit,
     val onOpenPlaylist: () -> Unit,
 )
 
@@ -213,7 +211,7 @@ private fun UpNextLists(open: Boolean, upNext: PlayerUpNext, actions: PlayerUpNe
     }
 }
 
-/** The playlist's name and how far it is, with shuffling, looping and its page. */
+/** The playlist's name and how far it is, with looping and its page. */
 @Composable
 private fun PlaylistPanelHeader(
     upNext: PlayerUpNext,
@@ -233,16 +231,6 @@ private fun PlaylistPanelHeader(
                 videoCount(upNext.videos.size)
             },
     ) {
-        FilledIconToggleButton(
-            checked = upNext.shuffle,
-            onCheckedChange = actions.onShuffleChange,
-        ) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_shuffle),
-                contentDescription = stringResource(PlayerR.string.player_shuffle_playlist),
-                modifier = Modifier.size(20.dp),
-            )
-        }
         FilledIconToggleButton(checked = upNext.loop, onCheckedChange = actions.onLoopChange) {
             Icon(
                 painter = painterResource(CoreR.drawable.ic_repeat),

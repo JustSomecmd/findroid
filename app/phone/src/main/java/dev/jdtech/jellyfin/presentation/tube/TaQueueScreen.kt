@@ -83,7 +83,9 @@ import java.time.OffsetDateTime
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaQueueScreen(
-    /** Opens the channel of a video in the queue, when it's tapped. */
+    /** Opens a video that was tapped in the queue, when the server has it. */
+    onVideoClick: (videoId: String) -> Unit,
+    /** Opens the channel of a video in the queue, from its menu. */
     onChannelClick: (channelId: String) -> Unit,
     viewModel: TaQueueViewModel = hiltViewModel(),
 ) {
@@ -107,6 +109,8 @@ fun TaQueueScreen(
     ObserveAsEvents(viewModel.messages) { message ->
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_LONG).show()
     }
+
+    ObserveAsEvents(viewModel.opened) { videoId -> onVideoClick(videoId) }
 
     val listState = rememberLazyListState()
     LoadMoreEffect(listState) { viewModel.loadMore() }
@@ -238,6 +242,7 @@ fun TaQueueScreen(
                 TaQueueItem(
                     item = item,
                     ignored = showIgnored,
+                    onClick = { viewModel.open(item) },
                     onDownloadNow = { viewModel.downloadNow(item) },
                     onIgnore = { viewModel.ignore(item) },
                     onUnignore = { viewModel.unignore(item) },
@@ -649,6 +654,7 @@ private fun TaTaskCard(task: TaNotification, modifier: Modifier = Modifier) {
 private fun TaQueueItem(
     item: TaDownloadItem,
     ignored: Boolean,
+    onClick: () -> Unit,
     onDownloadNow: () -> Unit,
     onIgnore: () -> Unit,
     onUnignore: () -> Unit,
@@ -657,14 +663,9 @@ private fun TaQueueItem(
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    // Opens the video's channel; the menu is behind the three dots. Without a known channel, the
-    // menu opens instead
     Row(
         modifier =
-            modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable {
-                val channelId = item.channelId
-                if (channelId.isNullOrBlank()) menuOpen = true else onChannelClick(channelId)
-            },
+            modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
         verticalAlignment = Alignment.Top,
     ) {
         Box(modifier = Modifier.width(144.dp).aspectRatio(16f / 9f)) {
@@ -748,6 +749,17 @@ private fun TaQueueItem(
                         onRemove()
                     },
                 )
+                item.channelId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { channelId ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(CoreR.string.ta_go_to_channel)) },
+                            onClick = {
+                                menuOpen = false
+                                onChannelClick(channelId)
+                            },
+                        )
+                    }
             }
         }
     }

@@ -25,6 +25,7 @@ import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
+import java.util.UUID
 
 /**
  * Downloads with TubeArchivist: the downloads on this phone and the download queue on the server,
@@ -34,8 +35,12 @@ import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 @Composable
 fun TaDownloadsScreen(
     onItemClick: (FindroidItem) -> Unit,
-    /** Opens the channel of a video in the server's queue. */
+    /** Opens a video of the server's queue that's on the server after all. */
+    onVideoClick: (videoId: String) -> Unit,
+    /** Opens a channel's page, one of Jellyfin's own shows', or a JRWI show's. */
     onChannelClick: (channelId: String) -> Unit,
+    onShowClick: (showId: UUID) -> Unit,
+    onJrwiShowClick: (showId: String) -> Unit,
     /** Opens the page of a JRWI episode whose audio is on the phone, or of a post kept on it. */
     onJrwiItemClick: (itemId: Long) -> Unit,
     /** The phone and server sides, which the main pager turns. */
@@ -81,10 +86,15 @@ fun TaDownloadsScreen(
                     DownloadsScreen(
                         onItemClick = onItemClick,
                         onJrwiItemClick = onJrwiItemClick,
+                        onChannelClick = onChannelClick,
+                        onShowClick = onShowClick,
+                        onJrwiShowClick = onJrwiShowClick,
                         scope = downloadsScope,
                     )
                 },
-                server = { TaQueueScreen(onChannelClick = onChannelClick) },
+                server = {
+                    TaQueueScreen(onVideoClick = onVideoClick, onChannelClick = onChannelClick)
+                },
             )
         }
     }

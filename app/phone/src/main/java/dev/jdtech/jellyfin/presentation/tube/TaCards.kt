@@ -31,6 +31,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,10 +51,15 @@ fun TaVideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showChannel: Boolean = true,
+    markUnwatched: Boolean = false,
 ) {
     val menu = VideoMenuRequest.of(video)
     Column(modifier = modifier.clip(MaterialTheme.shapes.medium).videoClickable(menu, onClick)) {
-        TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
+        TaVideoThumbnail(
+            video = video,
+            modifier = Modifier.fillMaxWidth(),
+            markUnwatched = markUnwatched,
+        )
         Row {
             // Kept clear of the rounded corners, which would cut off the first letters
             Column(modifier = Modifier.weight(1f).padding(TaCardTextPadding)) {
@@ -136,8 +142,16 @@ private val TaCardTextPadding =
 /** The video open in the player, such as in a small window, which thumbnails mark. */
 val LocalTaNowPlaying = compositionLocalOf<TaNowPlaying.State?> { null }
 
+/**
+ * A video's picture with its length, how far it was watched, and a tick when it was. With
+ * [markUnwatched] one that wasn't has a dot in the tick's place, as on a channel's page.
+ */
 @Composable
-fun TaVideoThumbnail(video: TaVideo, modifier: Modifier = Modifier) {
+fun TaVideoThumbnail(
+    video: TaVideo,
+    modifier: Modifier = Modifier,
+    markUnwatched: Boolean = false,
+) {
     Box(modifier = modifier.aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)) {
         TaImage(path = video.thumbUrl, modifier = Modifier.fillMaxSize())
         val nowPlaying = LocalTaNowPlaying.current
@@ -166,6 +180,9 @@ fun TaVideoThumbnail(video: TaVideo, modifier: Modifier = Modifier) {
                 )
             }
         }
+        if (markUnwatched && player?.watched == false) {
+            UnwatchedDot(Modifier.align(Alignment.TopEnd).padding(MaterialTheme.spacings.small))
+        }
         val progress = player?.progress
         if (player?.watched != true && progress != null && progress > 0) {
             Box(
@@ -183,6 +200,26 @@ fun TaVideoThumbnail(video: TaVideo, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Marks a video that wasn't watched: a dot in the accent, on a dark ring to show on any picture.
+ */
+@Composable
+private fun UnwatchedDot(modifier: Modifier = Modifier) {
+    val unwatched = stringResource(CoreR.string.ta_unwatched_only)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier.size(18.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).semantics {
+                contentDescription = unwatched
+            },
+    ) {
+        Box(
+            modifier =
+                Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
+        )
     }
 }
 

@@ -72,8 +72,6 @@ data class PlayingPlaylist(
     val currentVideoId: String? = null,
     /** Whether it starts over after its last video, as on YouTube. */
     val loop: Boolean = false,
-    /** Whether it plays in a random order. */
-    val shuffle: Boolean = false,
 )
 
 /** The page of what's playing. */

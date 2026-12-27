@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -144,7 +146,7 @@ fun PlayQueueScreen(
                             ) {
                                 DropdownMenuItem(
                                     text = {
-                                        Text(stringResource(CoreR.string.ta_playlist_shuffle))
+                                        Text(stringResource(CoreR.string.play_queue_shuffle))
                                     },
                                     onClick = {
                                         menuOpen = false
@@ -212,14 +214,20 @@ fun PlayQueueScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (!queue.isEmpty) {
-                        PlayButtons(
-                            onPlay = playFirst,
-                            onShuffle = {
-                                viewModel.shuffle()
-                                playFirst()
-                            },
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(MaterialTheme.spacings.small),
                             modifier = Modifier.padding(vertical = MaterialTheme.spacings.medium),
-                        )
+                        ) {
+                            PlayAllButton(onClick = playFirst, modifier = Modifier.weight(1f))
+                            ShuffleButton(
+                                onClick = {
+                                    viewModel.shuffle()
+                                    playFirst()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -348,5 +356,19 @@ fun PlayQueueCard(queue: PlayQueue, onClick: () -> Unit, modifier: Modifier = Mo
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+}
+
+/** Puts the play queue in a random order and plays it. */
+@Composable
+private fun ShuffleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_shuffle),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(MaterialTheme.spacings.small))
+        Text(text = stringResource(CoreR.string.play_queue_shuffle), maxLines = 1)
     }
 }

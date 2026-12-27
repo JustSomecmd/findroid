@@ -13,6 +13,9 @@ import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
+import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
+import dev.jdtech.jellyfin.tubearchivist.markedAs
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -31,6 +34,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import timber.log.Timber
+
+/** How many of the videos picked on a channel's server side are marked watched, or not, by now. */
+data class TaMarking(val done: Int, val total: Int)
 
 enum class TaChannelTab(val videoType: String?) {
     VIDEOS("videos"),
@@ -72,6 +78,7 @@ constructor(
     private val library: TaLibrary,
     private val coordinatorApi: CoordinatorApi,
     private val videoRemover: TaVideoRemover,
+    private val watchedMarks: TaWatchedMarks,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaChannelState())
     val state = _state.asStateFlow()
@@ -103,6 +110,13 @@ constructor(
     private val _working = MutableStateFlow(false)
     val working = _working.asStateFlow()
 
+    /** How many of the picked videos are marked by now, while they are being marked. */
+    private val _marking = MutableStateFlow<TaMarking?>(null)
+    val marking = _marking.asStateFlow()
+
+    // The videos marked here, until TubeArchivist was asked about each again
+    private val markedHere = ConcurrentHashMap<String, Boolean>()
+
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
@@ -117,6 +131,9 @@ constructor(
                     _serverVideos.value.items.any { it.youtubeId == id }
             },
         ) { id, player ->
+            // Asked before the mark got to TubeArchivist: what was picked here stands
+            val marked = markedHere.remove(id)
+            if (marked != null && marked != player.watched) return@followWatchedVideos
             _videos.update { it.withPlayer(id, player) }
             _serverVideos.update { it.withPlayer(id, player) }
         }
@@ -389,6 +406,45 @@ constructor(
                     if (_state.value.tab != TaChannelTab.PLAYLISTS) loadMore()
                     channelId?.let { id -> viewModelScope.launch { loadTotals(id) } }
                 }
+            }
+        }
+    }
+
+    /**
+     * Marks the picked videos watched, or not. Each leaves the selection once it's marked, so after
+     * an error those left are still picked.
+     */
+    fun markSelected(watched: Boolean) {
+        val ids = _selected.value
+        if (ids.isEmpty() || _working.value) return
+        _working.value = true
+        val known = (_videos.value.items + _serverVideos.value.items).associateBy { it.youtubeId }
+        val videos = ids.map { known[it] ?: TaVideo(youtubeId = it) }
+        // Those that are already need nothing
+        val toMark = videos.filter { it.player?.watched != watched }
+        _marking.value = TaMarking(done = 0, total = toMark.size)
+        viewModelScope.launch {
+            try {
+                watchedMarks.setAll(toMark, _state.value.channel, watched) { video ->
+                    val player = video.markedAs(watched).player ?: return@setAll
+                    markedHere[video.youtubeId] = watched
+                    _videos.update { it.withPlayer(video.youtubeId, player) }
+                    _serverVideos.update { it.withPlayer(video.youtubeId, player) }
+                    _selected.update { it - video.youtubeId }
+                    _marking.update { it?.copy(done = it.done + 1) }
+                }
+                _selected.value = emptySet()
+                _messages.send(
+                    (if (watched) TaMessages.MARKED_WATCHED else TaMessages.MARKED_UNWATCHED) +
+                        ids.size
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(e.errorText())
+            } finally {
+                _marking.value = null
+                _working.value = false
             }
         }
     }

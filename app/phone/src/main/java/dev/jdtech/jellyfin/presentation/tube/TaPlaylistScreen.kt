@@ -131,7 +131,6 @@ fun TaPlaylistScreen(
             startFromBeginning = false,
             positionSeconds = request.positionSeconds,
             playlistId = request.playlistId,
-            shuffle = request.shuffle,
             videoId = request.videoId,
         )
     }
@@ -383,7 +382,7 @@ private fun PlaylistVideos(
     }
 }
 
-/** Who the playlist is from, how long it is, and its buttons: play, shuffle, download and sort. */
+/** Who the playlist is from, how long it is, and its buttons: play, download and sort. */
 @Composable
 private fun PlaylistHeader(
     state: TaPlaylistState,
@@ -450,10 +449,7 @@ private fun PlaylistHeader(
                 )
             }
         if (count > 0) {
-            PlayButtons(
-                onPlay = { viewModel.playAll(shuffle = false) },
-                onShuffle = { viewModel.playAll(shuffle = true) },
-            )
+            PlayAllButton(onClick = viewModel::playAll, modifier = Modifier.fillMaxWidth())
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -669,31 +665,17 @@ fun TaNameDialog(
     )
 }
 
-/** Play all and shuffle side by side, as a playlist and the play queue have them. */
+/** Plays a playlist, or the play queue, from its first video. */
 @Composable
-fun PlayButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Button(onClick = onPlay, modifier = Modifier.weight(1f)) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_play),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(MaterialTheme.spacings.small))
-            Text(text = stringResource(CoreR.string.ta_playlist_play_all), maxLines = 1)
-        }
-        FilledTonalButton(onClick = onShuffle, modifier = Modifier.weight(1f)) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_shuffle),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(MaterialTheme.spacings.small))
-            Text(text = stringResource(CoreR.string.ta_playlist_shuffle), maxLines = 1)
-        }
+fun PlayAllButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(onClick = onClick, modifier = modifier) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_play),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(MaterialTheme.spacings.small))
+        Text(text = stringResource(CoreR.string.ta_playlist_play_all), maxLines = 1)
     }
 }
 

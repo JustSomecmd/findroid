@@ -432,6 +432,12 @@ object TaMessages {
     const val NONE_WATCHED = "ta:none_watched"
     /** Followed by how many */
     const val WATCHED_REMOVED = "ta:watched_removed:"
+    /** Followed by how many */
+    const val MARKED_WATCHED = "ta:marked_watched:"
+    /** Followed by how many */
+    const val MARKED_UNWATCHED = "ta:marked_unwatched:"
+    const val NOT_DOWNLOADED = "ta:not_downloaded"
+    const val NOT_DOWNLOADED_IGNORED = "ta:not_downloaded_ignored"
     /** Followed by the playlist's name */
     const val SAVED_TO_PLAYLIST = "ta:saved_playlist:"
     const val SAVED_FOR_LATER = "ta:saved_for_later"

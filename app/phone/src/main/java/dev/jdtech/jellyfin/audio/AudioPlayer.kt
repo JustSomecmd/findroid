@@ -903,8 +903,7 @@ constructor(
      * Plays the sound of the Jellyfin video [itemId], a movie or an episode ([kind]): from
      * [positionMs], or else where Jellyfin has it unless [fromStart]. A TubeArchivist video played
      * from the playlist [playlistId] has the playlist's next videos follow it. [videoId], its
-     * TubeArchivist ID, is looked up when it's null. With [shuffle] the playlist plays in a random
-     * order.
+     * TubeArchivist ID, is looked up when it's null.
      */
     fun playVideoSound(
         itemId: UUID,
@@ -913,11 +912,10 @@ constructor(
         positionMs: Long?,
         playlistId: String?,
         fromStart: Boolean = false,
-        shuffle: Boolean = false,
     ) {
         val player = exo
         val current = _state.value.video
-        if (player != null && current != null && current.itemId == itemId && !shuffle) {
+        if (player != null && current != null && current.itemId == itemId) {
             when {
                 fromStart -> player.seekTo(0)
                 positionMs != null -> player.seekTo(positionMs)
@@ -934,7 +932,6 @@ constructor(
                 positionMs = positionMs,
                 playlistId = playlistId,
                 fromStart = fromStart,
-                shuffle = shuffle,
             )
         }
     }
@@ -947,7 +944,6 @@ constructor(
         playlistId: String?,
         fromStart: Boolean,
         style: PlayerStyle = PlayerStyle.App,
-        shuffle: Boolean = false,
     ) {
         startLoading(style)
         // Only the sound, converted by Jellyfin; a download plays from the phone
@@ -974,7 +970,6 @@ constructor(
         }
         // A video that isn't in the playlist plays with its show's others instead
         val playlist = loaded?.playlist?.takeIf { manager.currentTaVideoId != null }
-        if (shuffle) manager.shuffled = true
         source = Source.Videos(manager, kind, playlist)
         val startMs = if (fromStart) 0L else positionMs ?: item.playbackPosition
         startVideo(

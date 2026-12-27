@@ -462,7 +462,6 @@ class PlayerActivity : BasePlayerActivity() {
             startFromBeginning = startFromBeginning,
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
-            shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
         )
         hideSystemUI()
     }
@@ -558,7 +557,6 @@ class PlayerActivity : BasePlayerActivity() {
             startFromBeginning = startFromBeginning,
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
-            shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
         )
     }
 
@@ -834,7 +832,6 @@ class PlayerActivity : BasePlayerActivity() {
                 onReorderQueue = viewModel::reorderQueue,
                 onClearQueue = viewModel::clearQueue,
                 onLoopChange = viewModel::setLoopPlaylist,
-                onShuffleChange = viewModel::setShufflePlaylist,
                 onOpenPlaylist = {
                     upNextOpen = false
                     viewModel.uiState.value.playlist?.id?.let(::openPlaylistPage)
@@ -854,7 +851,6 @@ class PlayerActivity : BasePlayerActivity() {
                                     videos = playlist?.videos.orEmpty(),
                                     currentVideoId = playlist?.currentVideoId,
                                     loop = playlist?.loop == true,
-                                    shuffle = playlist?.shuffle == true,
                                 ),
                             actions = actions,
                             onClose = { upNextOpen = false },

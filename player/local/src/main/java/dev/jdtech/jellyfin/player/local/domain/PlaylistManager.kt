@@ -91,15 +91,6 @@ internal constructor(
     val firstTaTitle: String?
         get() = (order.items.firstOrNull() as? Entry.TubeArchivist)?.title
 
-    /** Whether the videos play in a random order, the one playing first. */
-    var shuffled: Boolean
-        get() = order.isShuffled
-        set(value) {
-            if (value != order.isShuffled) {
-                order = if (value) order.shuffled() else order.unshuffled()
-            }
-        }
-
     /**
      * Goes back to the first of the playlist's videos that Jellyfin has, from its start, for a
      * playlist that loops.

@@ -203,6 +203,9 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.PLAYLIST_RENAMED -> context.getString(CoreR.string.ta_playlist_renamed)
         TaMessages.PLAYLIST_DELETED -> context.getString(CoreR.string.ta_playlist_deleted)
         TaMessages.PLAYLIST_COPIED -> context.getString(CoreR.string.ta_playlist_copied)
+        TaMessages.NOT_DOWNLOADED -> context.getString(CoreR.string.ta_not_downloaded)
+        TaMessages.NOT_DOWNLOADED_IGNORED ->
+            context.getString(CoreR.string.ta_not_downloaded_ignored)
         TaMessages.NONE_WATCHED -> context.getString(CoreR.string.ta_playlist_no_watched)
         TaMessages.SAVED_FOR_LATER -> context.getString(CoreR.string.ta_saved_watch_later)
         TaMessages.PLAYS_NEXT -> context.getString(CoreR.string.play_queue_added_next)
@@ -230,6 +233,22 @@ fun taMessageText(context: Context, message: String): String =
                         CoreR.string.ta_saved_playlist,
                         message.removePrefix(TaMessages.SAVED_TO_PLAYLIST),
                     )
+                message.startsWith(TaMessages.MARKED_WATCHED) -> {
+                    val count = message.removePrefix(TaMessages.MARKED_WATCHED).toInt()
+                    context.resources.getQuantityString(
+                        CoreR.plurals.ta_marked_watched,
+                        count,
+                        count,
+                    )
+                }
+                message.startsWith(TaMessages.MARKED_UNWATCHED) -> {
+                    val count = message.removePrefix(TaMessages.MARKED_UNWATCHED).toInt()
+                    context.resources.getQuantityString(
+                        CoreR.plurals.ta_marked_unwatched,
+                        count,
+                        count,
+                    )
+                }
                 message.startsWith(TaMessages.WATCHED_REMOVED) -> {
                     val count = message.removePrefix(TaMessages.WATCHED_REMOVED).toInt()
                     context.resources.getQuantityString(

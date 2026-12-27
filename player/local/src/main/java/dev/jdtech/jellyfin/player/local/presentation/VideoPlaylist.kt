@@ -92,7 +92,6 @@ internal class VideoPlaylist(
             playlist?.copy(
                 videos = playlistManager.taVideoIds.mapNotNull(videos::get),
                 currentVideoId = playlistManager.currentTaVideoId.takeIf { !playsQueued },
-                shuffle = playlistManager.shuffled,
             )
         }
     }

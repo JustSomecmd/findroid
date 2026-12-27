@@ -50,6 +50,10 @@ data class DownloadsSection(
     val items: List<FindroidItem>,
     /** TubeArchivist's banner of the channel, as a path on its server; null when it has none. */
     val banner: String? = null,
+    /** TubeArchivist's ID of the channel; null for one of Jellyfin's own shows. */
+    val channelId: String? = null,
+    /** The show in Jellyfin; null for the movies. */
+    val showId: UUID? = null,
 ) {
     companion object {
         const val MOVIES = "movies"
@@ -280,6 +284,12 @@ constructor(
             episodes
                 .groupBy { it.seriesId }
                 .map { (seriesId, videos) ->
+                    val channels = videos.mapNotNull { video ->
+                        taOfflineStore
+                            .videoIdForItem(video.id)
+                            ?.let { taOfflineStore.savedVideo(it) }
+                            ?.channel
+                    }
                     DownloadsSection(
                         key = seriesId.toString(),
                         name = videos.first().seriesName,
@@ -290,14 +300,9 @@ constructor(
                                     { it.indexNumber },
                                 )
                             ),
-                        banner =
-                            videos.firstNotNullOfOrNull { video ->
-                                taOfflineStore
-                                    .videoIdForItem(video.id)
-                                    ?.let { taOfflineStore.savedVideo(it) }
-                                    ?.channel
-                                    ?.bannerUrl
-                            },
+                        banner = channels.firstNotNullOfOrNull { it.bannerUrl },
+                        channelId = channels.firstOrNull()?.id,
+                        showId = seriesId,
                     )
                 }
                 .sortedBy { it.name?.lowercase() }

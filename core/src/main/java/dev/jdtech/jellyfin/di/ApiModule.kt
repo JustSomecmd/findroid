@@ -55,6 +55,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
+import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
 import dev.jdtech.jellyfin.work.JrwiProgressWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
@@ -435,6 +436,26 @@ object ApiModule {
         database: ServerDatabaseDao,
         progressSync: CoordinatorProgressSync,
     ): TaOfflineStore = TaOfflineStore(application, taApi, taJellyfinLookup, database, progressSync)
+
+    @Singleton
+    @Provides
+    fun provideTaWatchedMarks(
+        taApi: TaApi,
+        taJellyfinLookup: TaJellyfinLookup,
+        taOfflineStore: TaOfflineStore,
+        progressSync: CoordinatorProgressSync,
+        jrwiProgress: JrwiProgressSync,
+        // Online or offline, as it is at the time
+        repository: Provider<JellyfinRepository>,
+    ): TaWatchedMarks =
+        TaWatchedMarks(
+            taApi,
+            taJellyfinLookup,
+            taOfflineStore,
+            progressSync,
+            jrwiProgress,
+            repository::get,
+        )
 
     // Phase 3: saves to the coordinator, who writes progress, and the comparison
     @Singleton

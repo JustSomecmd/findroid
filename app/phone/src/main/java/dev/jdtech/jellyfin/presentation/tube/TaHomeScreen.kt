@@ -132,7 +132,6 @@ fun TaHomeScreen(
             positionSeconds = request.positionSeconds,
             playlistId = request.playlistId,
             videoId = request.videoId,
-            shuffle = request.shuffle,
         )
     }
     ObserveAsEvents(viewModel.messages) { message ->

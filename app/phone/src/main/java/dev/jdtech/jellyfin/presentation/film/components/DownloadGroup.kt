@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.presentation.film.components
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -58,7 +57,8 @@ import dev.jdtech.jellyfin.presentation.utils.pictureColor
 /**
  * A channel's or show's downloads on the Downloads page, as a card: its banner, its name with how
  * many downloads it has and their size, and the first [atFirst] of them as a list. The line at the
- * foot opens the rest, and the name does too.
+ * foot opens the rest. A tap on the banner or the name does [onOpen], which goes to the channel's
+ * or show's page, or without one opens the rest too.
  *
  * Without a [cardColor] the card is plain, with the banner as it is over the name (mockup I). With
  * one the banner fades into it behind the name (mockup J), and the text is white.
@@ -72,29 +72,32 @@ fun DownloadGroup(
     detail: String?,
     banner: Any?,
     bannerColor: Color?,
-    open: Boolean,
+    fold: GroupFold,
     count: Int,
     atFirst: Int,
     onToggle: () -> Unit,
+    onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
     cardColor: Color? = null,
     bannerFit: Boolean = false,
-    rows: @Composable ColumnScope.(shown: Int) -> Unit,
+    rows: @Composable (shown: IntRange) -> Unit,
 ) {
     // Not "2 of 3, 1 more", which takes the room of the one left out
     val canOpen = count > atFirst + 1
-    val shown = if (open || !canOpen) count else atFirst
+    val first = if (canOpen) atFirst else count
     val card =
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(cardColor ?: MaterialTheme.colorScheme.surfaceContainerHigh)
+    val onHeader = onOpen ?: onToggle.takeIf { canOpen }
     val content: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier =
                 Modifier.fillMaxWidth()
                     .then(
-                        if (canOpen) Modifier.clickable(role = Role.Button, onClick = onToggle)
+                        if (onHeader != null)
+                            Modifier.clickable(role = Role.Button, onClick = onHeader)
                         else Modifier
                     )
                     .semantics { heading() }
@@ -111,12 +114,18 @@ fun DownloadGroup(
             }
             GroupName(name, detail)
         }
-        rows(shown)
-        if (canOpen) MoreLine(open, count - atFirst, cardColor != null, onToggle)
-        else Box(Modifier.height(MaterialTheme.spacings.small))
+        rows(0 until first)
+        if (canOpen) {
+            // Never more than there are, also while more are made each frame
+            val made = minOf(fold.rows, count - first)
+            if (made > 0) {
+                Column(modifier = Modifier.foldedBy(fold)) { rows(first until first + made) }
+            }
+            MoreLine(fold.open, count - atFirst, cardColor != null, onToggle)
+        } else Box(Modifier.height(MaterialTheme.spacings.small))
     }
     if (cardColor == null) {
-        Column(modifier = card.animateContentSize(tween(FOLD_MILLIS)), content = content)
+        Column(modifier = card, content = content)
         return
     }
     val room = if (isWideLayout()) WIDE_NAME_TOP else NAME_TOP
@@ -127,7 +136,7 @@ fun DownloadGroup(
                 onSurfaceVariant = Color.White.copy(alpha = 0.82f),
             )
     ) {
-        Box(modifier = card.animateContentSize(tween(FOLD_MILLIS))) {
+        Box(modifier = card) {
             if (banner != null) {
                 Banner(
                     banner,

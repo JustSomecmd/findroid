@@ -83,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelViewModel
+import dev.jdtech.jellyfin.film.presentation.tube.TaMarking
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.rememberSides
@@ -345,6 +346,7 @@ fun TaChannelScreen(
                                                 video = video,
                                                 onClick = { onVideoClick(video.youtubeId) },
                                                 showChannel = false,
+                                                markUnwatched = true,
                                             )
                                         }
                                         item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
@@ -593,7 +595,7 @@ private fun TaChannelSettings(
 
 /**
  * The channel's side on the server: its details and settings, then all its videos, which can be
- * picked to reindex, download again or delete.
+ * picked to mark watched, reindex, download again or delete.
  */
 @Composable
 private fun TaChannelServerPage(
@@ -607,6 +609,7 @@ private fun TaChannelServerPage(
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val working by viewModel.working.collectAsStateWithLifecycle()
     val selectingAll by viewModel.selectingAll.collectAsStateWithLifecycle()
+    val marking by viewModel.marking.collectAsStateWithLifecycle()
     var confirming by rememberSaveable { mutableStateOf<TaVideoAction?>(null) }
 
     val listState = rememberLazyListState()
@@ -625,7 +628,7 @@ private fun TaChannelServerPage(
                     // Room for the bar with the actions, so the last videos can be reached
                     bottom =
                         if (selected.isEmpty()) MaterialTheme.spacings.medium
-                        else 160.dp + navigationBarHeight,
+                        else 216.dp + navigationBarHeight,
                 ),
         ) {
             item(key = "server") {
@@ -729,6 +732,20 @@ private fun TaChannelServerPage(
                             Text(stringResource(CoreR.string.cancel))
                         }
                     }
+                    // Once all that's picked is watched, it's the way back
+                    val allWatched =
+                        videos.items
+                            .filter { it.youtubeId in selected }
+                            .let { picked ->
+                                picked.size == selected.size &&
+                                    picked.all { it.player?.watched == true }
+                            }
+                    MarkWatchedButton(
+                        watched = !allWatched,
+                        marking = marking,
+                        enabled = !working,
+                        onClick = { viewModel.markSelected(watched = !allWatched) },
+                    )
                     TaVideoActionButtons(
                         onAction = { confirming = it },
                         enabled = !working,
@@ -748,6 +765,36 @@ private fun TaChannelServerPage(
                 viewModel.runOnSelected(action, ignore)
             },
             onDismiss = { confirming = null },
+        )
+    }
+}
+
+/** Marks the picked videos [watched], or not, at once: it can be undone the same way. */
+@Composable
+private fun MarkWatchedButton(
+    watched: Boolean,
+    marking: TaMarking?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        if (marking != null) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+        } else {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_check),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(MaterialTheme.spacings.small))
+        Text(
+            when {
+                marking != null ->
+                    stringResource(CoreR.string.ta_marking, marking.done, marking.total)
+                watched -> stringResource(CoreR.string.ta_mark_watched_short)
+                else -> stringResource(CoreR.string.ta_mark_unwatched_short)
+            }
         )
     }
 }
@@ -774,7 +821,11 @@ private fun TaSelectableVideoRow(
                 .padding(vertical = 4.dp),
     ) {
         Checkbox(checked = selected, onCheckedChange = { onToggle() })
-        TaVideoThumbnail(video = video, modifier = Modifier.width(112.dp))
+        TaVideoThumbnail(
+            video = video,
+            modifier = Modifier.width(112.dp),
+            markUnwatched = true,
+        )
         Spacer(Modifier.width(MaterialTheme.spacings.small))
         Column(modifier = Modifier.weight(1f).padding(end = MaterialTheme.spacings.small)) {
             Text(

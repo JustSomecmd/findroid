@@ -255,7 +255,6 @@ constructor(
         startFromBeginning: Boolean,
         startPositionMs: Long? = null,
         taPlaylistId: String? = null,
-        shufflePlaylist: Boolean = false,
     ) {
         player.addListener(this)
         startKind = itemKind.ifBlank { "Episode" }
@@ -295,9 +294,6 @@ constructor(
                 return@launch
             }
 
-            if (shufflePlaylist) {
-                playlistManager.shuffled = true
-            }
             playlist.show()
             lineup.play(startItem, playbackPosition.takeIf { it > 0 } ?: startItem.playbackPosition)
         }
@@ -717,16 +713,6 @@ constructor(
     fun setLoopPlaylist(enabled: Boolean) {
         playlist.setLoop(enabled)
         updateUpNext()
-    }
-
-    /**
-     * Plays the playlist's videos in a random order from the one playing on, or in its own order
-     * again.
-     */
-    fun setShufflePlaylist(enabled: Boolean) {
-        playlistManager.shuffled = enabled
-        playlist.show()
-        lineup.orderChanged { playlistManager.shuffled == enabled }
     }
 
     /** Starts the playlist over from its first video, once its last one has ended. */

@@ -10,6 +10,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.coordinator.CoordinatorVpn
 import dev.jdtech.jellyfin.streams.ServerStreams
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaApiException
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
 import dev.jdtech.jellyfin.tubearchivist.TaNotification
 import dev.jdtech.jellyfin.tubearchivist.TaPage
@@ -87,6 +88,12 @@ constructor(
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
+    private val _opened = Channel<String>(Channel.CONFLATED)
+
+    /** A video of the queue that was tapped and is on the server, to open its page. */
+    val opened = _opened.receiveAsFlow()
+    private var openJob: Job? = null
+
     private var pollJob: Job? = null
     private var streamJob: Job? = null
 
@@ -100,6 +107,31 @@ constructor(
     private var refreshJob: Job? = null
     private var refreshAgain = false
     private var listJob: Job? = null
+
+    /**
+     * [item] was tapped: opens its page when the server has the video, as one that just finished or
+     * is downloaded again, and says it isn't downloaded otherwise.
+     */
+    fun open(item: TaDownloadItem) {
+        if (openJob?.isActive == true) return
+        val ignored = _filter.value == TaQueueFilter.IGNORED
+        openJob = viewModelScope.launch {
+            try {
+                taApi.getVideo(item.youtubeId)
+                _opened.send(item.youtubeId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(
+                    when {
+                        (e as? TaApiException)?.code != NOT_FOUND -> e.errorText()
+                        ignored -> TaMessages.NOT_DOWNLOADED_IGNORED
+                        else -> TaMessages.NOT_DOWNLOADED
+                    }
+                )
+            }
+        }
+    }
 
     fun selectFilter(filter: TaQueueFilter) {
         if (filter == _filter.value) return
@@ -508,3 +540,6 @@ constructor(
         private const val VPN_FOLLOW_MS = 120_000L
     }
 }
+
+// TubeArchivist's answer for a video it doesn't have
+private const val NOT_FOUND = 404

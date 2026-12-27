@@ -28,8 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +57,11 @@ import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.DownloadGroup
 import dev.jdtech.jellyfin.presentation.film.components.DownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.FOLD_MILLIS
+import dev.jdtech.jellyfin.presentation.film.components.GroupFold
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
 import dev.jdtech.jellyfin.presentation.film.components.rememberBannerColor
+import dev.jdtech.jellyfin.presentation.film.components.rememberGroupFolds
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadRow
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiQueueRow
@@ -78,7 +78,6 @@ import dev.jdtech.jellyfin.presentation.tube.taUrl
 import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
 import dev.jdtech.jellyfin.utils.DownloadStatus
 import java.util.UUID
-import kotlinx.coroutines.launch
 
 /**
  * What's on the phone, for the phone side of both modes' Downloads: the downloads still to come at
@@ -89,6 +88,10 @@ fun DownloadsScreen(
     onItemClick: (item: FindroidItem) -> Unit,
     /** Opens the page of a JRWI post. */
     onJrwiItemClick: (itemId: Long) -> Unit,
+    /** Opens a TubeArchivist channel's page, one of Jellyfin's own shows', or a JRWI show's. */
+    onChannelClick: (channelId: String) -> Unit,
+    onShowClick: (showId: UUID) -> Unit,
+    onJrwiShowClick: (showId: String) -> Unit,
     /** Which downloads it lists, for the TubeArchivist and JRWI modes. */
     scope: DownloadsScope,
     viewModel: DownloadsViewModel = hiltViewModel(),
@@ -159,27 +162,14 @@ fun DownloadsScreen(
     val queueShown = activeDownloads.isNotEmpty() || jrwiQueue.isNotEmpty()
     OpenOnQueue(queueShown, listState)
 
-    var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val coroutineScope = rememberCoroutineScope()
-    val toggle: (String) -> Unit = { key ->
-        val top = listState.layoutInfo.visibleItemsInfo.find { it.key == key }
-        when {
-            key !in opened -> opened += key
-            // Folding a long one from its foot would leave the page somewhere below it, so its top
-            // comes back first
-            top != null && top.offset < 0 ->
-                coroutineScope.launch {
-                    listState.animateScrollToItem(top.index)
-                    opened -= key
-                }
-            else -> opened -= key
-        }
-    }
+    val folds = rememberGroupFolds(listState)
     var deleting by remember { mutableStateOf<FindroidItem?>(null) }
     val spacing = MaterialTheme.spacings.medium
     // As wide as the list, to know how many go side by side
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val rowSize = (maxWidth / MIN_ROW_WIDTH).toInt().coerceAtLeast(1)
+        val atFirst = rowSize * ROWS_AT_FIRST
+        val fitting = ((maxHeight / MIN_ROW_HEIGHT).toInt() + 1) * rowSize
         if (state.loaded && !queueShown && sections.isEmpty() && shows.isEmpty()) {
             Text(
                 text = stringResource(CoreR.string.no_downloads),
@@ -212,7 +202,7 @@ fun DownloadsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineColor = MaterialTheme.colorScheme.outlineVariant,
                             thickness = 1.dp,
-                            modifier = foldingItem(),
+                            modifier = foldingItem(folds.moving),
                         )
                     }
                 }
@@ -225,12 +215,15 @@ fun DownloadsScreen(
                 val key = "section:" + section.key
                 ChannelDownloads(
                     section = section,
-                    open = key in opened,
-                    onToggle = { toggle(key) },
+                    fold = folds[key],
+                    onToggle = { folds.toggle(key, section.items.size - atFirst, fitting) },
+                    onOpen =
+                        section.channelId?.let { { onChannelClick(it) } }
+                            ?: section.showId?.let { { onShowClick(it) } },
                     rowSize = rowSize,
                     onItemClick = onVideoClick,
                     onDelete = { deleting = it },
-                    modifier = foldingItem(),
+                    modifier = foldingItem(folds.moving),
                 )
             }
             items(
@@ -242,14 +235,15 @@ fun DownloadsScreen(
                 ShowDownloads(
                     show = show,
                     kept = show.showId?.let { jrwiKeptShows[it] },
-                    open = key in opened,
-                    onToggle = { toggle(key) },
+                    fold = folds[key],
+                    onToggle = { folds.toggle(key, show.cards.size - atFirst, fitting) },
+                    onOpen = show.showId?.let { { onJrwiShowClick(it) } },
                     rowSize = rowSize,
                     onVideoClick = onVideoClick,
                     onVideoDelete = { deleting = it },
                     onPostClick = onJrwiItemClick,
                     onRemove = jrwiViewModel::remove,
-                    modifier = foldingItem(),
+                    modifier = foldingItem(folds.moving),
                 )
             }
         }
@@ -343,8 +337,9 @@ private fun DownloadsQueue(
 @Composable
 private fun ChannelDownloads(
     section: DownloadsSection,
-    open: Boolean,
+    fold: GroupFold,
     onToggle: () -> Unit,
+    onOpen: (() -> Unit)?,
     rowSize: Int,
     onItemClick: (FindroidItem) -> Unit,
     onDelete: (FindroidItem) -> Unit,
@@ -366,12 +361,13 @@ private fun ChannelDownloads(
             ),
         banner = banner,
         bannerColor = rememberBannerColor(banner),
-        open = open,
+        fold = fold,
         count = section.items.size,
         atFirst = rowSize * ROWS_AT_FIRST,
         onToggle = onToggle,
+        onOpen = onOpen,
     ) { shown ->
-        SideBySide(section.items.take(shown), rowSize) { item, row ->
+        SideBySide(section.items.slice(shown), rowSize) { item, row ->
             VideoDownloadRow(
                 item = item,
                 title = item.name,
@@ -390,8 +386,9 @@ private fun ChannelDownloads(
 private fun ShowDownloads(
     show: JrwiShowDownloads,
     kept: JrwiKeptShow?,
-    open: Boolean,
+    fold: GroupFold,
     onToggle: () -> Unit,
+    onOpen: (() -> Unit)?,
     rowSize: Int,
     onVideoClick: (FindroidItem) -> Unit,
     onVideoDelete: (FindroidItem) -> Unit,
@@ -410,12 +407,13 @@ private fun ShowDownloads(
         bannerFit = kept?.picture != null && kept.show.poster == null && kept.show.banner == null,
         bannerColor = null,
         cardColor = show.showId?.let { showColors.main(it) } ?: JrwiPurple.Card,
-        open = open,
+        fold = fold,
         count = show.cards.size,
         atFirst = rowSize * ROWS_AT_FIRST,
         onToggle = onToggle,
+        onOpen = onOpen,
     ) { shown ->
-        SideBySide(show.cards.take(shown), rowSize) { card, row ->
+        SideBySide(show.cards.slice(shown), rowSize) { card, row ->
             JrwiDownloadRow(
                 card = card,
                 showName = show.name,
@@ -516,19 +514,23 @@ internal fun formatLength(ms: Long): String {
 internal fun FindroidItem.bytesOnPhone(): Long =
     sources.filter { it.type == FindroidSourceType.LOCAL }.sumOf { it.size }
 
-/** How a group fades in and out and moves as another opens or closes. */
-private fun LazyItemScope.foldingItem(): Modifier =
+/**
+ * How a group fades in and out, and makes room for one that comes or goes. While one opens or folds
+ * ([moving]) the rest goes along with it, rather than after it.
+ */
+private fun LazyItemScope.foldingItem(moving: Boolean): Modifier =
     Modifier.animateItem(
         fadeInSpec = tween(FOLD_MILLIS, delayMillis = FOLD_MILLIS / 4),
-        placementSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
+        placementSpec = if (moving) null else tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
         fadeOutSpec = tween(FOLD_MILLIS / 2),
     )
 
 /** How many rows of downloads a channel or show has before it's opened. */
 private const val ROWS_AT_FIRST = 2
 
-// The narrowest a download's row gets before two go side by side
+// The narrowest a download's row gets before two go side by side, and the lowest one is
 private val MIN_ROW_WIDTH = 340.dp
+private val MIN_ROW_HEIGHT = 80.dp
 
 // How long after the page opens the queue showing up still counts as the page opening on it
 private const val OPENING_MS = 2_000L

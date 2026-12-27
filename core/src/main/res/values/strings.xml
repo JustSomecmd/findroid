@@ -150,6 +150,9 @@
     <string name="ta_downloading_video">Downloading</string>
     <string name="ta_mark_watched">Mark as watched</string>
     <string name="ta_mark_unwatched">Mark as unwatched</string>
+    <string name="ta_mark_watched_short">Mark watched</string>
+    <string name="ta_mark_unwatched_short">Mark unwatched</string>
+    <string name="ta_marking">Marking %1$d of %2$d</string>
     <string name="ta_finding_in_jellyfin">Finding the video in Jellyfin…</string>
     <string name="ta_not_in_jellyfin">Jellyfin doesn\'t have this video yet, so it can\'t be played. A library scan in Jellyfin should pick it up.</string>
     <string name="ta_similar_videos">Similar videos</string>
@@ -181,6 +184,9 @@
     <string name="ta_clear_queue">Clear queue</string>
     <string name="ta_now_playing">Now playing</string>
     <string name="ta_now_paused">Paused</string>
+    <string name="ta_not_downloaded">This video isn\'t downloaded yet</string>
+    <string name="ta_not_downloaded_ignored">This video is ignored, so it isn\'t downloaded</string>
+    <string name="ta_go_to_channel">Go to channel</string>
     <string name="ta_errors_cleared">Errors cleared, they\'ll be tried again next time</string>
     <string name="ta_clear_ignored">Remove all ignored</string>
     <string name="ta_clear_queue_message">Everything in this list is removed from TubeArchivist\'s queue.</string>
@@ -423,7 +429,7 @@
     <string name="ta_confirm_playlist_download_text">They go into the phone\'s download queue, after anything already in it. Videos already on the phone are skipped.</string>
     <string name="ta_playlist_saved_copy">Saved copy: TubeArchivist can\'t be reached</string>
     <string name="ta_channel_videos">Videos on the server</string>
-    <string name="ta_channel_videos_hint">Tap videos to select them, then reindex, redownload or delete them.</string>
+    <string name="ta_channel_videos_hint">Tap videos to select them, then mark them watched, reindex, redownload or delete them.</string>
     <string name="ta_select_all">Select all</string>
     <string name="ta_select_none">Select none</string>
     <string name="ta_selecting_all">Selecting all…</string>
@@ -905,7 +911,7 @@
     <string name="ta_saved_playlist">Saved to %1$s</string>
     <string name="ta_playlist_menu">Playlist options</string>
     <string name="ta_playlist_play_all">Play all</string>
-    <string name="ta_playlist_shuffle">Shuffle</string>
+    <string name="play_queue_shuffle">Shuffle</string>
     <string name="ta_playlist_reorder">Drag to move</string>
     <string name="ta_playlist_move_top">Move to top</string>
     <string name="ta_playlist_move_bottom">Move to bottom</string>
@@ -929,6 +935,14 @@
     <string name="ta_playlist_sort_longest">Longest first</string>
     <string name="ta_playlist_sort_shortest">Shortest first</string>
     <string name="ta_playlist_sort_title">Title</string>
+    <plurals name="ta_marked_watched">
+        <item quantity="one">%1$d video marked as watched</item>
+        <item quantity="other">%1$d videos marked as watched</item>
+    </plurals>
+    <plurals name="ta_marked_unwatched">
+        <item quantity="one">%1$d video marked as unwatched</item>
+        <item quantity="other">%1$d videos marked as unwatched</item>
+    </plurals>
     <plurals name="ta_playlist_watched_removed">
         <item quantity="one">%1$d watched video removed</item>
         <item quantity="other">%1$d watched videos removed</item>

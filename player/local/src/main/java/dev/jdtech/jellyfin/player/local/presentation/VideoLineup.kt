@@ -246,13 +246,6 @@ internal class VideoLineup(
         applyNext()
     }
 
-    /** The playlist's order changed under the video playing: others come before and after it. */
-    fun orderChanged(stillWanted: () -> Boolean) {
-        val mediaId = started
-        if (currentIndex() == null) return
-        scope.launch { if (lookAround { started == mediaId && stillWanted() }) applyNext() }
-    }
-
     /** False when another video started while the ones around this one were looked up. */
     private suspend fun lookAround(stillWanted: () -> Boolean): Boolean {
         val previous = playlistManager.getPreviousPlayerItem(items)

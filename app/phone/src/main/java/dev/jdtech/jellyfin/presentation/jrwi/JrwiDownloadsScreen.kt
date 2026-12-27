@@ -36,6 +36,7 @@ fun JrwiDownloadsScreen(
     onItemClick: (FindroidItem) -> Unit,
     /** Opens the page of an episode or post of the archive. */
     onJrwiItemClick: (Long) -> Unit,
+    onShowClick: (showId: String) -> Unit,
     /** The phone and server sides, which the main pager turns. */
     sides: Sides,
 ) {
@@ -75,6 +76,10 @@ fun JrwiDownloadsScreen(
                     DownloadsScreen(
                         onItemClick = onItemClick,
                         onJrwiItemClick = onJrwiItemClick,
+                        // Every download here is a JRWI show's
+                        onChannelClick = {},
+                        onShowClick = {},
+                        onJrwiShowClick = onShowClick,
                         scope = DownloadsScope.JRWI,
                         // Apart from TubeArchivist's, which lists the others
                         viewModel = hiltViewModel(key = "jrwiDownloads"),

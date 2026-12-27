@@ -111,21 +111,29 @@ class TaJellyfinLookup(
             // Otherwise go through every episode of the channel
             val seriesId =
                 channelId?.let { findSeriesId(it, channelName) } ?: return@withContext null
-            val episodes =
-                jellyfinApi.libraryApi
-                    .getItems(
-                        userId = userId,
-                        parentId = seriesId,
-                        includeItemTypes = listOf(BaseItemKind.EPISODE),
-                        recursive = true,
-                        fields = LOOKUP_FIELDS,
-                        enableUserData = false,
-                    )
-                    .content
-                    .items
-            remember(episodes)
+            rememberEpisodesOf(seriesId, userId)
             episodeIds[videoId]
         }
+
+    /** The Jellyfin episode of a video that was looked up before, without asking anyone. */
+    fun knownEpisodeId(videoId: String): UUID? = episodeIds[videoId]
+
+    /** Goes through every episode of a channel's show. */
+    private suspend fun rememberEpisodesOf(seriesId: UUID, userId: UUID) {
+        val episodes =
+            jellyfinApi.libraryApi
+                .getItems(
+                    userId = userId,
+                    parentId = seriesId,
+                    includeItemTypes = listOf(BaseItemKind.EPISODE),
+                    recursive = true,
+                    fields = LOOKUP_FIELDS,
+                    enableUserData = false,
+                )
+                .content
+                .items
+        remember(episodes)
+    }
 
     /** The Jellyfin show of a TubeArchivist channel. */
     suspend fun findSeriesId(channelId: String, channelName: String?): UUID? =
@@ -221,6 +229,21 @@ class TaJellyfinLookup(
             }
         }
     }
+
+    /**
+     * As [prefetch], for videos that are all [channel]'s: those the coordinator doesn't have are
+     * found by going through the channel's show in Jellyfin, once for all of them.
+     */
+    suspend fun prefetch(videoIds: Collection<String>, channel: TaChannel?) =
+        withContext(Dispatchers.IO) {
+            prefetch(videoIds)
+            if (channel == null || videoIds.all(episodeIds::containsKey) || !online()) {
+                return@withContext
+            }
+            val userId = jellyfinApi.userId ?: return@withContext
+            val seriesId = findSeriesId(channel.id, channel.name) ?: return@withContext
+            rememberEpisodesOf(seriesId, userId)
+        }
 
     /** The TubeArchivist video ID of a Jellyfin item, or null if it isn't from TubeArchivist. */
     suspend fun videoIdForItem(itemId: UUID): String? =
