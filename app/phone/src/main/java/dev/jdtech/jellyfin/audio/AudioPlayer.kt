@@ -1289,9 +1289,7 @@ constructor(
         }
         loadJob?.cancel()
         if (!_state.value.active) {
-            startLoading(
-                if (jrwiItemId != null) PlayerStyle.Jrwi(show = null) else PlayerStyle.App
-            )
+            startLoading(if (jrwiItemId != null) PlayerStyle.Jrwi(show = null) else PlayerStyle.App)
         }
         loadJob = scope.launch {
             val jrwiId = jrwiItemId ?: jrwiProgress.itemForYoutube(videoId)?.id
