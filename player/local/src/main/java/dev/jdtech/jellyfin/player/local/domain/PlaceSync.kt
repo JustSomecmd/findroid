@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.player.local.domain
 
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
+import dev.jdtech.jellyfin.jrwi.JRWI_DEVICE_NAME
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiUpdate
@@ -336,6 +337,7 @@ constructor(
         launch {
             streams.archiver.collect { update ->
                 val save = (update as? JrwiUpdate.Progress)?.saved ?: return@collect
+                if (markedHere(save.device, save.player)) return@collect
                 val playing = current() ?: return@collect
                 val item = playing.episode?.takeIf { it.id == save.itemId } ?: return@collect
                 // In the timeline of the version it was saved in
@@ -376,7 +378,7 @@ constructor(
     private suspend fun askArchive(playing: Playing, item: JrwiItem): Elsewhere? {
         val last = toldOf(playing)?.archive?.takeIf { !it.finished } ?: return null
         val now = jrwiProgress.progress(item, playing.audio) ?: return null
-        if (now.player == playerId) return null
+        if (now.player == playerId || markedHere(now.device, now.player)) return null
         if (now.finished) return Elsewhere(now.position.toMillis(), finished = true)
         elsewhere = null
         return movedFrom(last.positionMs, now.position)
@@ -420,6 +422,13 @@ constructor(
         val item = repository.getItem(itemId) ?: return null
         return movedFrom(lastMs, item.playbackPositionTicks / TICKS_PER_MS / 1000.0)
     }
+
+    /**
+     * Whether a save in the archive is a mark set by hand on this phone, such as on the episode's
+     * page, rather than a player's: whoever set it can see what plays here.
+     */
+    private fun markedHere(device: String?, player: String?): Boolean =
+        player == null && device == JRWI_DEVICE_NAME
 
     /**
      * The place at [seconds], when that's far enough from [fromMs] to be another player's. Not the
