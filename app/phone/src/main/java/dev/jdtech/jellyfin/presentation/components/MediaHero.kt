@@ -51,6 +51,9 @@ import dev.jdtech.jellyfin.presentation.utils.isWideLayout
  * it came from, the title, the channel or show, how far it got and the time left, and Resume (or
  * Play) and Details. [picture] draws the picture into the modifier it's given, as each server loads
  * its own; a tap anywhere else does [onOpen].
+ *
+ * With a [fadeColor] the picture fades to that, and only its very edge goes see-through, for a page
+ * with a pattern under it. Without one all of the fade is see-through.
  */
 @Composable
 fun MediaHero(
@@ -68,6 +71,7 @@ fun MediaHero(
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
     // The buttons' corners: Material's pills, or the square ones of the JRWI pages
     buttonShape: Shape = ButtonDefaults.shape,
+    fadeColor: Color? = null,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         // 16:9 across the width, no taller than 420 dp on a wide screen
@@ -77,7 +81,12 @@ fun MediaHero(
         val wide = isWideLayout()
         val textTop = if (wide) pictureHeight * 0.62f else pictureHeight - KICKER_OVERLAP
         picture(
-            Modifier.fillMaxWidth().height(pictureHeight).fadeOut(if (wide) WIDE_FADE else FADE)
+            Modifier.fillMaxWidth()
+                .height(pictureHeight)
+                .then(
+                    if (fadeColor != null) Modifier.fadeTo(fadeColor, wide)
+                    else Modifier.fadeOut(if (wide) WIDE_FADE else FADE)
+                )
         )
         Column(
             modifier =
@@ -176,16 +185,35 @@ fun MediaHero(
 private val FADE = fade(from = 2f / 3)
 private val WIDE_FADE = fade(from = 0.3f)
 
-private fun fade(from: Float): Array<Pair<Float, Color>> =
+// Only the edge of a picture that fades to a colour, about 16 dp of it upright
+private val EDGE = fade(from = 0.93f, end = 1f)
+
+private fun fade(from: Float, end: Float = FADE_END): Array<Pair<Float, Color>> =
     Array(FADE_STEPS + 1) { i ->
         val at = i / FADE_STEPS.toFloat()
         val gone = at * at * (3 - 2 * at)
         // Gone a little above the foot
-        from + (FADE_END - from) * at to Color.Black.copy(alpha = 1f - gone)
+        from + (end - from) * at to Color.Black.copy(alpha = 1f - gone)
     }
 
 private const val FADE_STEPS = 12
 private const val FADE_END = 0.97f
+
+/**
+ * Fades what it's on to [color] on the way down, and takes the colour's own edge away against the
+ * page.
+ */
+private fun Modifier.fadeTo(color: Color, wide: Boolean): Modifier =
+    fadeOut(EDGE).drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                (if (wide) 0.45f else 0.65f) to color.copy(alpha = 0f),
+                (if (wide) 0.8f else 0.9f) to color.copy(alpha = 0.85f),
+                1f to color,
+            )
+        )
+    }
 
 /**
  * Makes what it's on see-through on the way down, by [stops]. The page itself shows through, with

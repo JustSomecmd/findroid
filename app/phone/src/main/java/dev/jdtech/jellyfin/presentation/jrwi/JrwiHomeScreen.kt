@@ -509,6 +509,7 @@ private fun JrwiHomeHero(
         progress = if (started) (position / length).toFloat() else null,
         timeLeft = if (started) heroTimeLeft(length - position) else null,
         started = started,
+        fadeColor = MaterialTheme.colorScheme.background,
         onPlay = { onPlay(audio) },
         onOpen = onOpen,
         accent = JrwiColors.Accent,
