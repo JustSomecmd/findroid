@@ -115,6 +115,7 @@ fun JrwiItemScreen(
         val state by viewModel.state.collectAsStateWithLifecycle()
         val download by viewModel.download.collectAsStateWithLifecycle()
         val videoDownload by downloaderViewModel.state.collectAsStateWithLifecycle()
+        ReadShowColors(remember(state.show) { listOfNotNull(state.show) })
         LaunchedEffect(state.jellyfinEpisode) {
             state.jellyfinEpisode?.let { downloaderViewModel.update(it) }
         }

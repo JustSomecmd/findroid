@@ -90,7 +90,6 @@ import androidx.navigation3.runtime.NavKey
 import coil3.load
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.EntryPointAccessors
 import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.databinding.ActivityPlayerBinding
@@ -109,7 +108,6 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
-import dev.jdtech.jellyfin.presentation.jrwi.findAccent
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiPlayerAccent
 import dev.jdtech.jellyfin.presentation.player.ChapterSelectionDialogFragment
 import dev.jdtech.jellyfin.presentation.player.PlayerMenuDialogFragment
@@ -128,7 +126,6 @@ import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.darkAppColorScheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalTaBaseUrl
-import dev.jdtech.jellyfin.presentation.utils.KeptOnPhone
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import dev.jdtech.jellyfin.settings.domain.PlayerButtonLayout
@@ -1964,14 +1961,10 @@ class PlayerActivity : BasePlayerActivity() {
     /** Keeps [jrwiAccent] that of the show playing, also when it's picked anew meanwhile. */
     private suspend fun followShowAccent() {
         val colors = JrwiShowColors.get(this)
-        val pictures =
-            EntryPointAccessors.fromApplication(applicationContext, KeptOnPhone::class.java)
-                .jrwiShowPictures()
         viewModel.uiState
             .map { it.jrwiShow }
             .distinctUntilChanged()
             .collectLatest { show ->
-                if (show != null) colors.findAccent(this, pictures, show)
                 snapshotFlow { jrwiPlayerAccent(show?.let(colors::accent)).toArgb() }
                     .collect { accent ->
                         if (accent == jrwiAccent) return@collect
@@ -2064,10 +2057,11 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
-     * The player's colours: the app's dark grey behind the controls and in the pills, or the
+     * The player's colours: the app's dark grey around an upright video and in the pills, or the
      * archiver's dark purple for a JRWI episode, with the accent on the progress bar, the channel's
-     * name and Up next. The play button, the time played, the cogwheel and what's on have the
-     * accent too, unless that's turned off in the player settings; the other buttons are white.
+     * name and Up next. The shade behind the controls is black, whichever plays (the layout's). The
+     * play button, the time played, the cogwheel and what's on have the accent too, unless that's
+     * turned off in the player settings; the other buttons are white.
      */
     private fun applyPlayerColors() {
         val accentControls = appPreferences.getValue(appPreferences.playerAccentControls)
@@ -2084,9 +2078,6 @@ class PlayerActivity : BasePlayerActivity() {
         val pillTint = ColorStateList.valueOf(pill)
         val player = binding.playerView
         applyBackground()
-        player
-            .findViewById<View>(R.id.player_controls)
-            ?.setBackgroundColor(ColorUtils.setAlphaComponent(mainColor, SHADE_ALPHA))
         listOf(R.id.player_controls, R.id.locked_player_view).forEach { id ->
             player.findViewById<ViewGroup>(id)?.let { tintImageButtons(it, whiteIcons) }
         }
@@ -2350,6 +2341,3 @@ private const val CONTROLS_FADE_OUT_MS = 250L
 
 // About 38%, as Material uses for disabled icons
 private const val DISABLED_ICON_ALPHA = 97
-
-// How much of the main colour lies over the video while the controls show, out of 255
-private const val SHADE_ALPHA = 170

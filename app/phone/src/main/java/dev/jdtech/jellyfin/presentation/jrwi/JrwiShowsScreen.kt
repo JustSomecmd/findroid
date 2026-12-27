@@ -29,14 +29,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -55,7 +53,6 @@ import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.relativeDate
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
-import dev.jdtech.jellyfin.presentation.utils.pictureColor
 
 /** JRWI mode's Shows: every show of the archive, as the Channels tab lists channels. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +93,7 @@ fun JrwiShowsScreen(
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
             ) {
                 val showColors = rememberJrwiShowColors()
+                ReadShowColors(state.shows)
                 LazyVerticalGrid(
                     // One band a row, wider in landscape
                     columns = GridCells.Fixed(1),
@@ -146,7 +144,6 @@ private fun JrwiShowBand(
     val shown = rememberShowPicture(show.id, path)
     // The logo is shown whole, as the web app does
     val logo = ownPicture == null && show.image != null
-    rememberShowColor(path?.takeIf { !logo }, show.id, colors)
     val background by
         animateColorAsState(colors.main(show.id) ?: JrwiPurple.Card, label = "show colour")
     val highlight by
@@ -242,20 +239,6 @@ private fun JrwiShowBand(
                 style = MaterialTheme.typography.labelMedium,
             )
         }
-    }
-}
-
-/**
- * Finds the colour of the picture at [path] for the show [key], kept in [colors] so it's found
- * once, unless it's there already. None for a show without a picture of its own.
- */
-@Composable
-internal fun rememberShowColor(path: String?, key: String, colors: JrwiShowColors) {
-    val context = LocalContext.current
-    val url = jrwiUrl(path)
-    LaunchedEffect(url, key) {
-        if (url == null || colors.fromPicture[key] != null) return@LaunchedEffect
-        context.pictureColor(url)?.let { colors.fromPicture[key] = it }
     }
 }
 

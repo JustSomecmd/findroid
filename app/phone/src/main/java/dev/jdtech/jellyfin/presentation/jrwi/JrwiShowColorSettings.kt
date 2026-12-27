@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,17 +53,23 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiShowsViewModel
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.rememberKept
+import kotlinx.coroutines.launch
 
 /**
  * Each show with its two colours, to pick by hand: its main colour, behind it on the Shows tab, and
  * its accent, on its number there and in place of the purple on its page. Left automatic, they come
- * from the show's picture.
+ * from the show's poster.
  */
 @Composable
 fun JrwiShowColorSettings(viewModel: JrwiShowsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
     val colors = rememberJrwiShowColors()
+    ReadShowColors(state.shows)
+    val context = LocalContext.current
+    val pictures = rememberKept { jrwiShowPictures() }
+    val scope = rememberCoroutineScope()
     // The show and which of its colours is being picked
     var picking by remember { mutableStateOf<Pair<JrwiShow, Boolean>?>(null) }
     Column(
@@ -81,7 +89,6 @@ fun JrwiShowColorSettings(viewModel: JrwiShowsViewModel = hiltViewModel()) {
         )
         state.shows.forEach { show ->
             val own = show.poster ?: show.banner
-            rememberShowColor((show.image ?: own)?.takeIf { own != null }, show.id, colors)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -130,6 +137,10 @@ fun JrwiShowColorSettings(viewModel: JrwiShowsViewModel = hiltViewModel()) {
             presets = if (main) MAIN_PRESETS else ACCENT_PRESETS,
             onPick = { picked ->
                 if (main) colors.setMain(show.id, picked) else colors.setAccent(show.id, picked)
+                // Back to the poster's, which may have changed since the colour was picked
+                if (picked == null) {
+                    scope.launch { colors.read(context, pictures, show, asked = true) }
+                }
                 picking = null
             },
             onDismiss = { picking = null },
@@ -178,7 +189,7 @@ private fun ColourChoice(label: String, colour: Color, picked: Boolean, onClick:
 
 /**
  * Picks a colour: one of [presets], or any written as a hex code such as #3B1F5C. Automatic goes
- * back to the show's picture's.
+ * back to the show's poster's.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

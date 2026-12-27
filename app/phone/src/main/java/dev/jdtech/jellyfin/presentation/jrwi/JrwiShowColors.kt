@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.presentation.utils.pictureColor
 import dev.jdtech.jellyfin.presentation.utils.rememberKept
 import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
@@ -21,19 +22,24 @@ import dev.jdtech.jellyfin.thumbs.JrwiShowPictures
 /**
  * Each JRWI show's two colours: its main colour, behind its spread on the Shows tab, and its
  * accent, for the spread's number and count and in place of the purple on the show's page. Either
- * can be picked in the archiver's settings and kept; otherwise both come from the show's picture,
- * once it has been looked at.
+ * can be picked in the archiver's settings; otherwise it comes from the show's poster.
+ *
+ * Set in two places only: by hand in the settings, and by [read], when a show is read from the
+ * archive. Everything else, the players among it, only asks for them. A show with no poster of its
+ * own has none, and keeps the purple.
  */
 @Stable
 class JrwiShowColors private constructor(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // Picked, by show ID: main and accent, either missing when it comes from the picture
+    // Picked, by show ID: main and accent, either missing when it comes from the poster
     private val pickedMain = mutableStateMapOf<String, Color>()
     private val pickedAccent = mutableStateMapOf<String, Color>()
 
-    /** The average colour of each show's picture, by show ID, while the app runs. */
-    val fromPicture = mutableStateMapOf<String, Color>()
+    // The average colour of each show's poster, by show ID, kept with the file it was read from.
+    // Apart from the picks, which are shared with the media coordinator
+    private val posterPrefs = context.getSharedPreferences(POSTER_PREFS, Context.MODE_PRIVATE)
+    private val fromPoster = mutableStateMapOf<String, Color>()
 
     // Picks that come from the media coordinator, made on another device, show at once. Kept
     // here, as the preferences only hold a weak reference to their listeners
@@ -44,6 +50,11 @@ class JrwiShowColors private constructor(context: Context) {
     init {
         prefs.all.keys.forEach(::load)
         prefs.registerOnSharedPreferenceChangeListener(changed)
+        posterPrefs.all.forEach { (key, value) ->
+            if (key.endsWith(COLOR) && value is Int) {
+                fromPoster[key.removeSuffix(COLOR)] = Color(value)
+            }
+        }
     }
 
     private fun load(key: String) {
@@ -61,15 +72,15 @@ class JrwiShowColors private constructor(context: Context) {
 
     fun pickedAccent(showId: String): Color? = pickedAccent[showId]
 
-    /** The show's main colour: picked, or from its picture, or null before that's known. */
+    /** The show's main colour: picked, or from its poster, or null without one. */
     fun main(showId: String): Color? =
-        pickedMain[showId] ?: fromPicture[showId]?.let { spreadBackground(it) }
+        pickedMain[showId] ?: fromPoster[showId]?.let { spreadBackground(it) }
 
-    /** The show's accent: picked, or from its picture, or null before that's known. */
+    /** The show's accent: picked, or from its poster, or null without one. */
     fun accent(showId: String): Color? =
-        pickedAccent[showId] ?: fromPicture[showId]?.let { spreadHighlight(it) }
+        pickedAccent[showId] ?: fromPoster[showId]?.let { spreadHighlight(it) }
 
-    /** Keeps [color] as the show's main colour, or goes back to its picture's with null. */
+    /** Keeps [color] as the show's main colour, or goes back to its poster's with null. */
     fun setMain(showId: String, color: Color?) {
         if (color == null) pickedMain.remove(showId) else pickedMain[showId] = color
         prefs.edit {
@@ -77,7 +88,7 @@ class JrwiShowColors private constructor(context: Context) {
         }
     }
 
-    /** Keeps [color] as the show's accent, or goes back to its picture's with null. */
+    /** Keeps [color] as the show's accent, or goes back to its poster's with null. */
     fun setAccent(showId: String, color: Color?) {
         if (color == null) pickedAccent.remove(showId) else pickedAccent[showId] = color
         prefs.edit {
@@ -85,10 +96,64 @@ class JrwiShowColors private constructor(context: Context) {
         }
     }
 
+    /**
+     * Works out the colours of [show], just read from the archive, from its poster: the first time,
+     * and when the poster has changed since. With a colour picked by hand, a new poster changes
+     * nothing until the user goes back to the poster's colours, which is [asked].
+     */
+    internal suspend fun read(
+        context: Context,
+        pictures: JrwiShowPictures,
+        show: JrwiShow,
+        asked: Boolean = false,
+    ) {
+        val picked = !asked && (show.id in pickedMain || show.id in pickedAccent)
+        val known = show.id in fromPoster
+        if (known && picked) return
+        val own = show.poster ?: show.banner
+        if (own == null) {
+            // Its picture is the JRWI logo, whose colour says nothing about the show
+            if (known && show.image != null) forget(show.id)
+            return
+        }
+        val path = show.image ?: own
+        val poster =
+            if (path.startsWith("file:")) {
+                // As kept with a download, for offline: no newer than what's been read
+                if (known) return
+                path
+            } else {
+                pictures.savedFrom(show.id, path)
+                    ?: run {
+                        pictures.refresh(show.id, path)
+                        pictures.savedFrom(show.id, path)
+                    }
+                    ?: return
+            }
+        if (known && posterPrefs.getString(show.id + POSTER, null) == poster) return
+        val color = context.pictureColor(poster) ?: return
+        fromPoster[show.id] = color
+        posterPrefs.edit {
+            putInt(show.id + COLOR, color.toArgb())
+            putString(show.id + POSTER, poster)
+        }
+    }
+
+    private fun forget(showId: String) {
+        fromPoster.remove(showId)
+        posterPrefs.edit {
+            remove(showId + COLOR)
+            remove(showId + POSTER)
+        }
+    }
+
     companion object {
         private const val PREFS = "jrwi_show_colors"
         private const val MAIN = ".main"
         private const val ACCENT = ".accent"
+        private const val POSTER_PREFS = "jrwi_show_poster_colors"
+        private const val COLOR = ".color"
+        private const val POSTER = ".poster"
 
         @Volatile private var instance: JrwiShowColors? = null
 
@@ -106,18 +171,15 @@ fun rememberJrwiShowColors(): JrwiShowColors {
     return remember { JrwiShowColors.get(context) }
 }
 
-/**
- * Finds the accent of [showId] in its picture kept on the phone, unless it's known already. Until
- * then, and for a show without a picture of its own, [JrwiShowColors.accent] has none.
- */
-internal suspend fun JrwiShowColors.findAccent(
-    context: Context,
-    pictures: JrwiShowPictures,
-    showId: String,
-) {
-    if (accent(showId) != null) return
-    val picture = pictures.saved(showId) ?: return
-    context.pictureColor(picture)?.let { fromPicture[showId] = it }
+/** Has the colours of [shows], just read from the archive, worked out where they aren't yet. */
+@Composable
+internal fun ReadShowColors(shows: List<JrwiShow>) {
+    val context = LocalContext.current
+    val colors = rememberJrwiShowColors()
+    val pictures = rememberKept { jrwiShowPictures() }
+    // Again once a poster has come in, or was swapped for a new one
+    val changes by pictures.changes.collectAsStateWithLifecycle()
+    LaunchedEffect(shows, changes) { shows.forEach { colors.read(context, pictures, it) } }
 }
 
 /**
@@ -143,13 +205,7 @@ private const val PLAYER_ACCENT_CONTRAST = 4.5
 /** The players' accent for an episode of [showId], as [jrwiPlayerAccent] has it. */
 @Composable
 internal fun rememberJrwiPlayerAccent(showId: String?): Color {
-    val context = LocalContext.current
     val colors = rememberJrwiShowColors()
-    val pictures = rememberKept { jrwiShowPictures() }
-    val changes by pictures.changes.collectAsStateWithLifecycle()
-    LaunchedEffect(showId, changes) {
-        if (showId != null) colors.findAccent(context, pictures, showId)
-    }
     return jrwiPlayerAccent(showId?.let(colors::accent))
 }
 

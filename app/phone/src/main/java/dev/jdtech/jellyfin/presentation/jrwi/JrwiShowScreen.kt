@@ -130,12 +130,9 @@ fun JrwiShowScreen(
         val topInset = TopBarInsets.asPaddingValues().calculateTopPadding()
         val barHeight = topInset + JRWI_SHOW_BAR_HEIGHT
         // The purple of the header, its tabs and its bar, in the show's accent's hue once that's
-        // known: picked in settings, or from its picture
+        // known: picked in settings, or from its poster
         val showColors = rememberJrwiShowColors()
-        show?.let { shown ->
-            val own = shown.poster ?: shown.banner
-            rememberShowColor((shown.image ?: own)?.takeIf { own != null }, shown.id, showColors)
-        }
+        ReadShowColors(remember(show) { listOfNotNull(show) })
         val headerColor by
             animateColorAsState(
                 show?.let { showColors.accent(it.id) }?.let { showHeaderColor(it) }

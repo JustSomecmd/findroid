@@ -49,6 +49,10 @@ class JrwiShowPictures(
         return if (file.isFile) file.toURI().toString() else null
     }
 
+    /** The kept picture of show [showId], as [saved], when it's the one from [path]. */
+    fun savedFrom(showId: String, path: String): String? =
+        if (prefs.getString(pathKey(showId), null) == path) saved(showId) else null
+
     /**
      * Reads the show's picture at [path] from the archiver, unless it was read this run, and keeps
      * it when it differs from the kept one. Nothing is sent offline or without an archiver.

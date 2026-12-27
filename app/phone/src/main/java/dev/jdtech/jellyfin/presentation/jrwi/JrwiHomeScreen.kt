@@ -112,6 +112,7 @@ fun JrwiHomeScreen(
     statsViewModel: JrwiStatsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    ReadShowColors(state.shows)
     val context = LocalContext.current
     // A post's pictures full screen, after one is tapped in the feed
     var pictures by remember { mutableStateOf<JrwiPictures?>(null) }

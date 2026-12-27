@@ -825,7 +825,7 @@
     <string name="jrwi_action_downloading">Downloading</string>
     <string name="jrwi_action_downloaded">Downloaded</string>
     <string name="jrwi_show_colours_title">Show colours</string>
-    <string name="jrwi_show_colours_summary">Each show\'s main colour goes behind it on the Shows tab, and its accent on its number there and in place of the purple on its page. Left automatic, they come from the show\'s picture.</string>
+    <string name="jrwi_show_colours_summary">Each show\'s main colour goes behind it on the Shows tab, and its accent on its number there and in place of the purple on its page. Left automatic, they come from the show\'s poster, and a show without one stays purple. A colour you pick stays when the poster changes.</string>
     <string name="jrwi_show_colour_main">Main</string>
     <string name="jrwi_show_colour_accent">Accent</string>
     <string name="jrwi_show_colour_main_title">%1$s: main colour</string>
