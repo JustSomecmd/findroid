@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.film.presentation.jrwi
 
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import org.jellyfin.sdk.model.api.BaseItemKind
 
@@ -27,4 +28,3 @@ fun JrwiItem.toQueueEntry(episode: FindroidEpisode?, showName: String?): PlayQue
     )
 }
 
-private const val TICKS_PER_SECOND = 10_000_000.0

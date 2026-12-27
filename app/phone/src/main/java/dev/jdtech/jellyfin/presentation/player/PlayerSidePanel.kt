@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 /** What can be read beside the video, one at a time. */
@@ -77,7 +76,7 @@ fun PlayerSidePanel(
     var last by remember { mutableStateOf(SidePanel.TRANSCRIPT) }
     if (panel != null) last = panel
     val shown = panel ?: last
-    val jrwi = LocalPlayerLook.current.jrwi
+    val look = LocalPlayerLook.current
     val slide = tween<IntOffset>(durationMillis = slideMillis, easing = FastOutSlowInEasing)
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -88,9 +87,8 @@ fun PlayerSidePanel(
                 if (wide) slideOutHorizontally(slide) { it } else slideOutVertically(slide) { it },
             modifier = Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter),
         ) {
-            val scheme = MaterialTheme.colorScheme
             Surface(
-                color = if (jrwi) JrwiColors.Background else scheme.surfaceContainerLow,
+                color = look.panel,
                 modifier =
                     if (wide) Modifier.fillMaxHeight().width(size)
                     else Modifier.fillMaxWidth().height(size),
@@ -106,9 +104,7 @@ fun PlayerSidePanel(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier =
                             Modifier.fillMaxWidth()
-                                .background(
-                                    if (jrwi) JrwiColors.Header else scheme.surfaceContainerHigh
-                                )
+                                .background(look.panelBar)
                                 .padding(
                                     start = MaterialTheme.spacings.medium,
                                     end = MaterialTheme.spacings.extraSmall,
@@ -123,7 +119,7 @@ fun PlayerSidePanel(
                                     }
                                 ),
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (jrwi) JrwiColors.Text else scheme.onSurface,
+                            color = look.text,
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = onClose) {
@@ -137,14 +133,12 @@ fun PlayerSidePanel(
                                             SidePanel.COMMENTS -> CoreR.string.comments_hide
                                         }
                                     ),
-                                tint = if (jrwi) JrwiColors.Text else scheme.onSurface,
+                                tint = look.text,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                     }
-                    HorizontalDivider(
-                        color = if (jrwi) JrwiColors.LineSoft else scheme.outlineVariant
-                    )
+                    HorizontalDivider(color = look.line)
                     // One takes the other's place without the panel moving
                     Crossfade(targetState = shown, label = "panel") { content(it) }
                 }

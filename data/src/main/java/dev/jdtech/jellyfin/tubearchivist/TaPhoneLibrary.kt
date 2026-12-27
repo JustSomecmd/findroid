@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.tubearchivist
 
 import android.content.Context
 import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import java.text.Normalizer
@@ -234,5 +235,4 @@ fun String.searchable(): String =
     Normalizer.normalize(lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "")
 
 private val ACCENTS = Regex("\\p{Mn}+")
-private const val TICKS_PER_SECOND = 10_000_000.0
 private const val PERCENT = 100.0

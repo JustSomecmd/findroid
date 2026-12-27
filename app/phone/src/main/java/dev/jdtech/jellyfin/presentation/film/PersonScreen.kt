@@ -39,11 +39,12 @@ import dev.jdtech.jellyfin.film.presentation.person.PersonState
 import dev.jdtech.jellyfin.film.presentation.person.PersonViewModel
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidPerson
+import dev.jdtech.jellyfin.presentation.components.FoldingText
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.ItemCard
 import dev.jdtech.jellyfin.presentation.film.components.ItemTopBar
-import dev.jdtech.jellyfin.presentation.film.components.OverviewText
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.rememberFormattedText
 import dev.jdtech.jellyfin.presentation.utils.rememberSafePadding
 import java.util.UUID
 
@@ -106,7 +107,7 @@ private fun PersonScreenLayout(state: PersonState, onAction: (PersonAction) -> U
                                     style = MaterialTheme.typography.headlineMedium,
                                 )
                                 if (person.overview.isNotBlank()) {
-                                    OverviewText(text = person.overview, maxCollapsedLines = 12)
+                                    FoldingText(rememberFormattedText(person.overview), lines = 12)
                                 }
                             }
                         }
@@ -124,7 +125,7 @@ private fun PersonScreenLayout(state: PersonState, onAction: (PersonAction) -> U
                                 style = MaterialTheme.typography.headlineMedium,
                             )
                             if (person.overview.isNotBlank()) {
-                                OverviewText(text = person.overview, maxCollapsedLines = 4)
+                                FoldingText(rememberFormattedText(person.overview), lines = 4)
                             }
                         }
                     }

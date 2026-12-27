@@ -8,6 +8,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiUpdate
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.links.jellyfinUuid
+import dev.jdtech.jellyfin.models.TICKS_PER_MS
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
@@ -447,7 +448,6 @@ constructor(
         const val LOOK_TIMEOUT_MS = 4_000L
         const val TOLERANCE_MS = 10_000L
         // Jellyfin counts time in ticks of 100 nanoseconds
-        const val TICKS_PER_MS = 10_000L
     }
 }
 

@@ -61,6 +61,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidMovie
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.playqueue.PlayQueue
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiItemPicture
@@ -163,7 +164,6 @@ fun FindroidItem.toQueueEntry(videoId: String? = null): PlayQueueEntry? {
     )
 }
 
-private const val TICKS_PER_SECOND = 10_000_000.0
 
 /** Opens the menu of a video, from anywhere in the app that shows one. */
 class VideoMenu

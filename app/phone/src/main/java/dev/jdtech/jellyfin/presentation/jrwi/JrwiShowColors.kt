@@ -14,6 +14,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.account.ShowColorPicks.ACCENT
+import dev.jdtech.jellyfin.account.ShowColorPicks.MAIN
+import dev.jdtech.jellyfin.account.ShowColorPicks.PREFS
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.presentation.utils.pictureColor
 import dev.jdtech.jellyfin.presentation.utils.rememberKept
@@ -148,9 +151,6 @@ class JrwiShowColors private constructor(context: Context) {
     }
 
     companion object {
-        private const val PREFS = "jrwi_show_colors"
-        private const val MAIN = ".main"
-        private const val ACCENT = ".accent"
         private const val POSTER_PREFS = "jrwi_show_poster_colors"
         private const val COLOR = ".color"
         private const val POSTER = ".poster"

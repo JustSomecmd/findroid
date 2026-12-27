@@ -75,6 +75,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaHomeViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaServersInfo
 import dev.jdtech.jellyfin.film.presentation.tube.TaStatsViewModel
 import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.PictureLabelShade
 import dev.jdtech.jellyfin.presentation.components.Side
 import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.components.heroBleed
@@ -925,7 +926,7 @@ private fun TaPlaylistResumeCard(
                     Modifier.align(Alignment.TopStart)
                         .padding(MaterialTheme.spacings.small)
                         .clip(MaterialTheme.shapes.small)
-                        .background(Color.Black.copy(alpha = 0.7f))
+                        .background(PictureLabelShade)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 Icon(

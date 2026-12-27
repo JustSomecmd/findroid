@@ -31,6 +31,7 @@ import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidMovie
 import dev.jdtech.jellyfin.models.FindroidShow
+import dev.jdtech.jellyfin.models.TICKS_PER_MINUTE
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.components.rememberAskToNotify
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -94,7 +95,7 @@ fun ItemButtonsBar(
                         modifier = Modifier.weight(weight = 1f, fill = true),
                         enabled = item.canPlay && canPlay,
                     )
-                    if (item.playbackPositionTicks.div(600000000) > 0) {
+                    if (item.playbackPositionTicks >= TICKS_PER_MINUTE) {
                         FilledTonalIconButton(onClick = { onPlayClick(true) }) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_rotate_ccw),
@@ -116,7 +117,7 @@ fun ItemButtonsBar(
                         onClick = { onPlayClick(false) },
                         enabled = item.canPlay && canPlay,
                     )
-                    if (item.playbackPositionTicks.div(600000000) > 0) {
+                    if (item.playbackPositionTicks >= TICKS_PER_MINUTE) {
                         FilledTonalIconButton(onClick = { onPlayClick(true) }) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_rotate_ccw),

@@ -13,6 +13,7 @@ import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidMovie
 import dev.jdtech.jellyfin.models.FindroidSourceType
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
@@ -282,7 +283,6 @@ class DownloadMarks(
         const val COORDINATOR_EVERY_MS = 30_000L
         const val EACH_EVERY_MS = 10 * 60_000L
         const val FIRST_LOOK_MS = 10 * 60_000L
-        const val TICKS_PER_SECOND = 10_000_000L
         // A place this close to the phone's isn't worth changing
         const val SLACK_SECONDS = 15L
     }

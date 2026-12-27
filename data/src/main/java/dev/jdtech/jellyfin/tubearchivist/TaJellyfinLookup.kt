@@ -1,15 +1,17 @@
 package dev.jdtech.jellyfin.tubearchivist
 
 import dev.jdtech.jellyfin.api.JellyfinApi
+import dev.jdtech.jellyfin.links.LINK_FIELDS
 import dev.jdtech.jellyfin.links.ServerLinks
+import dev.jdtech.jellyfin.links.linkedItems
 import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
-import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 
@@ -20,8 +22,6 @@ private const val PROVIDER_NAME = "TubeArchivist"
 private val VIDEO_FILE_REGEX =
     Regex("""(?:^|[/\\])UC[A-Za-z0-9_-]{22}[/\\]([A-Za-z0-9_-]{11})\.[A-Za-z0-9]+$""")
 private val CHANNEL_FOLDER_REGEX = Regex("""(?:^|[/\\])(UC[A-Za-z0-9_-]{22})[/\\]?$""")
-
-private val LOOKUP_FIELDS = listOf(ItemFields.PROVIDER_IDS, ItemFields.PATH)
 
 /**
  * The TubeArchivist ID of a Jellyfin item: the video ID of an episode or the channel ID of a show.
@@ -82,24 +82,13 @@ class TaJellyfinLookup(
             val userId = jellyfinApi.userId ?: return@withContext null
 
             // A search by title is usually enough
-            val searchTerm = title.trim().take(SEARCH_LENGTH)
-            if (searchTerm.isNotEmpty()) {
+            if (title.isNotBlank()) {
                 val found =
                     try {
-                        jellyfinApi.libraryApi
-                            .getItems(
-                                userId = userId,
-                                searchTerm = searchTerm,
-                                includeItemTypes = listOf(BaseItemKind.EPISODE),
-                                recursive = true,
-                                fields = LOOKUP_FIELDS,
-                                limit = 25,
-                                enableUserData = false,
-                            )
-                            .content
-                            .items
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        jellyfinApi.linkedItems(userId, BaseItemKind.EPISODE, name = title)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
                         emptyList()
                     }
                 remember(found)
@@ -119,21 +108,8 @@ class TaJellyfinLookup(
     fun knownEpisodeId(videoId: String): UUID? = episodeIds[videoId]
 
     /** Goes through every episode of a channel's show. */
-    private suspend fun rememberEpisodesOf(seriesId: UUID, userId: UUID) {
-        val episodes =
-            jellyfinApi.libraryApi
-                .getItems(
-                    userId = userId,
-                    parentId = seriesId,
-                    includeItemTypes = listOf(BaseItemKind.EPISODE),
-                    recursive = true,
-                    fields = LOOKUP_FIELDS,
-                    enableUserData = false,
-                )
-                .content
-                .items
-        remember(episodes)
-    }
+    private suspend fun rememberEpisodesOf(seriesId: UUID, userId: UUID) =
+        remember(jellyfinApi.linkedItems(userId, BaseItemKind.EPISODE, parentId = seriesId))
 
     /** The Jellyfin show of a TubeArchivist channel. */
     suspend fun findSeriesId(channelId: String, channelName: String?): UUID? =
@@ -143,41 +119,15 @@ class TaJellyfinLookup(
             }
             if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
-            val byName =
-                channelName
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { name ->
-                        jellyfinApi.libraryApi
-                            .getItems(
-                                userId = userId,
-                                searchTerm = name.take(SEARCH_LENGTH),
-                                includeItemTypes = listOf(BaseItemKind.SERIES),
-                                recursive = true,
-                                fields = LOOKUP_FIELDS,
-                                limit = 25,
-                                enableUserData = false,
-                            )
-                            .content
-                            .items
-                    }
-                    .orEmpty()
-            rememberSeries(byName)
-            seriesIds[channelId]?.let {
-                return@withContext it
+            if (!channelName.isNullOrBlank()) {
+                rememberSeries(
+                    jellyfinApi.linkedItems(userId, BaseItemKind.SERIES, name = channelName)
+                )
+                seriesIds[channelId]?.let {
+                    return@withContext it
+                }
             }
-            val allSeries =
-                jellyfinApi.libraryApi
-                    .getItems(
-                        userId = userId,
-                        includeItemTypes = listOf(BaseItemKind.SERIES),
-                        recursive = true,
-                        fields = LOOKUP_FIELDS,
-                        enableUserData = false,
-                    )
-                    .content
-                    .items
-            rememberSeries(allSeries)
+            rememberSeries(jellyfinApi.linkedItems(userId, BaseItemKind.SERIES))
             seriesIds[channelId]
         }
 
@@ -197,7 +147,7 @@ class TaJellyfinLookup(
                         recursive = true,
                         sortBy = listOf(ItemSortBy.DATE_PLAYED),
                         sortOrder = listOf(SortOrder.DESCENDING),
-                        fields = LOOKUP_FIELDS,
+                        fields = LINK_FIELDS,
                         limit = limit,
                         enableImages = false,
                     )
@@ -281,9 +231,5 @@ class TaJellyfinLookup(
 
     private fun rememberSeries(items: List<BaseItemDto>) {
         items.forEach { item -> item.tubeArchivistId()?.let { seriesIds[it] = item.id } }
-    }
-
-    companion object {
-        private const val SEARCH_LENGTH = 60
     }
 }

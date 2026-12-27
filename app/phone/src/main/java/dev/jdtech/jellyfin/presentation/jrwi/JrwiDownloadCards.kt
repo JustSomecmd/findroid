@@ -45,13 +45,14 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.jrwi.inShowOrder
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.presentation.film.DownloadMenuButton
 import dev.jdtech.jellyfin.presentation.film.VideoDownloadRow
 import dev.jdtech.jellyfin.presentation.film.bytesOnPhone
 import dev.jdtech.jellyfin.presentation.film.components.DownloadRow
-import dev.jdtech.jellyfin.presentation.film.formatLength
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.presentation.tube.formatBytes
+import dev.jdtech.jellyfin.presentation.tube.formatPlaytime
+import dev.jdtech.jellyfin.presentation.tube.phoneSize
 import kotlin.math.roundToInt
 
 /**
@@ -211,7 +212,6 @@ private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =
             if (watch.finished) 0L else (watch.position * TICKS_PER_SECOND).toLong(),
     )
 
-private const val TICKS_PER_SECOND = 10_000_000.0
 
 /**
  * A JRWI download as a row of its show's on Downloads: a video as the other downloads, an audio or
@@ -228,14 +228,15 @@ fun JrwiDownloadRow(
     onRemove: (itemId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val size = card.bytes?.let { formatBytes(it) }
+    val context = LocalContext.current
+    val size = card.bytes?.let { context.phoneSize(it) }
     when (card) {
         is JrwiDownloadCard.Video -> {
             val item = card.item
-            val length =
-                (card.jrwi?.video?.duration?.times(1000)?.toLong()
-                        ?: item.runtimeTicks.takeIf { it > 0 }?.div(10_000))
-                    ?.let { formatLength(it) }
+            val seconds =
+                card.jrwi?.video?.duration
+                    ?: (item.runtimeTicks / TICKS_PER_SECOND).takeIf { it > 0 }
+            val length = seconds?.let { formatPlaytime(it.toLong()) }
             VideoDownloadRow(
                 item = item,
                 title = card.jrwi?.title?.takeIf { it.isNotBlank() } ?: item.name,
@@ -253,7 +254,7 @@ fun JrwiDownloadRow(
             val download = entry.download
             val watch = entry.watch
             var menuOpen by remember { mutableStateOf(false) }
-            val length = entry.item?.audio?.duration?.let { formatLength((it * 1000).toLong()) }
+            val length = entry.item?.audio?.duration?.let { formatPlaytime(it.toLong()) }
             DownloadRow(
                 title = download.title,
                 detail = size,

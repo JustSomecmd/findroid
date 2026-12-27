@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +47,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiMessages
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProblem
+import dev.jdtech.jellyfin.presentation.components.PictureProgress
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.fullDate
@@ -269,10 +269,7 @@ internal fun JrwiThumbnail(
         }
         val played = item.playedFraction
         if (marks && played != null) {
-            val bar = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp)
-            Box(modifier = bar.background(Color.Black.copy(alpha = 0.4f))) {
-                Box(Modifier.fillMaxWidth(played).height(4.dp).background(JrwiColors.Accent))
-            }
+            PictureProgress(played, Modifier.align(Alignment.BottomStart))
         }
         overlay()
         JrwiVersionLabel(item = item, modifier = Modifier.align(Alignment.BottomEnd))

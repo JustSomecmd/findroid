@@ -37,7 +37,7 @@ fun FindroidSegmentDto.toFindroidSegment(): FindroidSegment {
 fun MediaSegmentDto.toFindroidSegment(): FindroidSegment {
     return FindroidSegment(
         type = type.toFindroidSegmentType(),
-        startTicks = startTicks / 10000,
-        endTicks = endTicks / 10000,
+        startTicks = startTicks / TICKS_PER_MS,
+        endTicks = endTicks / TICKS_PER_MS,
     )
 }

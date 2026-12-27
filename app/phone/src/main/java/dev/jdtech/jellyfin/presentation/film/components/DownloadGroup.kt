@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.presentation.components.PictureLabelShade
+import dev.jdtech.jellyfin.presentation.components.PictureProgress
 import dev.jdtech.jellyfin.presentation.jrwi.spreadBackground
 import dev.jdtech.jellyfin.presentation.theme.SharedShapes
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -283,7 +285,7 @@ fun DownloadRow(
                             Modifier.align(Alignment.BottomEnd)
                                 .padding(4.dp)
                                 .clip(SharedShapes.Label)
-                                .background(Color.Black.copy(alpha = 0.75f))
+                                .background(PictureLabelShade)
                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
@@ -352,12 +354,7 @@ private fun DownloadPicture(
             }
         }
         if (played != null && played > 0f && !watched) {
-            Box(
-                Modifier.align(Alignment.BottomStart)
-                    .fillMaxWidth(played.coerceIn(0f, 1f))
-                    .height(3.dp)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
+            PictureProgress(played, Modifier.align(Alignment.BottomStart))
         }
     }
 }

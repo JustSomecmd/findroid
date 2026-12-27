@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.presentation.film
 
-import android.text.format.Formatter
 import androidx.annotation.PluralsRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +57,7 @@ import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.phoneSize
 
 /** How much space downloads take on this phone, in total and per show or movie. */
 @Composable
@@ -139,7 +139,7 @@ private fun StorageLayout(
     }
 
     entryToDelete?.let { entry ->
-        val size = formatSize(entry.localBytes)
+        val size = LocalContext.current.phoneSize(entry.localBytes)
         AlertDialog(
             title = { Text(stringResource(CoreR.string.storage_delete_title)) },
             text = {
@@ -183,6 +183,7 @@ private fun StorageLayout(
 
 @Composable
 private fun StorageSummary(state: StorageState) {
+    val context = LocalContext.current
     Card(
         colors =
             CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -197,7 +198,7 @@ private fun StorageSummary(state: StorageState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = formatSize(state.totalBytes),
+                text = context.phoneSize(state.totalBytes),
                 style = MaterialTheme.typography.headlineMedium,
             )
 
@@ -243,8 +244,8 @@ private fun StorageSummary(state: StorageState) {
                     text =
                         stringResource(
                             CoreR.string.storage_device_free,
-                            formatSize(state.deviceFreeBytes),
-                            formatSize(state.deviceTotalBytes),
+                            context.phoneSize(state.deviceFreeBytes),
+                            context.phoneSize(state.deviceTotalBytes),
                         ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,16 +271,17 @@ private fun LegendItem(color: Color, label: String) {
 /** A downloaded show or movie with its size and a delete button. */
 @Composable
 private fun StorageRow(entry: StorageEntry, onClick: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
     val details =
         if (entry.item is FindroidShow) {
             quantityString(
                 CoreR.plurals.storage_episodes_local,
                 entry.downloads.size,
                 entry.downloads.size,
-                formatSize(entry.localBytes),
+                context.phoneSize(entry.localBytes),
             )
         } else {
-            formatSize(entry.localBytes)
+            context.phoneSize(entry.localBytes)
         }
 
     Card(
@@ -318,10 +320,6 @@ private fun StorageRow(entry: StorageEntry, onClick: () -> Unit, onDelete: () ->
         }
     }
 }
-
-@Composable
-private fun formatSize(bytes: Long): String =
-    Formatter.formatShortFileSize(LocalContext.current, bytes)
 
 @Composable
 private fun quantityString(@PluralsRes id: Int, count: Int, vararg formatArgs: Any): String =

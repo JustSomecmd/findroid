@@ -1,6 +1,6 @@
 package dev.jdtech.jellyfin.presentation.film
 
-import android.content.res.Resources
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -50,6 +50,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiKeptShow
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidSourceType
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.presentation.components.SectionLine
 import dev.jdtech.jellyfin.presentation.film.components.ActiveDownloadRow
 import dev.jdtech.jellyfin.presentation.film.components.DeleteDownloadDialog
@@ -73,7 +74,8 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalVideoMenu
 import dev.jdtech.jellyfin.presentation.tube.VideoMenuAction
 import dev.jdtech.jellyfin.presentation.tube.VideoMenuRequest
-import dev.jdtech.jellyfin.presentation.tube.formatBytes
+import dev.jdtech.jellyfin.presentation.tube.formatPlaytime
+import dev.jdtech.jellyfin.presentation.tube.phoneSize
 import dev.jdtech.jellyfin.presentation.tube.taUrl
 import dev.jdtech.jellyfin.presentation.tube.toQueueEntry
 import dev.jdtech.jellyfin.utils.DownloadStatus
@@ -345,7 +347,7 @@ private fun ChannelDownloads(
     onDelete: (FindroidItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
     // The channel's banner from TubeArchivist, else Jellyfin's backdrop of it
     val banner: Any? =
         section.banner?.let { taUrl(it) }
@@ -355,7 +357,7 @@ private fun ChannelDownloads(
         name = section.name ?: stringResource(CoreR.string.movies_label),
         detail =
             downloadsDetail(
-                resources,
+                context,
                 section.items.size,
                 section.items.sumOf { it.bytesOnPhone() },
             ),
@@ -371,8 +373,11 @@ private fun ChannelDownloads(
             VideoDownloadRow(
                 item = item,
                 title = item.name,
-                size = item.bytesOnPhone().takeIf { it > 0 }?.let { formatBytes(it) },
-                length = item.runtimeTicks.takeIf { it > 0 }?.let { formatLength(it / 10_000) },
+                size = item.bytesOnPhone().takeIf { it > 0 }?.let { context.phoneSize(it) },
+                length =
+                    item.runtimeTicks
+                        .takeIf { it > 0 }
+                        ?.let { formatPlaytime((it / TICKS_PER_SECOND).toLong()) },
                 onClick = { onItemClick(item) },
                 onDelete = { onDelete(item) },
                 modifier = row,
@@ -396,12 +401,12 @@ private fun ShowDownloads(
     onRemove: (itemId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
     val showColors = rememberJrwiShowColors()
     DownloadGroup(
         modifier = modifier,
         name = show.name,
-        detail = downloadsDetail(resources, show.cards.size, show.cards.sumOf { it.bytes ?: 0L }),
+        detail = downloadsDetail(context, show.cards.size, show.cards.sumOf { it.bytes ?: 0L }),
         banner = kept?.picture,
         // The JRWI logo, for a show without a picture of its own
         bannerFit = kept?.picture != null && kept.show.poster == null && kept.show.banner == null,
@@ -497,18 +502,12 @@ fun DownloadMenuButton(onClick: () -> Unit) {
 }
 
 /** How many downloads, and their size on the phone when known: "12 downloads · 4.3 GB". */
-private fun downloadsDetail(resources: Resources, count: Int, bytes: Long): String =
+private fun downloadsDetail(context: Context, count: Int, bytes: Long): String =
     listOfNotNull(
-            resources.getQuantityString(CoreR.plurals.downloaded_count, count, count),
-            bytes.takeIf { it > 0 }?.let { formatBytes(it) },
+            context.resources.getQuantityString(CoreR.plurals.downloaded_count, count, count),
+            bytes.takeIf { it > 0 }?.let { context.phoneSize(it) },
         )
         .joinToString(" · ")
-
-/** A length in milliseconds as "1h 48m" or "12m". */
-internal fun formatLength(ms: Long): String {
-    val minutes = (ms / 60_000).coerceAtLeast(1)
-    return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
-}
 
 /** How much of [this] is on the phone, in bytes. */
 internal fun FindroidItem.bytesOnPhone(): Long =

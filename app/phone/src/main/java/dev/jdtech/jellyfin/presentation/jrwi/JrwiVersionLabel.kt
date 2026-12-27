@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiOnPhoneState
+import dev.jdtech.jellyfin.presentation.components.PictureLabelShade
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import dev.jdtech.jellyfin.presentation.utils.rememberKept
 
@@ -59,7 +60,7 @@ fun JrwiVersionLabel(
             modifier
                 .padding(6.dp)
                 .clip(JrwiShape)
-                .background(Color.Black.copy(alpha = 0.7f))
+                .background(PictureLabelShade)
                 .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
         if (video) {

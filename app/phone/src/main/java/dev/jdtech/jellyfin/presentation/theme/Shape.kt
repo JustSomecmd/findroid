@@ -12,8 +12,6 @@ val shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCorne
  * on their Downloads pages. Anything else takes [MaterialTheme.shapes], which has JRWI's there.
  */
 object SharedShapes {
-    val Card = RoundedCornerShape(16.dp)
-    val Tile = RoundedCornerShape(10.dp)
     val TilePicture = RoundedCornerShape(8.dp)
     val SmallPicture = RoundedCornerShape(6.dp)
     val Label = RoundedCornerShape(4.dp)

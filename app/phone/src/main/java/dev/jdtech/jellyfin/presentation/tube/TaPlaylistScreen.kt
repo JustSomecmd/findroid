@@ -3,7 +3,6 @@ package dev.jdtech.jellyfin.presentation.tube
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +59,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -72,6 +70,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistPhoneStatus
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistState
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistViewModel
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.FoldingText
 import dev.jdtech.jellyfin.presentation.components.ReorderableItem
 import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
 import dev.jdtech.jellyfin.presentation.components.rememberSides
@@ -391,7 +390,6 @@ private fun PlaylistHeader(
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
     Column(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         modifier = modifier.padding(bottom = MaterialTheme.spacings.small),
@@ -437,16 +435,7 @@ private fun PlaylistHeader(
         playlist.description
             ?.takeIf { it.isNotBlank() && it != "False" }
             ?.let { description ->
-                Text(
-                    text = rememberLinkedText(description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier.animateContentSize().clickable {
-                            descriptionExpanded = !descriptionExpanded
-                        },
-                )
+                FoldingText(text = rememberLinkedText(description), lines = 3)
             }
         if (count > 0) {
             PlayAllButton(onClick = viewModel::playAll, modifier = Modifier.fillMaxWidth())

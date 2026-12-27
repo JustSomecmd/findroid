@@ -1,6 +1,8 @@
 package dev.jdtech.jellyfin.presentation.tube
 
+import android.content.Context
 import android.text.format.DateUtils
+import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -104,7 +106,10 @@ fun fullDate(iso: String?): String? {
     return date.toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 }
 
-/** 1536 as 1.5 KB. */
+/** A size on the phone, as the phone's own settings and files app have it: 4.3 GB. */
+fun Context.phoneSize(bytes: Long): String = Formatter.formatShortFileSize(this, bytes)
+
+/** A size as the JRWI archiver writes it, in steps of 1024: 1536 as 1.5 KB. */
 fun formatBytes(bytes: Long): String {
     val units = listOf("B", "KB", "MB", "GB", "TB")
     var value = bytes.toDouble()

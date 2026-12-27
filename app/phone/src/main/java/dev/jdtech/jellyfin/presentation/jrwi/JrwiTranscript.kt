@@ -62,6 +62,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiTranscriptLine
 import dev.jdtech.jellyfin.jrwi.JrwiTranscriptTimes
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 
@@ -354,7 +355,7 @@ private fun TranscriptLine(
     ) {
         if (start != null) {
             Text(
-                text = lineTime(start),
+                text = formatDuration(start.coerceAtLeast(0.0)),
                 style =
                     TextStyle(
                         fontSize = 11.sp,
@@ -387,15 +388,6 @@ private fun TranscriptLine(
             color = look.text.copy(alpha = if (untimed) UNTIMED_ALPHA else 1f),
         )
     }
-}
-
-/** A line's start as the player shows times: 4:05, or 1:04:05 past the hour. */
-private fun lineTime(seconds: Double): String {
-    val total = seconds.toLong().coerceAtLeast(0)
-    val h = total / 3600
-    val m = total % 3600 / 60
-    val sec = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
 /**

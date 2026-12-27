@@ -16,6 +16,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaApiException
 import dev.jdtech.jellyfin.tubearchivist.TaComment
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
+import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
@@ -51,6 +52,8 @@ data class TaVideoState(
     val jrwiItemId: Long? = null,
     /** The other devices with a copy, as the media coordinator knows (phase 6). */
     val heldElsewhere: List<CoordinatorHolder> = emptyList(),
+    /** Sizes in GB rather than GiB, as TubeArchivist's settings have it. */
+    val metricSizes: Boolean = false,
 )
 
 @HiltViewModel
@@ -58,6 +61,7 @@ class TaVideoViewModel
 @Inject
 constructor(
     private val taApi: TaApi,
+    private val library: TaLibrary,
     private val taJellyfinLookup: TaJellyfinLookup,
     private val repository: JellyfinRepository,
     private val taOfflineStore: TaOfflineStore,
@@ -86,6 +90,10 @@ constructor(
         viewModelScope.launch {
             // In offline mode the saved copy is all there is
             if (firstLoad) {
+                launch {
+                    val metric = library.usesMetricSizes()
+                    _state.update { it.copy(metricSizes = metric) }
+                }
                 launch {
                     findJrwiItem(videoId)
                     // Also the JRWI episode's own downloads, once it's known to be one

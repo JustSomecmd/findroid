@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.jrwi
 import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.links.jellyfinId
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
@@ -315,7 +316,8 @@ class JrwiProgressSync(
                 val length = video.duration ?: item.duration
                 val percent =
                     length?.takeIf { it > 0 }?.let { (videoSeconds / it * 100).toInt() } ?: 0
-                repository().postPlaybackStop(episodeId, (videoSeconds * TICKS).toLong(), percent)
+                val ticks = (videoSeconds * TICKS_PER_SECOND).toLong()
+                repository().postPlaybackStop(episodeId, ticks, percent)
             }
         }
     }
@@ -597,8 +599,6 @@ class JrwiProgressSync(
         showNames[showId] ?: jrwiApi.getShow(showId).name.also { showNames[showId] = it }
 
     private companion object {
-        // Jellyfin counts time in ticks of 100 nanoseconds
-        const val TICKS = 10_000_000.0
         const val NOT_FOUND = 404
         const val CONTINUE_LIMIT = 12
         // How far through an episode counted as watched for archivers that don't decide it

@@ -2,7 +2,11 @@ package dev.jdtech.jellyfin.presentation.tube
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -61,9 +66,12 @@ import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderEvent
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoViewModel
+import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.FoldingText
 import dev.jdtech.jellyfin.presentation.components.rememberSides
+import dev.jdtech.jellyfin.presentation.film.components.FOLD_MILLIS
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
@@ -201,6 +209,7 @@ fun TaVideoScreen(
                                 TaVideoServerSide(
                                     video = video,
                                     offline = state.offline,
+                                    metricSizes = state.metricSizes,
                                     onAction = { confirming = it },
                                     onMarkUnseen = { viewModel.markUnseen() },
                                 )
@@ -238,7 +247,6 @@ private fun TaVideoContent(
     /** Opens the menu with the play queue, Watch Later and the playlists. */
     onAddTo: () -> Unit,
 ) {
-    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
     val padding = MaterialTheme.spacings.medium
     val episode = state.episode
     // The play button shows TubeArchivist's watched state and position, which playing follows
@@ -422,15 +430,13 @@ private fun TaVideoContent(
                         shape = MaterialTheme.shapes.medium,
                         modifier =
                             Modifier.fillMaxWidth()
-                                .padding(horizontal = padding, vertical = padding / 2)
-                                .clickable { descriptionExpanded = !descriptionExpanded },
+                                .padding(horizontal = padding, vertical = padding / 2),
                     ) {
-                        Text(
+                        FoldingText(
                             text = rememberLinkedText(description),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = if (descriptionExpanded) Int.MAX_VALUE else 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(padding).animateContentSize(),
+                            lines = 4,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(padding),
                         )
                     }
                 }
@@ -514,8 +520,14 @@ internal fun TaCommentItem(comment: TaComment, modifier: Modifier = Modifier) {
                     )
                 )
             }
-            if (showReplies) {
-                Column(modifier = Modifier.padding(start = 40.dp).animateContentSize()) {
+            // They open and fold under the button, and what's below goes along
+            val fold = tween<IntSize>(FOLD_MILLIS, easing = FastOutSlowInEasing)
+            AnimatedVisibility(
+                visible = showReplies,
+                enter = expandVertically(fold, expandFrom = Alignment.Top),
+                exit = shrinkVertically(fold, shrinkTowards = Alignment.Top),
+            ) {
+                Column(modifier = Modifier.padding(start = 40.dp)) {
                     comment.replies.forEach { reply -> TaCommentBody(comment = reply) }
                 }
             }
@@ -596,7 +608,6 @@ private fun videoDetails(video: TaVideo): String {
     return parts.joinToString(" • ")
 }
 
-private const val TICKS_PER_SECOND = 10_000_000.0
 
 /**
  * The video's side on the server (option C of the mockups): its actions first, as a row of squares
@@ -607,6 +618,7 @@ private const val TICKS_PER_SECOND = 10_000_000.0
 private fun TaVideoServerSide(
     video: TaVideo,
     offline: Boolean,
+    metricSizes: Boolean,
     onAction: (TaVideoAction) -> Unit,
     onMarkUnseen: () -> Unit,
 ) {
@@ -615,7 +627,9 @@ private fun TaVideoServerSide(
     val video0 = video.streams.firstOrNull { it.type != "audio" }
     val audio0 = video.streams.firstOrNull { it.type == "audio" }
     val file = buildList {
-        video.mediaSize?.let { add(stringResource(CoreR.string.ta_info_size) to formatBytes(it)) }
+        video.mediaSize?.let {
+            add(stringResource(CoreR.string.ta_info_size) to formatSize(it, metricSizes))
+        }
         video.player
             ?.takeIf { it.duration > 0 }
             ?.let {

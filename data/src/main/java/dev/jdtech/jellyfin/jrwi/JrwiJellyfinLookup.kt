@@ -3,18 +3,16 @@ package dev.jdtech.jellyfin.jrwi
 import dev.jdtech.jellyfin.api.JellyfinApi
 import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.links.jellyfinUuid
+import dev.jdtech.jellyfin.links.linkedItems
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
-import org.jellyfin.sdk.model.api.ItemFields
 
 /** Name the archiver's .nfo files store the post ID under. */
 private const val PROVIDER_NAME = "jrwi"
-
-private val LOOKUP_FIELDS = listOf(ItemFields.PROVIDER_IDS, ItemFields.PATH)
 
 /**
  * The JRWI post ID of a Jellyfin item: the archiver's provider ID, or else the `[jrwi-<id>]` tag
@@ -63,35 +61,11 @@ class JrwiJellyfinLookup(
             }
             if (!online()) return@withContext null
             val userId = jellyfinApi.userId ?: return@withContext null
-            val shows =
-                jellyfinApi.libraryApi
-                    .getItems(
-                        userId = userId,
-                        searchTerm = showName.trim().take(SEARCH_LENGTH),
-                        includeItemTypes = listOf(BaseItemKind.SERIES),
-                        recursive = true,
-                        fields = LOOKUP_FIELDS,
-                        limit = 25,
-                        enableUserData = false,
-                    )
-                    .content
-                    .items
+            val shows = jellyfinApi.linkedItems(userId, BaseItemKind.SERIES, name = showName)
             // The show of that name first, in case another library has a show like it
             val inOrder = shows.sortedByDescending { it.name.equals(showName, ignoreCase = true) }
             for (show in inOrder) {
-                val episodes =
-                    jellyfinApi.libraryApi
-                        .getItems(
-                            userId = userId,
-                            parentId = show.id,
-                            includeItemTypes = listOf(BaseItemKind.EPISODE),
-                            recursive = true,
-                            fields = LOOKUP_FIELDS,
-                            enableUserData = false,
-                        )
-                        .content
-                        .items
-                remember(episodes)
+                remember(jellyfinApi.linkedItems(userId, BaseItemKind.EPISODE, parentId = show.id))
                 episodeIds[postId]?.let {
                     return@withContext it
                 }
@@ -135,9 +109,5 @@ class JrwiJellyfinLookup(
                 postIds[item.id] = postId
             }
         }
-    }
-
-    companion object {
-        private const val SEARCH_LENGTH = 60
     }
 }

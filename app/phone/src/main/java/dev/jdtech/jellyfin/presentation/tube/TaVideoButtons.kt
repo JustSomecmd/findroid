@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.TICKS_PER_MINUTE
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.components.rememberAskToNotify
 import dev.jdtech.jellyfin.presentation.film.components.CancelDownloadDialog
@@ -69,7 +70,7 @@ fun TaVideoButtons(
     var cancelDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var storageIndex by remember { mutableIntStateOf(0) }
-    val minutesLeft = (item.runtimeTicks - item.playbackPositionTicks) / 600000000
+    val minutesLeft = (item.runtimeTicks - item.playbackPositionTicks) / TICKS_PER_MINUTE
 
     Column(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),

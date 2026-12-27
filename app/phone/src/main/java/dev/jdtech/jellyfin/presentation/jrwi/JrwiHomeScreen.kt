@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,6 +65,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.PictureProgress
 import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
@@ -650,11 +649,10 @@ private fun JrwiContinueCard(
                         .size(14.dp),
             )
             if (length != null && length > 0) {
-                val played = (progress.position / length).toFloat().coerceIn(0f, 1f)
-                val bar = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp)
-                Box(modifier = bar.background(Color.Black.copy(alpha = 0.4f))) {
-                    Box(Modifier.fillMaxWidth(played).height(4.dp).background(JrwiColors.Accent))
-                }
+                PictureProgress(
+                    (progress.position / length).toFloat(),
+                    Modifier.align(Alignment.BottomStart),
+                )
             }
         }
         Text(

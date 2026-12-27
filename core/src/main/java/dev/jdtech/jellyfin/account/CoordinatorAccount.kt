@@ -92,7 +92,8 @@ class CoordinatorAccount(
     private val playlists: TaPlaylistRepository,
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val showColors = context.getSharedPreferences(SHOW_COLORS, Context.MODE_PRIVATE)
+    private val showColors =
+        context.getSharedPreferences(ShowColorPicks.PREFS, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private var scanning: Job? = null
@@ -323,7 +324,11 @@ class CoordinatorAccount(
 
     private fun read(key: String): JsonElement? {
         SharedSettings.jrwiShowId(key)?.let { show ->
-            val color = JrwiShowColor(hex(show + MAIN), hex(show + ACCENT))
+            val color =
+                JrwiShowColor(
+                    hex(show + ShowColorPicks.MAIN),
+                    hex(show + ShowColorPicks.ACCENT),
+                )
             return SharedSettings.value(color).orNull()
         }
         return when (key) {
@@ -357,8 +362,8 @@ class CoordinatorAccount(
         SharedSettings.jrwiShowId(key)?.let { show ->
             val color = SharedSettings.showColor(value) ?: JrwiShowColor()
             showColors.edit {
-                putOrRemove(show + MAIN, color.main)
-                putOrRemove(show + ACCENT, color.accent)
+                putOrRemove(show + ShowColorPicks.MAIN, color.main)
+                putOrRemove(show + ShowColorPicks.ACCENT, color.accent)
             }
             return
         }
@@ -470,9 +475,6 @@ class CoordinatorAccount(
 
     private companion object {
         const val PREFS = "coordinator_account"
-        const val SHOW_COLORS = "jrwi_show_colors"
-        const val MAIN = ".main"
-        const val ACCENT = ".accent"
         const val SENT = "sent."
         const val CHANGED = "changed."
         const val CHOSEN = "chosen."

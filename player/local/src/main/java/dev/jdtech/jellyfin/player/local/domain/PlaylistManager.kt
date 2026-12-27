@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.models.FindroidSources
+import dev.jdtech.jellyfin.models.TICKS_PER_MS
 import dev.jdtech.jellyfin.player.core.domain.models.ExternalSubtitle
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
@@ -433,4 +434,3 @@ internal constructor(
 /** A video of the play queue ([entry]), ready to play: a movie or an episode ([kind]). */
 class QueuedItem(val entry: PlayQueueEntry, val kind: BaseItemKind, val item: PlayerItem)
 
-private const val TICKS_PER_MS = 10_000

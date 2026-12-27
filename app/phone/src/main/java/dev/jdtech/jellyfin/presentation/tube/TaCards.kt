@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.presentation.components.PictureLabelShade
+import dev.jdtech.jellyfin.presentation.components.PictureProgress
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TA_WATCH_LATER
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
@@ -185,20 +187,7 @@ fun TaVideoThumbnail(
         }
         val progress = player?.progress
         if (player?.watched != true && progress != null && progress > 0) {
-            Box(
-                modifier =
-                    Modifier.align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .background(Color.Black.copy(alpha = 0.4f))
-            ) {
-                Box(
-                    modifier =
-                        Modifier.fillMaxWidth((progress / 100).toFloat().coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .background(MaterialTheme.colorScheme.primary)
-                )
-            }
+            PictureProgress((progress / 100).toFloat(), Modifier.align(Alignment.BottomStart))
         }
     }
 }
@@ -256,7 +245,7 @@ fun TaOverlayLabel(text: String, modifier: Modifier = Modifier) {
         color = Color.White,
         modifier =
             modifier
-                .background(Color.Black.copy(alpha = 0.75f), MaterialTheme.shapes.extraSmall)
+                .background(PictureLabelShade, MaterialTheme.shapes.extraSmall)
                 .padding(horizontal = 4.dp, vertical = 1.dp),
     )
 }
@@ -357,7 +346,7 @@ fun TaPlaylistRow(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier 
                     Modifier.align(Alignment.BottomEnd)
                         .padding(6.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.7f))
+                        .background(PictureLabelShade)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

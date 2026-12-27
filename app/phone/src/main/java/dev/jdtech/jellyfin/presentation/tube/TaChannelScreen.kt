@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -85,6 +84,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaChannelTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.FoldingText
 import dev.jdtech.jellyfin.presentation.components.rememberSides
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -116,7 +116,6 @@ fun TaChannelScreen(
     val videos by viewModel.videos.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
 
-    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TaChannelSetting?>(null) }
     val globalConfig by viewModel.globalConfig.collectAsStateWithLifecycle()
@@ -280,23 +279,13 @@ fun TaChannelScreen(
                                             channel.description
                                                 ?.takeIf { it.isNotBlank() }
                                                 ?.let { description ->
-                                                    Text(
+                                                    FoldingText(
                                                         text = rememberLinkedText(description),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        maxLines =
-                                                            if (descriptionExpanded) Int.MAX_VALUE
-                                                            else 3,
-                                                        overflow = TextOverflow.Ellipsis,
+                                                        lines = 3,
                                                         modifier =
                                                             Modifier.padding(
-                                                                    top =
-                                                                        MaterialTheme.spacings.small
-                                                                )
-                                                                .animateContentSize()
-                                                                .clickable {
-                                                                    descriptionExpanded =
-                                                                        !descriptionExpanded
-                                                                },
+                                                                top = MaterialTheme.spacings.small
+                                                            ),
                                                     )
                                                 }
                                             val tabs = state.tabs
@@ -687,6 +676,7 @@ private fun TaChannelServerPage(
                 TaSelectableVideoRow(
                     video = video,
                     selected = video.youtubeId in selected,
+                    metricSizes = state.metricSizes,
                     onToggle = { viewModel.toggleSelected(video.youtubeId) },
                     modifier = Modifier.animateItem(),
                 )
@@ -829,6 +819,7 @@ private fun PickedMarkButton(
 private fun TaSelectableVideoRow(
     video: TaVideo,
     selected: Boolean,
+    metricSizes: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -862,7 +853,7 @@ private fun TaSelectableVideoRow(
             val details =
                 listOfNotNull(
                     formatTaDate(video.published),
-                    video.mediaSize?.let { formatBytes(it) },
+                    video.mediaSize?.let { formatSize(it, metricSizes) },
                 )
             if (details.isNotEmpty()) {
                 Text(
