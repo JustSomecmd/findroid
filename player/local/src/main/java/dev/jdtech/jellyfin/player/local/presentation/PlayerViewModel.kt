@@ -120,8 +120,9 @@ constructor(
         )
     val uiState = _uiState.asStateFlow()
 
-    private val eventsChannel = Channel<PlayerEvents>()
-    val eventsChannelFlow = eventsChannel.receiveAsFlow()
+    // Each is kept until the screen answers to it
+    private val eventsChannel = Channel<PlayerEvents>(Channel.UNLIMITED)
+    val events = eventsChannel.receiveAsFlow()
 
     /** The videos in the player: the one playing, and those before and after it. */
     private val lineup =

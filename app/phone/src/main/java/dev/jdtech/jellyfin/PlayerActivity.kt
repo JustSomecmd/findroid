@@ -63,6 +63,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStarted
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
@@ -215,11 +216,13 @@ class PlayerActivity : BasePlayerActivity() {
     private var previewScrubListener: PreviewScrubListener? = null
 
     private var chapterScrubListener: ChapterScrubListener? = null
+
+    // Whether the picture was zoomed to fill the screen before the small window opened
     private var wasZoom: Boolean = false
     private var skipButtonTimeoutExpired: Boolean = true
     private var hasCurrentSegment: Boolean = false
-    private val controlsFade by lazy { ControlsFade(binding.playerView) }
 
+    private val controlsFade by lazy { ControlsFade(binding.playerView) }
     private lateinit var skipSegmentButton: Button
     private lateinit var nextCards: NextCards
 
@@ -396,63 +399,15 @@ class PlayerActivity : BasePlayerActivity() {
                     }
                 }
 
-                launch {
-                    viewModel.eventsChannelFlow.collect { event ->
-                        when (event) {
-                            is PlayerEvents.NavigateBack -> finishPlayback()
-                            is PlayerEvents.ContinueInAudio -> continueInAudio(event.postId)
-                            is PlayerEvents.SleepTimerPaused ->
-                                Toast.makeText(
-                                        this@PlayerActivity,
-                                        PlayerR.string.player_sleep_paused,
-                                        Toast.LENGTH_LONG,
-                                    )
-                                    .show()
-                            is PlayerEvents.CaughtUp ->
-                                Toast.makeText(
-                                        this@PlayerActivity,
-                                        getString(
-                                            PlayerR.string.player_caught_up,
-                                            DateUtils.formatElapsedTime(event.positionMs / 1000),
-                                        ),
-                                        Toast.LENGTH_LONG,
-                                    )
-                                    .show()
-                            // Nothing left to watch here, in the PiP window too
-                            is PlayerEvents.FinishedElsewhere -> {
-                                Toast.makeText(
-                                        this@PlayerActivity,
-                                        PlayerR.string.player_finished_elsewhere,
-                                        Toast.LENGTH_LONG,
-                                    )
-                                    .show()
-                                finishPlayback()
-                            }
-                            is PlayerEvents.IsPlayingChanged -> {
-                                if (event.isPlaying) {
-                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                                } else {
-                                    window.clearFlags(
-                                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                                    )
-                                }
-
-                                val pipGesture =
-                                    appPreferences.getValue(appPreferences.playerPipGesture)
-                                // Also keeps the play/pause button in the PiP window current
-                                if (pipGesture || (backgroundPlayback && smallWindow.isSupported)) {
-                                    smallWindow.update(opensItself = pipGesture && event.isPlaying)
-                                }
-                            }
-                        }
-                    }
-                }
-
                 if (!backgroundPlayback) {
                     launchPlaybackLoops(this)
                 }
             }
         }
+
+        // Also while the player isn't on screen, as when the next episode goes on in the audio
+        // player
+        lifecycleScope.launch { viewModel.events.collect(::onEvent) }
 
         // With background playback, progress keeps being saved and intros keep being skipped
         // while the screen is off
@@ -510,6 +465,46 @@ class PlayerActivity : BasePlayerActivity() {
             shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
         )
         hideSystemUI()
+    }
+
+    private suspend fun onEvent(event: PlayerEvents) {
+        when (event) {
+            is PlayerEvents.NavigateBack -> finishPlayback()
+            is PlayerEvents.ContinueInAudio -> continueInAudio(event.postId)
+            is PlayerEvents.SleepTimerPaused ->
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    toast(PlayerR.string.player_sleep_paused, Toast.LENGTH_LONG)
+                }
+            is PlayerEvents.CaughtUp ->
+                Toast.makeText(
+                        this,
+                        getString(
+                            PlayerR.string.player_caught_up,
+                            DateUtils.formatElapsedTime(event.positionMs / 1000),
+                        ),
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
+            // Nothing left to watch here, in the PiP window too. Away from the player, it closes
+            // once it's back, so it's clear why
+            is PlayerEvents.FinishedElsewhere ->
+                lifecycle.withStarted {
+                    toast(PlayerR.string.player_finished_elsewhere, Toast.LENGTH_LONG)
+                    finishPlayback()
+                }
+            is PlayerEvents.IsPlayingChanged -> {
+                if (event.isPlaying) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                val pipGesture = appPreferences.getValue(appPreferences.playerPipGesture)
+                // Also keeps the play/pause button in the PiP window current
+                if (pipGesture || (backgroundPlayback && smallWindow.isSupported)) {
+                    smallWindow.update(opensItself = pipGesture && event.isPlaying)
+                }
+            }
+        }
     }
 
     /** Reports progress to the server and checks for skippable segments while playing. */
@@ -743,7 +738,8 @@ class PlayerActivity : BasePlayerActivity() {
         if (button == PlayerButton.SUBTITLES) sheet = PlayerSheet.CAPTIONS
     }
 
-    private fun toast(@StringRes text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    private fun toast(@StringRes text: Int, length: Int = Toast.LENGTH_SHORT) =
+        Toast.makeText(this, text, length).show()
 
     /**
      * Locks the screen's controls away, all but the button that unlocks them, or brings them back.
