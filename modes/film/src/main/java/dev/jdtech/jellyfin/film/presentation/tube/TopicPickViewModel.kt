@@ -33,9 +33,7 @@ data class TopicPlaces(
 
 /** Puts a video or a whole channel in a topic, from a topic's page or the channel's. */
 @HiltViewModel
-class TopicPickViewModel
-@Inject
-constructor(private val topics: TaTopics) : ViewModel() {
+class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : ViewModel() {
     /** Every topic; null without any to put things in. */
     val all = topics.all
 

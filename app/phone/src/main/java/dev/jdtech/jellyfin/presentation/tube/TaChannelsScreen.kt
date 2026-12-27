@@ -73,6 +73,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaChannelActivity
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelSort
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelsViewModel
+import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistSort
 import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.sideTopBarColor
@@ -381,8 +382,7 @@ private fun TaChannelsPage(
                             sizes.sortedByDescending { (size) ->
                                 size.newestDownload ?: Long.MIN_VALUE
                             }
-                        TaChannelSort.SIZE ->
-                            sizes.sortedByDescending { (size) -> size.mediaSize }
+                        TaChannelSort.SIZE -> sizes.sortedByDescending { (size) -> size.mediaSize }
                         TaChannelSort.SUBSCRIBERS ->
                             sizes.sortedByDescending { (_, channel) ->
                                 channel.subscribers(subscribers) ?: -1L
@@ -492,36 +492,37 @@ private fun TaChannelsPage(
                 TaChannelsTab.REST -> {
                     val list = channels ?: return@LazyVerticalGrid
                     val ordered =
-                        listed ?: when (sort) {
-                            TaChannelSort.NAME -> list.items.sortedBy { it.name.lowercase() }
-                            // Those not looked up yet after the rest, by name
-                            TaChannelSort.NEWEST ->
-                                list.items.sortedWith(
-                                    compareByDescending<TaChannel> {
-                                            activity[it.id]?.newestDownloaded ?: Long.MIN_VALUE
-                                        }
-                                        .thenBy { it.name.lowercase() }
-                                )
-                            // Largest first: the coordinator's order, else those not looked up
-                            // yet after the rest, by name
-                            TaChannelSort.SIZE ->
-                                sizedChannels
-                                    ?: list.items.sortedWith(
+                        listed
+                            ?: when (sort) {
+                                TaChannelSort.NAME -> list.items.sortedBy { it.name.lowercase() }
+                                // Those not looked up yet after the rest, by name
+                                TaChannelSort.NEWEST ->
+                                    list.items.sortedWith(
                                         compareByDescending<TaChannel> {
-                                                activity[it.id]?.mediaSize ?: Long.MIN_VALUE
+                                                activity[it.id]?.newestDownloaded ?: Long.MIN_VALUE
                                             }
                                             .thenBy { it.name.lowercase() }
                                     )
-                            // Most first, those without a count last
-                            TaChannelSort.SUBSCRIBERS ->
-                                sizedChannels
-                                    ?: list.items.sortedWith(
-                                        compareByDescending<TaChannel> {
-                                                it.subscribers(subscribers) ?: -1L
-                                            }
-                                            .thenBy { it.name.lowercase() }
-                                    )
-                        }
+                                // Largest first: the coordinator's order, else those not looked up
+                                // yet after the rest, by name
+                                TaChannelSort.SIZE ->
+                                    sizedChannels
+                                        ?: list.items.sortedWith(
+                                            compareByDescending<TaChannel> {
+                                                    activity[it.id]?.mediaSize ?: Long.MIN_VALUE
+                                                }
+                                                .thenBy { it.name.lowercase() }
+                                        )
+                                // Most first, those without a count last
+                                TaChannelSort.SUBSCRIBERS ->
+                                    sizedChannels
+                                        ?: list.items.sortedWith(
+                                            compareByDescending<TaChannel> {
+                                                    it.subscribers(subscribers) ?: -1L
+                                                }
+                                                .thenBy { it.name.lowercase() }
+                                        )
+                            }
                     if (list.items.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "sort") {
                             TaChannelSortBar(
@@ -927,7 +928,7 @@ private fun TaChoiceRow(@DrawableRes icon: Int, text: String, onClick: () -> Uni
 }
 
 /** Playlist rows fill the width on a phone, and go two across on a wider screen. */
-private val TA_PLAYLIST_ROW_MIN_WIDTH = 360.dp
+internal val TA_PLAYLIST_ROW_MIN_WIDTH = 360.dp
 
 // How often Channels asks for the unseen counts again while it shows
 private const val UNSEEN_REFRESH_MS = 60_000L

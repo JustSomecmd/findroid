@@ -19,9 +19,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -197,8 +197,9 @@ class TaSeenVideos(
      * opened or marked, here or elsewhere. One that isn't in it hasn't been asked about yet.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun seenOf(videos: Flow<List<TaVideo>>): Flow<Map<String, Boolean>> =
-        combine(
+    fun seenOf(videos: Flow<List<TaVideo>>): Flow<Map<String, Boolean>> {
+        var last = emptyMap<String, Boolean>()
+        return combine(
                 videos
                     .map { shown -> shown.distinctBy { it.youtubeId } }
                     .distinctUntilChanged { old, new ->
@@ -211,10 +212,19 @@ class TaSeenVideos(
                 shown
             }
             .filter { it.isNotEmpty() }
-            .mapLatest { shown ->
+            .transformLatest { shown ->
+                val ids = shown.map { it.youtubeId }.toSet()
+                // What was marked here a moment ago, without waiting for the coordinator
+                val marked =
+                    synchronized(this@TaSeenVideos) {
+                        pending.associateWith { true } + pendingUnseen.associateWith { false }
+                    }
+                emit(last + marked.filterKeys(ids::contains))
                 val seen = seenAmong(shown)
-                shown.associate { it.youtubeId to (it.youtubeId in seen) }
+                last = ids.associateWith { it in seen }
+                emit(last)
             }
+    }
 
     /**
      * Whether the coordinator gives the badges but can't take a seen mark back, so a video marked

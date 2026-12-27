@@ -133,8 +133,7 @@ private const val PANEL_TINT = 0.16f
  */
 internal fun PlayerLook.overVideo(): PlayerLook =
     if (!jrwi) this
-    else
-        copy(button = accent, onButton = onAccent, tonal = JrwiPurple.Card, onTonal = accent)
+    else copy(button = accent, onButton = onAccent, tonal = JrwiPurple.Card, onTonal = accent)
 
 /** Shows [content] in the look for [style], in the theme's colours or the archive's. */
 @Composable

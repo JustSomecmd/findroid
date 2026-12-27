@@ -239,9 +239,7 @@ private fun TranscriptList(
     }
     LaunchedEffect(current, part, follow) {
         if (!follow || current < 0) return@LaunchedEffect
-        listState.bringToThird(current, animate = placed) {
-            laidOut[current]?.topOf(part) ?: 0
-        }
+        listState.bringToThird(current, animate = placed) { laidOut[current]?.topOf(part) ?: 0 }
         placed = true
     }
 

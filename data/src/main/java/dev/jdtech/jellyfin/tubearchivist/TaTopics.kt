@@ -91,9 +91,8 @@ class TaTopics(
             for (ignored in told) {
                 // Events of a while away come all at once, and are read once
                 delay(TOGETHER_MS)
-                val change = synchronized(this@TaTopics) {
-                    waiting.also { waiting = TaTopicsChange() }
-                }
+                val change =
+                    synchronized(this@TaTopics) { waiting.also { waiting = TaTopicsChange() } }
                 refresh()
                 _changes.emit(change)
             }
@@ -207,9 +206,7 @@ class TaTopics(
     // [topicIds] is null when what else moved along isn't known
     private suspend fun changed(topicIds: Set<String>?) {
         refresh()
-        _changes.emit(
-            if (topicIds == null) TaTopicsChange.EVERYTHING else TaTopicsChange(topicIds)
-        )
+        _changes.emit(if (topicIds == null) TaTopicsChange.EVERYTHING else TaTopicsChange(topicIds))
     }
 
     private suspend fun <T> named(change: suspend () -> T): T =

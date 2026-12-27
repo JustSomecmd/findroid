@@ -512,14 +512,12 @@ constructor(
 
     /**
      * Marks the picked videos seen, as opening their page does, or unseen again, which only those
-     * in the list can be. The mark is kept here at once, and sent to the coordinator when it can
-     * be.
+     * in the list can be. The mark shows at once, and is sent to the coordinator when it can be.
      */
     fun markSelectedSeen(seen: Boolean) {
         val ids = _selected.value
         if (ids.isEmpty() || _working.value) return
         _selected.value = emptySet()
-        _seen.update { it + ids.associateWith { seen } }
         if (seen) {
             seenVideos.markSeen(ids)
         } else {

@@ -116,8 +116,7 @@ internal fun TopicPickSheet(
                 item(key = "out") {
                     SheetOption(
                         icon = CoreR.drawable.ic_x,
-                        label =
-                            stringResource(CoreR.string.ta_topic_take_out, from.name.orEmpty()),
+                        label = stringResource(CoreR.string.ta_topic_take_out, from.name.orEmpty()),
                         onClick = {
                             viewModel.takeOut(pick, wholeChannel, from)
                             close()
