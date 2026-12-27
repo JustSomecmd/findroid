@@ -70,11 +70,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.children
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -401,6 +404,7 @@ class PlayerActivity : BasePlayerActivity() {
         )
         hideEmptyBottomPill()
         popPlayPauseWhenPressed()
+        switchTimeWhenTapped()
         applyPlayerColors()
 
         lifecycleScope.launch {
@@ -1996,6 +2000,53 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
+     * A tap on the time switches between how far the video is and how long until it ends, which is
+     * remembered. That takes the playback speed into account, as the audio player's does.
+     */
+    private fun switchTimeWhenTapped() {
+        val pill = binding.playerView.findViewById<View>(R.id.time_pill) ?: return
+        val position = pill.findViewById<TextView>(R.id.exo_position) ?: return
+        val duration = pill.findViewById<TextView>(R.id.exo_duration) ?: return
+        val left = pill.findViewById<TextView>(R.id.time_left) ?: return
+        fun show() {
+            // Read from the times shown, so it goes along while the bar is dragged
+            val total = secondsOf(duration.text)
+            val speed = binding.playerView.player?.playbackParameters?.speed ?: 1f
+            val seconds = ((total - secondsOf(position.text)).coerceAtLeast(0) / speed).toLong()
+            // A live video has no end
+            val showLeft = total > 0 && appPreferences.getValue(appPreferences.playerTimeLeft)
+            if (showLeft) left.text = getString(PlayerR.string.player_time_left, clock(seconds))
+            left.isVisible = showLeft
+            position.isVisible = !showLeft
+        }
+        position.doAfterTextChanged { show() }
+        duration.doAfterTextChanged { show() }
+        pill.setOnClickListener {
+            appPreferences.setValue(
+                appPreferences.playerTimeLeft,
+                !appPreferences.getValue(appPreferences.playerTimeLeft),
+            )
+            show()
+        }
+        ViewCompat.replaceAccessibilityAction(
+            pill,
+            AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+            getString(PlayerR.string.player_time_switch),
+            null,
+        )
+        show()
+    }
+
+    /** The seconds in a time as the player writes it, such as 1:02:03. */
+    private fun secondsOf(time: CharSequence): Long =
+        time.split(':').fold(0L) { sum, part ->
+            // In the phone's own digits, which may not be 0 to 9
+            sum * 60 + part.mapNotNull { it.digitToIntOrNull() }.fold(0L) { n, d -> n * 10 + d }
+        }
+
+    private fun clock(seconds: Long): String = DateUtils.formatElapsedTime(seconds)
+
+    /**
      * A short pop of a button: it dips and springs back. Android's animation scale applies, so it
      * doesn't move with animations turned off.
      */
@@ -2056,9 +2107,11 @@ class PlayerActivity : BasePlayerActivity() {
         listOf(R.id.up_next_card, R.id.after_choice_card, R.id.chapter_note).forEach { id ->
             player.findViewById<View>(id)?.backgroundTintList = ColorStateList.valueOf(mainColor)
         }
-        player
-            .findViewById<TextView>(R.id.exo_position)
-            ?.setTextColor(if (accentControls) accent else Color.WHITE)
+        listOf(R.id.exo_position, R.id.time_left).forEach { id ->
+            player
+                .findViewById<TextView>(id)
+                ?.setTextColor(if (accentControls) accent else Color.WHITE)
+        }
         player.findViewById<TextView>(R.id.video_subtitle)?.setTextColor(accent)
         player.findViewById<DefaultTimeBar>(R.id.exo_progress)?.apply {
             setPlayedColor(accent)

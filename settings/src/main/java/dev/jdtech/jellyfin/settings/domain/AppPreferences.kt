@@ -161,6 +161,8 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val playerOfferDeleteDownloads = Preference("pref_player_offer_delete_downloads", true)
     /** Gives the player's buttons the accent color, with a grey play button. */
     val playerAccentControls = Preference("pref_player_accent_controls", true)
+    /** Shows how long until the video ends instead of how far it is; switched by tapping it. */
+    val playerTimeLeft = Preference("pref_player_time_left", false)
 
     // Player - trickplay
     val playerTrickplay = Preference("pref_player_trickplay", true)
