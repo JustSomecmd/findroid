@@ -79,7 +79,9 @@ class TaSubscriberCounts(
 
     /** Takes the counts from the coordinator's list of every channel, as whoever asked it got. */
     fun take(channels: List<CoordinatorChannelSize>) {
-        val counts = buildMap { channels.forEach { c -> c.subscribers?.let { put(c.channelId, it) } } }
+        val counts = buildMap {
+            channels.forEach { c -> c.subscribers?.let { put(c.channelId, it) } }
+        }
         readAt = SystemClock.elapsedRealtime()
         if (counts == kept.value) return
         kept.value = counts
