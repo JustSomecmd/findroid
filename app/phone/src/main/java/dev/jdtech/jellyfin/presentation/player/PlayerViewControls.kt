@@ -158,7 +158,7 @@ internal fun PlayerView.applyLook(look: PlayerLook, accentControls: Boolean) {
     val accent = look.accent.toArgb()
     val onAccent = look.onAccent.toArgb()
     findViewById<ImageButton>(R.id.exo_play_pause)?.apply {
-        backgroundTintList = if (accentControls) ColorStateList.valueOf(accent) else pill
+        backgroundTintList = ColorStateList.valueOf(look.playButton(accentControls).toArgb())
         imageTintList = ColorStateList.valueOf(if (accentControls) onAccent else Color.WHITE)
     }
     listOf(R.id.time_pill, R.id.bottom_buttons_scroll, R.id.btn_skip_segment).forEach { id ->

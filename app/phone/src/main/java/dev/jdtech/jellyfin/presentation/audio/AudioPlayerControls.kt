@@ -193,24 +193,31 @@ private val SLIDER_THUMB_INSET = 6.dp
 private val CHAPTER_NOTE_GAP = 4.dp
 
 /**
- * Play or pause in the buttons' colour, square or round as the look has it, with a spinner while it
- * loads.
+ * Play or pause, coloured as the video player's: in the accent, a JRWI show's own, unless "Accent
+ * colored controls" is off ([accented]). Square or round as the look has it, with a spinner while
+ * it loads.
  */
 @Composable
-internal fun PlayPauseButton(state: AudioState, onClick: () -> Unit, size: Dp) {
+internal fun PlayPauseButton(
+    state: AudioState,
+    accented: Boolean,
+    onClick: () -> Unit,
+    size: Dp,
+) {
     val look = LocalPlayerLook.current
+    val content = if (accented) look.onAccent else look.text
     Surface(
         onClick = onClick,
         enabled = !state.loading,
         shape = look.buttonShape,
-        color = look.button,
-        contentColor = look.onButton,
+        color = look.playButton(accented),
+        contentColor = content,
         modifier = Modifier.size(size),
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (state.loading || (state.buffering && !state.playing && !state.ended)) {
                 CircularProgressIndicator(
-                    color = look.onButton,
+                    color = content,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(size / 2),
                 )
@@ -258,37 +265,55 @@ internal fun OutlinedIconButton(icon: Int, contentDescription: String?, onClick:
 
 /**
  * A button at an end of the main row, as Spotify's shuffle and repeat: plain while off, in the
- * accent with a small mark under it while on.
+ * accent with a small mark under it while on, or with a [note] in the mark's place. It's as tall
+ * either way, so nothing moves as it's turned on.
  */
 @Composable
 private fun EndToggle(
     on: Boolean,
     contentDescription: String,
     onClick: () -> Unit,
+    note: String? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalPlayerLook.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
-            Modifier.clip(look.buttonShape)
+            // Not the round shape, which would cut the note's corners off
+            Modifier.clip(look.pictureShape)
                 .clickable(onClick = onClick)
                 .semantics { this.contentDescription = contentDescription }
                 .widthIn(min = 56.dp)
-                .padding(vertical = 6.dp, horizontal = 4.dp),
+                .padding(start = 4.dp, top = 12.dp, end = 4.dp, bottom = 6.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides if (on) look.accent else look.text) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.height(28.dp)) {
                 content()
             }
         }
-        Box(
-            modifier =
-                Modifier.padding(top = 4.dp)
-                    .size(4.dp)
-                    .clip(look.buttonShape)
-                    .background(if (on) look.accent else Color.Transparent)
-        )
+        Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.height(14.dp)) {
+            if (on && note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = look.accent,
+                    maxLines = 1,
+                    softWrap = false,
+                    // A larger text of the phone's goes on under it, rather than being cut off
+                    modifier = Modifier.wrapContentHeight(Alignment.Top, unbounded = true),
+                )
+            } else if (on) {
+                Box(
+                    modifier =
+                        Modifier.padding(top = 4.dp)
+                            .size(4.dp)
+                            .clip(look.buttonShape)
+                            .background(look.accent)
+                )
+            }
+        }
     }
 }
 
@@ -312,7 +337,10 @@ internal fun SpeedToggle(speed: Float, onClick: () -> Unit) {
     }
 }
 
-/** The sleep timer, at the row's right end: the moon, or the time left on it once it's set. */
+/**
+ * The sleep timer, at the row's right end: the moon, filled in the accent once it's set, with the
+ * time left under it.
+ */
 @Composable
 internal fun SleepToggle(state: AudioState, onClick: () -> Unit) {
     val timer = state.sleep
@@ -321,20 +349,13 @@ internal fun SleepToggle(state: AudioState, onClick: () -> Unit) {
         on = timer != null,
         contentDescription = stringResource(PlayerR.string.player_sleep_timer),
         onClick = onClick,
+        note = (timer as? SleepTimer.At)?.let { formatDuration(it.millisLeft(now) / 1000.0) },
     ) {
-        if (timer is SleepTimer.At) {
-            Text(
-                text = formatDuration(timer.millisLeft(now) / 1000.0),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        } else {
-            val icon = PlayerButton.SLEEP_TIMER.icon
-            Icon(
-                painterResource(if (timer != null) icon.on else icon.off),
-                contentDescription = null,
-            )
-        }
+        val icon = PlayerButton.SLEEP_TIMER.icon
+        Icon(
+            painterResource(if (timer != null) icon.on else icon.off),
+            contentDescription = null,
+        )
     }
 }
 

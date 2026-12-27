@@ -64,6 +64,7 @@ fun AudioMiniPlayer(
 ) {
     val player = viewModel.player
     val state by player.state.collectAsStateWithLifecycle()
+    val accentControls by viewModel.accentControls.collectAsStateWithLifecycle()
     val open by rememberUpdatedState(onOpen)
     AnimatedVisibility(
         visible = visible && state.active,
@@ -139,7 +140,12 @@ fun AudioMiniPlayer(
                     IconButton(onClick = player::skipBack) {
                         SeekIcon(seconds = (player.backMs / 1000).toInt(), forward = false)
                     }
-                    PlayPauseButton(state = state, onClick = player::toggle, size = 40.dp)
+                    PlayPauseButton(
+                        state = state,
+                        accented = accentControls,
+                        onClick = player::toggle,
+                        size = 40.dp,
+                    )
                     IconButton(onClick = { player.stop() }) {
                         Icon(
                             painter = painterResource(CoreR.drawable.ic_x),

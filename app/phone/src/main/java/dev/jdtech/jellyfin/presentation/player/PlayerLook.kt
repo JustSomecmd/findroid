@@ -37,7 +37,7 @@ internal data class PlayerLook(
     /** The bars, sliders and spinner, and in a button what says that it's on. */
     val accent: Color,
     val onAccent: Color,
-    /** The buttons: filled, and the quieter ones next to them. */
+    /** The buttons besides play: filled, and the quieter ones next to them. */
     val button: Color,
     val onButton: Color,
     val tonal: Color,
@@ -62,7 +62,13 @@ internal data class PlayerLook(
     val picture: Color,
     val buttonShape: Shape,
     val pictureShape: Shape,
-)
+) {
+    /**
+     * The play button of either player: the accent, or with [accentControls] off, a player setting,
+     * what the video player has behind its other buttons.
+     */
+    fun playButton(accentControls: Boolean): Color = if (accentControls) accent else pill
+}
 
 internal val LocalPlayerLook = staticCompositionLocalOf<PlayerLook> { error("No player look") }
 
@@ -93,8 +99,9 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 buttonShape = CircleShape,
                 pictureShape = shapes.medium,
             )
-        // The archiver's yellow for the buttons, the show's accent on the rest, and its main colour
-        // on the turn being said and the video player's pills, with a hint of it in the panel
+        // The archiver's yellow for the buttons, the show's accent on play and the rest, and its
+        // main colour on the turn being said and the video player's pills, with a hint of it in the
+        // panel
         is PlayerStyle.Jrwi -> {
             val turn = jrwiTurnColor(style.show?.let(shows::main), text = JrwiQuietText)
             val panel = lerp(JrwiPanel, turn, PANEL_TINT)

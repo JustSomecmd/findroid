@@ -139,6 +139,7 @@ fun AudioPlayerScreen(
     }
     var speedOpen by rememberSaveable { mutableStateOf(false) }
     var sleepOpen by rememberSaveable { mutableStateOf(false) }
+    val accentControls by viewModel.accentControls.collectAsStateWithLifecycle()
     // The end of the bar shows the time left, or with a tap the whole length
     var showLength by rememberSaveable { mutableStateOf(false) }
     // The transcript or the comments in the picture's place, for what has them; one at a time
@@ -361,6 +362,7 @@ fun AudioPlayerScreen(
                     }
                     PlayPauseButton(
                         state = state,
+                        accented = accentControls,
                         onClick = player::toggle,
                         size = if (compact) 60.dp else 72.dp,
                     )
