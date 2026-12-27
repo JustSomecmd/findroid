@@ -51,6 +51,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.openImage
 import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
+import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
@@ -60,8 +61,15 @@ import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.OpusHeaderRenderersFactory
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
+import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
+import dev.jdtech.jellyfin.player.local.domain.SkipAction
+import dev.jdtech.jellyfin.player.local.domain.SkipRules
+import dev.jdtech.jellyfin.player.local.domain.SleepTimer
+import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
+import dev.jdtech.jellyfin.player.local.domain.at
 import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
+import dev.jdtech.jellyfin.player.local.domain.sponsorBlockSegments
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.progress.PlayedRule
@@ -69,7 +77,6 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.repository.WatchedAgain
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
-import dev.jdtech.jellyfin.settings.domain.Constants
 import dev.jdtech.jellyfin.thumbs.KeptPictures
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
@@ -78,7 +85,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlayablePlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
-import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -134,17 +140,6 @@ sealed interface AudioEpisode {
     ) : AudioEpisode
 }
 
-/**
- * A segment of a video to skip, in the player's milliseconds: a SponsorBlock one with its
- * [category], such as sponsor, or one of Jellyfin's media segments with its [type], such as INTRO.
- */
-data class AudioSegment(
-    val startMs: Long,
-    val endMs: Long,
-    val category: String? = null,
-    val type: String? = null,
-)
-
 /** What the audio player is playing, and how. */
 data class AudioState(
     val episode: AudioEpisode? = null,
@@ -152,8 +147,8 @@ data class AudioState(
     val subtitle: String? = null,
     /** The episode's picture: an archiver path, a Jellyfin image, or the phone's copy. */
     val picture: String? = null,
-    /** A video's sound, shown in the app's own colours rather than the archiver's. */
-    val appLook: Boolean = false,
+    /** The archive's look for a JRWI episode, its audio or its video's sound, or the app's own. */
+    val style: PlayerStyle = PlayerStyle.App,
     val loading: Boolean = false,
     val playing: Boolean = false,
     val buffering: Boolean = false,
@@ -161,12 +156,12 @@ data class AudioState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val speed: Float = 1f,
-    val sleep: AudioSleep? = null,
+    val sleep: SleepTimer? = null,
     /** Played from the copy on the phone. */
     val fromPhone: Boolean = false,
     val error: String? = null,
     /** A segment playing now, which a button skips. */
-    val segment: AudioSegment? = null,
+    val segment: FindroidSegment? = null,
     /**
      * Something waits in the play queue, the playlist has a video after this one, or the JRWI show
      * an episode with audio.
@@ -224,9 +219,6 @@ data class AudioAfterChoice(
     val nextRolled: Boolean = false,
 )
 
-/** A sleep timer: pausing at a time, or at the end of the episode. */
-data class AudioSleep(val endsAtMs: Long? = null, val atEnd: Boolean = false)
-
 /** For starting the player from code that isn't injected, such as a play button's handler. */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -282,6 +274,9 @@ constructor(
     val state: StateFlow<AudioState> = _state.asStateFlow()
 
     private var exo: ExoPlayer? = null
+
+    /** The sleep timer, which [AudioState.sleep] follows. */
+    val sleep = SleepTimerControl(scope, player = { exo })
 
     // This player, as the archive's saves name it (v0.33): new each time the player is built
     private var jrwiPlayerId = UUID.randomUUID().toString()
@@ -509,6 +504,7 @@ constructor(
     private var wentToBackground = false
 
     init {
+        scope.launch { sleep.timer.collect { timer -> _state.update { it.copy(sleep = timer) } } }
         scope.launch {
             playQueue.queue.collect {
                 updateHasNext()
@@ -669,7 +665,6 @@ constructor(
     // Whether what plays is a file on the phone, and when a save last went out
     private var fromPhone = false
     private var lastSentMs = 0L
-    private var sleepJob: Job? = null
     private var lastSaveMs = 0L
     private var pausedAtMs: Long? = null
 
@@ -708,37 +703,10 @@ constructor(
     /** Takes the watched mark off a video's sound played again. */
     private val watchedAgain = WatchedAgain(taApi, progressSync)
 
-    private var segments: List<AudioSegment> = emptyList()
-    private var segmentRules = SegmentRules()
-    private var skippedSegment: AudioSegment? = null
-
-    /** The video player's settings for skipping segments, read when a video starts. */
-    private data class SegmentRules(
-        val sponsorBlock: String = SPONSORBLOCK_OFF,
-        val button: Boolean = false,
-        val buttonTypes: Set<String> = emptySet(),
-        val auto: Boolean = false,
-        val autoTypes: Set<String> = emptySet(),
-        val autoMode: String = Constants.PlayerMediaSegmentsAutoSkip.ALWAYS,
-    ) {
-        /** Jellyfin's media segments are only looked up when something is done with them. */
-        val usesMediaSegments: Boolean
-            get() = button || auto
-
-        fun skipsOnItsOwn(segment: AudioSegment): Boolean =
-            if (segment.category != null) {
-                sponsorBlock == SPONSORBLOCK_AUTO
-            } else {
-                // Set to skip only in the small window, which this player hasn't, it isn't
-                auto &&
-                    segment.type?.let { it in autoTypes } == true &&
-                    autoMode == Constants.PlayerMediaSegmentsAutoSkip.ALWAYS
-            }
-
-        fun showsButton(segment: AudioSegment): Boolean =
-            if (segment.category != null) sponsorBlock != SPONSORBLOCK_OFF
-            else button && segment.type?.let { it in buttonTypes } == true
-    }
+    private var segments: List<FindroidSegment> = emptyList()
+    // Read as each video starts
+    private var skipRules = SkipRules(appPreferences)
+    private var skippedSegment: FindroidSegment? = null
 
     private val listener =
         object : Player.Listener {
@@ -794,8 +762,8 @@ constructor(
 
     /** What follows once something has played to its end. */
     private fun goOnAfterEnd() {
-        if (_state.value.sleep?.atEnd == true) {
-            cancelSleep()
+        if (sleep.stopsAtEnd) {
+            sleep.cancel()
             return
         }
         val playing = _state.value.episode ?: return
@@ -831,7 +799,7 @@ constructor(
                 knownVideoId = entry.videoId,
                 startMs = queued.item.playbackPosition,
                 playlist = null,
-                appLook = true,
+                style = PlayerStyle.App,
             )
             return true
         }
@@ -945,7 +913,7 @@ constructor(
         // What was playing keeps its place, and stops while this loads
         if (_state.value.episode != null) save(Save.LEAVE)
         forgetVideo()
-        _state.update { AudioState(loading = true, speed = it.speed, sleep = it.sleep) }
+        _state.update { loadingState(PlayerStyle.Jrwi(show = null)) }
         exo?.pause()
         val download = jrwiDownloads.forAudio(postId)
         val item =
@@ -1029,6 +997,7 @@ constructor(
             it.copy(
                 afterChoice = null,
                 episode = AudioEpisode.Jrwi(item),
+                style = PlayerStyle.Jrwi(item.show),
                 // The archive has no chapters
                 chapters = emptyList(),
                 subtitle = showName,
@@ -1213,7 +1182,7 @@ constructor(
             positionMs = null,
             playlistId = null,
             fromStart = false,
-            jrwiLook = true,
+            style = PlayerStyle.Jrwi(next.show),
         )
     }
 
@@ -1257,7 +1226,7 @@ constructor(
      */
     private fun upNextCard(player: ExoPlayer, state: AudioState): AudioUpNext? {
         val item = state.jrwiItem ?: return null
-        if (upNextCancelledFor == item.id || state.sleep?.atEnd == true) return null
+        if (upNextCancelledFor == item.id || sleep.stopsAtEnd) return null
         val queued = playQueue.queue.value.entries.firstOrNull()
         val next =
             if (queued != null) null
@@ -1370,7 +1339,7 @@ constructor(
                 positionMs = videoPositionMs,
                 playlistId = null,
                 fromStart = false,
-                jrwiLook = true,
+                style = PlayerStyle.Jrwi(item?.show),
             )
             return
         }
@@ -1448,14 +1417,12 @@ constructor(
         positionMs: Long?,
         playlistId: String?,
         fromStart: Boolean,
-        jrwiLook: Boolean = false,
+        style: PlayerStyle = PlayerStyle.App,
         shuffle: Boolean = false,
     ) {
         if (_state.value.episode != null) save(Save.LEAVE)
         forgetVideo()
-        _state.update {
-            AudioState(loading = true, appLook = !jrwiLook, speed = it.speed, sleep = it.sleep)
-        }
+        _state.update { loadingState(style) }
         exo?.pause()
         // Only the sound, converted by Jellyfin; a download plays from the phone
         val manager = playlistManagers.get().apply { quality = StreamQuality.AUDIO_ONLY }
@@ -1490,7 +1457,7 @@ constructor(
             knownVideoId ?: manager.currentTaVideoId,
             startMs,
             playlist,
-            appLook = !jrwiLook,
+            style = style,
         )
     }
 
@@ -1508,8 +1475,8 @@ constructor(
     /**
      * Starts one of the videos: the first, one after it in the playlist or show, or one from the
      * play queue. [playlist] is the TubeArchivist playlist it plays from, if it does. A JRWI
-     * episode's sound is in the archiver's look rather than the app's ([appLook]), as the video
-     * player has it; [loadVideoExtras] corrects it once the archive has said whether it is one.
+     * episode's sound has the archive's [style], as the video player has it; [loadVideoExtras]
+     * corrects it once the archive has said whether it is one.
      */
     private suspend fun startVideo(
         item: PlayerItem,
@@ -1517,7 +1484,7 @@ constructor(
         knownVideoId: String?,
         startMs: Long,
         playlist: TaPlaylist?,
-        appLook: Boolean,
+        style: PlayerStyle,
     ) {
         val details =
             try {
@@ -1543,16 +1510,7 @@ constructor(
         linkedJrwi = null
         segments = emptyList()
         skippedSegment = null
-        segmentRules =
-            SegmentRules(
-                sponsorBlock = appPreferences.getValue(appPreferences.tubeArchivistSponsorBlock),
-                button = appPreferences.getValue(appPreferences.playerMediaSegmentsSkipButton),
-                buttonTypes =
-                    appPreferences.getValue(appPreferences.playerMediaSegmentsSkipButtonType),
-                auto = appPreferences.getValue(appPreferences.playerMediaSegmentsAutoSkip),
-                autoTypes = appPreferences.getValue(appPreferences.playerMediaSegmentsAutoSkipType),
-                autoMode = appPreferences.getValue(appPreferences.playerMediaSegmentsAutoSkipMode),
-            )
+        skipRules = SkipRules(appPreferences)
         val mediaItem =
             MediaItem.Builder()
                 .setMediaId("video-audio-${item.itemId}")
@@ -1573,7 +1531,7 @@ constructor(
                 episode = AudioEpisode.Video(item.itemId, kind, videoId, item.name, playlist?.id),
                 subtitle = subtitle,
                 picture = picture,
-                appLook = appLook,
+                style = style,
                 loading = false,
                 fromPhone = item.isLocal,
                 error = null,
@@ -1617,7 +1575,7 @@ constructor(
      */
     private suspend fun loadVideoExtras(itemId: UUID, videoId: String?) {
         val isCurrent = { _state.value.video?.itemId == itemId }
-        val rules = segmentRules
+        val rules = skipRules
         try {
             val item =
                 jrwiProgress.itemForEpisode(itemId)
@@ -1638,7 +1596,8 @@ constructor(
                 _state.update {
                     it.copy(
                         linkedJrwiId = item?.id,
-                        appLook = item == null,
+                        style =
+                            item?.let { jrwi -> PlayerStyle.Jrwi(jrwi.show) } ?: PlayerStyle.App,
                         // The video's own sound, so the lines timed for the video
                         transcriptPostId = transcriptPost,
                         commentSource =
@@ -1657,9 +1616,7 @@ constructor(
                 emptyList()
             } else {
                 try {
-                    repositories.get().getSegments(itemId).map {
-                        AudioSegment(it.startTicks, it.endTicks, type = it.type.toString())
-                    }
+                    repositories.get().getSegments(itemId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1668,7 +1625,7 @@ constructor(
                 }
             }
         val sponsor =
-            if (videoId == null || rules.sponsorBlock == SPONSORBLOCK_OFF) {
+            if (videoId == null || !rules.usesSponsorBlock) {
                 emptyList()
             } else {
                 val video =
@@ -1681,7 +1638,7 @@ constructor(
                             Timber.w(e, "Could not load the segments of $videoId")
                             null
                         }
-                video?.sponsorSegments().orEmpty()
+                video?.sponsorBlockSegments().orEmpty()
             }
         if (isCurrent()) {
             segments = media + sponsor
@@ -1689,24 +1646,10 @@ constructor(
         }
     }
 
-    /** Skippable SponsorBlock segments, as the video player has them. */
-    private fun TaVideo.sponsorSegments(): List<AudioSegment> =
-        sponsorblock?.segments.orEmpty().mapNotNull { segment ->
-            val start = segment.segment.getOrNull(0) ?: return@mapNotNull null
-            val end = segment.segment.getOrNull(1) ?: return@mapNotNull null
-            // Segments that only mark a point (such as highlights) can't be skipped
-            if (end - start < 1.0 || segment.actionType == "poi") return@mapNotNull null
-            AudioSegment(
-                (start * 1000).toLong(),
-                (end * 1000).toLong(),
-                category = segment.category,
-            )
-        }
-
     /** Skips the segment that's playing. */
     fun skipSegment() {
         val segment = _state.value.segment ?: return
-        exo?.seekTo(segment.endMs)
+        exo?.seekTo(segment.endTicks)
         _state.update { it.copy(segment = null) }
     }
 
@@ -1756,7 +1699,7 @@ constructor(
                 source.manager.currentTaVideoId,
                 next.playbackPosition,
                 source.playlist,
-                appLook = _state.value.appLook,
+                style = _state.value.style,
             )
         }
     }
@@ -1917,55 +1860,14 @@ constructor(
         session?.setMediaButtonPreferences(mediaButtons())
     }
 
-    /** Pauses after [minutes], fading out over the last few seconds; null turns it off. */
-    fun sleepIn(minutes: Int?) {
-        if (minutes == null) {
-            cancelSleep()
-            return
-        }
-        sleepUntil(SystemClock.elapsedRealtime() + minutes * 60_000L)
-    }
-
-    /** Moves the sleep timer on by [minutes], or back with fewer than none. */
-    fun addSleep(minutes: Int) {
-        val endsAt = _state.value.sleep?.endsAtMs ?: return
-        val now = SystemClock.elapsedRealtime()
-        sleepUntil(max(now + MIN_SLEEP_MS, endsAt + minutes * 60_000L))
-    }
-
-    private fun sleepUntil(endsAt: Long) {
-        sleepJob?.cancel()
-        exo?.volume = 1f
-        _state.update { it.copy(sleep = AudioSleep(endsAtMs = endsAt)) }
-        sleepJob = scope.launch {
-            val fadeFrom = endsAt - SLEEP_FADE_MS
-            delay(max(0L, fadeFrom - SystemClock.elapsedRealtime()))
-            val player = exo
-            if (player != null) {
-                // Quieter and quieter, then paused
-                while (isActive && SystemClock.elapsedRealtime() < endsAt) {
-                    val left = (endsAt - SystemClock.elapsedRealtime()).toFloat()
-                    player.volume = (left / SLEEP_FADE_MS).coerceIn(0f, 1f)
-                    delay(FADE_STEP_MS)
-                }
-                player.pause()
-                player.volume = 1f
-            }
-            _state.update { it.copy(sleep = null) }
-        }
-    }
-
-    /** Pauses when the episode ends, rather than going on to the next video. */
-    fun sleepAtEnd() {
-        sleepJob?.cancel()
-        _state.update { it.copy(sleep = AudioSleep(atEnd = true)) }
-    }
-
-    private fun cancelSleep() {
-        sleepJob?.cancel()
-        exo?.volume = 1f
-        _state.update { it.copy(sleep = null) }
-    }
+    /** What it shows while something loads, with the speed and the sleep timer as they are. */
+    private fun loadingState(style: PlayerStyle) =
+        AudioState(
+            loading = true,
+            style = style,
+            speed = savedSpeed(),
+            sleep = sleep.timer.value,
+        )
 
     /**
      * Pauses and closes the player once its place is saved, also on the video, so the video can go
@@ -1992,7 +1894,7 @@ constructor(
         loadJob?.cancel()
         choiceJob?.cancel()
         if (keepPlace) save(Save.LEAVE)
-        sleepJob?.cancel()
+        sleep.cancel()
         tickJob?.cancel()
         session?.release()
         session = null
@@ -2200,32 +2102,17 @@ constructor(
      * controls are showing, which they always are here.
      */
     private fun checkSegment(positionMs: Long) {
-        // A little before the end, as the video player has it, so the button doesn't stay after
-        val segment = segments.firstOrNull {
-            positionMs >= it.startMs && positionMs < it.endMs - 100
+        val segment = segments.at(positionMs)
+        // This player has no small window
+        val action = segment?.let { skipRules.actionAt(it, inPip = false) }
+        if (segment == null) skippedSegment = null
+        val offered = segment.takeIf { action == SkipAction.OFFER }
+        if (_state.value.segment != offered) _state.update { it.copy(segment = offered) }
+        // Once, as the seek takes a moment
+        if (segment != null && action == SkipAction.SKIP && skippedSegment != segment) {
+            skippedSegment = segment
+            exo?.seekTo(segment.endTicks)
         }
-        val rules = segmentRules
-        when {
-            segment == null -> {
-                skippedSegment = null
-                hideSegment()
-            }
-            rules.skipsOnItsOwn(segment) -> {
-                // Once, as the seek takes a moment
-                if (skippedSegment != segment) {
-                    skippedSegment = segment
-                    exo?.seekTo(segment.endMs)
-                }
-            }
-            rules.showsButton(segment) -> {
-                if (_state.value.segment != segment) _state.update { it.copy(segment = segment) }
-            }
-            else -> hideSegment()
-        }
-    }
-
-    private fun hideSegment() {
-        if (_state.value.segment != null) _state.update { it.copy(segment = null) }
     }
 
     private fun publish() {
@@ -2487,16 +2374,10 @@ constructor(
 
         private const val REWIND_AFTER_PAUSE_MS = 60_000L
         private const val REWIND_MS = 5_000L
-        private const val SLEEP_FADE_MS = 10_000L
-        private const val MIN_SLEEP_MS = 60_000L
         // A saved place further than this from the player's is taken over
         private const val RESYNC_MS = 3_000L
-        // Looking for the next episode: pages of a show's tab, oldest first
-        private const val FADE_STEP_MS = 100L
         // Jellyfin counts time in ticks of 100 nanoseconds
         private const val TICKS_PER_MS = 10_000L
-        private const val SPONSORBLOCK_OFF = "off"
-        private const val SPONSORBLOCK_AUTO = "auto"
     }
 }
 

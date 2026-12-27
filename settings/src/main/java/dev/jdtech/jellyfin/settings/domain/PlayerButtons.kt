@@ -38,6 +38,12 @@ enum class PlayerButtonPlacement(val key: String) {
 
 data class PlayerButtonConfig(val button: PlayerButton, val placement: PlayerButtonPlacement)
 
+/** The buttons put at [placement], in their order there. */
+fun List<PlayerButtonConfig>.placedAt(placement: PlayerButtonPlacement): List<PlayerButton> =
+    filter {
+        it.placement == placement
+    }.map { it.button }
+
 /**
  * Reads and writes the button layout, stored as "lock:top,pip:top,...". The order of the list is
  * the order of the buttons within each bar.

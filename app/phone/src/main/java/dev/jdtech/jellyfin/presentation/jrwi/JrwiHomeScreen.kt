@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,7 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +67,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
@@ -82,8 +81,6 @@ import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
 import dev.jdtech.jellyfin.presentation.tube.VideoMenuAction
 import dev.jdtech.jellyfin.presentation.tube.jrwiClickable
 import dev.jdtech.jellyfin.presentation.tube.rememberSeparateRowScroll
-import dev.jdtech.jellyfin.presentation.tube.serverSideShown
-import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.presentation.utils.openUrl
 import kotlin.coroutines.cancellation.CancellationException
@@ -105,7 +102,7 @@ fun JrwiHomeScreen(
     onShowClick: (String) -> Unit,
     onSettings: () -> Unit,
     /** The archive's numbers and Home, in that order, which the main pager turns. */
-    sides: PagerState,
+    sides: Sides,
     viewModel: JrwiShowsViewModel = hiltViewModel(),
     // The server side's, loaded ahead from here (the same ones the server side uses)
     serverViewModel: JrwiServerViewModel = hiltViewModel(),
@@ -128,7 +125,6 @@ fun JrwiHomeScreen(
         viewModel.load()
         onPauseOrDispose {}
     }
-    val scope = rememberCoroutineScope()
     val offline = state.offline
     // The server side's numbers and status a moment after Home, and again every so often while
     // it's open, so turning to it shows them straight away rather than loading them then
@@ -148,7 +144,7 @@ fun JrwiHomeScreen(
             }
         }
     }
-    val onServer = sides.serverSideShown(serverFirst = true)
+    val onServer = sides.onServer
     val adminUrl = jrwiUrl(JRWI_ADMIN_PATH)
     // The archiver, from the header's pill, as TubeArchivist's servers from its Home
     var serverSheet by rememberSaveable { mutableStateOf(false) }
@@ -201,12 +197,10 @@ fun JrwiHomeScreen(
                                 },
                                 actions = {
                                     TaSideSwitch(
-                                        onServer = onServer,
-                                        onToggle = { sides.switchSide(scope) },
+                                        sides = sides,
                                         localIcon = CoreR.drawable.ic_home,
                                         localLabel = stringResource(CoreR.string.ta_side_home),
                                         showLabel = false,
-                                        serverFirst = true,
                                     )
                                 },
                                 modifier =
@@ -218,13 +212,12 @@ fun JrwiHomeScreen(
                             )
                         }
                     }
-                JrwiSideTheme(sides = sides, serverFirst = true, content = header)
+                JrwiSideTheme(sides = sides, content = header)
             },
             contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             TaSidePager(
-                state = sides,
-                serverFirst = true,
+                sides = sides,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {
                     PullToRefreshBox(

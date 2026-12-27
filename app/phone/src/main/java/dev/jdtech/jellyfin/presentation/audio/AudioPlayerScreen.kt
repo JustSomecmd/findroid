@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,15 +87,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.audio.AudioEpisode
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.player.local.domain.skipLabel
 import dev.jdtech.jellyfin.presentation.jrwi.JRWI_BAR_HEIGHT
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiScaffold
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiUrl
+import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
+import dev.jdtech.jellyfin.presentation.player.PlayerIcon
+import dev.jdtech.jellyfin.presentation.player.PlayerLookTheme
 import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.SidePanel
+import dev.jdtech.jellyfin.presentation.player.SleepSheet
+import dev.jdtech.jellyfin.presentation.player.SpeedSheet
+import dev.jdtech.jellyfin.presentation.player.icon
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
+import dev.jdtech.jellyfin.presentation.utils.pictureColor
+import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import kotlin.math.max
 import kotlinx.coroutines.launch
 
@@ -148,7 +158,7 @@ fun AudioPlayerScreen(
     val commentsState = remember(commentSource) { LazyListState() }
     val episode = state.episode
 
-    PlayerLookTheme(appLook = state.appLook, jrwiShow = state.jrwiItem?.show) {
+    PlayerLookTheme(state.style) {
         val look = LocalPlayerLook.current
         // The episode's picture tints the top of the page, as Spotify's player does
         val artwork = rememberArtworkColor(state.picture)
@@ -329,7 +339,7 @@ fun AudioPlayerScreen(
                             ),
                         modifier = Modifier.padding(top = MaterialTheme.spacings.small),
                     ) {
-                        Text(stringResource(skipLabel(segment)))
+                        Text(stringResource(segment.skipLabel))
                     }
                 }
                 Spacer(Modifier.height(if (compact) 4.dp else MaterialTheme.spacings.small))
@@ -371,7 +381,7 @@ fun AudioPlayerScreen(
                 ) {
                     if (transcriptPost != null) {
                         QuietButton(
-                            icon = CoreR.drawable.ic_transcript,
+                            icon = PlayerButton.TRANSCRIPT.icon,
                             contentDescription =
                                 stringResource(
                                     if (panel == SidePanel.TRANSCRIPT)
@@ -384,7 +394,7 @@ fun AudioPlayerScreen(
                     }
                     if (commentSource != null) {
                         QuietButton(
-                            icon = CoreR.drawable.ic_message_square,
+                            icon = PlayerButton.COMMENTS.icon,
                             contentDescription =
                                 stringResource(
                                     if (panel == SidePanel.COMMENTS) CoreR.string.comments_hide
@@ -396,13 +406,13 @@ fun AudioPlayerScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     QuietButton(
-                        icon = CoreR.drawable.ic_list_end,
+                        icon = PlayerIcon(CoreR.drawable.ic_list_end),
                         contentDescription = stringResource(CoreR.string.play_queue),
                         onClick = onOpenQueue,
                     )
                     if (state.hasNext) {
                         QuietButton(
-                            icon = CoreR.drawable.ic_skip_forward,
+                            icon = PlayerIcon(CoreR.drawable.ic_skip_forward),
                             contentDescription = stringResource(CoreR.string.audio_player_next),
                             onClick = player::skipToNext,
                         )
@@ -601,18 +611,18 @@ fun AudioPlayerScreen(
         }
         if (sleepOpen) {
             SleepSheet(
-                state = state,
-                onSleepIn = {
-                    player.sleepIn(it)
+                timer = state.sleep,
+                onMinutes = {
+                    player.sleep.setMinutes(it)
                     sleepOpen = false
                 },
-                onSleepAtEnd = {
-                    player.sleepAtEnd()
+                onAtEnd = {
+                    player.sleep.setAtEnd()
                     sleepOpen = false
                 },
-                onAdd = player::addSleep,
+                onAdd = player.sleep::addMinutes,
                 onOff = {
-                    player.sleepIn(null)
+                    player.sleep.cancel()
                     sleepOpen = false
                 },
                 onDismiss = { sleepOpen = false },
@@ -732,3 +742,17 @@ private tailrec fun Context.findActivity(): Activity? =
         is ContextWrapper -> baseContext.findActivity()
         else -> null
     }
+
+/** The episode picture's main colour, for the page's tint; null until it's found. */
+@Composable
+private fun rememberArtworkColor(path: String?): Color? {
+    val context = LocalContext.current
+    val url = jrwiUrl(path)
+    val color by produceState<Color?>(null, url) { value = url?.let { context.pictureColor(it) } }
+    return color
+}
+
+// The page's tint from the episode's picture: how strong at the top, how far down it reaches
+private const val ARTWORK_TINT = 0.45f
+private const val ARTWORK_REACH = 0.75f
+private const val ARTWORK_FADE_MS = 600

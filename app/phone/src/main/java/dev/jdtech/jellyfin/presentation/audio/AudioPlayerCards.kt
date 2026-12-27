@@ -33,6 +33,7 @@ import dev.jdtech.jellyfin.audio.AudioAfterChoice
 import dev.jdtech.jellyfin.audio.AudioUpNext
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiImage
+import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 /**

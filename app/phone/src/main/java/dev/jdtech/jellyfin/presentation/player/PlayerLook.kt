@@ -1,0 +1,139 @@
+package dev.jdtech.jellyfin.presentation.player
+
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiBarTrack
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowColors
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiTheme
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiTonal
+import dev.jdtech.jellyfin.presentation.jrwi.jrwiPlayerAccent
+import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiShowColors
+import dev.jdtech.jellyfin.presentation.theme.shapes
+
+/**
+ * The colours and shapes of both players, and of everything they open: for a JRWI episode the
+ * archive's, with its show's accent; otherwise the app's own, with the accent picked in its
+ * settings. [playerLook] is the one place they're worked out.
+ */
+@Immutable
+internal data class PlayerLook(
+    val jrwi: Boolean,
+    /** The bars, sliders and spinner, and in a button what says that it's on. */
+    val accent: Color,
+    val onAccent: Color,
+    /** The audio player's buttons: filled, and the quieter ones next to them. */
+    val button: Color,
+    val onButton: Color,
+    val tonal: Color,
+    val onTonal: Color,
+    val text: Color,
+    val muted: Color,
+    val track: Color,
+    /** Around an upright video, and its cards. */
+    val main: Color,
+    /** The video player's pills. */
+    val pill: Color,
+    /** Behind the mini player. */
+    val bar: Color,
+    /** Behind the sheets. */
+    val sheet: Color,
+    val picture: Color,
+    val buttonShape: Shape,
+    val pictureShape: Shape,
+)
+
+internal val LocalPlayerLook = staticCompositionLocalOf<PlayerLook> { error("No player look") }
+
+/** The look for [style]: in the app's own colours, [app], or with the accent [shows] has. */
+internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowColors): PlayerLook =
+    when (style) {
+        PlayerStyle.App ->
+            PlayerLook(
+                jrwi = false,
+                accent = app.primary,
+                onAccent = app.onPrimary,
+                button = app.primary,
+                onButton = app.onPrimary,
+                tonal = app.secondaryContainer,
+                onTonal = app.onSecondaryContainer,
+                text = app.onSurface,
+                muted = app.onSurfaceVariant,
+                track = app.surfaceContainerHighest,
+                main = app.background,
+                pill = app.surfaceContainerHigh,
+                bar = app.surfaceContainer,
+                sheet = app.surfaceContainerLow,
+                picture = app.surfaceContainerHighest,
+                buttonShape = CircleShape,
+                pictureShape = shapes.medium,
+            )
+        // The archiver's yellow for the audio player's buttons, the show's accent on the rest
+        is PlayerStyle.Jrwi ->
+            PlayerLook(
+                jrwi = true,
+                accent = jrwiPlayerAccent(style.show?.let(shows::accent)),
+                onAccent = JrwiPurple.Ink,
+                button = JrwiColors.Accent,
+                onButton = JrwiColors.AccentInk,
+                tonal = JrwiTonal,
+                onTonal = JrwiColors.Accent,
+                text = JrwiColors.Text,
+                muted = JrwiColors.Muted,
+                track = JrwiBarTrack,
+                main = JrwiColors.Header,
+                pill = JrwiPurple.Card,
+                bar = JrwiColors.Header,
+                sheet = JrwiColors.Header,
+                picture = JrwiColors.Picture,
+                buttonShape = JrwiShape,
+                pictureShape = JrwiShape,
+            )
+    }
+
+/** Shows [content] in the look for [style], in the theme's colours or the archive's. */
+@Composable
+internal fun PlayerLookTheme(style: PlayerStyle, content: @Composable () -> Unit) {
+    val shows = rememberJrwiShowColors()
+    PlayerLookTheme(playerLook(style, MaterialTheme.colorScheme, shows), content)
+}
+
+/** Shows [content] in [look], which also gives what takes the theme's colours its accent. */
+@Composable
+internal fun PlayerLookTheme(look: PlayerLook, content: @Composable () -> Unit) {
+    val provided =
+        @Composable { CompositionLocalProvider(LocalPlayerLook provides look, content = content) }
+    if (!look.jrwi) {
+        provided()
+        return
+    }
+    JrwiTheme {
+        val base = MaterialTheme.colorScheme
+        MaterialTheme(
+            colorScheme =
+                remember(base, look) {
+                    base.copy(
+                        primary = look.accent,
+                        onPrimary = look.onAccent,
+                        primaryContainer = look.accent,
+                        onPrimaryContainer = look.onAccent,
+                        inversePrimary = look.accent,
+                    )
+                },
+            typography = MaterialTheme.typography,
+            shapes = MaterialTheme.shapes,
+            content = provided,
+        )
+    }
+}

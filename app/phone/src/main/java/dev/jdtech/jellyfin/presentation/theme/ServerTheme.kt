@@ -1,15 +1,10 @@
 package dev.jdtech.jellyfin.presentation.theme
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -17,53 +12,20 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
-import kotlin.math.roundToInt
+import dev.jdtech.jellyfin.presentation.components.SIDE_COLOR_STEPS
+import dev.jdtech.jellyfin.presentation.components.Sides
+import dev.jdtech.jellyfin.presentation.components.rememberSideStep
 
 /**
- * Shows the content in the server colors when [onServer] is true, fading between the two. The
- * server colors swap the main and accent colors: the backgrounds take the accent's hue and the
- * buttons and highlights take the plain text color.
+ * Shows the content in the colors of the side [sides] are on, moving between the two along with a
+ * swipe. The server colors swap the main and accent colors: the backgrounds take the accent's hue
+ * and the buttons and highlights take the plain text color.
  */
 @Composable
-fun ServerSideTheme(onServer: Boolean, content: @Composable () -> Unit) {
-    val progress by
-        animateFloatAsState(
-            targetValue = if (onServer) 1f else 0f,
-            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
-            label = "server colors",
-        )
-    ServerSideColors(step = colorStep(progress), content = content)
-}
-
-/**
- * Follows a pager with the phone side as its first page and the server side as its second, or the
- * other way round with [serverFirst], so the colors move along with a swipe.
- */
-@Composable
-fun ServerSideTheme(
-    pagerState: PagerState,
-    serverFirst: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    // Read through derived state, so only a new step of the colors redraws anything, rather than
-    // every frame of the swipe
-    val step by
-        remember(pagerState, serverFirst) {
-            derivedStateOf {
-                val position =
-                    (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-                colorStep(if (serverFirst) 1f - position else position)
-            }
-        }
+fun ServerSideTheme(sides: Sides, content: @Composable () -> Unit) {
+    val step by rememberSideStep(sides)
     ServerSideColors(step = step, content = content)
 }
-
-// The colors change in this many steps between the two sides. New colors redraw the whole page,
-// which on a busy page such as Home takes longer than a frame, so a swipe that changed them on
-// every frame would stutter and stick
-private const val COLOR_STEPS = 10
-
-private fun colorStep(fraction: Float): Int = (fraction * COLOR_STEPS).roundToInt()
 
 @Composable
 private fun ServerSideColors(step: Int, content: @Composable () -> Unit) {
@@ -75,11 +37,11 @@ private fun ServerSideColors(step: Int, content: @Composable () -> Unit) {
         remember(base, server, step) {
             when (step) {
                 0 -> base
-                COLOR_STEPS -> server
-                else -> base.blendTo(server, step / COLOR_STEPS.toFloat())
+                SIDE_COLOR_STEPS -> server
+                else -> base.blendTo(server, step / SIDE_COLOR_STEPS.toFloat())
             }
         }
-    CompositionLocalProvider(LocalServerSideFraction provides step / COLOR_STEPS.toFloat()) {
+    CompositionLocalProvider(LocalServerSideFraction provides step / SIDE_COLOR_STEPS.toFloat()) {
         MaterialTheme(
             colorScheme = scheme,
             shapes = MaterialTheme.shapes,

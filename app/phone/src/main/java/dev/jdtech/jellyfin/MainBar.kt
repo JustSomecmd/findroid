@@ -1,8 +1,6 @@
 package dev.jdtech.jellyfin
 
 import android.os.SystemClock
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -40,7 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.window.core.layout.WindowSizeClass
-import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
 import kotlinx.coroutines.Job
@@ -48,65 +45,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** One of a mode's main tabs, each a page of the main pager. */
-data class MainTab(
-    val route: NavKey,
-    @param:StringRes val title: Int,
-    @param:DrawableRes val icon: Int,
-)
-
-// The two modes' tabs, left to right. They match by place: Channels is JRWI's Shows, and Home and
-// Downloads are each other's
-val TA_TABS =
-    listOf(
-        MainTab(TaHomeRoute, CoreR.string.title_home, CoreR.drawable.ic_home),
-        MainTab(TaChannelsRoute, CoreR.string.ta_channels, CoreR.drawable.ic_users),
-        MainTab(DownloadsRoute, CoreR.string.title_download, CoreR.drawable.ic_download),
-    )
-val JRWI_TABS =
-    listOf(
-        MainTab(JrwiRoute, CoreR.string.title_home, CoreR.drawable.ic_home),
-        MainTab(JrwiShowsRoute, CoreR.string.jrwi_shows, CoreR.drawable.ic_dice),
-        MainTab(JrwiDownloadsRoute, CoreR.string.title_download, CoreR.drawable.ic_download),
-    )
-
-val List<MainTab>.routes: List<NavKey>
-    get() = map { it.route }
-
-/** Every main tab's page, each with a back stack of its own. */
-val MAIN_ROUTES: Set<NavKey> = (TA_TABS + JRWI_TABS).map { it.route }.toSet()
-
 /**
  * The open mode's tabs at the bottom, or at the side of a wide window, around [content]; hidden
  * while a page is open over the tabs. With JRWI set up the switch between the modes comes first. In
  * JRWI mode the bar is in the archiver's colours, and lights up in its purple.
  *
- * A tap opens a tab, and on the open one turns it to its other side ([onOtherSide]). Holding a tab
- * does that too, and a double tap goes to its match in the other mode; with [gesturesSwapped] these
- * two are the other way round. With [openOnPhone] a tap always shows a tab's own side, the phone's,
- * and never turns it to the server's.
+ * A tap opens a tab, and on the open one turns it to its other side. Holding a tab does that too,
+ * and a double tap goes to its match in the other mode; with [gesturesSwapped] these two are the
+ * other way round. With [openOnPhone] a tap always shows a tab's own side, the phone's, and never
+ * turns it to the server's.
  */
 @Composable
 fun MainBar(
-    tabs: List<MainTab>,
-    shown: Boolean,
-    jrwiMode: Boolean,
+    tabs: MainTabs,
+    /** Whether the app has JRWI's mode, so the switch to it. */
     jrwiShown: Boolean,
-    /** The tab that lights up: the open one, or the one a swipe is heading to. */
-    selected: NavKey,
     gesturesSwapped: Boolean,
     openOnPhone: Boolean,
-    /** Whether the tab is the open one with nothing over it, and not being swiped. */
-    atRest: (NavKey) -> Boolean,
-    onOpen: (NavKey) -> Unit,
-    onOtherSide: (NavKey) -> Unit,
-    /** Turns a tab to its own side, if it isn't on it. */
-    onPhoneSide: (NavKey) -> Unit,
-    /** Goes to the other mode, to the match there of a tab, or of the open one for null. */
-    onSwitchMode: (NavKey?) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val scaffoldState = rememberNavigationSuiteScaffoldState()
+    val shown = tabs.uncovered
+    val jrwiMode = tabs.mode == AppMode.JRWI
     LaunchedEffect(shown) { if (shown) scaffoldState.show() else scaffoldState.hide() }
 
     val windowAdaptiveInfo = currentWindowAdaptiveInfo()
@@ -129,13 +89,17 @@ fun MainBar(
     // first of a double tap, which does something else
     val scope = rememberCoroutineScope()
     val pendingSide = remember { mutableStateOf<Job?>(null) }
-    val otherMode: (NavKey) -> Unit = { route -> if (jrwiShown) onSwitchMode(route) }
+    val otherMode: (NavKey) -> Unit = { route ->
+        if (jrwiShown) tabs.switchMode(keepSide = !openOnPhone, tab = route)
+    }
     val otherSide: (NavKey) -> Unit = { route ->
-        onOpen(route)
-        onOtherSide(route)
+        tabs.open(route)
+        tabs.flip(route)
     }
     val onDoubleTap = if (gesturesSwapped) otherSide else otherMode
     val onHold = if (gesturesSwapped) otherMode else otherSide
+
+    val switchMode = { tabs.switchMode(keepSide = !openOnPhone) }
 
     val jrwiColors = jrwiItemColors()
     NavigationSuiteScaffold(
@@ -144,20 +108,20 @@ fun MainBar(
             if (jrwiShown) {
                 item(
                     selected = false,
-                    onClick = { onSwitchMode(null) },
+                    onClick = switchMode,
                     // Without a label, so the switch has the item's height to itself
                     icon = {
                         ModeSwitch(
                             jrwi = jrwiMode,
-                            onSwitch = { toJrwi -> if (toJrwi != jrwiMode) onSwitchMode(null) },
+                            onSwitch = { toJrwi -> if (toJrwi != jrwiMode) switchMode() },
                         )
                     },
                     colors = if (jrwiMode) jrwiColors else null,
                 )
             }
-            tabs.forEach { tab ->
+            tabs.mode.tabs.forEach { tab ->
                 item(
-                    selected = selected == tab.route,
+                    selected = tabs.lit == tab.route,
                     onClick = {
                         val doubleTap = lastTap.isSecond(tab.route, doubleTapMillis)
                         pendingSide.value?.cancel()
@@ -168,22 +132,22 @@ fun MainBar(
                             if (openOnPhone) {
                                 // The open tab once it's clear this isn't a double tap, which may
                                 // go by the side it's on
-                                if (atRest(tab.route)) {
+                                if (tabs.atRest(tab.route)) {
                                     pendingSide.value = scope.launch {
                                         delay(doubleTapMillis)
-                                        onPhoneSide(tab.route)
+                                        tabs.showPhone(tab.route)
                                     }
                                 } else {
-                                    onPhoneSide(tab.route)
+                                    tabs.showPhone(tab.route)
                                 }
-                            } else if (!gesturesSwapped && atRest(tab.route)) {
+                            } else if (!gesturesSwapped && tabs.atRest(tab.route)) {
                                 // Not with the gestures swapped, as a double tap does that then
                                 pendingSide.value = scope.launch {
                                     delay(doubleTapMillis)
-                                    onOtherSide(tab.route)
+                                    tabs.flip(tab.route)
                                 }
                             }
-                            onOpen(tab.route)
+                            tabs.open(tab.route)
                         }
                     },
                     icon = {
@@ -202,7 +166,7 @@ fun MainBar(
                         // JRWI mode's highlight has small corners, as its pages
                         if (jrwiMode) {
                             JrwiNavHighlight(
-                                selected = selected == tab.route,
+                                selected = tabs.lit == tab.route,
                                 rail = layoutType == NavigationSuiteType.NavigationRail,
                                 content = icon,
                             )

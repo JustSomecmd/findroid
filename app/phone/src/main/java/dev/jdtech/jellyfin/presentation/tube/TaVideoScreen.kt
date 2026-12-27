@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +63,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoViewModel
 import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.rememberSides
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
@@ -129,8 +129,7 @@ fun TaVideoScreen(
     }
 
     // The video and its file and details on the server, to swipe between
-    val scope = rememberCoroutineScope()
-    val sides = rememberSidePagerState()
+    val sides = rememberSides()
 
     // An action on the server waiting to be confirmed
     var confirming by rememberSaveable { mutableStateOf<TaVideoAction?>(null) }
@@ -138,7 +137,7 @@ fun TaVideoScreen(
     // A deleted video has no page left to show
     ObserveAsEvents(viewModel.deleted) { navigateBack() }
 
-    ServerSideTheme(pagerState = sides) {
+    ServerSideTheme(sides) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -148,8 +147,7 @@ fun TaVideoScreen(
                     actions = {
                         // The title is already shown on the page, so the switch stands alone
                         TaSideSwitch(
-                            onServer = sides.onServerSide,
-                            onToggle = { sides.switchSide(scope) },
+                            sides = sides,
                             localIcon = CoreR.drawable.ic_play,
                             localLabel = stringResource(CoreR.string.ta_side_video),
                         )
@@ -184,7 +182,7 @@ fun TaVideoScreen(
                     video == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     else ->
                         TaSidePager(
-                            state = sides,
+                            sides = sides,
                             phone = {
                                 TaVideoContent(
                                     video = video,

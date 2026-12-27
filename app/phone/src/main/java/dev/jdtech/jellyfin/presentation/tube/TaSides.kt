@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,12 +44,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.presentation.components.Side
+import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import kotlin.math.abs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /** A main tab's title, in the bold type of Home's header (Channels, Shows, Downloads). */
 @Composable
@@ -72,8 +71,7 @@ fun TabTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun TaSideTitle(
     title: String,
-    onServer: Boolean,
-    onToggle: () -> Unit,
+    sides: Sides,
     @DrawableRes localIcon: Int,
     localLabel: String,
 ) {
@@ -81,7 +79,7 @@ fun TaSideTitle(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier.clip(MaterialTheme.shapes.small)
-                .clickable(enabled = !LocalOfflineMode.current, onClick = onToggle)
+                .clickable(enabled = !LocalOfflineMode.current, onClick = sides::flip)
                 .padding(vertical = 4.dp, horizontal = 4.dp),
     ) {
         Text(
@@ -91,25 +89,49 @@ fun TaSideTitle(
             modifier = Modifier.weight(1f, fill = false),
         )
         Spacer(Modifier.width(MaterialTheme.spacings.small))
-        TaSideSwitch(onServer = onServer, localIcon = localIcon, localLabel = localLabel)
+        // The title around it takes the taps
+        SideSwitch(
+            onServer = sides.onServer,
+            serverFirst = sides.serverFirst,
+            localIcon = localIcon,
+            localLabel = localLabel,
+        )
     }
 }
 
 /**
- * The switch between a page's own side and its server side. Tapping it flips the side when
- * [onToggle] is set. Left out in offline mode, which has no server sides.
+ * The switch between a page's own side and its server side, which flips [sides] when it's tapped.
+ * Left out in offline mode, which has no server sides.
  */
 @Composable
 fun TaSideSwitch(
-    onServer: Boolean,
+    sides: Sides,
     modifier: Modifier = Modifier,
-    onToggle: (() -> Unit)? = null,
     @DrawableRes localIcon: Int = CoreR.drawable.ic_smartphone,
     localLabel: String = stringResource(CoreR.string.ta_side_phone),
     /** Names the side shown next to its icon. Off where room is short. */
     showLabel: Boolean = true,
-    /** Puts the server on the left, for pages whose server side is to the left. */
-    serverFirst: Boolean = false,
+) =
+    SideSwitch(
+        onServer = sides.onServer,
+        serverFirst = sides.serverFirst,
+        modifier = modifier,
+        onToggle = sides::flip,
+        localIcon = localIcon,
+        localLabel = localLabel,
+        showLabel = showLabel,
+    )
+
+/** The switch as it looks, for [TaSideSwitch] and what has to know its size. */
+@Composable
+internal fun SideSwitch(
+    onServer: Boolean,
+    serverFirst: Boolean,
+    modifier: Modifier = Modifier,
+    onToggle: (() -> Unit)? = null,
+    @DrawableRes localIcon: Int = CoreR.drawable.ic_smartphone,
+    localLabel: String = stringResource(CoreR.string.ta_side_phone),
+    showLabel: Boolean = true,
 ) {
     if (LocalOfflineMode.current) return
     // Round, or square on the JRWI pages
@@ -197,54 +219,15 @@ private fun TaSideSegment(
 val LocalInMainPager = staticCompositionLocalOf { false }
 
 /**
- * Pages of something shown on the phone side and the server side. The phone side is the first page,
- * or with [serverFirst] the second, with the server side to its left. It starts on the phone side,
- * or with [onServer] on the server side.
- */
-@Composable
-fun rememberSidePagerState(serverFirst: Boolean = false, onServer: Boolean = false): PagerState =
-    rememberPagerState(initialPage = if (onServer != serverFirst) 1 else 0) { 2 }
-
-/** Whether the server side is the page mostly in view. */
-val PagerState.onServerSide: Boolean
-    get() = currentPage == 1
-
-/** Whether the server side is the page mostly in view, with the server side first when set. */
-fun PagerState.serverSideShown(serverFirst: Boolean): Boolean =
-    currentPage == if (serverFirst) 0 else 1
-
-/** Slides a side pager over to its other side. */
-fun PagerState.switchSide(scope: CoroutineScope) {
-    scope.launch { animateScrollToPage(1 - currentPage) }
-}
-
-/**
- * Slides a side pager to its server side, to its own side, or with null to the side it isn't on,
- * with the server side first when [serverFirst] is set.
- */
-fun PagerState.showSide(scope: CoroutineScope, server: Boolean?, serverFirst: Boolean = false) {
-    val page = if (server == null) 1 - currentPage else if (server == serverFirst) 0 else 1
-    scope.launch { animateScrollToPage(page) }
-}
-
-/** Puts a side pager on its own side at once, for a page that's out of sight. */
-fun PagerState.requestOwnSide(serverFirst: Boolean = false) {
-    val page = if (serverFirst) 1 else 0
-    if (currentPage != page || currentPageOffsetFraction != 0f) requestScrollToPage(page)
-}
-
-/**
  * The phone side and the server side of something, side by side, so a swipe moves between them like
  * the tabs on the Channels page. In offline mode the phone side alone.
  */
 @Composable
 fun TaSidePager(
-    state: PagerState,
+    sides: Sides,
     phone: @Composable () -> Unit,
     server: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    /** Puts the server side to the left of the phone side. */
-    serverFirst: Boolean = false,
     /**
      * Keeps the side out of view built, for busy pages such as Home, so a swipe doesn't wait for
      * the other side to be built first. Its effects keep running too, so not for pages that check
@@ -256,6 +239,7 @@ fun TaSidePager(
         Box(modifier = modifier) { phone() }
         return
     }
+    val state = sides.pages
     val defaultConnection = PagerDefaults.pageNestedScrollConnection(state, Orientation.Horizontal)
     val flickSpeed = with(LocalDensity.current) { SIDE_FLICK_SPEED.toPx() }
     val connection =
@@ -277,7 +261,10 @@ fun TaSidePager(
             ),
         key = { page -> page },
     ) { page ->
-        if ((page == 0) != serverFirst) phone() else server()
+        when (sides.sideOf(page)) {
+            Side.PHONE -> phone()
+            Side.SERVER -> server()
+        }
     }
 }
 

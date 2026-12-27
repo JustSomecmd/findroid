@@ -39,7 +39,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownload
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
+import dev.jdtech.jellyfin.presentation.theme.AppTheme
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.utils.mayNotify
 import javax.inject.Inject
@@ -200,10 +200,7 @@ constructor(
             view.setViewTreeSavedStateRegistryOwner(this)
             view.setContent {
                 val keys by asking.collectAsStateWithLifecycle()
-                FindroidTheme(
-                    dynamicColor = appPreferences.getValue(appPreferences.dynamicColors),
-                    accentColor = appPreferences.getValue(appPreferences.accentColor),
-                ) {
+                AppTheme(appPreferences) {
                     // As wide as the window only around the popup, so it narrows as in the app
                     Box(
                         contentAlignment = Alignment.BottomCenter,

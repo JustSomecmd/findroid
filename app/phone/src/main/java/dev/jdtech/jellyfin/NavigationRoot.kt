@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,9 +92,7 @@ fun NavigationRoot(
         rememberNavigationState(startRoute = TaHomeRoute, topLevelRoutes = MAIN_ROUTES)
     val navigator = remember(navigationState) { Navigator(navigationState) }
     // Back from JRWI mode's Shows or Downloads goes to its Home, and from there to TubeArchivist's
-    navigator.backTo = { route ->
-        if (route == JrwiShowsRoute || route == JrwiDownloadsRoute) JrwiRoute else null
-    }
+    navigator.backTo = { route -> AppMode.of(route).home.takeIf { it != route } }
     // A JRWI episode's video opens on the episode's page, as on the downloads page while it's still
     // downloading; downloaded TubeArchivist videos open on their TubeArchivist page
     navigator.episodeRedirect = { itemId ->
@@ -189,24 +186,15 @@ private fun MainNavigation(
     permissionViewModel: PermissionViewModel,
     permissionApplicable: Boolean,
 ) {
-    val topLevelRoute = navigationState.topLevelRoute
-    // JRWI mode while one of its tabs is open, TubeArchivist's otherwise, which the app starts in.
-    // Offline mode keeps both as they are, with what's on the phone in them
-    val jrwiMode = jrwiShown && topLevelRoute in JRWI_TABS.routes
-    // Out of JRWI mode once the archiver is gone, as when it's removed in Settings
-    LaunchedEffect(jrwiShown) {
-        if (!jrwiShown && navigationState.topLevelRoute in JRWI_TABS.routes) {
-            navigator.navigate(TaHomeRoute)
-        }
+    val tabs = rememberMainTabs(navigationState, navigator, openOnPhone = tabsOpenOnPhone)
+    // Out of JRWI mode once the archiver is gone, as when it's removed in Settings. The app starts
+    // in TubeArchivist's; offline mode keeps both as they are, with what's on the phone in them
+    LaunchedEffect(jrwiShown, tabs.mode) {
+        if (!jrwiShown && tabs.mode == AppMode.JRWI) navigator.navigate(AppMode.TUBEARCHIVIST.home)
     }
 
     val shownRoute = navigationState.currentBackStack().last()
-    val atTabRoot = shownRoute == topLevelRoute
-    SystemBarIcons(overDark = shownRoute.isJrwiPage)
-    // The main page a swipe is heading to, which the bottom bar shows before it's reached
-    val swipeTarget = remember { mutableStateOf<NavKey?>(null) }
-    val mainPagerTurns = remember { MainPagerTurns() }
-    val tabSides = remember { TabSides() }
+    SystemBarIcons(overDark = shownRoute is JrwiPage)
 
     val audioViewModel: AudioViewModel = hiltViewModel()
     val audioPlayer = audioViewModel.player
@@ -236,37 +224,11 @@ private fun MainNavigation(
         )
     }
 
-    // Flips between the modes, to the match there of the open tab (or [tapped], from the bar): Home
-    // to Home, Channels to Shows, Downloads to Downloads. Home and Downloads stay on their server
-    // side when they're on it, unless tabs always open on the phone's.
-    val switchMode: (NavKey?) -> Unit = { tapped ->
-        val from = if (jrwiMode) JRWI_TABS.routes else TA_TABS.routes
-        val to = if (jrwiMode) TA_TABS.routes else JRWI_TABS.routes
-        val route = to[from.indexOf(tapped ?: topLevelRoute).coerceAtLeast(0)]
-        mainPagerTurns.startOnServer = route.takeIf {
-            !tabsOpenOnPhone && mainPagerTurns.serverSideShown?.invoke() == true
-        }
-        navigator.navigate(route)
-    }
-
     MainBar(
-        tabs = if (jrwiMode) JRWI_TABS else TA_TABS,
-        shown = atTabRoot,
-        jrwiMode = jrwiMode,
+        tabs = tabs,
         jrwiShown = jrwiShown,
-        selected = swipeTarget.value ?: topLevelRoute,
         gesturesSwapped = barGesturesSwapped,
         openOnPhone = tabsOpenOnPhone,
-        // A tap on the open tab, once it's at rest
-        atRest = { route -> route == topLevelRoute && atTabRoot && swipeTarget.value == null },
-        onOpen = { route ->
-            // Straight away, over a swipe still going
-            mainPagerTurns.turnTo?.invoke(route)
-            navigator.navigate(route)
-        },
-        onOtherSide = { route -> tabSides.show(route, server = null) },
-        onPhoneSide = { route -> tabSides.show(route, server = false) },
-        onSwitchMode = switchMode,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // The mini player takes the bottom, so the pages leave no room for the phone's bar
@@ -283,26 +245,20 @@ private fun MainNavigation(
                 }
             Box(modifier = Modifier.weight(1f).fillMaxWidth().then(pagesModifier)) {
                 // The mode's tabs sit side by side in one pager under the other pages, and
-                // their own entries in the navigation are empty so the pager shows through. A
-                // new pager for each mode, on the tab it's switched to: one mode's fades out
+                // their own entries in the navigation are empty so the pager shows through. Each
+                // mode has its pager, which comes in on the tab it's switched to: one's fades out
                 // and the other's in, rising a little into place, JRWI from below, as it's the
                 // switch's far end, and TubeArchivist from above.
                 AnimatedContent(
-                    targetState = jrwiMode,
-                    transitionSpec = { modeSwitchTransition(toJrwi = targetState) },
+                    targetState = tabs.mode,
+                    transitionSpec = { modeSwitchTransition(toJrwi = targetState == AppMode.JRWI) },
                     label = "mode switch",
                     modifier = Modifier.fillMaxSize(),
-                ) { jrwi ->
-                    val pages = if (jrwi) JRWI_TABS.routes else TA_TABS.routes
+                ) { mode ->
                     MainPager(
-                        navigationState = navigationState,
+                        mode = mode,
+                        tabs = tabs,
                         navigator = navigator,
-                        mainPages = pages,
-                        active = atTabRoot && topLevelRoute in pages,
-                        swipeTarget = swipeTarget,
-                        turns = mainPagerTurns,
-                        tabSides = tabSides,
-                        openOnPhone = tabsOpenOnPhone,
                         jrwiShown = jrwiShown,
                     )
                 }

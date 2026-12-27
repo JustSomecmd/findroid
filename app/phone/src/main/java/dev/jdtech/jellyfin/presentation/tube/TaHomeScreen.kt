@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -77,6 +75,8 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaHomeViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaServersInfo
 import dev.jdtech.jellyfin.film.presentation.tube.TaStatsViewModel
 import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.Side
+import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
@@ -113,7 +113,7 @@ fun TaHomeScreen(
      * The server's stats and Home, in that order, which the main pager turns. The stats are to the
      * left, out of the way of a swipe to Channels.
      */
-    sides: PagerState,
+    sides: Sides,
     viewModel: TaHomeViewModel = hiltViewModel(),
     statsViewModel: TaStatsViewModel = hiltViewModel(),
 ) {
@@ -161,7 +161,6 @@ fun TaHomeScreen(
 
     // The stats load a moment after Home, so they're there before a swipe rather than arriving
     // during one, and again once the stats are turned to and have settled, if they're old
-    val scope = rememberCoroutineScope()
     val stats by statsViewModel.stats.collectAsStateWithLifecycle()
     val setUp = LocalTaBaseUrl.current != null
     val serverSide = setUp && !servers.offline
@@ -169,10 +168,10 @@ fun TaHomeScreen(
         if (!serverSide) return@LaunchedEffect
         delay(STATS_PRELOAD_DELAY_MS)
         statsViewModel.onShown()
-        snapshotFlow { sides.settledPage == 0 }.collect { if (it) statsViewModel.onShown() }
+        snapshotFlow { sides.settled == Side.SERVER }.collect { if (it) statsViewModel.onShown() }
     }
 
-    ServerSideTheme(pagerState = sides, serverFirst = true) {
+    ServerSideTheme(sides) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -180,7 +179,7 @@ fun TaHomeScreen(
                 // side, as JRWI Home's
                 Surface(color = sideTopBarColor()) {
                     // The server's name as the title, and the search field holding the side switch
-                    val onServer = sides.serverSideShown(serverFirst = true)
+                    val onServer = sides.onServer
                     HomeTitleHeader(
                         serverName =
                             servers.jellyfinName ?: stringResource(CoreR.string.ta_tubearchivist),
@@ -196,12 +195,10 @@ fun TaHomeScreen(
                         barKey = onServer,
                         actions = {
                             TaSideSwitch(
-                                onServer = onServer,
-                                onToggle = { sides.switchSide(scope) },
+                                sides = sides,
                                 localIcon = CoreR.drawable.ic_home,
                                 localLabel = stringResource(CoreR.string.ta_side_home),
                                 showLabel = false,
-                                serverFirst = true,
                             )
                         },
                         modifier =
@@ -220,8 +217,7 @@ fun TaHomeScreen(
                 return@Scaffold
             }
             TaSidePager(
-                state = sides,
-                serverFirst = true,
+                sides = sides,
                 keepBothSides = true,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {

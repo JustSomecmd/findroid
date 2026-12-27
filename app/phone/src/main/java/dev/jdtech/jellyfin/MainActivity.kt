@@ -1,26 +1,23 @@
 package dev.jdtech.jellyfin
 
 import android.content.Intent
-import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
-import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
+import dev.jdtech.jellyfin.presentation.theme.AppTheme
 import dev.jdtech.jellyfin.presentation.tube.LocalTaNowPlaying
 import dev.jdtech.jellyfin.presentation.utils.LocalEpisodeTitleFirst
 import dev.jdtech.jellyfin.presentation.utils.LocalHideEpisodeNumbers
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
+import dev.jdtech.jellyfin.presentation.utils.collectAsState
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
 import dev.jdtech.jellyfin.viewmodels.MainViewModel
@@ -51,38 +48,12 @@ class MainActivity : AppCompatActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val nowPlaying by TaNowPlaying.state.collectAsStateWithLifecycle()
 
-            // Follow the settings, so titles change as soon as they are switched
-            var hideEpisodeNumbers by remember {
-                mutableStateOf(appPreferences.getValue(appPreferences.hideEpisodeNumbers))
-            }
-            var episodeTitleFirst by remember {
-                mutableStateOf(appPreferences.getValue(appPreferences.episodeTitleFirst))
-            }
-            var accentColor by remember {
-                mutableStateOf(appPreferences.getValue(appPreferences.accentColor))
-            }
-            DisposableEffect(Unit) {
-                val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    when (key) {
-                        appPreferences.hideEpisodeNumbers.backendName ->
-                            hideEpisodeNumbers =
-                                appPreferences.getValue(appPreferences.hideEpisodeNumbers)
-                        appPreferences.episodeTitleFirst.backendName ->
-                            episodeTitleFirst =
-                                appPreferences.getValue(appPreferences.episodeTitleFirst)
-                        appPreferences.accentColor.backendName ->
-                            accentColor = appPreferences.getValue(appPreferences.accentColor)
-                    }
-                }
-                appPreferences.sharedPreferences.registerOnSharedPreferenceChangeListener(listener)
-                onDispose {
-                    appPreferences.sharedPreferences.unregisterOnSharedPreferenceChangeListener(
-                        listener
-                    )
-                }
-            }
+            // Followed, so titles change as soon as they are switched
+            val hideEpisodeNumbers by
+                appPreferences.collectAsState(appPreferences.hideEpisodeNumbers)
+            val episodeTitleFirst by appPreferences.collectAsState(appPreferences.episodeTitleFirst)
 
-            FindroidTheme(dynamicColor = state.isDynamicColors, accentColor = accentColor) {
+            AppTheme(appPreferences) {
                 if (!state.isLoading) {
                     CompositionLocalProvider(
                         LocalOfflineMode provides state.isOfflineMode,

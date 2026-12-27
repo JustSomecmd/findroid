@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
-import dev.jdtech.jellyfin.presentation.jrwi.JrwiTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 /** What can be read beside the video, one at a time. */
@@ -57,17 +56,15 @@ enum class SidePanel {
 }
 
 /**
- * What's read beside the video, a JRWI episode's transcript or the comments, in the archiver's
- * colours as the JRWI pages have them, or the player's own where [jrwiLook] says no: at the side
- * when the screen is wider than tall, at the bottom otherwise, [size] wide or tall. It takes up its
- * own part of the screen rather than lying over the video, which the player keeps whole in the
- * rest. It slides in as long as [slideMillis], as the video makes room. While the player's screen
- * is [locked], it takes no taps or scrolls.
+ * What's read beside the video, a JRWI episode's transcript or the comments, in the player's look:
+ * at the side when the screen is wider than tall, at the bottom otherwise, [size] wide or tall. It
+ * takes up its own part of the screen rather than lying over the video, which the player keeps
+ * whole in the rest. It slides in as long as [slideMillis], as the video makes room. While the
+ * player's screen is [locked], it takes no taps or scrolls.
  */
 @Composable
 fun PlayerSidePanel(
     panel: SidePanel?,
-    jrwiLook: (SidePanel) -> Boolean,
     wide: Boolean,
     size: Dp,
     onClose: () -> Unit,
@@ -80,7 +77,7 @@ fun PlayerSidePanel(
     var last by remember { mutableStateOf(SidePanel.TRANSCRIPT) }
     if (panel != null) last = panel
     val shown = panel ?: last
-    val jrwi = jrwiLook(shown)
+    val jrwi = LocalPlayerLook.current.jrwi
     val slide = tween<IntOffset>(durationMillis = slideMillis, easing = FastOutSlowInEasing)
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -91,91 +88,83 @@ fun PlayerSidePanel(
                 if (wide) slideOutHorizontally(slide) { it } else slideOutVertically(slide) { it },
             modifier = Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter),
         ) {
-            PanelTheme(jrwi) {
-                val scheme = MaterialTheme.colorScheme
-                Surface(
-                    color = if (jrwi) JrwiColors.Background else scheme.surfaceContainerLow,
-                    modifier =
-                        if (wide) Modifier.fillMaxHeight().width(size)
-                        else Modifier.fillMaxWidth().height(size),
+            val scheme = MaterialTheme.colorScheme
+            Surface(
+                color = if (jrwi) JrwiColors.Background else scheme.surfaceContainerLow,
+                modifier =
+                    if (wide) Modifier.fillMaxHeight().width(size)
+                    else Modifier.fillMaxWidth().height(size),
+            ) {
+                // Clear of a notch, on the sides that reach the screen's edges
+                val edges =
+                    if (wide) WindowInsetsSides.End + WindowInsetsSides.Vertical
+                    else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                Column(
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(edges))
                 ) {
-                    // Clear of a notch, on the sides that reach the screen's edges
-                    val edges =
-                        if (wide) WindowInsetsSides.End + WindowInsetsSides.Vertical
-                        else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                    Column(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier =
-                            Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(edges))
+                            Modifier.fillMaxWidth()
+                                .background(
+                                    if (jrwi) JrwiColors.Header else scheme.surfaceContainerHigh
+                                )
+                                .padding(
+                                    start = MaterialTheme.spacings.medium,
+                                    end = MaterialTheme.spacings.extraSmall,
+                                ),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .background(
-                                        if (jrwi) JrwiColors.Header else scheme.surfaceContainerHigh
-                                    )
-                                    .padding(
-                                        start = MaterialTheme.spacings.medium,
-                                        end = MaterialTheme.spacings.extraSmall,
-                                    ),
-                        ) {
-                            Text(
-                                text =
+                        Text(
+                            text =
+                                stringResource(
+                                    when (shown) {
+                                        SidePanel.TRANSCRIPT -> CoreR.string.jrwi_transcript
+                                        SidePanel.COMMENTS -> CoreR.string.ta_comments
+                                    }
+                                ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (jrwi) JrwiColors.Text else scheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                painter = painterResource(CoreR.drawable.ic_x),
+                                contentDescription =
                                     stringResource(
                                         when (shown) {
-                                            SidePanel.TRANSCRIPT -> CoreR.string.jrwi_transcript
-                                            SidePanel.COMMENTS -> CoreR.string.ta_comments
+                                            SidePanel.TRANSCRIPT ->
+                                                CoreR.string.jrwi_transcript_hide
+                                            SidePanel.COMMENTS -> CoreR.string.comments_hide
                                         }
                                     ),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (jrwi) JrwiColors.Text else scheme.onSurface,
-                                modifier = Modifier.weight(1f),
+                                tint = if (jrwi) JrwiColors.Text else scheme.onSurface,
+                                modifier = Modifier.size(20.dp),
                             )
-                            IconButton(onClick = onClose) {
-                                Icon(
-                                    painter = painterResource(CoreR.drawable.ic_x),
-                                    contentDescription =
-                                        stringResource(
-                                            when (shown) {
-                                                SidePanel.TRANSCRIPT ->
-                                                    CoreR.string.jrwi_transcript_hide
-                                                SidePanel.COMMENTS -> CoreR.string.comments_hide
-                                            }
-                                        ),
-                                    tint = if (jrwi) JrwiColors.Text else scheme.onSurface,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
                         }
-                        HorizontalDivider(
-                            color = if (jrwi) JrwiColors.LineSoft else scheme.outlineVariant
-                        )
-                        // One takes the other's place without the panel moving
-                        Crossfade(targetState = shown, label = "panel") { content(it) }
                     }
-                    // With the player's screen locked, taps and scrolls on the lines do nothing,
-                    // as on the rest of the player; the lines still follow what plays
-                    if (locked) {
-                        Box(
-                            modifier =
-                                Modifier.fillMaxSize().pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            awaitPointerEvent(PointerEventPass.Initial)
-                                                .changes
-                                                .forEach { it.consume() }
-                                        }
+                    HorizontalDivider(
+                        color = if (jrwi) JrwiColors.LineSoft else scheme.outlineVariant
+                    )
+                    // One takes the other's place without the panel moving
+                    Crossfade(targetState = shown, label = "panel") { content(it) }
+                }
+                // With the player's screen locked, taps and scrolls on the lines do nothing,
+                // as on the rest of the player; the lines still follow what plays
+                if (locked) {
+                    Box(
+                        modifier =
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial)
+                                            .changes
+                                            .forEach { it.consume() }
                                     }
                                 }
-                        )
-                    }
+                            }
+                    )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun PanelTheme(jrwi: Boolean, content: @Composable () -> Unit) {
-    if (jrwi) JrwiTheme(content) else content()
 }

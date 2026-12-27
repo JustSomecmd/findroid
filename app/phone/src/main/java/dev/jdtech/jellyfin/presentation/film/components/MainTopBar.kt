@@ -76,7 +76,7 @@ import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
+import dev.jdtech.jellyfin.presentation.tube.SideSwitch
 import dev.jdtech.jellyfin.presentation.tube.TabTitle
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.OfflineModeButton
@@ -585,7 +585,7 @@ private fun SwitchRoom() {
                 modifier = Modifier.clearAndSetSemantics {},
             ) {
                 Box(modifier = Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp))
-                TaSideSwitch(onServer = true, onToggle = {}, showLabel = false)
+                SideSwitch(onServer = true, serverFirst = false, onToggle = {}, showLabel = false)
             }
         }
     ) { measurables, constraints ->

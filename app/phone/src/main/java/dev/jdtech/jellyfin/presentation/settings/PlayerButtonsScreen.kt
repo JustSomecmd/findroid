@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.presentation.settings
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,11 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.MoveButton
 import dev.jdtech.jellyfin.presentation.components.Moves
 import dev.jdtech.jellyfin.presentation.components.ReorderableColumn
+import dev.jdtech.jellyfin.presentation.player.icon
+import dev.jdtech.jellyfin.presentation.player.title
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.settings.R as SettingsR
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
@@ -138,14 +138,14 @@ private fun PlayerButtonRow(
             MoveButton(moves)
             Spacer(Modifier.width(MaterialTheme.spacings.extraSmall))
             Icon(
-                painter = painterResource(config.button.iconRes()),
+                painter = painterResource(config.button.icon.on),
                 contentDescription = null,
                 modifier = Modifier.alpha(if (hidden) 0.4f else 1f),
             )
             Spacer(Modifier.width(MaterialTheme.spacings.medium))
             Column(modifier = Modifier.weight(1f).alpha(if (hidden) 0.5f else 1f)) {
                 Text(
-                    text = stringResource(config.button.nameRes()),
+                    text = stringResource(config.button.title),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (config.button.isConditional()) {
@@ -175,46 +175,6 @@ private fun PlayerButtonRow(
         }
     }
 }
-
-@StringRes
-private fun PlayerButton.nameRes(): Int =
-    when (this) {
-        PlayerButton.AUTOPLAY -> SettingsR.string.player_button_autoplay
-        PlayerButton.LOOP -> SettingsR.string.player_button_loop
-        PlayerButton.LOCK -> SettingsR.string.player_button_lock
-        PlayerButton.PIP -> SettingsR.string.player_button_pip
-        PlayerButton.CHAPTERS -> SettingsR.string.player_button_chapters
-        PlayerButton.QUALITY -> SettingsR.string.player_button_quality
-        PlayerButton.SPEED -> SettingsR.string.player_button_speed
-        PlayerButton.SLEEP_TIMER -> SettingsR.string.player_button_sleep_timer
-        PlayerButton.AUDIO -> SettingsR.string.player_button_audio
-        PlayerButton.SUBTITLES -> SettingsR.string.player_button_subtitles
-        PlayerButton.ROTATE -> SettingsR.string.player_button_rotate
-        PlayerButton.PLAYLIST -> SettingsR.string.player_button_playlist
-        PlayerButton.LISTEN -> SettingsR.string.player_button_listen
-        PlayerButton.TRANSCRIPT -> SettingsR.string.player_button_transcript
-        PlayerButton.COMMENTS -> SettingsR.string.player_button_comments
-    }
-
-@DrawableRes
-private fun PlayerButton.iconRes(): Int =
-    when (this) {
-        PlayerButton.AUTOPLAY -> CoreR.drawable.ic_autoplay_on
-        PlayerButton.LOOP -> CoreR.drawable.ic_loop_on
-        PlayerButton.LOCK -> CoreR.drawable.ic_lock
-        PlayerButton.PIP -> CoreR.drawable.ic_picture_in_picture
-        PlayerButton.CHAPTERS -> CoreR.drawable.ic_list_chapters
-        PlayerButton.QUALITY -> CoreR.drawable.ic_film
-        PlayerButton.SPEED -> CoreR.drawable.ic_gauge
-        PlayerButton.SLEEP_TIMER -> CoreR.drawable.ic_moon
-        PlayerButton.AUDIO -> CoreR.drawable.ic_speaker
-        PlayerButton.SUBTITLES -> CoreR.drawable.ic_closed_caption
-        PlayerButton.ROTATE -> CoreR.drawable.ic_rotate_to_portrait
-        PlayerButton.PLAYLIST -> CoreR.drawable.ic_list_video
-        PlayerButton.LISTEN -> CoreR.drawable.ic_headphones
-        PlayerButton.TRANSCRIPT -> CoreR.drawable.ic_transcript
-        PlayerButton.COMMENTS -> CoreR.drawable.ic_message_square
-    }
 
 /**
  * Chapters and subtitles only show for videos that have them, a transcript for JRWI episodes that

@@ -44,6 +44,8 @@ import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiImage
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
+import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
+import dev.jdtech.jellyfin.presentation.player.PlayerLookTheme
 import dev.jdtech.jellyfin.presentation.theme.SharedShapes
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import kotlin.math.ceil
@@ -69,7 +71,7 @@ fun AudioMiniPlayer(
         exit = shrinkVertically(shrinkTowards = Alignment.Top),
         modifier = modifier,
     ) {
-        PlayerLookTheme(appLook = state.appLook, jrwiShow = state.jrwiItem?.show) {
+        PlayerLookTheme(state.style) {
             val look = LocalPlayerLook.current
             Column(
                 modifier =

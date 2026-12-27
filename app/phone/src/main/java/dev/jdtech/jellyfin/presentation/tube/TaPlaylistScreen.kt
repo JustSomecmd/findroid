@@ -74,6 +74,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaPlaylistViewModel
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.ReorderableItem
 import dev.jdtech.jellyfin.presentation.components.rememberLazyReorderState
+import dev.jdtech.jellyfin.presentation.components.rememberSides
 import dev.jdtech.jellyfin.presentation.components.reorderHandle
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -150,9 +151,9 @@ fun TaPlaylistScreen(
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     // The playlist and its settings on the server, to swipe between
-    val sides = rememberSidePagerState()
+    val sides = rememberSides()
 
-    ServerSideTheme(pagerState = sides) {
+    ServerSideTheme(sides) {
         Scaffold(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
@@ -160,8 +161,7 @@ fun TaPlaylistScreen(
                     title = {
                         TaSideTitle(
                             title = playlist?.name.orEmpty(),
-                            onServer = sides.onServerSide,
-                            onToggle = { sides.switchSide(scope) },
+                            sides = sides,
                             localIcon = CoreR.drawable.ic_list_video,
                             localLabel = stringResource(CoreR.string.ta_side_playlist),
                         )
@@ -195,7 +195,7 @@ fun TaPlaylistScreen(
             contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             TaSidePager(
-                state = sides,
+                sides = sides,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {
                     PlaylistVideos(

@@ -61,7 +61,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -86,6 +85,7 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaChannelTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.presentation.components.BackButton
+import dev.jdtech.jellyfin.presentation.components.rememberSides
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
@@ -134,14 +134,13 @@ fun TaChannelScreen(
     val channel = state.channel
 
     // The channel's page and its settings on the server, to swipe between
-    val scope = rememberCoroutineScope()
-    val sides = rememberSidePagerState()
+    val sides = rememberSides()
     val offline = LocalOfflineMode.current
     LaunchedEffect(sides) {
-        snapshotFlow { sides.onServerSide }.collect { viewModel.setServerSide(it) }
+        snapshotFlow { sides.onServer }.collect { viewModel.setServerSide(it) }
     }
 
-    ServerSideTheme(pagerState = sides) {
+    ServerSideTheme(sides) {
         Scaffold(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
@@ -151,8 +150,7 @@ fun TaChannelScreen(
                     navigationIcon = { BackButton(onClick = navigateBack) },
                     actions = {
                         TaSideSwitch(
-                            onServer = sides.onServerSide,
-                            onToggle = { sides.switchSide(scope) },
+                            sides = sides,
                             localIcon = CoreR.drawable.ic_users,
                             localLabel = stringResource(CoreR.string.ta_side_channel),
                         )
@@ -202,7 +200,7 @@ fun TaChannelScreen(
                     channel == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     else ->
                         TaSidePager(
-                            state = sides,
+                            sides = sides,
                             phone = {
                                 LazyVerticalGrid(
                                     columns = GridCells.Adaptive(minSize = TA_CARD_MIN_WIDTH),

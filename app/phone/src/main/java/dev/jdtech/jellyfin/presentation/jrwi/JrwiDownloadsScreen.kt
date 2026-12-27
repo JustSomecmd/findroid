@@ -6,25 +6,22 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.downloads.DownloadsScope
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.film.DownloadsScreen
 import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TaSidePager
 import dev.jdtech.jellyfin.presentation.tube.TaSideSwitch
-import dev.jdtech.jellyfin.presentation.tube.onServerSide
-import dev.jdtech.jellyfin.presentation.tube.switchSide
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 
 /**
@@ -40,14 +37,13 @@ fun JrwiDownloadsScreen(
     /** Opens the page of an episode or post of the archive. */
     onJrwiItemClick: (Long) -> Unit,
     /** The phone and server sides, which the main pager turns. */
-    sides: PagerState,
+    sides: Sides,
 ) {
-    val scope = rememberCoroutineScope()
     JrwiTheme {
         JrwiScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                JrwiSideTheme(sides = sides, serverFirst = false) {
+                JrwiSideTheme(sides) {
                     // As tall as Home's header, so the bar stays put between the tabs
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                         TabTopBar(
@@ -55,12 +51,11 @@ fun JrwiDownloadsScreen(
                             // The archiver's admin page is at the Status card's top right
                             actions = {
                                 TaSideSwitch(
-                                    onServer = sides.onServerSide,
-                                    onToggle = { sides.switchSide(scope) },
+                                    sides = sides,
                                     showLabel = false,
                                 )
                             },
-                            barKey = sides.onServerSide,
+                            barKey = sides.onServer,
                             modifier =
                                 Modifier.windowInsetsPadding(TopBarInsets)
                                     .padding(
@@ -74,7 +69,7 @@ fun JrwiDownloadsScreen(
             contentWindowInsets = WindowInsets(0),
         ) { innerPadding ->
             TaSidePager(
-                state = sides,
+                sides = sides,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {
                     DownloadsScreen(

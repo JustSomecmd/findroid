@@ -1,6 +1,5 @@
 package dev.jdtech.jellyfin.presentation.audio
 
-import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,12 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,34 +47,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.jdtech.jellyfin.audio.AudioSegment
 import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.SleepTimer
+import dev.jdtech.jellyfin.presentation.player.LitIcon
+import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
+import dev.jdtech.jellyfin.presentation.player.PlayerIcon
+import dev.jdtech.jellyfin.presentation.player.icon
+import dev.jdtech.jellyfin.presentation.player.rememberTicker
+import dev.jdtech.jellyfin.presentation.player.speedLabel
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
+import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import dev.jdtech.jellyfin.utils.chapterName
 import kotlin.math.max
-import kotlinx.coroutines.delay
-
-/** The video player's words for skipping each kind of segment, SponsorBlock's or Jellyfin's. */
-internal fun skipLabel(segment: AudioSegment): Int =
-    when (segment.category ?: segment.type) {
-        "sponsor" -> PlayerR.string.player_controls_skip_sponsor
-        "selfpromo" -> PlayerR.string.player_controls_skip_selfpromo
-        "interaction" -> PlayerR.string.player_controls_skip_interaction
-        "intro" -> PlayerR.string.player_controls_skip_intro
-        "outro" -> PlayerR.string.player_controls_skip_outro
-        "preview" -> PlayerR.string.player_controls_skip_preview
-        "music_offtopic" -> PlayerR.string.player_controls_skip_music_offtopic
-        "filler" -> PlayerR.string.player_controls_skip_filler
-        // Jellyfin's media segments
-        "INTRO" -> PlayerR.string.player_controls_skip_intro
-        "OUTRO" -> PlayerR.string.player_controls_skip_outro
-        "RECAP" -> PlayerR.string.player_controls_skip_recap
-        "COMMERCIAL" -> PlayerR.string.player_controls_skip_commercial
-        "PREVIEW" -> PlayerR.string.player_controls_skip_preview
-        else -> PlayerR.string.player_controls_skip_unknown
-    }
 
 /** The bar to seek along, with the time gone under its start and the time left under its end. */
 // Slider's thumb and track slots take its state, which Material 3 still calls experimental
@@ -328,73 +310,45 @@ internal fun SpeedToggle(speed: Float, onClick: () -> Unit) {
 /** The sleep timer, at the row's right end: the moon, or the time left on it once it's set. */
 @Composable
 internal fun SleepToggle(state: AudioState, onClick: () -> Unit) {
-    val sleep = state.sleep
-    val endsAt = sleep?.endsAtMs
-    val now by rememberTicker(running = endsAt != null)
+    val timer = state.sleep
+    val now by rememberTicker(running = timer is SleepTimer.At)
     EndToggle(
-        on = sleep != null,
+        on = timer != null,
         contentDescription = stringResource(CoreR.string.jrwi_player_sleep),
         onClick = onClick,
     ) {
-        if (endsAt != null) {
+        if (timer is SleepTimer.At) {
             Text(
-                text = formatDuration(max(0L, endsAt - now) / 1000.0),
+                text = formatDuration(timer.millisLeft(now) / 1000.0),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )
         } else {
+            val icon = PlayerButton.SLEEP_TIMER.icon
             Icon(
-                painterResource(
-                    if (sleep != null) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_moon
-                ),
+                painterResource(if (timer != null) icon.on else icon.off),
                 contentDescription = null,
             )
         }
     }
 }
 
-/**
- * A button in the speed sheet: [filled] in the accent for one that's on, or else tonal. Square for
- * JRWI audio, round for a TubeArchivist video.
- */
-@Composable
-internal fun PlayerButton(
-    icon: Int,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    filled: Boolean = false,
-    enabled: Boolean = true,
-) {
-    val look = LocalPlayerLook.current
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = look.buttonShape,
-        color = if (filled) look.button else look.tonal,
-        contentColor = if (filled) look.onButton else look.onTonal,
-        modifier = modifier.size(BUTTON_SIZE).alpha(if (enabled) 1f else DISABLED_ALPHA),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = contentDescription)
-        }
-    }
-}
-
-/** A button in the quiet row at the bottom: muted, and in the accent while [on]. */
+/** A button in the quiet row at the bottom: muted, with its lit part in the accent while [on]. */
 @Composable
 internal fun QuietButton(
-    icon: Int,
+    icon: PlayerIcon,
     contentDescription: String?,
     onClick: () -> Unit,
     on: Boolean = false,
 ) {
     val look = LocalPlayerLook.current
     IconButton(onClick = onClick) {
-        Icon(
-            painterResource(icon),
+        LitIcon(
+            icon = icon,
+            on = on,
             contentDescription = contentDescription,
-            tint = if (on) look.accent else look.muted,
+            tint = look.muted,
+            accent = look.accent,
             modifier = Modifier.size(22.dp),
         )
     }
@@ -425,17 +379,6 @@ internal fun SeekIcon(seconds: Int, forward: Boolean, size: Dp = 24.dp) {
     }
 }
 
-/** The phone's clock for counting down, read every second while [running]. */
-@Composable
-internal fun rememberTicker(running: Boolean) =
-    produceState(SystemClock.elapsedRealtime(), running) {
-        value = SystemClock.elapsedRealtime()
-        while (running) {
-            delay(TICK_MILLIS)
-            value = SystemClock.elapsedRealtime()
-        }
-    }
-
 /** How far through it is, from 0 to 1. */
 internal fun AudioState.fraction(): Float =
     if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -444,17 +387,8 @@ internal fun AudioState.fraction(): Float =
 internal fun AudioState.leftAtSpeedMs(): Long =
     (max(0L, durationMs - positionMs) / speed.toDouble()).toLong()
 
-/** Such as 1.25×. */
-internal fun speedLabel(speed: Float): String =
-    "%.2f".format(java.util.Locale.ROOT, speed).trimEnd('0').trimEnd('.') + "×"
-
-private val BUTTON_SIZE = 48.dp
-private const val DISABLED_ALPHA = 0.38f
-
 // The seek bar, as thin as Spotify's, with a small thumb that grows while it's held
 private val TRACK_HEIGHT = 4.dp
 private val THUMB = 12.dp
 private val THUMB_HELD = 16.dp
 private val SLIDER_HEIGHT = 28.dp
-
-private const val TICK_MILLIS = 1000L

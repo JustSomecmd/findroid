@@ -18,8 +18,9 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     // TubeArchivist
     val tubeArchivistUrl = Preference<String?>("pref_ta_url", null)
     val tubeArchivistToken = Preference<String?>("pref_ta_token", null)
-    // What happens at a SponsorBlock segment: button, auto or off
-    val tubeArchivistSponsorBlock = Preference("pref_ta_sponsorblock", "button")
+    // What happens at a SponsorBlock segment, one of Constants.SponsorBlock
+    val tubeArchivistSponsorBlock =
+        Preference("pref_ta_sponsorblock", Constants.SponsorBlock.BUTTON)
     // A notification when YouTube's bot detection stops the server's downloads
     val tubeArchivistBotNotifications = Preference("pref_ta_bot_notifications", true)
     /** A notification when the media coordinator finds a TubeArchivist video gone from YouTube. */

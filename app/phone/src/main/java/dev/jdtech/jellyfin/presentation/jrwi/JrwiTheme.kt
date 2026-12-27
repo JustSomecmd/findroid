@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -16,7 +15,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -28,9 +26,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
+import dev.jdtech.jellyfin.presentation.components.SIDE_COLOR_STEPS
+import dev.jdtech.jellyfin.presentation.components.Sides
+import dev.jdtech.jellyfin.presentation.components.rememberSideStep
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.blendTo
-import kotlin.math.roundToInt
 
 /**
  * The JRWI archiver's own colours, from its web app's stylesheet, so the JRWI tab looks like the
@@ -164,22 +164,15 @@ fun JrwiSheetTheme(content: @Composable () -> Unit) {
  * do, rather than all at once halfway.
  */
 @Composable
-fun JrwiSideTheme(sides: PagerState, serverFirst: Boolean, content: @Composable () -> Unit) {
-    // Read through derived state, so only a new step redraws anything, not every frame
-    val step by
-        remember(sides, serverFirst) {
-            derivedStateOf {
-                val position =
-                    (sides.currentPage + sides.currentPageOffsetFraction).coerceIn(0f, 1f)
-                ((if (serverFirst) 1f - position else position) * SIDE_STEPS).roundToInt()
-            }
-        }
+fun JrwiSideTheme(sides: Sides, content: @Composable () -> Unit) {
+    val step by rememberSideStep(sides)
     val scheme =
         remember(step) {
             when (step) {
                 0 -> JrwiColorScheme
-                SIDE_STEPS -> JrwiSheetColorScheme
-                else -> JrwiColorScheme.blendTo(JrwiSheetColorScheme, step / SIDE_STEPS.toFloat())
+                SIDE_COLOR_STEPS -> JrwiSheetColorScheme
+                else ->
+                    JrwiColorScheme.blendTo(JrwiSheetColorScheme, step / SIDE_COLOR_STEPS.toFloat())
             }
         }
     MaterialTheme(
@@ -190,9 +183,6 @@ fun JrwiSideTheme(sides: PagerState, serverFirst: Boolean, content: @Composable 
         CompositionLocalProvider(LocalPillShape provides JrwiPillShape, content = content)
     }
 }
-
-// The colours change in this many steps between the two sides, as the server colours do
-private const val SIDE_STEPS = 10
 
 /** The site's corners: 4 dp on cards, buttons and fields. */
 val JrwiShape = RoundedCornerShape(4.dp)

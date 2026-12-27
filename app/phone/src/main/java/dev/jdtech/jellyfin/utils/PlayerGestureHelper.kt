@@ -27,7 +27,6 @@ import coil3.request.transformations
 import coil3.transform.RoundedCornersTransformation
 import dev.jdtech.jellyfin.PlayerActivity
 import dev.jdtech.jellyfin.core.Constants
-import dev.jdtech.jellyfin.isControlsLocked
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -40,6 +39,8 @@ class PlayerGestureHelper(
     private val activity: PlayerActivity,
     private val playerView: PlayerView,
     private val audioManager: AudioManager,
+    /** Whether the screen is locked, which leaves only a tap that shows the unlock button. */
+    private val isLocked: () -> Boolean,
 ) {
     /**
      * Tracks whether video content should fill the screen, cutting off unwanted content on the
@@ -91,7 +92,7 @@ class PlayerGestureHelper(
 
                 override fun onLongPress(e: MotionEvent) {
                     // Disables long press gesture if view is locked
-                    if (isControlsLocked) return
+                    if (isLocked()) return
 
                     // Stop long press gesture when more than 1 pointer
                     if (currentNumberOfPointers > 1) return
@@ -107,7 +108,7 @@ class PlayerGestureHelper(
 
                 override fun onDoubleTap(e: MotionEvent): Boolean {
                     // Disables double tap gestures if view is locked
-                    if (isControlsLocked) return false
+                    if (isLocked()) return false
 
                     val viewWidth = playerView.measuredWidth
                     val areaWidth = viewWidth / 5 // Divide the view into 5 parts: 2:1:2
@@ -149,7 +150,7 @@ class PlayerGestureHelper(
     }
 
     private fun handleChapterSkip(e: MotionEvent) {
-        if (isControlsLocked) {
+        if (isLocked()) {
             return
         }
 
@@ -256,7 +257,7 @@ class PlayerGestureHelper(
                     // Excludes area where app gestures conflicting with system gestures
                     if (inExclusionArea(firstEvent)) return false
                     // Disables seek gestures if view is locked
-                    if (isControlsLocked) return false
+                    if (isLocked()) return false
 
                     // Check whether swipe was oriented vertically
                     if (abs(distanceY / distanceX) < 2) {
@@ -316,7 +317,7 @@ class PlayerGestureHelper(
                     // Excludes area where app gestures conflicting with system gestures
                     if (inExclusionArea(firstEvent)) return false
                     // Disables volume gestures when player is locked
-                    if (isControlsLocked) return false
+                    if (isLocked()) return false
 
                     if (abs(distanceY / distanceX) < 2) return false
 
@@ -437,7 +438,7 @@ class PlayerGestureHelper(
 
                     override fun onScale(detector: ScaleGestureDetector): Boolean {
                         // Disables zoom gesture if view is locked
-                        if (isControlsLocked) return false
+                        if (isLocked()) return false
                         lastScaleEvent = SystemClock.elapsedRealtime()
                         val scaleFactor = detector.scaleFactor
                         if (

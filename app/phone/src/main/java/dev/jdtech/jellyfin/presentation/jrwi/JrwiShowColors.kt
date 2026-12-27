@@ -202,13 +202,6 @@ internal fun jrwiPlayerAccent(accent: Color?): Color {
 // Enough for the time played, which is text in the accent
 private const val PLAYER_ACCENT_CONTRAST = 4.5
 
-/** The players' accent for an episode of [showId], as [jrwiPlayerAccent] has it. */
-@Composable
-internal fun rememberJrwiPlayerAccent(showId: String?): Color {
-    val colors = rememberJrwiShowColors()
-    return jrwiPlayerAccent(showId?.let(colors::accent))
-}
-
 /** A spread's band from a picture's colour: its hue, deep enough for white text on it. */
 internal fun spreadBackground(color: Color): Color =
     withHsv(color) { hsv ->

@@ -1,0 +1,98 @@
+package dev.jdtech.jellyfin.player.local.domain
+
+import android.os.SystemClock
+import androidx.media3.common.Player
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** When a player's sleep timer stops it. */
+sealed interface SleepTimer {
+    /** Pauses at this moment, in [SystemClock.elapsedRealtime] milliseconds. */
+    data class At(val endsAt: Long) : SleepTimer {
+        fun millisLeft(now: Long = SystemClock.elapsedRealtime()): Long =
+            (endsAt - now).coerceAtLeast(0)
+    }
+
+    /** Stops when what plays ends, without the next one playing. */
+    data object AtEnd : SleepTimer
+}
+
+/**
+ * A player's sleep timer, the same in both players: set for a number of minutes or the end of what
+ * plays, moved, and turned off. It turns the sound down over the last seconds before it pauses, and
+ * then back to how loud it was, for when playing goes on.
+ */
+class SleepTimerControl(
+    private val scope: CoroutineScope,
+    /** The player to pause, or null while there's none. */
+    private val player: () -> Player?,
+    /** Called once the time ran out and the player was paused. */
+    private val onPaused: () -> Unit = {},
+) {
+    private val _timer = MutableStateFlow<SleepTimer?>(null)
+    val timer: StateFlow<SleepTimer?> = _timer.asStateFlow()
+
+    /** Whether to stop at the end of what plays. */
+    val stopsAtEnd: Boolean
+        get() = _timer.value == SleepTimer.AtEnd
+
+    private var job: Job? = null
+
+    /** Pauses in [minutes]. */
+    fun setMinutes(minutes: Int) =
+        countDownTo(SystemClock.elapsedRealtime() + minutes * MILLIS_PER_MINUTE)
+
+    /** Moves the time it pauses at by [minutes], to a minute from now at the earliest. */
+    fun addMinutes(minutes: Int) {
+        val timer = _timer.value as? SleepTimer.At ?: return
+        val soonest = SystemClock.elapsedRealtime() + MILLIS_PER_MINUTE
+        countDownTo(maxOf(soonest, timer.endsAt + minutes * MILLIS_PER_MINUTE))
+    }
+
+    /** Stops at the end of what plays. */
+    fun setAtEnd() {
+        job?.cancel()
+        _timer.value = SleepTimer.AtEnd
+    }
+
+    fun cancel() {
+        job?.cancel()
+        _timer.value = null
+    }
+
+    private fun countDownTo(endsAt: Long) {
+        job?.cancel()
+        _timer.value = SleepTimer.At(endsAt)
+        job = scope.launch {
+            delay(endsAt - FADE_MS - SystemClock.elapsedRealtime())
+            val player = player()
+            // Only a player that lets its volume be set fades out
+            val fades = player?.isCommandAvailable(Player.COMMAND_SET_VOLUME) == true
+            val volume = player?.volume ?: 1f
+            try {
+                while (true) {
+                    val left = endsAt - SystemClock.elapsedRealtime()
+                    if (left <= 0) break
+                    if (fades) player.volume = volume * (left.toFloat() / FADE_MS).coerceAtMost(1f)
+                    delay(FADE_STEP_MS)
+                }
+                player?.pause()
+                _timer.value = null
+                onPaused()
+            } finally {
+                if (fades) player.volume = volume
+            }
+        }
+    }
+
+    private companion object {
+        const val MILLIS_PER_MINUTE = 60_000L
+        const val FADE_MS = 15_000L
+        const val FADE_STEP_MS = 200L
+    }
+}

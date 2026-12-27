@@ -61,14 +61,11 @@ constructor(private val appPreferences: AppPreferences, private val database: Se
                     }
                 }
 
-            combine(
-                    setupFlags,
-                    appPreferences.observe(appPreferences.dynamicColors),
-                    appPreferences.observe(appPreferences.offlineMode),
-                ) { flags, dynamicColors, offlineMode ->
+            combine(setupFlags, appPreferences.observe(appPreferences.offlineMode)) {
+                    flags,
+                    offlineMode ->
                     MainState(
                         isLoading = false,
-                        isDynamicColors = dynamicColors,
                         hasServers = flags.hasServers,
                         hasCurrentServer = flags.hasCurrentServer,
                         hasCurrentUser = flags.hasCurrentUser,
@@ -88,7 +85,6 @@ constructor(private val appPreferences: AppPreferences, private val database: Se
 
 data class MainState(
     val isLoading: Boolean = true,
-    val isDynamicColors: Boolean = true,
     val hasServers: Boolean = false,
     val hasCurrentServer: Boolean = false,
     val hasCurrentUser: Boolean = false,

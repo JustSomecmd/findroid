@@ -61,14 +61,17 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object WatchHistoryRoute : NavKey
 
+/** One of the JRWI pages, which are in the archiver's dark colours whatever the app's theme is. */
+sealed interface JrwiPage : NavKey
+
 // The JRWI archiver: its mode's Home, Shows and Downloads tabs, and its pages
-@Serializable data object JrwiRoute : NavKey
+@Serializable data object JrwiRoute : JrwiPage
 
-@Serializable data object JrwiShowsRoute : NavKey
+@Serializable data object JrwiShowsRoute : JrwiPage
 
-@Serializable data object JrwiDownloadsRoute : NavKey
+@Serializable data object JrwiDownloadsRoute : JrwiPage
 
-@Serializable data class JrwiShowRoute(val showId: String) : NavKey
+@Serializable data class JrwiShowRoute(val showId: String) : JrwiPage
 
 /**
  * With [playVideo], as from the audio player or Home's hero, the page plays the video once it's in;
@@ -79,28 +82,14 @@ data class JrwiItemRoute(
     val postId: Long,
     val playVideo: Boolean = false,
     val playAudio: Boolean = false,
-) : NavKey
+) : JrwiPage
 
-@Serializable data object JrwiSettingsRoute : NavKey
+@Serializable data object JrwiSettingsRoute : JrwiPage
 
 @Serializable data object CoordinatorSettingsRoute : NavKey
 
 /** Searches the archive's posts, from the search field of JRWI mode's tabs. */
-@Serializable data object JrwiSearchRoute : NavKey
+@Serializable data object JrwiSearchRoute : JrwiPage
 
 /** The audio player, for JRWI audio and TubeArchivist videos' sound. */
 @Serializable data object AudioPlayerRoute : NavKey
-
-/** One of the JRWI pages, which are in the archiver's dark colours whatever the app's theme is. */
-val NavKey.isJrwiPage: Boolean
-    get() =
-        when (this) {
-            is JrwiRoute,
-            is JrwiShowsRoute,
-            is JrwiDownloadsRoute,
-            is JrwiShowRoute,
-            is JrwiItemRoute,
-            is JrwiSearchRoute,
-            is JrwiSettingsRoute -> true
-            else -> false
-        }
