@@ -491,8 +491,10 @@ constructor(
         // another device counts as played, wherever it was left here
         if (finishedElsewhere) offerPlayedDownload(mediaId)
         else offerPlayedDownload(mediaId, position, duration)
-        // Closed with most of it watched: nothing left to carry on with from the media controls
-        if (duration > 0 && position >= duration * WATCHED_PART) {
+        // Closed where it counts as watched: nothing left to carry on with from the media controls.
+        // A YouTube upload of a JRWI episode goes by the archive's rule, as the episode does
+        val jrwi = video.episode != null || video.uploadOf != null
+        if (playedRules.watched(position, duration, jrwi)) {
             markUploadWatched()
             mediaId?.toUuid()?.let { lastPlayed.finished(itemId = it) }
         }
@@ -1083,6 +1085,5 @@ private const val QUEUED_WAIT_MS = 5_000L
 private const val UP_NEXT_PICTURE_WIDTH = 320
 
 // How much of a video or audio counts as watched, as Jellyfin counts it
-private const val WATCHED_PART = 0.9
 
 private fun String.toUuid(): UUID? = runCatching { UUID.fromString(this) }.getOrNull()

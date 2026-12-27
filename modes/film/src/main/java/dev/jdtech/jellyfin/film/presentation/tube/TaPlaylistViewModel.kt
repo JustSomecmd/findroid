@@ -20,7 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -81,8 +80,9 @@ constructor(
             .map { progress -> playlistId?.let { progress[it] } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** What adding the playlist to the phone's downloads came to. */
-    val downloadResults = playlistDownloader.results.filter { it.playlistId == playlistId }
+    private val _downloadResults = Channel<TaPlaylistDownloadResult>(Channel.BUFFERED)
+    /** What adding the playlist to the phone's downloads came to, kept while the screen is off. */
+    val downloadResults = _downloadResults.receiveAsFlow()
 
     private var playlistId: String? = null
 
@@ -115,6 +115,11 @@ constructor(
             shows = { id -> ownOrder.any { it.youtubeId == id } },
         ) { id, player ->
             show(ownOrder.map { if (it.youtubeId == id) it.copy(player = player) else it })
+        }
+        viewModelScope.launch {
+            playlistDownloader.results.collect {
+                if (it.playlistId == playlistId) _downloadResults.send(it)
+            }
         }
         // Videos put in it or taken out of it elsewhere, as from a video's menu
         viewModelScope.launch { MediaChanges.playlists.collect { if (it == playlistId) reload() } }

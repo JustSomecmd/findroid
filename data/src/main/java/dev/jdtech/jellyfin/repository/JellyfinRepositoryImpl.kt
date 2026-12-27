@@ -25,6 +25,7 @@ import dev.jdtech.jellyfin.models.toFindroidSource
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import java.io.File
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -441,6 +442,26 @@ class JellyfinRepositoryImpl(
         }
     }
 
+    /**
+     * Tells Jellyfin of a change to [itemId] with [send]. One it can't be told of waits for the
+     * app's next start. Once a later one gets through, what waited goes with it, so that start
+     * doesn't put an old place back over a newer one from another device.
+     */
+    private suspend fun tell(itemId: UUID, send: suspend () -> Unit) {
+        val userId = jellyfinApi.userId!!
+        try {
+            send()
+            database.getUserDataToBeSynced(userId, itemId)?.let { waiting ->
+                jellyfinApi.sendUserData(waiting)
+                database.setUserDataToBeSynced(userId, itemId, false)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            database.setUserDataToBeSynced(userId, itemId, true)
+        }
+    }
+
     override suspend fun postPlaybackStop(
         itemId: UUID,
         positionTicks: Long,
@@ -449,12 +470,10 @@ class JellyfinRepositoryImpl(
         Timber.d("Sending stop $itemId")
         withContext(Dispatchers.IO) {
             database.setStopped(itemId, jellyfinApi.userId!!, positionTicks, playedPercentage)
-            try {
+            tell(itemId) {
                 jellyfinApi.sessionApi.reportPlaybackStopped(
                     PlaybackStopInfo(itemId = itemId, positionTicks = positionTicks, failed = false)
                 )
-            } catch (_: Exception) {
-                database.setUserDataToBeSynced(jellyfinApi.userId!!, itemId, true)
             }
         }
         MediaChanges.watched(itemId = itemId)
@@ -468,7 +487,7 @@ class JellyfinRepositoryImpl(
         Timber.d("Posting progress of $itemId, position: $positionTicks")
         withContext(Dispatchers.IO) {
             database.setPlaybackPositionTicks(itemId, jellyfinApi.userId!!, positionTicks)
-            try {
+            tell(itemId) {
                 jellyfinApi.sessionApi.reportPlaybackProgress(
                     PlaybackProgressInfo(
                         itemId = itemId,
@@ -481,8 +500,6 @@ class JellyfinRepositoryImpl(
                         positionTicks = positionTicks,
                     )
                 )
-            } catch (_: Exception) {
-                database.setUserDataToBeSynced(jellyfinApi.userId!!, itemId, true)
             }
         }
     }
@@ -490,33 +507,21 @@ class JellyfinRepositoryImpl(
     override suspend fun markAsFavorite(itemId: UUID) {
         withContext(Dispatchers.IO) {
             database.setFavorite(jellyfinApi.userId!!, itemId, true)
-            try {
-                jellyfinApi.userDataApi.markFavoriteItem(itemId)
-            } catch (_: Exception) {
-                database.setUserDataToBeSynced(jellyfinApi.userId!!, itemId, true)
-            }
+            tell(itemId) { jellyfinApi.userDataApi.markFavoriteItem(itemId) }
         }
     }
 
     override suspend fun unmarkAsFavorite(itemId: UUID) {
         withContext(Dispatchers.IO) {
             database.setFavorite(jellyfinApi.userId!!, itemId, false)
-            try {
-                jellyfinApi.userDataApi.unmarkFavoriteItem(itemId)
-            } catch (_: Exception) {
-                database.setUserDataToBeSynced(jellyfinApi.userId!!, itemId, true)
-            }
+            tell(itemId) { jellyfinApi.userDataApi.unmarkFavoriteItem(itemId) }
         }
     }
 
     override suspend fun markAsPlayed(itemId: UUID) {
         withContext(Dispatchers.IO) {
             database.setPlayed(jellyfinApi.userId!!, itemId, true)
-            try {
-                jellyfinApi.userDataApi.markPlayedItem(itemId)
-            } catch (_: Exception) {
-                database.setUserDataToBeSynced(jellyfinApi.userId!!, itemId, true)
-            }
+            tell(itemId) { jellyfinApi.userDataApi.markPlayedItem(itemId) }
         }
         MediaChanges.watched(itemId = itemId)
     }
@@ -532,11 +537,7 @@ class JellyfinRepositoryImpl(
     override suspend fun markAsUnplayed(itemId: UUID) {
         withContext(Dispatchers.IO) {
             database.setPlayed(jellyfinApi.userId!!, itemId, false)
-            try {
-                jellyfinApi.userDataApi.markUnplayedItem(itemId)
-            } catch (_: Exception) {
-                database.setUserDataToBeSynced(jellyfinApi.userId!!, itemId, true)
-            }
+            tell(itemId) { jellyfinApi.userDataApi.markUnplayedItem(itemId) }
         }
         MediaChanges.watched(itemId = itemId)
     }

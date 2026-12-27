@@ -12,8 +12,8 @@ import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.models.User
 import dev.jdtech.jellyfin.models.toFindroidEpisode
 import dev.jdtech.jellyfin.models.toFindroidMovie
+import dev.jdtech.jellyfin.repository.sendUserData
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
-import org.jellyfin.sdk.model.api.UpdateUserItemDataDto
 
 @HiltWorker
 class SyncWorker
@@ -75,17 +75,7 @@ constructor(
             val userData = database.getUserDataToBeSynced(user.id, item.id) ?: continue
 
             try {
-                jellyfinApi.userDataApi.updateItemUserData(
-                    itemId = item.id,
-                    userId = user.id,
-                    data =
-                        UpdateUserItemDataDto(
-                            playbackPositionTicks = userData.playbackPositionTicks,
-                            isFavorite = userData.favorite,
-                            played = userData.played,
-                        ),
-                )
-
+                jellyfinApi.sendUserData(userData)
                 database.setUserDataToBeSynced(user.id, item.id, false)
             } catch (_: Exception) {}
         }

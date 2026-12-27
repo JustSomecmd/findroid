@@ -1,12 +1,15 @@
 package dev.jdtech.jellyfin.repository
 
+import dev.jdtech.jellyfin.api.JellyfinApi
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
+import dev.jdtech.jellyfin.models.FindroidUserDataDto
 import dev.jdtech.jellyfin.models.toFindroidEpisode
 import dev.jdtech.jellyfin.models.toFindroidMovie
 import dev.jdtech.jellyfin.models.toFindroidShow
 import java.util.UUID
+import org.jellyfin.sdk.model.api.UpdateUserItemDataDto
 
 // What both repositories, online and offline, do with the downloads in the phone's database
 
@@ -34,4 +37,18 @@ internal suspend fun ServerDatabaseDao.setStopped(
     val place = if (playedPercentage in 10..90) positionTicks else 0
     setPlaybackPositionTicks(itemId, userId, place)
     setPlayed(userId, itemId, playedPercentage > 90)
+}
+
+/** Gives Jellyfin all that [userData] has: how the item was watched, and whether it's liked. */
+suspend fun JellyfinApi.sendUserData(userData: FindroidUserDataDto) {
+    userDataApi.updateItemUserData(
+        itemId = userData.itemId,
+        userId = userData.userId,
+        data =
+            UpdateUserItemDataDto(
+                playbackPositionTicks = userData.playbackPositionTicks,
+                isFavorite = userData.favorite,
+                played = userData.played,
+            ),
+    )
 }

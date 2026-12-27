@@ -194,13 +194,24 @@ class TaOfflineStore(
             .apply()
     }
 
-    /** What waits of the places made on the phone, by video, in seconds. */
-    private fun pendingPlaces(): List<Pair<String, Double>> =
+    /** How far a video was played without a connection, and when. */
+    private class PendingPlace(val videoId: String, val seconds: Double, val made: String?)
+
+    private fun pendingPlaces(): List<PendingPlace> =
         prefs.all
             .filterKeys { it.startsWith(PROGRESS_PREFIX) }
             .mapNotNull { (key, value) ->
-                (value as? Float)?.let { key.removePrefix(PROGRESS_PREFIX) to it.toDouble() }
+                val videoId = key.removePrefix(PROGRESS_PREFIX)
+                (value as? Float)?.let {
+                    PendingPlace(videoId, it.toDouble(), pendingProgressTime(videoId))
+                }
             }
+
+    private fun clear(place: PendingPlace) {
+        // Played on while it was sent: that place goes next time
+        if (pendingProgressTime(place.videoId) != place.made) return
+        clearPendingProgress(place.videoId)
+    }
 
     fun clearPendingProgress(videoId: String) {
         prefs
@@ -238,12 +249,12 @@ class TaOfflineStore(
                             }
                         if (sent) clear(mark)
                     }
-                    for ((videoId, seconds) in pendingPlaces()) {
+                    for (place in pendingPlaces()) {
                         val sent =
-                            sent(videoId, seconds, watched = null) {
-                                taApi.postProgress(videoId, seconds)
+                            sent(place.videoId, place.seconds, watched = null) {
+                                taApi.postProgress(place.videoId, place.seconds)
                             }
-                        if (sent) clearPendingProgress(videoId)
+                        if (sent) clear(place)
                     }
                     true
                 } catch (e: CancellationException) {
@@ -290,14 +301,13 @@ class TaOfflineStore(
                 ) ?: return@withContext false
                 clear(mark)
             }
-            for ((videoId, seconds) in pendingPlaces()) {
-                val made = prefs.getString(PROGRESS_TIME_PREFIX + videoId, null)
+            for (place in pendingPlaces()) {
                 progressSync.save(
-                    youtubeId = videoId,
-                    positionSeconds = seconds,
-                    updatedAt = made,
+                    youtubeId = place.videoId,
+                    positionSeconds = place.seconds,
+                    updatedAt = place.made,
                 ) ?: return@withContext false
-                clearPendingProgress(videoId)
+                clear(place)
             }
             true
         }
