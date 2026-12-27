@@ -474,8 +474,9 @@ constructor(
     }
 
     /**
-     * Marks the picked videos seen, as opening their page does, or unseen again, which only those in
-     * the list can be. The mark is kept here at once, and sent to the coordinator when it can be.
+     * Marks the picked videos seen, as opening their page does, or unseen again, which only those
+     * in the list can be. The mark is kept here at once, and sent to the coordinator when it can
+     * be.
      */
     fun markSelectedSeen(seen: Boolean) {
         val ids = _selected.value

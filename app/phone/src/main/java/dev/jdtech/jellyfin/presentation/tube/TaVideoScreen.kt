@@ -608,7 +608,6 @@ private fun videoDetails(video: TaVideo): String {
     return parts.joinToString(" • ")
 }
 
-
 /**
  * The video's side on the server (option C of the mockups): its actions first, as a row of squares
  * like the video side's, then its file and details as label-over-value pairs, two to a row, in

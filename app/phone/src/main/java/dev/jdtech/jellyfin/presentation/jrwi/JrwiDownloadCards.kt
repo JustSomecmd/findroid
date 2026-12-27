@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -211,7 +212,6 @@ private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =
         playbackPositionTicks =
             if (watch.finished) 0L else (watch.position * TICKS_PER_SECOND).toLong(),
     )
-
 
 /**
  * A JRWI download as a row of its show's on Downloads: a video as the other downloads, an audio or

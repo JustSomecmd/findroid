@@ -434,9 +434,7 @@ private fun PlaylistHeader(
         // out as the word "False" until it restarts
         playlist.description
             ?.takeIf { it.isNotBlank() && it != "False" }
-            ?.let { description ->
-                FoldingText(text = rememberLinkedText(description), lines = 3)
-            }
+            ?.let { description -> FoldingText(text = rememberLinkedText(description), lines = 3) }
         if (count > 0) {
             PlayAllButton(onClick = viewModel::playAll, modifier = Modifier.fillMaxWidth())
             Row(

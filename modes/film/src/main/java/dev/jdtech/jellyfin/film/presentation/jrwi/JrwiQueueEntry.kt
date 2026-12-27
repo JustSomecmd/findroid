@@ -27,4 +27,3 @@ fun JrwiItem.toQueueEntry(episode: FindroidEpisode?, showName: String?): PlayQue
                 ?: episode?.let { it.runtimeTicks / TICKS_PER_SECOND }?.takeIf { it > 0 },
     )
 }
-

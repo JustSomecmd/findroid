@@ -164,7 +164,6 @@ fun FindroidItem.toQueueEntry(videoId: String? = null): PlayQueueEntry? {
     )
 }
 
-
 /** Opens the menu of a video, from anywhere in the app that shows one. */
 class VideoMenu
 internal constructor(

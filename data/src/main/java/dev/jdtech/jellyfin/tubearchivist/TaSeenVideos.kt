@@ -27,8 +27,8 @@ import timber.log.Timber
  * seen on their channel's page.
  *
  * With a media coordinator that keeps seen videos (`seen_videos`), the account's list is the
- * coordinator's: each mark is sent to it (queued while it can't be reached), and every
- * channel's unseen count comes from it in one request, as [unseenCounts], kept up to date by its
+ * coordinator's: each mark is sent to it (queued while it can't be reached), and every channel's
+ * unseen count comes from it in one request, as [unseenCounts], kept up to date by its
  * `seen_changed` events. A video marked unseen is sent too (`seen_unmark`), queued the same way.
  * Without one, the phone keeps its own list, where a video downloaded before this was first used
  * counts as seen, so a channel starts with nothing new rather than every video it ever had.

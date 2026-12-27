@@ -433,4 +433,3 @@ internal constructor(
 
 /** A video of the play queue ([entry]), ready to play: a movie or an episode ([kind]). */
 class QueuedItem(val entry: PlayQueueEntry, val kind: BaseItemKind, val item: PlayerItem)
-
