@@ -805,7 +805,7 @@ fun TaScheduleDialog(
 
 /**
  * Picks a number from common values or types one. [noneLabel] is for no value, such as "Use the
- * global setting".
+ * global setting". [forTubeArchivist] shows what TubeArchivist is sent.
  */
 @Composable
 fun TaNumberDialog(
@@ -816,6 +816,7 @@ fun TaNumberDialog(
     unit: String?,
     onSave: (Long?) -> Unit,
     onDismiss: () -> Unit,
+    forTubeArchivist: Boolean = true,
 ) {
     var value by remember { mutableStateOf(current) }
     var typed by rememberSaveable { mutableStateOf("") }
@@ -852,11 +853,13 @@ fun TaNumberDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(MaterialTheme.spacings.medium))
-                TaBuiltValue(
-                    value = value?.toString(),
-                    noneLabel = noneLabel ?: stringResource(CoreR.string.ta_not_set),
-                )
+                if (forTubeArchivist) {
+                    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+                    TaBuiltValue(
+                        value = value?.toString(),
+                        noneLabel = noneLabel ?: stringResource(CoreR.string.ta_not_set),
+                    )
+                }
             }
         },
         confirmButton = {

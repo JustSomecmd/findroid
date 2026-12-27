@@ -384,6 +384,7 @@ private fun ChannelsTabSection(
                 onSave(videos?.coerceIn(1, Int.MAX_VALUE.toLong())?.toInt())
             },
             onDismiss = { editing = false },
+            forTubeArchivist = false,
         )
     }
 }
