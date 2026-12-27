@@ -79,6 +79,9 @@ constructor(
      */
     val keptShows: StateFlow<Map<String, JrwiKeptShow>> = _keptShows.asStateFlow()
 
+    /** The shows' IDs in the order Shows lists them. */
+    val showOrder: StateFlow<List<String>> = downloads.showOrder
+
     private var showsJob: Job? = null
 
     // The item kept with each episode's audio, or the post itself, read once it's on the phone

@@ -23,6 +23,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.repository.MediaChanges
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 data class JrwiShowsState(
@@ -164,6 +166,8 @@ constructor(
             _state.update { it.copy(loading = true, error = null) }
             try {
                 val shows = jrwiApi.getShows()
+                // Downloads lists its shows in the same order, with or without a connection
+                withContext(Dispatchers.IO) { jrwiDownloads.keepShowOrder(shows.map { it.id }) }
                 val version =
                     try {
                         jrwiApi.getPing().version

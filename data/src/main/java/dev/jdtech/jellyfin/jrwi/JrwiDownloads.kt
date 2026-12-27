@@ -151,6 +151,15 @@ class JrwiDownloads(context: Context) {
     /** How far each running download has got, from 0 to 1, by item ID. */
     val progress: StateFlow<Map<Long, Float>> = _progress.asStateFlow()
 
+    private val _showOrder =
+        MutableStateFlow(File(showsDir, SHOW_ORDER).takeIf { it.isFile }?.readLines().orEmpty())
+
+    /**
+     * The IDs of the archive's shows in the archiver's order, which is Shows' own, as last read
+     * from it; empty before it was. Everything that lists shows goes by it.
+     */
+    val showOrder: StateFlow<List<String>> = _showOrder.asStateFlow()
+
     fun get(itemId: Long): JrwiDownload? = _downloads.value.firstOrNull { it.itemId == itemId }
 
     /** The finished download whose audio is the post [audioPostId]. */
@@ -251,15 +260,13 @@ class JrwiDownloads(context: Context) {
         }
     }
 
-    /** Keeps the order the archiver lists its shows in, [showIds], for listing them the same. */
+    /** Keeps the order the archiver lists its shows in as [showOrder]. Blocks. */
     fun keepShowOrder(showIds: List<String>) {
+        if (showIds == _showOrder.value) return
         showsDir.mkdirs()
         File(showsDir, SHOW_ORDER).writeText(showIds.joinToString("\n"))
+        _showOrder.value = showIds
     }
-
-    /** The shows in the archiver's order, as last read from it; empty before it was. */
-    fun showOrder(): List<String> =
-        File(showsDir, SHOW_ORDER).takeIf { it.isFile }?.readLines().orEmpty()
 
     /** Forgets the kept shows that none of [showIds] is. */
     fun forgetShowsBut(showIds: Set<String>) {

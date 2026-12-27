@@ -42,6 +42,7 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiEpisodeNumber
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiTaVideo
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
+import dev.jdtech.jellyfin.jrwi.inShowOrder
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.presentation.film.DownloadMenuButton
@@ -89,7 +90,7 @@ sealed interface JrwiDownloadCard {
 }
 
 /**
- * One show's downloads, its videos, audio and posts together, in episode order. [showId] is the
+ * One show's downloads, its videos, audio and posts together, newest first. [showId] is the
  * archiver's ID for it, from the items kept with its downloads; null when none has one.
  */
 data class JrwiShowDownloads(
@@ -99,14 +100,15 @@ data class JrwiShowDownloads(
 )
 
 /**
- * JRWI's downloads by show, as TubeArchivist's are by channel: the shows by name, each with its
- * numbered episodes first, season by season with an episode's video before its audio, then the rest
- * by title. [other] names the posts without a show. A video's watched mark and bar show how far the
- * archive has it played ([videoWatch], by episode ID), as its page does, in place of the position
- * kept with its Jellyfin download. TubeArchivist's downloads of JRWI episodes ([tubeArchivist], by
- * episode ID) go under their show with their number, which Jellyfin doesn't know them by, as it
- * files them under the channel. [videoItems] gives the item kept with each video, by episode ID,
- * and [showNames] the shows' names, by ID.
+ * JRWI's downloads by show, as TubeArchivist's are by channel, sorted as Shows and a show's page
+ * are: the shows in [showOrder], the archiver's, each with its numbered episodes first from the
+ * newest down, an episode's video before its audio, then the rest, newest first. [other] names the
+ * posts without a show. A video's watched mark and bar show how far the archive has it played
+ * ([videoWatch], by episode ID), as its page does, in place of the position kept with its Jellyfin
+ * download. TubeArchivist's downloads of JRWI episodes ([tubeArchivist], by episode ID) go under
+ * their show with their number, which Jellyfin doesn't know them by, as it files them under the
+ * channel. [videoItems] gives the item kept with each video, by episode ID, and [showNames] the
+ * shows' names, by ID.
  */
 fun jrwiDownloadsByShow(
     videos: List<FindroidItem>,
@@ -116,8 +118,14 @@ fun jrwiDownloadsByShow(
     tubeArchivist: Map<String, JrwiTaVideo>,
     videoItems: Map<String, JrwiItem>,
     showNames: Map<String, String>,
+    showOrder: List<String>,
 ): List<JrwiShowDownloads> {
-    data class Sorted(val number: JrwiEpisodeNumber?, val second: Boolean, val title: String)
+    data class Sorted(
+        val number: JrwiEpisodeNumber?,
+        val second: Boolean,
+        val title: String,
+        val date: String?,
+    )
     // Each card goes under its show's ID, which the archiver gives every item from its post's tags,
     // so a version's name for the show (Jellyfin's series, the name kept with a download, or none
     // at all) can't split a show or send it to Other posts. A card known only by a name goes under
@@ -156,7 +164,13 @@ fun jrwiDownloadsByShow(
         add(
             showId = jrwi?.show ?: fromTa?.showId,
             name = if (fromTa != null) fromTa.showName else episode?.seriesName,
-            sorted = Sorted(number, second = false, title = fromTa?.title ?: item.name),
+            sorted =
+                Sorted(
+                    number = number,
+                    second = false,
+                    title = fromTa?.title ?: item.name,
+                    date = jrwi?.date,
+                ),
             card = JrwiDownloadCard.Video(shown, jrwi),
         )
     }
@@ -167,31 +181,42 @@ fun jrwiDownloadsByShow(
             add(
                 showId = entry.item?.show ?: entry.download.showId,
                 name = entry.download.showName,
-                sorted = Sorted(entry.number, second = true, title = entry.download.title),
+                sorted =
+                    Sorted(
+                        number = entry.number,
+                        second = true,
+                        title = entry.download.title,
+                        date = entry.item?.date,
+                    ),
                 card = JrwiDownloadCard.Kept(entry),
             )
         }
     val order =
         compareBy<Pair<Sorted, JrwiDownloadCard>>(
-            { it.first.number == null },
-            { it.first.number?.season ?: 0 },
-            { it.first.number?.episode ?: 0 },
-            { if (it.first.number == null) it.first.title.lowercase() else "" },
-            { it.first.second },
-        )
-    return byShow.entries
-        .map { (key, cards) -> Triple(key, names[key] ?: other, cards) }
-        // Other posts last, the shows by name
-        .sortedWith(compareBy({ it.first == OTHER_KEY }, { it.second.lowercase() }))
-        .map { (key, name, cards) ->
-            val sorted = cards.sortedWith(order).map { it.second }
-            JrwiShowDownloads(
-                name,
-                sorted,
+                { it.first.number == null },
+                { -(it.first.number?.season ?: 0) },
+                { -(it.first.number?.episode ?: 0) },
+            )
+            // Numbered, the video and the audio of one episode, whatever their dates
+            .thenByDescending { if (it.first.number == null) it.first.date.orEmpty() else "" }
+            .thenBy { if (it.first.number == null) it.first.title.lowercase() else "" }
+            .thenBy { it.first.second }
+    fun downloadsOf(key: String, cards: List<Pair<Sorted, JrwiDownloadCard>>): JrwiShowDownloads {
+        val sorted = cards.sortedWith(order).map { it.second }
+        return JrwiShowDownloads(
+            name = names[key] ?: other,
+            cards = sorted,
+            showId =
                 key.removePrefix("id:").takeIf { key.startsWith("id:") }
                     ?: sorted.firstNotNullOfOrNull { it.jrwi?.show },
-            )
-        }
+        )
+    }
+    // Posts without a show come last, as on Shows
+    val withoutShow = byShow.remove(OTHER_KEY)
+    return byShow
+        .map { (key, cards) -> downloadsOf(key, cards) }
+        .sortedWith(inShowOrder(showOrder, { it.showId }, { it.name })) +
+        listOfNotNull(withoutShow?.let { downloadsOf(OTHER_KEY, it) })
 }
 
 // The archiver's show for items without one

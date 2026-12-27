@@ -101,6 +101,7 @@ fun DownloadsScreen(
     val jrwiFromTa by jrwiViewModel.tubeArchivist.collectAsStateWithLifecycle()
     val jrwiVideoItems by jrwiViewModel.videoItems.collectAsStateWithLifecycle()
     val jrwiKeptShows by jrwiViewModel.keptShows.collectAsStateWithLifecycle()
+    val jrwiShowOrder by jrwiViewModel.showOrder.collectAsStateWithLifecycle()
 
     LaunchedEffect(scope) {
         viewModel.setScope(scope)
@@ -136,6 +137,7 @@ fun DownloadsScreen(
             jrwiFromTa,
             jrwiVideoItems,
             jrwiKeptShows,
+            jrwiShowOrder,
             other,
         ) {
             jrwiDownloadsByShow(
@@ -149,6 +151,7 @@ fun DownloadsScreen(
                 videoItems = jrwiVideoItems,
                 // The shows' names as the archiver gives them, by ID
                 showNames = jrwiKeptShows.mapValues { it.value.show.name },
+                showOrder = jrwiShowOrder,
             )
         }
 

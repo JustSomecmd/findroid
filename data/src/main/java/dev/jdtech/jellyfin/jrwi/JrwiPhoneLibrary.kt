@@ -9,6 +9,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * Puts shows in the archiver's [order], as Shows lists them, and those it doesn't have after them
+ * by name.
+ */
+fun <T> inShowOrder(
+    order: List<String>,
+    id: (T) -> String?,
+    name: (T) -> String,
+): Comparator<T> {
+    val places = order.withIndex().associate { it.value to it.index }
+    return compareBy({ id(it)?.let(places::get) ?: Int.MAX_VALUE }, { name(it).lowercase() })
+}
+
+/**
  * The JRWI archive as far as it's on the phone: the episodes whose audio or video was downloaded
  * and the posts kept to read, each as it was kept, with where it was left here, and their shows.
  * [JrwiLibrary] gives the pages this in offline mode.
@@ -118,10 +131,9 @@ class JrwiPhoneLibrary(
         val showIds = items.flatMap { item -> item.allPlaces.map { it.show } }.distinct()
         return withContext(Dispatchers.IO) {
             val kept = downloads.keptShows().associateBy { it.show.id }
-            val order = downloads.showOrder().withIndex().associate { it.value to it.index }
             showIds
                 .map { showOf(it, items, kept[it]) }
-                .sortedWith(compareBy({ order[it.id] ?: Int.MAX_VALUE }, { it.name.lowercase() }))
+                .sortedWith(inShowOrder(downloads.showOrder.value, { it.id }, { it.name }))
         }
     }
 
