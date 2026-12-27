@@ -10,15 +10,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiBarTrack
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiPanel
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiPurple
+import dev.jdtech.jellyfin.presentation.jrwi.JrwiQuietText
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTheme
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTonal
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiPlayerAccent
+import dev.jdtech.jellyfin.presentation.jrwi.jrwiTurnColor
 import dev.jdtech.jellyfin.presentation.jrwi.rememberJrwiShowColors
 import dev.jdtech.jellyfin.presentation.theme.shapes
 
@@ -53,6 +57,8 @@ internal data class PlayerLook(
     val panel: Color,
     val panelBar: Color,
     val line: Color,
+    /** Behind the turn of a transcript that's being said. */
+    val turn: Color,
     val picture: Color,
     val buttonShape: Shape,
     val pictureShape: Shape,
@@ -82,12 +88,16 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 panel = app.surfaceContainerLow,
                 panelBar = app.surfaceContainerHigh,
                 line = app.outlineVariant,
+                turn = app.surfaceContainerHigh,
                 picture = app.surfaceContainerHighest,
                 buttonShape = CircleShape,
                 pictureShape = shapes.medium,
             )
-        // The archiver's yellow for the buttons, the show's accent on the rest
-        is PlayerStyle.Jrwi ->
+        // The archiver's yellow for the buttons, the show's accent on the rest, and its main colour
+        // on the turn being said, with a hint of it in the panel around that
+        is PlayerStyle.Jrwi -> {
+            val turn = jrwiTurnColor(style.show?.let(shows::main), text = JrwiQuietText)
+            val panel = lerp(JrwiPanel, turn, PANEL_TINT)
             PlayerLook(
                 jrwi = true,
                 accent = jrwiPlayerAccent(style.show?.let(shows::accent)),
@@ -103,14 +113,19 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 pill = JrwiPurple.Card,
                 bar = JrwiColors.Header,
                 sheet = JrwiColors.Header,
-                panel = JrwiColors.Background,
-                panelBar = JrwiColors.Header,
-                line = JrwiColors.LineSoft,
+                panel = panel,
+                panelBar = panel,
+                line = JrwiColors.BodyText.copy(alpha = 0.12f),
+                turn = turn,
                 picture = JrwiColors.Picture,
                 buttonShape = JrwiShape,
                 pictureShape = JrwiShape,
             )
+        }
     }
+
+// How much of the show's main colour is in the panel
+private const val PANEL_TINT = 0.16f
 
 /**
  * This look over the video, where the play button has the accent and there's none of the archive's

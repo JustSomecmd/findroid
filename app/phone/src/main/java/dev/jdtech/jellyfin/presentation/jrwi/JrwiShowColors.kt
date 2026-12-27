@@ -186,21 +186,49 @@ internal fun ReadShowColors(shows: List<JrwiShow>) {
  * The accent the players take from a show's: the same, lightened when it's too dark to be seen on
  * the players' purple. JRWI's own purple for null, a show whose accent isn't known.
  */
-internal fun jrwiPlayerAccent(accent: Color?): Color {
-    var argb = (accent ?: return JrwiPurple.Accent).copy(alpha = 1f).toArgb()
-    val behind = JrwiPurple.Card.toArgb()
+internal fun jrwiPlayerAccent(accent: Color?): Color =
+    accent?.readableOn(JrwiPurple.Card) ?: JrwiPurple.Accent
+
+/**
+ * Behind the turn being said in a transcript: the show's main colour, a little lighter when it's
+ * too dark to stand out on the panel, and darker when [text] can't be read on it, as a picked one
+ * can be any colour. The players' purple for null, a show whose main colour isn't known.
+ */
+internal fun jrwiTurnColor(main: Color?, text: Color): Color {
+    val panel = JrwiPanel.toArgb()
+    return (main ?: return JrwiPurple.Card)
+        .until(0.02f) { ColorUtils.calculateContrast(it, panel) >= TURN_CONTRAST }
+        .until(-0.02f) { ColorUtils.calculateContrast(text.toArgb(), it) >= TEXT_CONTRAST }
+}
+
+/** This colour, lightened when it's too dark for text on [behind]. */
+internal fun Color.readableOn(behind: Color): Color =
+    until(0.02f) { ColorUtils.calculateContrast(it, behind.toArgb()) >= TEXT_CONTRAST }
+
+/**
+ * This colour in steps of [step] lighter, or darker for one below 0, until it's [enough]: in its
+ * own hue, rather than mixed with white, which would grey it.
+ */
+private inline fun Color.until(step: Float, enough: (argb: Int) -> Boolean): Color {
     val hsl = FloatArray(3)
+    var argb = copy(alpha = 1f).toArgb()
     ColorUtils.colorToHSL(argb, hsl)
-    // Lighter in its own hue, rather than mixed with white, which would grey it
-    while (hsl[2] < 1f && ColorUtils.calculateContrast(argb, behind) < PLAYER_ACCENT_CONTRAST) {
-        hsl[2] = (hsl[2] + 0.02f).coerceAtMost(1f)
+    val last = if (step > 0f) 1f else 0f
+    while (hsl[2] != last && !enough(argb)) {
+        hsl[2] = (hsl[2] + step).coerceIn(0f, 1f)
         argb = ColorUtils.HSLToColor(hsl)
     }
     return Color(argb)
 }
 
-// Enough for the time played, which is text in the accent
-private const val PLAYER_ACCENT_CONTRAST = 4.5
+/** The panel beside the video before a show's colour is in it. */
+internal val JrwiPanel = Color(0xFF0E0F18)
+
+// WCAG's for text, such as the time played, which is in the accent
+private const val TEXT_CONTRAST = 4.5
+
+// A block of colour that only has to be told from the panel around it
+private const val TURN_CONTRAST = 1.4
 
 /** A spread's band from a picture's colour: its hue, deep enough for white text on it. */
 internal fun spreadBackground(color: Color): Color =
