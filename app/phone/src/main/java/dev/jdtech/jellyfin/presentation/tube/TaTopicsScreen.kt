@@ -36,10 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,7 +63,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
-import dev.jdtech.jellyfin.coordinator.CoordinatorTopicSuggestion
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopicVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopics
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -81,7 +75,6 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.tubearchivist.TaTopicOrder
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
-import kotlinx.coroutines.launch
 
 /** The topics under Channels, in the user's order after Unsorted, as rows. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,9 +203,9 @@ private fun TopicPicture(thumbs: List<String>, modifier: Modifier = Modifier) {
 }
 
 /**
- * A topic's videos, or Unsorted's, each with a button that puts it where it's suggested to belong.
- * The order is picked in the bar, and a topic is renamed, moved among the others and deleted from
- * its menu.
+ * A topic's videos, or Unsorted's, each with a button to put it in a topic or another one. The
+ * order is picked in the bar, and a topic is renamed, moved among the others and deleted from its
+ * menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -223,12 +216,10 @@ fun TaTopicScreen(
     viewModel: TaTopicViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
     val order by viewModel.order.collectAsStateWithLifecycle()
     val seen by viewModel.seen.collectAsStateWithLifecycle()
-    val snackbars = remember { SnackbarHostState() }
     val videoMenu = LocalVideoMenu.current
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -242,18 +233,6 @@ fun TaTopicScreen(
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_LONG).show()
     }
     ObserveAsEvents(viewModel.gone) { navigateBack() }
-    ObserveAsEvents(viewModel.moved) { move ->
-        scope.launch {
-            snackbars.currentSnackbarData?.dismiss()
-            val result =
-                snackbars.showSnackbar(
-                    message = context.getString(CoreR.string.ta_topic_moved, move.topicName),
-                    actionLabel = context.getString(CoreR.string.undo),
-                    duration = SnackbarDuration.Short,
-                )
-            if (result == SnackbarResult.ActionPerformed) viewModel.undo(move)
-        }
-    }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -292,12 +271,6 @@ fun TaTopicScreen(
                 scrollBehavior = scrollBehavior,
             )
         },
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbars,
-                modifier = Modifier.padding(WindowInsets.navigationBars.asPaddingValues()),
-            )
-        },
         contentWindowInsets = TopBarInsets,
     ) { innerPadding ->
         PullToRefreshBox(
@@ -311,7 +284,6 @@ fun TaTopicScreen(
                 unsorted = topicId == CoordinatorTopic.UNSORTED,
                 onLoadMore = viewModel::loadMore,
                 onVideoClick = onVideoClick,
-                onSuggestion = viewModel::takeSuggestion,
                 onMove = { videoMenu?.moveToTopic(it) },
             )
         }
@@ -363,7 +335,6 @@ private fun TopicVideos(
     unsorted: Boolean,
     onLoadMore: () -> Unit,
     onVideoClick: (videoId: String) -> Unit,
-    onSuggestion: (CoordinatorTopicVideo) -> Unit,
     onMove: (TopicPick) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -386,27 +357,13 @@ private fun TopicVideos(
                     title = video.title,
                     videoId = video.youtubeId,
                     channel = video.channel,
-                    suggestedTopicId = entry.suggested?.topicId,
                 )
             VideoListRow(
                 video = video,
                 onClick = { onVideoClick(video.youtubeId) },
-                menu = VideoMenuRequest.of(video, suggestedTopicId = pick.suggestedTopicId),
                 pictureWidth = 144.dp,
                 unseen = seen[video.youtubeId] == false,
-                under =
-                    if (!unsorted) null
-                    else {
-                        {
-                            TopicChip(
-                                suggested = entry.suggested,
-                                onClick = {
-                                    if (entry.suggested != null) onSuggestion(entry)
-                                    else onMove(pick)
-                                },
-                            )
-                        }
-                    },
+                under = { TopicChip(onClick = { onMove(pick) }) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -424,12 +381,9 @@ private fun TopicVideos(
     }
 }
 
-/**
- * Puts a video of Unsorted in the topic it's [suggested] for with one tap, or in a new one of that
- * name. Without a suggestion it opens the topics, so every row has one and they're all as tall.
- */
+/** Opens the topics for a video, to put it in one or in another. */
 @Composable
-private fun TopicChip(suggested: CoordinatorTopicSuggestion?, onClick: () -> Unit) {
+private fun TopicChip(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -439,27 +393,16 @@ private fun TopicChip(suggested: CoordinatorTopicSuggestion?, onClick: () -> Uni
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.heightIn(min = 32.dp).padding(start = 8.dp, end = 12.dp),
+            modifier = Modifier.heightIn(min = 32.dp).padding(start = 10.dp, end = 12.dp),
         ) {
             Icon(
-                painter =
-                    painterResource(
-                        if (suggested != null) CoreR.drawable.ic_plus else CoreR.drawable.ic_folder
-                    ),
+                painter = painterResource(CoreR.drawable.ic_folder),
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text =
-                    when {
-                        suggested == null -> stringResource(CoreR.string.ta_topic)
-                        suggested.topicId == null ->
-                            stringResource(CoreR.string.ta_topic_new_named, suggested.name)
-                        else -> suggested.name
-                    },
+                text = stringResource(CoreR.string.ta_topic),
                 style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

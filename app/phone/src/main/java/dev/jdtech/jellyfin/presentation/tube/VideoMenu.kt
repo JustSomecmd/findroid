@@ -99,38 +99,19 @@ class VideoMenuRequest(
     val loading: Boolean = false,
     /** Opened from the play queue itself, whose own [extra] takes it out. */
     val fromQueue: Boolean = false,
-    /** What Move to topic moves, for a single video of TubeArchivist's. */
-    val topic: TopicPick? = null,
 ) {
     /** Those that are TubeArchivist's, which its playlists can hold. */
     val videoIds: List<String>
         get() = entries.mapNotNull { it.videoId }
 
     companion object {
-        /** [suggestedTopicId] is for a video that's in no topic yet, on Unsorted's page. */
-        fun of(
-            video: TaVideo,
-            extra: List<VideoMenuAction> = emptyList(),
-            suggestedTopicId: String? = null,
-        ) =
-            of(
-                video.toQueueEntry(),
-                extra,
-                topic =
-                    TopicPick(
-                        title = video.title,
-                        videoId = video.youtubeId,
-                        channel = video.channel,
-                        suggestedTopicId = suggestedTopicId,
-                    ),
-            )
+        fun of(video: TaVideo, extra: List<VideoMenuAction> = emptyList()) =
+            of(video.toQueueEntry(), extra)
 
         fun of(
             entry: PlayQueueEntry,
             extra: List<VideoMenuAction> = emptyList(),
             fromQueue: Boolean = false,
-            // Its channel is looked up once it's needed
-            topic: TopicPick? = entry.videoId?.let { TopicPick(entry.title, videoId = it) },
         ) =
             VideoMenuRequest(
                 title = entry.title,
@@ -140,7 +121,6 @@ class VideoMenuRequest(
                 extra = extra,
                 link = entry.videoId?.let(::youtubeLink),
                 fromQueue = fromQueue,
-                topic = topic,
             )
 
         private fun youtubeLink(videoId: String) = "https://youtu.be/$videoId"
@@ -213,7 +193,7 @@ internal constructor(
     /** Straight to the playlists to save the videos to. */
     fun saveToPlaylist(request: VideoMenuRequest) = show(request, true)
 
-    /** Straight to the topics to put a video or a whole channel in. */
+    /** The topics to put a video or a whole channel in. */
     fun moveToTopic(pick: TopicPick) = showTopics(pick)
 }
 
@@ -333,15 +313,7 @@ fun VideoMenuHost(
         VideoMenuLook(asked) {
             VideoMenuSheet(
                 request = asked,
-                actions =
-                    videoActions(
-                        context,
-                        asked,
-                        viewModel,
-                        queue,
-                        menu,
-                        topic = asked.topic.takeIf { topicViewModel.available },
-                    ) + asked.extra,
+                actions = videoActions(context, asked, viewModel, queue, menu) + asked.extra,
                 onDismiss = { request = null },
             )
         }
@@ -377,7 +349,6 @@ private fun videoActions(
     viewModel: VideoActionsViewModel,
     queue: PlayQueue,
     menu: VideoMenu,
-    topic: TopicPick?,
 ): List<VideoMenuAction> = buildList {
     fun add(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
         add(VideoMenuAction(icon, context.getString(label), onClick))
@@ -418,9 +389,6 @@ private fun videoActions(
             else CoreR.string.ta_playlist_add_all,
             { menu.saveToPlaylist(request) },
         )
-    }
-    if (topic != null) {
-        add(CoreR.drawable.ic_folder, CoreR.string.ta_topic_move) { menu.moveToTopic(topic) }
     }
     request.link?.let { link ->
         add(CoreR.drawable.ic_share, CoreR.string.video_menu_share) {

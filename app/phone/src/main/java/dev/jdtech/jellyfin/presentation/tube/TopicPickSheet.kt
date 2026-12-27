@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,20 +20,17 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,8 +44,8 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
 import kotlinx.coroutines.launch
 
 /**
- * The topics to put a video in, or its whole channel, with where it is now ticked and where it's
- * suggested to belong first. A tap does it and closes the sheet.
+ * The topics to put a video in, or its whole channel, with where it is now ticked. A tap does it
+ * and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,11 +61,7 @@ internal fun TopicPickSheet(
     var wholeChannel by rememberSaveable(pick) { mutableStateOf(pick.videoId == null) }
     var naming by rememberSaveable { mutableStateOf(false) }
 
-    val topics =
-        remember(all, pick) {
-            // Where it may belong is seen without looking through them all
-            all?.topics.orEmpty().sortedByDescending { it.id == pick.suggestedTopicId }
-        }
+    val topics = all?.topics.orEmpty()
     val own = if (wholeChannel) places.ofChannel else places.ofVideo
     // A video is where its channel is, until it has a place of its own
     val current = own ?: places.ofChannel
@@ -97,8 +89,7 @@ internal fun TopicPickSheet(
         if (pick.videoId != null) {
             VideoOrChannel(
                 wholeChannel = wholeChannel,
-                // Looked up while the sheet is open, for a video that came without it
-                channelName = places.channel?.name,
+                channelName = pick.channel?.name,
                 onPick = { wholeChannel = it },
             )
         }
@@ -107,7 +98,6 @@ internal fun TopicPickSheet(
                 TopicOption(
                     topic = topic,
                     current = topic.id == current,
-                    suggested = current == null && topic.id == pick.suggestedTopicId,
                     onClick = {
                         if (topic.id != current) viewModel.place(pick, wholeChannel, topic)
                         close()
@@ -192,20 +182,11 @@ private fun VideoOrChannel(
 }
 
 @Composable
-private fun TopicOption(
-    topic: CoordinatorTopic,
-    current: Boolean,
-    suggested: Boolean,
-    onClick: () -> Unit,
-) {
+private fun TopicOption(topic: CoordinatorTopic, current: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier.fillMaxWidth()
-                .background(
-                    if (suggested) MaterialTheme.colorScheme.secondaryContainer
-                    else Color.Transparent
-                )
                 .clickable(onClick = onClick)
                 .heightIn(min = 56.dp)
                 .padding(horizontal = MaterialTheme.spacings.default, vertical = 8.dp),
@@ -230,29 +211,19 @@ private fun TopicOption(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(MaterialTheme.spacings.small))
-        when {
-            current ->
-                Icon(
-                    painter = painterResource(CoreR.drawable.ic_check),
-                    contentDescription = stringResource(CoreR.string.ta_topic_here),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            suggested ->
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    Text(
-                        text = stringResource(CoreR.string.ta_topic_suggested),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            else ->
-                Text(
-                    text = topicVideoCount(topic.videos),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        if (current) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_check),
+                contentDescription = stringResource(CoreR.string.ta_topic_here),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        } else {
+            Text(
+                text = topicVideoCount(topic.videos),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

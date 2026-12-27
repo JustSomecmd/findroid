@@ -948,9 +948,8 @@
     <string name="ta_topics_none">Make topics to sort videos under, such as single ones of channels you\'re not subscribed to.</string>
     <string name="ta_topic_unsorted">Unsorted</string>
     <string name="ta_topic_unsorted_empty">Every video is in a topic</string>
-    <string name="ta_topic_empty">No videos yet. Put them here from a video\'s menu.</string>
+    <string name="ta_topic_empty">No videos yet. Move them here with the Topic button on a video in Unsorted.</string>
     <string name="ta_topic_new">New topic</string>
-    <string name="ta_topic_new_named">New: %1$s</string>
     <string name="ta_topic_none">None</string>
     <string name="ta_topic_rename">Rename topic</string>
     <string name="ta_topic_delete">Delete topic</string>
@@ -965,7 +964,6 @@
     <string name="ta_topic_whole_channel">Whole channel</string>
     <string name="ta_topic_all_of">All of %1$s</string>
     <string name="ta_topic_here">It\'s here now</string>
-    <string name="ta_topic_suggested">Suggested</string>
     <string name="ta_topic_take_out">Take out of %1$s</string>
     <string name="ta_topic_moved">Moved to %1$s</string>
     <string name="ta_topic_taken_out">Taken out of %1$s</string>
