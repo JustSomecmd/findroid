@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -256,6 +257,15 @@ fun JrwiPictureViewer(
         // The pages whose picture is in, or couldn't be got; those next to the shown one wait for
         // it
         val loaded = remember { mutableStateMapOf<String, Unit>() }
+        // The page the viewer stayed on for a moment. The archiver draws a PDF's page when it's
+        // asked for and goes on once the app has moved past it, so pages flicked past would hold up
+        // the one that's looked at
+        val shownKey = pageList.getOrNull(pages.currentPage)?.key
+        var stayedOn by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(shownKey) {
+            delay(FLICKED_PAST_MS)
+            stayedOn = shownKey
+        }
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(
                 state = pages,
@@ -266,8 +276,8 @@ fun JrwiPictureViewer(
                 modifier = Modifier.fillMaxSize(),
             ) { index ->
                 val current = index == pages.currentPage
-                val shownPage = pageList.getOrNull(pages.currentPage)
-                val mayLoad = current || shownPage == null || shownPage.key in loaded
+                val nextToLoaded = shownKey == null || shownKey in loaded
+                val mayLoad = current || nextToLoaded
                 val onZoomedChange = { value: Boolean -> if (current) zoomed = value }
                 val onTap = { buttonsShown = !buttonsShown }
                 when (val page = pageList.getOrNull(index)) {
@@ -286,7 +296,7 @@ fun JrwiPictureViewer(
                                 ZoomablePicture(
                                     path = source.page(page.number),
                                     current = current,
-                                    mayLoad = mayLoad,
+                                    mayLoad = nextToLoaded || (current && stayedOn == page.key),
                                     onLoaded = { loaded[page.key] = Unit },
                                     onZoomedChange = onZoomedChange,
                                     onTap = onTap,
@@ -297,6 +307,7 @@ fun JrwiPictureViewer(
                                         pdf = pdf,
                                         index = page.number - 1,
                                         current = current,
+                                        onDrawn = { loaded[page.key] = Unit },
                                         onZoomedChange = onZoomedChange,
                                         onTap = onTap,
                                     )
@@ -310,31 +321,23 @@ fun JrwiPictureViewer(
                                         },
                                 ) {
                                     if (page.failed || pdfSource == null) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(
-                                                text =
-                                                    stringResource(
-                                                        CoreR.string.jrwi_viewer_pdf_failed,
-                                                        page.file.name,
-                                                    ),
-                                                color = Color.White,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                modifier = Modifier.padding(24.dp),
-                                            )
-                                            if (pdfSource != null) {
-                                                TextButton(
-                                                    onClick = {
+                                        LaunchedEffect(page.key) { loaded[page.key] = Unit }
+                                        ViewerFailed(
+                                            text =
+                                                stringResource(
+                                                    CoreR.string.jrwi_viewer_pdf_failed,
+                                                    page.file.name,
+                                                ),
+                                            onRetry =
+                                                if (pdfSource == null) null
+                                                else {
+                                                    {
+                                                        loaded.remove(page.key)
                                                         retryPdf(page, pageList)
                                                         attempt++
                                                     }
-                                                ) {
-                                                    Text(
-                                                        stringResource(CoreR.string.retry),
-                                                        color = Color.White,
-                                                    )
-                                                }
-                                            }
-                                        }
+                                                },
+                                        )
                                     } else {
                                         CircularProgressIndicator(color = Color.White)
                                     }
@@ -444,6 +447,24 @@ fun JrwiPictureViewer(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** What the viewer says in place of something that couldn't be had, with another try. */
+@Composable
+private fun ViewerFailed(text: String, onRetry: (() -> Unit)?) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = text,
+            color = Color.White,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(24.dp),
+        )
+        if (onRetry != null) {
+            TextButton(onClick = onRetry) {
+                Text(stringResource(CoreR.string.retry), color = Color.White)
             }
         }
     }
@@ -561,7 +582,8 @@ private fun save(context: Context, page: ViewerPage, fileUrl: (String?) -> Strin
  * One picture from [path], shown whole, that can be zoomed into. It starts as the page under the
  * viewer has it, comes in as sharp as the screen, and as sharp as it's zoomed once it is. The
  * original can be large: until it's in, a ring says how far it's come. One next to the shown one
- * waits for that to be in ([mayLoad]), so it isn't slowed down by those that aren't looked at yet.
+ * waits for that to be in ([mayLoad]), so it isn't slowed down by those that aren't looked at yet;
+ * until then it's only looked for on the phone.
  */
 @Composable
 private fun ZoomablePicture(
@@ -575,6 +597,19 @@ private fun ZoomablePicture(
     var pictureSize by remember { mutableStateOf(Size.Unspecified) }
     var loading by remember { mutableStateOf(true) }
     var zoomedIn by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    // Not on the phone, so it's asked of the archiver once it may be. That's a try of its own: Coil
+    // takes a request that only differs in where it may look for the same one, and leaves it at
+    // that
+    var notOnPhone by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val asked = remember(attempt) { mayLoad }
+    LaunchedEffect(notOnPhone, mayLoad) {
+        if (notOnPhone && mayLoad) {
+            notOnPhone = false
+            attempt++
+        }
+    }
     val url = jrwiUrl(path)
     Zoomable(
         current = current,
@@ -584,40 +619,56 @@ private fun ZoomablePicture(
             onZoomedChange(it)
         },
         onTap = onTap,
-        overlay = { if (loading) JrwiPictureLoading(url, sizes = true) },
+        overlay = {
+            if (loading) JrwiPictureLoading(url, sizes = true)
+            if (failed) {
+                ViewerFailed(
+                    text = stringResource(CoreR.string.jrwi_viewer_picture_failed),
+                    onRetry = {
+                        failed = false
+                        loading = true
+                        attempt++
+                    },
+                )
+            }
+        },
     ) { modifier ->
         val context = LocalPlatformContext.current
         val window = LocalWindowInfo.current.containerSize
         val longest =
             max(window.width, window.height).coerceAtLeast(1) * (if (zoomedIn) ZOOMED_DETAIL else 1)
         val request =
-            remember(url, longest, mayLoad) {
+            remember(url, longest, asked) {
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(longest, longest)
                     .precision(Precision.INEXACT)
                     .placeholderMemoryCacheKey(url)
-                    .networkCachePolicy(if (mayLoad) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                    .networkCachePolicy(if (asked) CachePolicy.ENABLED else CachePolicy.DISABLED)
                     .build()
             }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            onSuccess = {
-                loading = false
-                pictureSize = it.painter.intrinsicSize
-                onLoaded()
-            },
-            // One that only looked in the cache is asked for once it may be
-            onError = {
-                if (mayLoad) {
+        key(attempt) {
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                onSuccess = {
                     loading = false
+                    pictureSize = it.painter.intrinsicSize
                     onLoaded()
-                }
-            },
-            modifier = modifier,
-        )
+                },
+                onError = {
+                    if (asked) {
+                        loading = false
+                        failed = true
+                        onLoaded()
+                    } else {
+                        notOnPhone = true
+                    }
+                },
+                modifier = modifier,
+            )
+        }
     }
 }
 
@@ -669,19 +720,26 @@ internal fun JrwiPictureLoading(url: String?, sizes: Boolean = false) {
 
 private const val LOADING_SHOWN_AFTER_MS = 150L
 
+// A page of a PDF left sooner than this isn't asked of the archiver
+internal const val FLICKED_PAST_MS = 200L
+
 /** A page of a PDF on the phone, drawn by Android at twice the screen's width to zoom into. */
 @Composable
 private fun ZoomablePdfPage(
     pdf: PdfPages,
     index: Int,
     current: Boolean,
+    onDrawn: () -> Unit,
     onZoomedChange: (Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
     val window = LocalWindowInfo.current.containerSize
     val width = (window.width.coerceAtLeast(1) * 2).coerceAtMost(MAX_PDF_WIDTH)
     val page by
-        produceState<ImageBitmap?>(null, pdf, index, width) { value = pdf.render(index, width) }
+        produceState<ImageBitmap?>(null, pdf, index, width) {
+            value = pdf.render(index, width)
+            onDrawn()
+        }
     val drawn = page
     Zoomable(
         current = current,

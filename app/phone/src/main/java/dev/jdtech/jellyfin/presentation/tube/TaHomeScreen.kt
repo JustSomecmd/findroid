@@ -78,6 +78,7 @@ import dev.jdtech.jellyfin.presentation.components.MediaHero
 import dev.jdtech.jellyfin.presentation.components.PictureLabelShade
 import dev.jdtech.jellyfin.presentation.components.Side
 import dev.jdtech.jellyfin.presentation.components.Sides
+import dev.jdtech.jellyfin.presentation.components.ToTopButton
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
@@ -406,6 +407,7 @@ fun TaHomeScreen(
                                 )
                             }
                         }
+                        ToTopButton(gridState)
                     }
                 },
                 server = {

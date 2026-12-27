@@ -8,6 +8,7 @@
     <string name="title_settings">Settings</string>
     <string name="title_download">Downloads</string>
     <string name="retry">Retry</string>
+    <string name="back_to_top">Back to the top</string>
     <string name="genres">Genres</string>
     <string name="director">Director</string>
     <string name="writers">Writers</string>
@@ -605,6 +606,7 @@
     <string name="jrwi_viewer_next">Next</string>
     <string name="jrwi_viewer_page">%1$s · page %2$d of %3$d</string>
     <string name="jrwi_viewer_pdf_failed">%1$s couldn\'t be shown.</string>
+    <string name="jrwi_viewer_picture_failed">This couldn\'t be loaded.</string>
     <string name="jrwi_picture_close">Close</string>
     <string name="jrwi_picture_saving">Saving %1$s to Pictures/JRWI</string>
     <string name="jrwi_file_pdf">PDF</string>

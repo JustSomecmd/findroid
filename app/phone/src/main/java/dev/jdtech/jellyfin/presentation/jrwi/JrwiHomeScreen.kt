@@ -67,6 +67,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.presentation.components.MediaHero
 import dev.jdtech.jellyfin.presentation.components.PictureProgress
 import dev.jdtech.jellyfin.presentation.components.Sides
+import dev.jdtech.jellyfin.presentation.components.ToTopButton
 import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.components.heroTimeLeft
 import dev.jdtech.jellyfin.presentation.film.components.HomeTitleHeader
@@ -235,6 +236,7 @@ fun JrwiHomeScreen(
                             onLoadMore = viewModel::loadMoreFeed,
                             onHideUpNext = viewModel::hideUpNext,
                         )
+                        ToTopButton(viewModel.homeListState)
                     }
                 },
                 server = {

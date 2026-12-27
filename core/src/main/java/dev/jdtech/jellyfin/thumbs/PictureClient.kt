@@ -4,6 +4,7 @@ import android.content.Context
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.utils.OfflineMode
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ class PictureClient(private val context: Context, private val appPreferences: Ap
         OkHttpClient.Builder()
             .addInterceptor(OfflineMode.gate(context))
             .addInterceptor(::withToken)
+            .addInterceptor(::patiently)
             .addInterceptor(::followed)
             .build()
     }
@@ -66,6 +68,17 @@ class PictureClient(private val context: Context, private val appPreferences: Ap
             appPreferences.getValue(token)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val sameServer = url.host == base.host && url.port == base.port && url.scheme == base.scheme
         return value.takeIf { sameServer }
+    }
+
+    /**
+     * Waits longer for a page of a PDF, which the archiver draws as it's asked for, two at a time:
+     * a heavy one after a few others takes longer than the 10 seconds a picture gets to begin.
+     */
+    private fun patiently(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val drawn = request.url.encodedPath.contains(DRAWN_PATH)
+        return (if (drawn) chain.withReadTimeout(DRAWN_WAIT_SECONDS, TimeUnit.SECONDS) else chain)
+            .proceed(request)
     }
 
     /** Tells [progress] of a large picture as it's read. */
@@ -128,5 +141,7 @@ class PictureClient(private val context: Context, private val appPreferences: Ap
         // Smaller ones are in before there's anything to tell
         const val LARGE_BYTES = 1024L * 1024
         const val TELL_EVERY_BYTES = 128L * 1024
+        const val DRAWN_PATH = "/api/preview/"
+        const val DRAWN_WAIT_SECONDS = 60
     }
 }

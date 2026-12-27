@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +77,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -363,8 +365,15 @@ private fun JrwiPdf(
                     itemsIndexed(urls) { index, url ->
                         PdfPage(index + 1) {
                             var aspect by remember { mutableFloatStateOf(A4) }
+                            // The archiver draws every page it's asked for, also one scrolled past
+                            // already, which would hold up those on the screen
+                            var stayed by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) {
+                                delay(FLICKED_PAST_MS)
+                                stayed = true
+                            }
                             AsyncImage(
-                                model = jrwiUrl(url),
+                                model = if (stayed) jrwiUrl(url) else null,
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
                                 onSuccess = {
