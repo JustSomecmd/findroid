@@ -31,12 +31,15 @@ import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import kotlinx.coroutines.launch
 
-/** Takes the list of [state] back to its top, once it's a few screens down. */
+/**
+ * Takes the list of [state] back to its top, once it's a few screens down. It has the lower bar's
+ * [color], with its [arrow] in the accent.
+ */
 @Composable
 fun BoxScope.ToTopButton(
     state: LazyListState,
-    color: Color = MaterialTheme.colorScheme.secondaryContainer,
-    arrow: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    arrow: Color = MaterialTheme.colorScheme.primary,
 ) {
     ToTopButton(
         above = { state.firstVisibleItemIndex },
@@ -48,16 +51,20 @@ fun BoxScope.ToTopButton(
     )
 }
 
-/** Takes the grid of [state] back to its top, once it's a few screens down. */
+/** The same for the grid of [state]. */
 @Composable
-fun BoxScope.ToTopButton(state: LazyGridState) {
+fun BoxScope.ToTopButton(
+    state: LazyGridState,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    arrow: Color = MaterialTheme.colorScheme.primary,
+) {
     ToTopButton(
         above = { state.firstVisibleItemIndex },
         shown = { state.layoutInfo.visibleItemsInfo.size },
         jumpTo = { state.scrollToItem(it) },
         glideToTop = { state.animateScrollToItem(0) },
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        arrow = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = color,
+        arrow = arrow,
     )
 }
 
