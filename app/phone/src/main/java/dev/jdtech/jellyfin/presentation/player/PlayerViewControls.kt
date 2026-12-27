@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.media3.ui.DefaultTimeBar
@@ -92,8 +93,8 @@ private fun View.pop() {
 
 /**
  * A tap on the time switches between how far the video is, with its length, and how long until it
- * ends, on its own, which is remembered. That takes the playback speed into account, as the audio
- * player's does.
+ * ends, on its own in the middle of the same room, which is remembered. That takes the playback
+ * speed into account, as the audio player's does.
  */
 internal fun PlayerView.switchTimeWhenTapped(preferences: AppPreferences) {
     val pill = findViewById<View>(R.id.time_pill) ?: return
@@ -116,7 +117,8 @@ internal fun PlayerView.switchTimeWhenTapped(preferences: AppPreferences) {
                 )
         }
         left.isVisible = showLeft
-        listOf(position, divider, duration).forEach { it.isVisible = !showLeft }
+        // They keep their room, so the time pill is as wide either way
+        listOf(position, divider, duration).forEach { it.isInvisible = showLeft }
     }
     position.doAfterTextChanged { show() }
     duration.doAfterTextChanged { show() }
