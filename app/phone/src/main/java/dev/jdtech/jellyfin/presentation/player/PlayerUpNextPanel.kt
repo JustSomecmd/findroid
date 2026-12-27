@@ -89,7 +89,8 @@ class PlayerUpNextActions(
 /**
  * Up next, slid open over the player as on YouTube: from the right when the screen is wider than
  * tall, from the bottom otherwise. First the play queue, to put in another order or take videos out
- * of, then the playlist being played, with the video playing marked. Tapping another plays it.
+ * of, then the playlist being played, with the video playing marked. Tapping another plays it. The
+ * heading of the first stays at the top as the list scrolls, with the cross that closes the panel.
  */
 @Composable
 fun PlayerUpNextPanel(
@@ -137,7 +138,7 @@ fun PlayerUpNextPanel(
                 Box(
                     modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(edges))
                 ) {
-                    UpNextLists(open, upNext, actions)
+                    UpNextLists(open, upNext, actions, onClose)
                 }
             }
         }
@@ -145,7 +146,12 @@ fun PlayerUpNextPanel(
 }
 
 @Composable
-private fun UpNextLists(open: Boolean, upNext: PlayerUpNext, actions: PlayerUpNextActions) {
+private fun UpNextLists(
+    open: Boolean,
+    upNext: PlayerUpNext,
+    actions: PlayerUpNextActions,
+    onClose: () -> Unit,
+) {
     val list = rememberLazyListState()
     val reorder =
         rememberLazyReorderState(list, upNext.queue.map { it.key }) { _, order ->
@@ -155,25 +161,20 @@ private fun UpNextLists(open: Boolean, upNext: PlayerUpNext, actions: PlayerUpNe
     val playing = upNext.videos.indexOfFirst { it.youtubeId == upNext.currentVideoId }
     // Opens at the video playing, with the one before it above, or at the queue while there's one
     LaunchedEffect(open, playing >= 0) {
-        if (open && playing > 0 && upNext.queue.isEmpty()) list.scrollToItem(playing)
+        if (open && playing > 0 && upNext.queue.isEmpty()) list.scrollToItem(playing - 1)
         else if (open) list.scrollToItem(0)
     }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-        if (upNext.queue.isNotEmpty()) {
-            item(key = QUEUE_HEADER) {
-                PanelHeader(
-                    title = stringResource(CoreR.string.play_queue),
-                    subtitle = videoCount(upNext.queue.size),
-                ) {
-                    IconButton(onClick = actions.onClearQueue) {
-                        Icon(
-                            painter = painterResource(CoreR.drawable.ic_trash),
-                            contentDescription = stringResource(CoreR.string.play_queue_clear),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
+    val look = LocalPlayerLook.current
+    val queueFirst = upNext.queue.isNotEmpty() || upNext.playlistName == null
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.background(look.panelBar)) {
+            val close =
+                @Composable { PanelCloseButton(stringResource(CoreR.string.close), onClose) }
+            if (queueFirst) QueuePanelHeader(upNext, actions, close)
+            else PlaylistPanelHeader(upNext, playing, actions, close)
+        }
+        HorizontalDivider(color = look.line)
+        LazyColumn(state = list, modifier = Modifier.fillMaxWidth().weight(1f)) {
             itemsIndexed(
                 reorder.order.mapNotNull(queued::get),
                 key = { _, entry -> entry.key },
@@ -191,32 +192,57 @@ private fun UpNextLists(open: Boolean, upNext: PlayerUpNext, actions: PlayerUpNe
                     )
                 }
             }
-        }
-        if (upNext.playlistName != null) {
-            item(key = PLAYLIST_HEADER) {
-                Column {
-                    if (upNext.queue.isNotEmpty()) HorizontalDivider()
-                    PlaylistPanelHeader(upNext, playing, actions)
+            if (upNext.playlistName != null) {
+                if (queueFirst) {
+                    item(key = PLAYLIST_HEADER) {
+                        Column {
+                            HorizontalDivider()
+                            PlaylistPanelHeader(upNext, playing, actions)
+                        }
+                    }
                 }
-            }
-            itemsIndexed(upNext.videos, key = { _, video -> video.youtubeId }) { index, video ->
-                VideoListRow(
-                    video = video,
-                    onClick = { actions.onPlay(video.youtubeId) },
-                    number = index + 1,
-                    current = index == playing,
-                )
+                itemsIndexed(upNext.videos, key = { _, video -> video.youtubeId }) { index, video ->
+                    VideoListRow(
+                        video = video,
+                        onClick = { actions.onPlay(video.youtubeId) },
+                        number = index + 1,
+                        current = index == playing,
+                    )
+                }
             }
         }
     }
 }
 
-/** The playlist's name and how far it is, with looping and its page. */
+/** The play queue's length, with emptying it, and [close] at the end. */
+@Composable
+private fun QueuePanelHeader(
+    upNext: PlayerUpNext,
+    actions: PlayerUpNextActions,
+    close: @Composable () -> Unit,
+) {
+    PanelHeader(
+        title = stringResource(CoreR.string.play_queue),
+        subtitle = videoCount(upNext.queue.size),
+    ) {
+        IconButton(onClick = actions.onClearQueue) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_trash),
+                contentDescription = stringResource(CoreR.string.play_queue_clear),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        close()
+    }
+}
+
+/** The playlist's name and how far it is, with looping and its page, and [close] at the end. */
 @Composable
 private fun PlaylistPanelHeader(
     upNext: PlayerUpNext,
     playing: Int,
     actions: PlayerUpNextActions,
+    close: @Composable () -> Unit = {},
 ) {
     PanelHeader(
         title = upNext.playlistName.orEmpty(),
@@ -245,6 +271,7 @@ private fun PlaylistPanelHeader(
                 modifier = Modifier.size(20.dp),
             )
         }
+        close()
     }
 }
 
@@ -260,7 +287,7 @@ private fun PanelHeader(
         modifier =
             Modifier.padding(
                 start = MaterialTheme.spacings.medium,
-                end = MaterialTheme.spacings.small,
+                end = MaterialTheme.spacings.extraSmall,
                 top = MaterialTheme.spacings.small,
                 bottom = MaterialTheme.spacings.small,
             ),
@@ -286,6 +313,5 @@ private fun PanelHeader(
 private fun videoCount(count: Int): String =
     pluralStringResource(CoreR.plurals.ta_video_count, count, count.toString())
 
-// The headers' keys in the list, which no video has
-private const val QUEUE_HEADER = "header:queue"
+// The header's key in the list, which no video has
 private const val PLAYLIST_HEADER = "header:playlist"

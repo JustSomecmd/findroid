@@ -122,21 +122,16 @@ fun PlayerSidePanel(
                             color = look.text,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = onClose) {
-                            Icon(
-                                painter = painterResource(CoreR.drawable.ic_x),
-                                contentDescription =
-                                    stringResource(
-                                        when (shown) {
-                                            SidePanel.TRANSCRIPT ->
-                                                CoreR.string.jrwi_transcript_hide
-                                            SidePanel.COMMENTS -> CoreR.string.comments_hide
-                                        }
-                                    ),
-                                tint = look.text,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        PanelCloseButton(
+                            label =
+                                stringResource(
+                                    when (shown) {
+                                        SidePanel.TRANSCRIPT -> CoreR.string.jrwi_transcript_hide
+                                        SidePanel.COMMENTS -> CoreR.string.comments_hide
+                                    }
+                                ),
+                            onClick = onClose,
+                        )
                     }
                     HorizontalDivider(color = look.line)
                     // One takes the other's place without the panel moving
@@ -160,5 +155,18 @@ fun PlayerSidePanel(
                 }
             }
         }
+    }
+}
+
+/** The cross at the end of a panel's heading in the video player. */
+@Composable
+internal fun PanelCloseButton(label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_x),
+            contentDescription = label,
+            tint = LocalPlayerLook.current.text,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
