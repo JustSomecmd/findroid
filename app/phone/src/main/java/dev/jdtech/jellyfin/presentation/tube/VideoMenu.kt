@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.tube.TopicPick
+import dev.jdtech.jellyfin.film.presentation.tube.TopicPickViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.VideoActionsViewModel
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.models.FindroidEpisode
@@ -97,19 +99,38 @@ class VideoMenuRequest(
     val loading: Boolean = false,
     /** Opened from the play queue itself, whose own [extra] takes it out. */
     val fromQueue: Boolean = false,
+    /** What Move to topic moves, for a single video of TubeArchivist's. */
+    val topic: TopicPick? = null,
 ) {
     /** Those that are TubeArchivist's, which its playlists can hold. */
     val videoIds: List<String>
         get() = entries.mapNotNull { it.videoId }
 
     companion object {
-        fun of(video: TaVideo, extra: List<VideoMenuAction> = emptyList()) =
-            of(video.toQueueEntry(), extra)
+        /** [suggestedTopicId] is for a video that's in no topic yet, on Unsorted's page. */
+        fun of(
+            video: TaVideo,
+            extra: List<VideoMenuAction> = emptyList(),
+            suggestedTopicId: String? = null,
+        ) =
+            of(
+                video.toQueueEntry(),
+                extra,
+                topic =
+                    TopicPick(
+                        title = video.title,
+                        videoId = video.youtubeId,
+                        channel = video.channel,
+                        suggestedTopicId = suggestedTopicId,
+                    ),
+            )
 
         fun of(
             entry: PlayQueueEntry,
             extra: List<VideoMenuAction> = emptyList(),
             fromQueue: Boolean = false,
+            // Its channel is looked up once it's needed
+            topic: TopicPick? = entry.videoId?.let { TopicPick(entry.title, videoId = it) },
         ) =
             VideoMenuRequest(
                 title = entry.title,
@@ -119,6 +140,7 @@ class VideoMenuRequest(
                 extra = extra,
                 link = entry.videoId?.let(::youtubeLink),
                 fromQueue = fromQueue,
+                topic = topic,
             )
 
         private fun youtubeLink(videoId: String) = "https://youtu.be/$videoId"
@@ -172,6 +194,7 @@ internal constructor(
     /** Opens the play queue's page. */
     val openQueue: () -> Unit,
     private val showJrwi: (JrwiItem, String?, PlayQueueEntry?, List<VideoMenuAction>) -> Unit,
+    private val showTopics: (TopicPick) -> Unit,
     private val show: (VideoMenuRequest, Boolean) -> Unit,
 ) {
     fun open(request: VideoMenuRequest) = show(request, false)
@@ -189,6 +212,9 @@ internal constructor(
 
     /** Straight to the playlists to save the videos to. */
     fun saveToPlaylist(request: VideoMenuRequest) = show(request, true)
+
+    /** Straight to the topics to put a video or a whole channel in. */
+    fun moveToTopic(pick: TopicPick) = showTopics(pick)
 }
 
 /** The menu of the videos shown, or null where there's none, as in the player. */
@@ -247,16 +273,18 @@ fun VideoMenuButton(request: VideoMenuRequest, modifier: Modifier = Modifier) {
     }
 }
 
-/** Has [LocalVideoMenu] for [content], and shows the menu and the playlists it opens. */
+/** Has [LocalVideoMenu] for [content], and shows the menu and the playlists and topics it opens. */
 @Composable
 fun VideoMenuHost(
     onOpenQueue: () -> Unit,
     viewModel: VideoActionsViewModel = hiltViewModel(),
+    topicViewModel: TopicPickViewModel = hiltViewModel(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var request by remember { mutableStateOf<VideoMenuRequest?>(null) }
     var saving by remember { mutableStateOf<VideoMenuRequest?>(null) }
+    var moving by remember { mutableStateOf<TopicPick?>(null) }
     val scope = rememberCoroutineScope()
     val openQueue by rememberUpdatedState(onOpenQueue)
     val menu = remember {
@@ -278,6 +306,10 @@ fun VideoMenuHost(
                     }
                 }
             },
+            showTopics = { pick ->
+                topicViewModel.open(pick)
+                moving = pick
+            },
         ) { asked, toPlaylist ->
             if (toPlaylist) {
                 viewModel.loadOwn()
@@ -290,6 +322,9 @@ fun VideoMenuHost(
     ObserveAsEvents(viewModel.messages) { message ->
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_SHORT).show()
     }
+    ObserveAsEvents(topicViewModel.messages) { message ->
+        Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_SHORT).show()
+    }
 
     CompositionLocalProvider(LocalVideoMenu provides menu, content = content)
 
@@ -298,10 +333,21 @@ fun VideoMenuHost(
         VideoMenuLook(asked) {
             VideoMenuSheet(
                 request = asked,
-                actions = videoActions(context, asked, viewModel, queue, menu) + asked.extra,
+                actions =
+                    videoActions(
+                        context,
+                        asked,
+                        viewModel,
+                        queue,
+                        menu,
+                        topic = asked.topic.takeIf { topicViewModel.available },
+                    ) + asked.extra,
                 onDismiss = { request = null },
             )
         }
+    }
+    moving?.let { pick ->
+        TopicPickSheet(pick = pick, viewModel = topicViewModel, onDismiss = { moving = null })
     }
     saving?.let { asked ->
         val own by viewModel.own.collectAsStateWithLifecycle()
@@ -331,6 +377,7 @@ private fun videoActions(
     viewModel: VideoActionsViewModel,
     queue: PlayQueue,
     menu: VideoMenu,
+    topic: TopicPick?,
 ): List<VideoMenuAction> = buildList {
     fun add(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
         add(VideoMenuAction(icon, context.getString(label), onClick))
@@ -371,6 +418,9 @@ private fun videoActions(
             else CoreR.string.ta_playlist_add_all,
             { menu.saveToPlaylist(request) },
         )
+    }
+    if (topic != null) {
+        add(CoreR.drawable.ic_folder, CoreR.string.ta_topic_move) { menu.moveToTopic(topic) }
     }
     request.link?.let { link ->
         add(CoreR.drawable.ic_share, CoreR.string.video_menu_share) {

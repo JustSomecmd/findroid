@@ -53,6 +53,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class TaPlaylistRoute(val playlistId: String) : NavKey
 
+/** A topic of the coordinator's, or its Unsorted. */
+@Serializable data class TaTopicRoute(val topicId: String) : NavKey
+
 /** What waits to be played, in either player. */
 @Serializable data object PlayQueueRoute : NavKey
 

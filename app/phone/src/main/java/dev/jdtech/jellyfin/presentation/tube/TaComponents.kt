@@ -221,12 +221,26 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.VPN_SWITCHING -> context.getString(CoreR.string.ta_vpn_switching)
         TaMessages.VPN_BUSY -> context.getString(CoreR.string.ta_vpn_busy)
         TaMessages.VPN_SAME -> context.getString(CoreR.string.ta_vpn_same)
+        TaMessages.TOPIC_NAME_TAKEN -> context.getString(CoreR.string.ta_topic_name_taken)
+        TaMessages.CHANNEL_PINNED -> context.getString(CoreR.string.ta_channel_pinned)
+        TaMessages.CHANNEL_UNPINNED -> context.getString(CoreR.string.ta_channel_unpinned)
+        TaMessages.ADDED_WITHOUT_TOPIC -> context.getString(CoreR.string.ta_added_without_topic)
         else ->
             when {
                 message.startsWith(TaMessages.VPN_NOW) ->
                     context.getString(
                         CoreR.string.ta_vpn_now,
                         message.removePrefix(TaMessages.VPN_NOW),
+                    )
+                message.startsWith(TaMessages.MOVED_TO_TOPIC) ->
+                    context.getString(
+                        CoreR.string.ta_topic_moved,
+                        message.removePrefix(TaMessages.MOVED_TO_TOPIC),
+                    )
+                message.startsWith(TaMessages.TAKEN_OUT_OF_TOPIC) ->
+                    context.getString(
+                        CoreR.string.ta_topic_taken_out,
+                        message.removePrefix(TaMessages.TAKEN_OUT_OF_TOPIC),
                     )
                 message.startsWith(TaMessages.SAVED_TO_PLAYLIST) ->
                     context.getString(

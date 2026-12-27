@@ -55,6 +55,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
+import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
@@ -503,6 +504,15 @@ object ApiModule {
         coordinatorApi: CoordinatorApi,
         appPreferences: AppPreferences,
     ): TaSubscriberCounts = TaSubscriberCounts(application, coordinatorApi, appPreferences)
+
+    @Singleton
+    @Provides
+    fun provideTaTopics(
+        @ApplicationContext application: Context,
+        coordinatorApi: CoordinatorApi,
+        streams: ServerStreams,
+        appPreferences: AppPreferences,
+    ): TaTopics = TaTopics(application, coordinatorApi, streams, appPreferences)
 
     @Singleton
     @Provides

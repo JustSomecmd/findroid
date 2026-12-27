@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorChannelTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
@@ -12,6 +13,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaChannelTotals
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
+import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
@@ -25,11 +27,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -84,6 +87,7 @@ constructor(
     private val videoRemover: TaVideoRemover,
     private val watchedMarks: TaWatchedMarks,
     private val seenVideos: TaSeenVideos,
+    private val topics: TaTopics,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaChannelState())
     val state = _state.asStateFlow()
@@ -123,8 +127,17 @@ constructor(
      * Whether each video of [videos] and [serverVideos] was seen, by ID, for the dot on those that
      * weren't and for what the button offers. One that isn't in it hasn't been asked about yet.
      */
-    private val _seen = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val seen = _seen.asStateFlow()
+    val seen: StateFlow<Map<String, Boolean>> =
+        seenVideos
+            .seenOf(combine(_videos, _serverVideos) { page, server -> page.items + server.items })
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /**
+     * Where the channel is among the topics and whether it's on the Channels tab; null while that's
+     * not known, or without topics.
+     */
+    private val _place = MutableStateFlow<CoordinatorChannelTopic?>(null)
+    val place = _place.asStateFlow()
 
     // The videos marked here, until TubeArchivist was asked about each again
     private val markedHere = ConcurrentHashMap<String, Boolean>()
@@ -149,28 +162,7 @@ constructor(
             _videos.update { it.withPlayer(id, player) }
             _serverVideos.update { it.withPlayer(id, player) }
         }
-        // Seen or not, as more of the lists comes in and as videos are opened or marked, here or
-        // elsewhere
-        viewModelScope.launch {
-            combine(
-                    combine(_videos, _serverVideos) { page, server ->
-                            (page.items + server.items).distinctBy { it.youtubeId }
-                        }
-                        .distinctUntilChanged { old, new ->
-                            old.map { it.youtubeId } == new.map { it.youtubeId }
-                        },
-                    seenVideos.seen,
-                    seenVideos.markedUnseenVideos,
-                    seenVideos.unseenCounts,
-                ) { videos, _, _, _ ->
-                    videos
-                }
-                .collectLatest { videos ->
-                    if (videos.isEmpty()) return@collectLatest
-                    val seen = seenVideos.seenAmong(videos)
-                    _seen.value = videos.associate { it.youtubeId to (it.youtubeId in seen) }
-                }
-        }
+        viewModelScope.launch { topics.changes.collect { if (it.channels) loadPlace() } }
     }
 
     fun load(channelId: String) {
@@ -196,11 +188,44 @@ constructor(
                     _state.update { it.copy(tab = tabs.firstOrNull() ?: TaChannelTab.VIDEOS) }
                 }
                 loadMore()
+                launch { loadPlace() }
                 loadTotals(channelId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.errorText()) }
+            }
+        }
+    }
+
+    /** Where the channel is among the topics, which its menu goes by. */
+    private suspend fun loadPlace() {
+        val channelId = channelId ?: return
+        _place.value =
+            try {
+                if (topics.all.value == null) null
+                else topics.of(videoId = null, channelId = channelId).channels.firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not look up the topic of channel $channelId")
+                null
+            }
+    }
+
+    /** Has the channel on the Channels tab whatever else it is, or no longer. */
+    fun pin(pinned: Boolean) {
+        val channelId = channelId ?: return
+        viewModelScope.launch {
+            try {
+                _place.value = topics.pin(channelId, pinned)
+                _messages.send(
+                    if (pinned) TaMessages.CHANNEL_PINNED else TaMessages.CHANNEL_UNPINNED
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(e.topicErrorText())
             }
         }
     }
@@ -311,6 +336,8 @@ constructor(
         viewModelScope.launch {
             try {
                 taApi.setChannelSubscribed(channel.id, subscribed)
+                // Which puts it on the Channels tab, or its videos among the topics
+                topics.subscriptionsChanged()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -18,6 +18,8 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
+import dev.jdtech.jellyfin.tubearchivist.TaTopicNameTaken
+import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Deferred
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -40,8 +43,14 @@ import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 
 enum class TaChannelsTab {
-    SUBSCRIBED,
-    ALL,
+    /**
+     * The channels that are followed: those the coordinator lists while it has topics, else those
+     * subscribed to.
+     */
+    FOLLOWED,
+
+    /** The rest: the topics their videos are sorted under, or without topics every channel. */
+    REST,
     PLAYLISTS,
 }
 
@@ -91,7 +100,22 @@ constructor(
     private val coordinatorApi: CoordinatorApi,
     private val seenVideos: TaSeenVideos,
     private val subscriberCounts: TaSubscriberCounts,
+    private val taTopics: TaTopics,
 ) : ViewModel() {
+    /**
+     * The topics, which take the place of the list of every channel; null without a coordinator
+     * that has them, and offline, when what's on the phone is listed.
+     */
+    val topics =
+        combine(taTopics.all, appPreferences.observe(appPreferences.offlineMode)) { all, offline ->
+                all.takeUnless { offline }
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                taTopics.all.value.takeUnless { library.offline },
+            )
+
     private val _subscribed = MutableStateFlow(TaListState<TaChannel>())
     val subscribed = _subscribed.asStateFlow()
 
@@ -145,6 +169,12 @@ constructor(
     init {
         // Other devices' opened videos and new downloads, while Channels is open
         viewModelScope.launch { seenVideos.changes.collect {} }
+        // A channel that's listed now, or isn't any more
+        viewModelScope.launch {
+            taTopics.changes.collect { change ->
+                if (change.channels && _channelSizes.value != null) rereadSizes()
+            }
+        }
         // Playlists made, renamed, deleted or changed elsewhere, once the tab was opened
         viewModelScope.launch {
             MediaChanges.playlists.debounce(PLAYLISTS_SETTLE_MS).collect {
@@ -201,12 +231,24 @@ constructor(
     fun loadMore(tab: TaChannelsTab) {
         viewModelScope.launch {
             when (tab) {
-                TaChannelsTab.SUBSCRIBED ->
+                TaChannelsTab.FOLLOWED -> {
+                    // All of them in one request, where the coordinator says which they are
+                    if (topics.value != null) {
+                        _subscribed.update { it.copy(loading = true) }
+                        val sizes = sizesAsync().await()
+                        _subscribed.update { it.copy(loading = false) }
+                        if (sizes.listsChannels()) return@launch
+                    }
                     _subscribed.loadNextPage(key = { it.id }) { page ->
                         library.channels(page = page, subscribedOnly = true)
                     }
-                TaChannelsTab.ALL ->
-                    _all.loadNextPage(key = { it.id }) { page -> library.channels(page = page) }
+                }
+                TaChannelsTab.REST ->
+                    if (topics.value == null) {
+                        _all.loadNextPage(key = { it.id }) { page -> library.channels(page = page) }
+                    } else {
+                        taTopics.refresh()
+                    }
                 TaChannelsTab.PLAYLISTS -> loadMorePlaylists()
             }
         }
@@ -290,6 +332,12 @@ constructor(
                     }
                 }
                 .also { sizesJob = it }
+
+    // Reads the list again while the one from before still shows
+    private fun rereadSizes() {
+        sizesJob = null
+        sizesAsync()
+    }
 
     /** Asks the coordinator for every channel's size, for ordering by size or subscribers. */
     fun loadChannelSizes() {
@@ -404,6 +452,7 @@ constructor(
                 } else {
                     taApi.subscribeToChannels(urls)
                     _messages.send(TaMessages.SUBSCRIBE_STARTED)
+                    taTopics.subscriptionsChanged(byLink = true)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -411,7 +460,25 @@ constructor(
             }
         }
     }
+
+    /** Makes a topic, empty until something is put in it. */
+    fun makeTopic(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            try {
+                taTopics.make(name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(e.topicErrorText())
+            }
+        }
+    }
 }
+
+/** What to say when a change to the topics failed. */
+internal fun Exception.topicErrorText(): String =
+    if (this is TaTopicNameTaken) TaMessages.TOPIC_NAME_TAKEN else errorText()
 
 /** Fixed messages the screens turn into text. Anything else is shown as it is. */
 object TaMessages {
@@ -453,6 +520,15 @@ object TaMessages {
     const val UNQUEUED = "ta:unqueued"
     const val NOTHING_PLAYABLE = "ta:nothing_playable"
     const val ERRORS_CLEARED = "ta:errors_cleared"
+    const val TOPIC_NAME_TAKEN = "ta:topic_name_taken"
+    /** Followed by the topic's name */
+    const val MOVED_TO_TOPIC = "ta:moved_to_topic:"
+    /** Followed by the topic's name */
+    const val TAKEN_OUT_OF_TOPIC = "ta:taken_out_of_topic:"
+    const val CHANNEL_PINNED = "ta:channel_pinned"
+    const val CHANNEL_UNPINNED = "ta:channel_unpinned"
+    /** Links were added, but which of the topic's they'd be couldn't be told */
+    const val ADDED_WITHOUT_TOPIC = "ta:added_without_topic"
     const val VPN_SWITCHING = "ta:vpn_switching"
     const val VPN_BUSY = "ta:vpn_busy"
     const val VPN_SAME = "ta:vpn_same"
@@ -471,6 +547,10 @@ private const val ACTIVITY_AT_ONCE = 4
 private fun Map<String, CoordinatorChannelSize>.newestKnown(): Boolean = values.any {
     it.newestDownload != null
 }
+
+// Whether the coordinator says which channels are on the Channels tab (contract v0.22)
+private fun Map<String, CoordinatorChannelSize>?.listsChannels(): Boolean =
+    this?.values?.any { it.listed != null } == true
 
 // How many pages of a channel's newest videos are read for its unseen ones, at most
 private const val RECENT_PAGES = 5

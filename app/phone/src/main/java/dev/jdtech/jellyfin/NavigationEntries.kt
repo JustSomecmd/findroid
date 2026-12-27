@@ -37,6 +37,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaPlaylistScreen
 import dev.jdtech.jellyfin.presentation.tube.TaRemovedScreen
 import dev.jdtech.jellyfin.presentation.tube.TaSearchScreen
 import dev.jdtech.jellyfin.presentation.tube.TaSettingsScreen
+import dev.jdtech.jellyfin.presentation.tube.TaTopicScreen
 import dev.jdtech.jellyfin.presentation.tube.TaVideoScreen
 import dev.jdtech.jellyfin.presentation.tube.WatchHistoryScreen
 import dev.jdtech.jellyfin.presentation.tube.startTaPlayback
@@ -134,6 +135,13 @@ private fun EntryProviderScope<NavKey>.tubeArchivistEntries(navigator: Navigator
                 navigator.goBack()
                 openPlaylist(playlistId)
             },
+        )
+    }
+    entry<TaTopicRoute> { key ->
+        TaTopicScreen(
+            topicId = key.topicId,
+            onVideoClick = resumedAction<String> { openVideo(it) },
+            navigateBack = dropUnlessResumed { navigator.goBack() },
         )
     }
 }

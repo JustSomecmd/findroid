@@ -32,6 +32,7 @@ import dev.jdtech.jellyfin.player.local.domain.FinishedElsewhere
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
+import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import dev.jdtech.jellyfin.utils.DownloadRemover
 import dev.jdtech.jellyfin.work.KeepForOfflineWorker
 import dev.jdtech.jellyfin.work.LiveNotifier
@@ -62,6 +63,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var coordinatorAccount: CoordinatorAccount
     @Inject lateinit var holdingsReport: HoldingsReport
     @Inject lateinit var subscriberCounts: TaSubscriberCounts
+    @Inject lateinit var topics: TaTopics
     @Inject lateinit var finishedElsewhere: FinishedElsewhere
     @Inject lateinit var playedDownloadOverApps: PlayedDownloadOverApps
     @Inject lateinit var jrwiHandOvers: JrwiHandOvers
@@ -112,6 +114,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                 launch { holdingsReport.run() }
                 // Channels' subscriber counts, which the coordinator reads from YouTube
                 launch { subscriberCounts.follow() }
+                // The topics Channels sorts videos under, which the coordinator keeps
+                launch { topics.follow() }
                 // Whether to delete downloads finished on another device
                 launch { finishedElsewhere.run() }
                 // Transcripts kept by a version of the app that read less of them

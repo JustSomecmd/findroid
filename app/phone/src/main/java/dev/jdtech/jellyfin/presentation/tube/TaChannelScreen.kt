@@ -79,10 +79,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorChannelTopic
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
+import dev.jdtech.jellyfin.film.presentation.tube.TopicPick
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.FoldingText
 import dev.jdtech.jellyfin.presentation.components.rememberSides
@@ -120,6 +122,8 @@ fun TaChannelScreen(
     var editing by remember { mutableStateOf<TaChannelSetting?>(null) }
     val globalConfig by viewModel.globalConfig.collectAsStateWithLifecycle()
     val seen by viewModel.seen.collectAsStateWithLifecycle()
+    val place by viewModel.place.collectAsStateWithLifecycle()
+    val videoMenu = LocalVideoMenu.current
 
     LaunchedEffect(channelId) { viewModel.load(channelId) }
 
@@ -177,6 +181,21 @@ fun TaChannelScreen(
                                             viewModel.queueChannel()
                                         },
                                     )
+                                    place?.let { place ->
+                                        TaChannelPlaceItems(
+                                            place = place,
+                                            onMove = {
+                                                menuOpen = false
+                                                videoMenu?.moveToTopic(
+                                                    TopicPick(channel.name, channel = channel)
+                                                )
+                                            },
+                                            onPin = { pinned ->
+                                                menuOpen = false
+                                                viewModel.pin(pinned)
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -369,6 +388,35 @@ fun TaChannelScreen(
                 editing = null
             },
             onDismiss = { editing = null },
+        )
+    }
+}
+
+/**
+ * What a channel's menu has with topics: putting all its videos in one, and having it on the
+ * Channels tab, for one that isn't there by itself.
+ */
+@Composable
+private fun TaChannelPlaceItems(
+    place: CoordinatorChannelTopic,
+    onMove: () -> Unit,
+    onPin: (Boolean) -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(CoreR.string.ta_topic_move)) },
+        onClick = onMove,
+    )
+    if (place.pinned || !place.listed) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    stringResource(
+                        if (place.pinned) CoreR.string.ta_channel_unpin
+                        else CoreR.string.ta_channel_pin
+                    )
+                )
+            },
+            onClick = { onPin(!place.pinned) },
         )
     }
 }

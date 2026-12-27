@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
@@ -30,7 +31,8 @@ import dev.jdtech.jellyfin.tubearchivist.TaVideo
 /**
  * A video as a row, as playlists and the play queue list them: a handle to move it by where it can
  * be moved ([handle] is its drag), or its [number], then its thumbnail, its title with who it's
- * from, and its menu. [current] marks the one playing.
+ * from, and its menu. [current] marks the one playing. A topic's page has bigger pictures, and
+ * something [under] the lines.
  */
 @Composable
 fun VideoListRow(
@@ -41,9 +43,13 @@ fun VideoListRow(
     number: Int? = null,
     current: Boolean = false,
     menu: VideoMenuRequest = VideoMenuRequest.of(video),
+    pictureWidth: Dp = 120.dp,
+    unseen: Boolean = false,
+    under: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
+        // With more than its lines it's taller than the picture, whose top they stay beside
+        verticalAlignment = if (under == null) Alignment.CenterVertically else Alignment.Top,
         modifier =
             modifier
                 .fillMaxWidth()
@@ -85,7 +91,11 @@ fun VideoListRow(
                 }
             else -> Box(modifier = Modifier.width(MaterialTheme.spacings.medium))
         }
-        TaVideoThumbnail(video = video, modifier = Modifier.width(120.dp))
+        TaVideoThumbnail(
+            video = video,
+            modifier = Modifier.width(pictureWidth),
+            unseen = unseen,
+        )
         Column(
             modifier =
                 Modifier.weight(1f)
@@ -97,6 +107,8 @@ fun VideoListRow(
             Text(
                 text = video.title,
                 style = MaterialTheme.typography.bodyMedium,
+                // So every row is as tall, where the picture doesn't see to that
+                minLines = if (under == null) 1 else 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -112,6 +124,7 @@ fun VideoListRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            under?.invoke()
         }
         VideoMenuButton(menu)
     }

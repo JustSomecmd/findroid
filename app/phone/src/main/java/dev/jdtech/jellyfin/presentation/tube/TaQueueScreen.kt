@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorVpnWhy
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaDownloading
@@ -95,6 +98,7 @@ fun TaQueueScreen(
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val downloading by viewModel.downloading.collectAsStateWithLifecycle()
     val vpn by viewModel.vpn.collectAsStateWithLifecycle()
+    val topics by viewModel.allTopics.collectAsStateWithLifecycle()
     val showIgnored = filter == TaQueueFilter.IGNORED
 
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -201,8 +205,9 @@ fun TaQueueScreen(
             if (adding) {
                 item(key = "add") {
                     TaAddToQueueCard(
-                        onAdd = { text, downloadNow, fastAdd, redownload ->
-                            viewModel.add(text, downloadNow, fastAdd, redownload)
+                        topics = topics?.topics.orEmpty(),
+                        onAdd = { text, downloadNow, fastAdd, redownload, topicId ->
+                            viewModel.add(text, downloadNow, fastAdd, redownload, topicId)
                             adding = false
                         },
                         onCancel = { adding = false },
@@ -486,16 +491,27 @@ private fun vpnTime(iso: String?): String? {
         .toString()
 }
 
-/** Links to add, with the same options as on the web. */
+/** Links to add, with the same options as on the web, and which of the [topics] they're for. */
 @Composable
 private fun TaAddToQueueCard(
-    onAdd: (text: String, downloadNow: Boolean, fastAdd: Boolean, redownload: Boolean) -> Unit,
+    topics: List<CoordinatorTopic>,
+    onAdd:
+        (
+            text: String,
+            downloadNow: Boolean,
+            fastAdd: Boolean,
+            redownload: Boolean,
+            topicId: String?,
+        ) -> Unit,
     onCancel: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var fastAdd by rememberSaveable { mutableStateOf(false) }
     var redownload by rememberSaveable { mutableStateOf(false) }
     var downloadNow by rememberSaveable { mutableStateOf(false) }
+    var topicId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Deleted meanwhile, it's for none
+    val topic = topics.firstOrNull { it.id == topicId }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(MaterialTheme.spacings.medium)) {
             OutlinedTextField(
@@ -520,16 +536,65 @@ private fun TaAddToQueueCard(
                 checked = downloadNow,
                 onCheckedChange = { downloadNow = it },
             )
+            if (topics.isNotEmpty()) {
+                TaTopicChoiceRow(topics = topics, picked = topic, onPick = { topicId = it?.id })
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
                 modifier = Modifier.align(Alignment.End),
             ) {
                 TextButton(onClick = onCancel) { Text(stringResource(CoreR.string.cancel)) }
                 Button(
-                    onClick = { onAdd(text, downloadNow, fastAdd, redownload) },
+                    onClick = { onAdd(text, downloadNow, fastAdd, redownload, topic?.id) },
                     enabled = text.isNotBlank(),
                 ) {
                     Text(stringResource(CoreR.string.ta_add_to_queue))
+                }
+            }
+        }
+    }
+}
+
+/** The topic for what's added, None unless one is picked from its menu. */
+@Composable
+private fun TaTopicChoiceRow(
+    topics: List<CoordinatorTopic>,
+    picked: CoordinatorTopic?,
+    onPick: (CoordinatorTopic?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val none = stringResource(CoreR.string.ta_topic_none)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier.fillMaxWidth()
+                .clickable { open = true }
+                .heightIn(min = 48.dp)
+                .padding(vertical = MaterialTheme.spacings.extraSmall),
+    ) {
+        Text(
+            text = stringResource(CoreR.string.ta_topic),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Box {
+            Text(
+                text = picked?.name ?: none,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 200.dp),
+            )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                (listOf(null) + topics).forEach { topic ->
+                    DropdownMenuItem(
+                        text = { Text(topic?.name ?: none) },
+                        onClick = {
+                            open = false
+                            onPick(topic)
+                        },
+                    )
                 }
             }
         }

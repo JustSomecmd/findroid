@@ -91,6 +91,7 @@ import kotlinx.coroutines.launch
 fun TaChannelsScreen(
     onChannelClick: (channelId: String) -> Unit,
     onPlaylistClick: (playlistId: String) -> Unit,
+    onTopicClick: (topicId: String) -> Unit,
     onTubeArchivistSettings: () -> Unit,
     /** The tabs' pages, which the main pager turns. */
     tabs: PagerState,
@@ -104,12 +105,16 @@ fun TaChannelsScreen(
     // On Playlists: a new playlist of TubeArchivist's own, or one from YouTube
     var showPlaylistChoice by rememberSaveable { mutableStateOf(false) }
     var showNewPlaylistDialog by rememberSaveable { mutableStateOf(false) }
+    var showNewTopicDialog by rememberSaveable { mutableStateOf(false) }
+    val topics by viewModel.topics.collectAsStateWithLifecycle()
 
     ObserveAsEvents(viewModel.messages) { message ->
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_LONG).show()
     }
 
-    val onPlaylists = TaChannelsTab.entries[tabs.currentPage] == TaChannelsTab.PLAYLISTS
+    val openTab = TaChannelsTab.entries[tabs.currentPage]
+    val onPlaylists = openTab == TaChannelsTab.PLAYLISTS
+    val onTopics = openTab == TaChannelsTab.REST && topics != null
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -158,8 +163,13 @@ fun TaChannelsScreen(
                                 Text(
                                     stringResource(
                                         when (entry) {
-                                            TaChannelsTab.SUBSCRIBED -> CoreR.string.ta_subscribed
-                                            TaChannelsTab.ALL -> CoreR.string.ta_all_channels
+                                            // With topics it has more than those subscribed to
+                                            TaChannelsTab.FOLLOWED ->
+                                                if (topics != null) CoreR.string.ta_channels
+                                                else CoreR.string.ta_subscribed
+                                            TaChannelsTab.REST ->
+                                                if (topics != null) CoreR.string.ta_topics
+                                                else CoreR.string.ta_all_channels
                                             TaChannelsTab.PLAYLISTS -> CoreR.string.ta_playlists
                                         }
                                     ),
@@ -176,15 +186,22 @@ fun TaChannelsScreen(
             if (setUp && !LocalOfflineMode.current) {
                 FloatingActionButton(
                     onClick = {
-                        if (onPlaylists) showPlaylistChoice = true else showSubscribeDialog = true
+                        when {
+                            onPlaylists -> showPlaylistChoice = true
+                            onTopics -> showNewTopicDialog = true
+                            else -> showSubscribeDialog = true
+                        }
                     }
                 ) {
                     Icon(
                         painter = painterResource(CoreR.drawable.ic_plus),
                         contentDescription =
                             stringResource(
-                                if (onPlaylists) CoreR.string.ta_subscribe_to_playlist
-                                else CoreR.string.ta_subscribe_to_channel
+                                when {
+                                    onPlaylists -> CoreR.string.ta_subscribe_to_playlist
+                                    onTopics -> CoreR.string.ta_topic_new
+                                    else -> CoreR.string.ta_subscribe_to_channel
+                                }
                             ),
                     )
                 }
@@ -203,12 +220,23 @@ fun TaChannelsScreen(
             userScrollEnabled = false,
             key = { page -> TaChannelsTab.entries[page].name },
         ) { page ->
-            TaChannelsPage(
-                tab = TaChannelsTab.entries[page],
-                viewModel = viewModel,
-                onChannelClick = onChannelClick,
-                onPlaylistClick = onPlaylistClick,
-            )
+            val tab = TaChannelsTab.entries[page]
+            val sorted = topics?.takeIf { tab == TaChannelsTab.REST }
+            if (sorted != null) {
+                TaTopicsPage(
+                    topics = sorted,
+                    gridState = viewModel.gridState(tab),
+                    onRefresh = { viewModel.refresh(tab) },
+                    onTopicClick = onTopicClick,
+                )
+            } else {
+                TaChannelsPage(
+                    tab = tab,
+                    viewModel = viewModel,
+                    onChannelClick = onChannelClick,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
         }
     }
 
@@ -255,6 +283,18 @@ fun TaChannelsScreen(
                 showNewPlaylistDialog = false
             },
             onDismiss = { showNewPlaylistDialog = false },
+        )
+    }
+
+    if (showNewTopicDialog) {
+        TaNameDialog(
+            title = stringResource(CoreR.string.ta_topic_new),
+            confirm = stringResource(CoreR.string.ta_create),
+            onConfirm = { name ->
+                viewModel.makeTopic(name)
+                showNewTopicDialog = false
+            },
+            onDismiss = { showNewTopicDialog = false },
         )
     }
 
@@ -316,8 +356,41 @@ private fun TaChannelsPage(
     // By size, every channel's size comes from the coordinator in one request when it has them
     // By subscribers and newest download too: the same list has every channel's count, and (since
     // the coordinator's contract v0.14) its newest download
-    LaunchedEffect(sort) { if (sort != TaChannelSort.NAME) viewModel.loadChannelSizes() }
+    // With topics it also says which channels are on this tab
+    val topics by viewModel.topics.collectAsStateWithLifecycle()
+    val byCoordinator = tab == TaChannelsTab.FOLLOWED && topics != null
+    LaunchedEffect(sort, byCoordinator) {
+        if (sort != TaChannelSort.NAME || byCoordinator) viewModel.loadChannelSizes()
+    }
     val subscribers = LocalSubscriberCounts.current
+    // Those the coordinator has on this tab, all of them at once, in the order picked
+    val listed =
+        remember(channelSizes, byCoordinator, sort, subscribers) {
+            channelSizes
+                ?.takeIf { sizes -> byCoordinator && sizes.any { it.listed != null } }
+                ?.filter { it.listed == true }
+                ?.map { size ->
+                    // One that only its videos name has no page of its own in TubeArchivist's list
+                    size to (size.channel ?: TaChannel(size.channelId, size.name.orEmpty()))
+                }
+                ?.sortedBy { (_, channel) -> channel.name.lowercase() }
+                ?.let { sizes ->
+                    when (sort) {
+                        TaChannelSort.NAME -> sizes
+                        TaChannelSort.NEWEST ->
+                            sizes.sortedByDescending { (size) ->
+                                size.newestDownload ?: Long.MIN_VALUE
+                            }
+                        TaChannelSort.SIZE ->
+                            sizes.sortedByDescending { (size) -> size.mediaSize }
+                        TaChannelSort.SUBSCRIBERS ->
+                            sizes.sortedByDescending { (_, channel) ->
+                                channel.subscribers(subscribers) ?: -1L
+                            }
+                    }
+                }
+                ?.map { (_, channel) -> channel }
+        }
     val sizedChannels =
         remember(channelSizes, tab, sort, subscribers) {
             channelSizes
@@ -336,12 +409,15 @@ private fun TaChannelsPage(
                     }
                 }
                 ?.mapNotNull { it.channel }
-                ?.filter { tab != TaChannelsTab.SUBSCRIBED || it.subscribed }
+                ?.filter { tab != TaChannelsTab.FOLLOWED || it.subscribed }
         }
     val channels =
         when (tab) {
-            TaChannelsTab.SUBSCRIBED -> subscribed
-            TaChannelsTab.ALL -> all
+            // The coordinator's, else TubeArchivist's page by page
+            TaChannelsTab.FOLLOWED ->
+                listed?.let { TaListState(items = it, hasMore = false, total = it.size) }
+                    ?: subscribed
+            TaChannelsTab.REST -> all
             TaChannelsTab.PLAYLISTS -> null
         }
     val now = rememberNowMillis()
@@ -412,11 +488,11 @@ private fun TaChannelsPage(
             // loading indicator to the bottom
             item(span = { GridItemSpan(maxLineSpan) }, key = "top") { Spacer(Modifier) }
             when (tab) {
-                TaChannelsTab.SUBSCRIBED,
-                TaChannelsTab.ALL -> {
+                TaChannelsTab.FOLLOWED,
+                TaChannelsTab.REST -> {
                     val list = channels ?: return@LazyVerticalGrid
                     val ordered =
-                        when (sort) {
+                        listed ?: when (sort) {
                             TaChannelSort.NAME -> list.items.sortedBy { it.name.lowercase() }
                             // Those not looked up yet after the rest, by name
                             TaChannelSort.NEWEST ->
@@ -770,25 +846,29 @@ private fun TaChannelRow(
             }
         }
         // Its videos whose page hasn't been opened
-        val unseen = unseenCount ?: 0
-        if (unseen > 0) {
-            val description = stringResource(CoreR.string.ta_channel_new_videos, unseen)
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier =
-                    Modifier.padding(start = MaterialTheme.spacings.small).clearAndSetSemantics {
-                        contentDescription = description
-                    },
-            ) {
-                Text(
-                    text = if (unseen > 99) "99+" else unseen.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-        }
+        UnseenBadge(unseenCount ?: 0)
+    }
+}
+
+/** How many videos of a channel or a topic weren't opened yet, or nothing for none. */
+@Composable
+internal fun UnseenBadge(count: Int) {
+    if (count <= 0) return
+    val description = stringResource(CoreR.string.ta_channel_new_videos, count)
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        modifier =
+            Modifier.padding(start = MaterialTheme.spacings.small).clearAndSetSemantics {
+                contentDescription = description
+            },
+    ) {
+        Text(
+            text = if (count > 99) "99+" else count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +56,7 @@ import dev.jdtech.jellyfin.account.SharedGroup
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorPing
 import dev.jdtech.jellyfin.coordinator.CoordinatorProgressWrites
+import dev.jdtech.jellyfin.coordinator.CoordinatorTopicRule
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchedRule
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.coordinator.CoordinatorSettingsState
@@ -65,6 +67,7 @@ import dev.jdtech.jellyfin.presentation.settings.components.ConnectedText
 import dev.jdtech.jellyfin.presentation.settings.components.ServerConnection
 import dev.jdtech.jellyfin.presentation.settings.components.ServerConnectionState
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.TaNumberDialog
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlin.math.roundToInt
@@ -84,6 +87,7 @@ fun CoordinatorSettingsScreen(
     val uriHandler = LocalUriHandler.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val coordinatorSubscribers by viewModel.coordinatorSubscribers.collectAsStateWithLifecycle()
+    val topics by viewModel.topics.collectAsStateWithLifecycle()
 
     ObserveAsEvents(viewModel.messages) { message ->
         val text =
@@ -170,6 +174,13 @@ fun CoordinatorSettingsScreen(
                         coordinators = coordinatorSubscribers,
                         fromYoutube = state.subscribersFromYoutube,
                         onPick = viewModel::setCoordinatorSubscribers,
+                    )
+                }
+                topics?.let { topics ->
+                    ChannelsTabSection(
+                        rule = topics.rule,
+                        error = state.topicRuleError,
+                        onSave = viewModel::setTopicRule,
                     )
                 }
                 PushSection(
@@ -323,6 +334,56 @@ private fun WatchedRuleSection(
                 editing = false
                 onSave(left, percent)
             },
+        )
+    }
+}
+
+/**
+ * From how many videos a channel that isn't followed is on the Channels tab by itself, rather than
+ * only its videos among the topics (contract v0.22): the same for every device.
+ */
+@Composable
+private fun ChannelsTabSection(
+    rule: CoordinatorTopicRule,
+    error: String?,
+    onSave: (Int?) -> Unit,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val from = rule.channelVideos
+    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+    Text(
+        text = stringResource(CoreR.string.coordinator_channels_tab),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        text =
+            if (from == null) stringResource(CoreR.string.coordinator_channels_tab_never)
+            else pluralStringResource(CoreR.plurals.coordinator_channels_tab_from, from, from),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    error?.let {
+        Text(
+            text = it,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    OutlinedButton(onClick = { editing = true }) {
+        Text(stringResource(CoreR.string.coordinator_rule_change))
+    }
+    if (editing) {
+        TaNumberDialog(
+            title = stringResource(CoreR.string.coordinator_channels_tab_title),
+            current = from?.toLong(),
+            presets = listOf(2, 3, 5, 10, 20),
+            noneLabel = stringResource(CoreR.string.coordinator_channels_tab_off),
+            unit = null,
+            onSave = { videos ->
+                editing = false
+                onSave(videos?.coerceIn(1, Int.MAX_VALUE.toLong())?.toInt())
+            },
+            onDismiss = { editing = false },
         )
     }
 }

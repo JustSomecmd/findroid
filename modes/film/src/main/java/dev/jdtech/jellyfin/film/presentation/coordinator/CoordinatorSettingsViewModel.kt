@@ -16,6 +16,7 @@ import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.push.PushStatus
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
+import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -52,6 +53,8 @@ data class CoordinatorSettingsState(
     val watchedRuleBusy: Boolean = false,
     /** Why the rule couldn't be changed, in the coordinator's words */
     val watchedRuleError: String? = null,
+    /** Why it couldn't be changed from how many videos a channel is on the Channels tab */
+    val topicRuleError: String? = null,
 ) {
     /** Whether the coordinator gives channels' subscriber counts (contract v0.10) */
     val subscribersOffered: Boolean
@@ -95,6 +98,7 @@ constructor(
     private val coordinatorApi: CoordinatorApi,
     private val coordinatorPush: CoordinatorPush,
     private val account: CoordinatorAccount,
+    private val taTopics: TaTopics,
 ) : ViewModel() {
     private val _state =
         MutableStateFlow(
@@ -112,6 +116,9 @@ constructor(
 
     fun setCoordinatorSubscribers(coordinators: Boolean) =
         appPreferences.setValue(appPreferences.coordinatorSubscribers, coordinators)
+
+    /** The topics, for from how many videos a channel is on the Channels tab; null without any. */
+    val topics = taTopics.all
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -171,6 +178,23 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(watchedRuleBusy = false, watchedRuleError = e.errorText()) }
+            }
+        }
+    }
+
+    /**
+     * Has a channel on the Channels tab by itself from [videos] videos on, on the coordinator for
+     * every device; null for never.
+     */
+    fun setTopicRule(videos: Int?) {
+        viewModelScope.launch {
+            _state.update { it.copy(topicRuleError = null) }
+            try {
+                taTopics.setRule(videos)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(topicRuleError = e.errorText()) }
             }
         }
     }

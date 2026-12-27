@@ -14,6 +14,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaApiException
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadItem
 import dev.jdtech.jellyfin.tubearchivist.TaNotification
 import dev.jdtech.jellyfin.tubearchivist.TaPage
+import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -68,7 +69,11 @@ constructor(
     private val taApi: TaApi,
     private val streams: ServerStreams,
     private val coordinatorApi: CoordinatorApi,
+    private val topics: TaTopics,
 ) : ViewModel() {
+    /** The topics what's added can be put in; null without any. */
+    val allTopics = topics.all
+
     private val _filter = MutableStateFlow(TaQueueFilter.PENDING)
     val filter = _filter.asStateFlow()
 
@@ -316,11 +321,36 @@ constructor(
      * Adds videos, playlists or whole channels, given as links or IDs. [fastAdd] skips looking up
      * their details, [redownload] gets videos again that are already downloaded.
      */
-    fun add(input: String, downloadNow: Boolean, fastAdd: Boolean, redownload: Boolean) {
+    fun add(
+        input: String,
+        downloadNow: Boolean,
+        fastAdd: Boolean,
+        redownload: Boolean,
+        topicId: String?,
+    ) {
         val urls = input.split(Regex("""[\s,]+""")).map { it.trim() }.filter { it.isNotEmpty() }
         if (urls.isEmpty()) return
         runAction(TaMessages.ADDED_TO_QUEUE) {
             taApi.addToQueue(urls, autostart = downloadNow, flat = fastAdd, force = redownload)
+            if (topicId != null) placeLinks(urls, topicId)
+        }
+    }
+
+    // What the links are of has its place in the topic before it's downloaded. They're in the queue
+    // by now, so a failure here is only told
+    private suspend fun placeLinks(urls: List<String>, topicId: String) {
+        val places = urls.map(::linkPlace)
+        val videoIds = places.mapNotNull { (it as? TaLinkPlace.Video)?.id }.distinct()
+        val channelIds = places.mapNotNull { (it as? TaLinkPlace.Channel)?.id }.distinct()
+        try {
+            if (videoIds.isNotEmpty() || channelIds.isNotEmpty()) {
+                topics.place(topicId, videoIds, channelIds)
+            }
+            if (null in places) _messages.send(TaMessages.ADDED_WITHOUT_TOPIC)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _messages.send(e.topicErrorText())
         }
     }
 

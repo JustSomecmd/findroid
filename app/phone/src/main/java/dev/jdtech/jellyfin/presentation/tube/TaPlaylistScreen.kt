@@ -617,7 +617,7 @@ private fun ConfirmDialog(
     )
 }
 
-/** Asks for a playlist's name, starting from [name]. */
+/** Asks for the name of a playlist or a topic, starting from [name]. */
 @Composable
 fun TaNameDialog(
     title: String,

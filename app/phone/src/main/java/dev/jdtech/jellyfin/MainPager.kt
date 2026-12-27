@@ -128,6 +128,7 @@ private fun MainPage(
     val openVideo = resumedAction<String> { navigator.navigate(TaVideoRoute(it)) }
     val openChannel = resumedAction<String> { navigator.navigateOrReuse(TaChannelRoute(it)) }
     val openPlaylist = resumedAction<String> { navigator.navigate(TaPlaylistRoute(it)) }
+    val openTopic = resumedAction<String> { navigator.navigate(TaTopicRoute(it)) }
     val openItem = resumedAction<FindroidItem> { navigator.navigateToItem(it) }
     val openPost = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) }
     val openShow = resumedAction<String> { navigator.navigate(JrwiShowRoute(it)) }
@@ -169,6 +170,7 @@ private fun MainPage(
                 TaChannelsScreen(
                     onChannelClick = openChannel,
                     onPlaylistClick = openPlaylist,
+                    onTopicClick = openTopic,
                     onTubeArchivistSettings = openTaSettings,
                     tabs = tabs.channelTabs,
                 )

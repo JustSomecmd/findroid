@@ -9,11 +9,17 @@ import dev.jdtech.jellyfin.streams.ServerStreams
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -185,6 +191,30 @@ class TaSeenVideos(
             }
         }
     }
+
+    /**
+     * Whether each of [videos] was seen, by ID, as more of the list comes in and as videos are
+     * opened or marked, here or elsewhere. One that isn't in it hasn't been asked about yet.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun seenOf(videos: Flow<List<TaVideo>>): Flow<Map<String, Boolean>> =
+        combine(
+                videos
+                    .map { shown -> shown.distinctBy { it.youtubeId } }
+                    .distinctUntilChanged { old, new ->
+                        old.map { it.youtubeId } == new.map { it.youtubeId }
+                    },
+                seen,
+                markedUnseenVideos,
+                unseenCounts,
+            ) { shown, _, _, _ ->
+                shown
+            }
+            .filter { it.isNotEmpty() }
+            .mapLatest { shown ->
+                val seen = seenAmong(shown)
+                shown.associate { it.youtubeId to (it.youtubeId in seen) }
+            }
 
     /**
      * Whether the coordinator gives the badges but can't take a seen mark back, so a video marked
