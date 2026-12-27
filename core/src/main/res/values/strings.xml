@@ -850,6 +850,10 @@
     <string name="watch_history_show_day">Show</string>
     <string name="watch_history_today">Today</string>
     <string name="watch_history_yesterday">Yesterday</string>
+    <string name="coordinator_subscribers">Where subscriber counts come from</string>
+    <string name="coordinator_subscribers_youtube">YouTube\'s own count, read once a day</string>
+    <string name="coordinator_subscribers_kept">TubeArchivist\'s count, and the last known one while TubeArchivist has 0</string>
+    <string name="coordinator_subscribers_ta">The count from when it last refreshed the channel</string>
     <string name="coordinator_rule">When TubeArchivist videos count as watched</string>
     <string name="coordinator_rule_now">With %1$s left, or in the last %2$s%% of a video where that\'s less.</string>
     <string name="coordinator_rule_end">Only at the very end, within a second.</string>

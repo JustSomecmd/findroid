@@ -318,9 +318,9 @@ private fun TaVideoContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    channel.subs?.let { subs ->
+                    subscribersText(channel)?.let { subscribers ->
                         Text(
-                            text = stringResource(CoreR.string.ta_subscribers, formatCount(subs)),
+                            text = subscribers,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

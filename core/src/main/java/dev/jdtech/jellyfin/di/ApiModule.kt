@@ -54,6 +54,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
+import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
 import dev.jdtech.jellyfin.work.JrwiDownloaderImpl
@@ -494,6 +495,14 @@ object ApiModule {
         coordinatorApi: CoordinatorApi,
         streams: ServerStreams,
     ): TaSeenVideos = TaSeenVideos(application, coordinatorApi, streams)
+
+    @Singleton
+    @Provides
+    fun provideTaSubscriberCounts(
+        @ApplicationContext application: Context,
+        coordinatorApi: CoordinatorApi,
+        appPreferences: AppPreferences,
+    ): TaSubscriberCounts = TaSubscriberCounts(application, coordinatorApi, appPreferences)
 
     @Singleton
     @Provides

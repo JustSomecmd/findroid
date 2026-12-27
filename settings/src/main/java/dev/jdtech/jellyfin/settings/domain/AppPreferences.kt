@@ -37,6 +37,8 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     // The media coordinator, which keeps what Tubedroid and Winchivist share
     val coordinatorUrl = Preference<String?>("pref_coordinator_url", null)
     val coordinatorToken = Preference<String?>("pref_coordinator_token", null)
+    /** Channels' subscriber counts as the coordinator has them, rather than TubeArchivist. */
+    val coordinatorSubscribers = Preference("pref_coordinator_subscribers", true)
 
     // Language
     val preferredAudioLanguage = Preference<String?>("pref_audio_language", null)

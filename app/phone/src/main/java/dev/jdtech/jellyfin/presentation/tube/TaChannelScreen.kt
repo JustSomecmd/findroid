@@ -239,13 +239,9 @@ fun TaChannelScreen(
                                                         text = channel.name,
                                                         style = MaterialTheme.typography.titleLarge,
                                                     )
-                                                    channel.subs?.let { subs ->
+                                                    subscribersText(channel)?.let { subscribers ->
                                                         Text(
-                                                            text =
-                                                                stringResource(
-                                                                    CoreR.string.ta_subscribers,
-                                                                    formatCount(subs),
-                                                                ),
+                                                            text = subscribers,
                                                             style =
                                                                 MaterialTheme.typography.bodyMedium,
                                                             color =

@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -24,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -37,10 +41,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -77,6 +83,7 @@ fun CoordinatorSettingsScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val coordinatorSubscribers by viewModel.coordinatorSubscribers.collectAsStateWithLifecycle()
 
     ObserveAsEvents(viewModel.messages) { message ->
         val text =
@@ -158,6 +165,13 @@ fun CoordinatorSettingsScreen(
 
             if (state.connected && state.ping != null) {
                 WatchedRuleSection(state = state, onSave = viewModel::setWatchedRule)
+                if (state.subscribersOffered) {
+                    SubscribersSection(
+                        coordinators = coordinatorSubscribers,
+                        fromYoutube = state.subscribersFromYoutube,
+                        onPick = viewModel::setCoordinatorSubscribers,
+                    )
+                }
                 PushSection(
                     state = state,
                     onEnable = { context.findActivity()?.let(viewModel::enablePush) },
@@ -310,6 +324,68 @@ private fun WatchedRuleSection(
                 onSave(left, percent)
             },
         )
+    }
+}
+
+/** Whose subscriber counts the channels show: the [coordinators], or TubeArchivist's own. */
+@Composable
+private fun SubscribersSection(
+    coordinators: Boolean,
+    fromYoutube: Boolean,
+    onPick: (coordinators: Boolean) -> Unit,
+) {
+    Spacer(Modifier.height(MaterialTheme.spacings.medium))
+    Text(
+        text = stringResource(CoreR.string.coordinator_subscribers),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Column(modifier = Modifier.selectableGroup()) {
+        SubscribersChoice(
+            title = stringResource(CoreR.string.coordinator_title),
+            summary =
+                stringResource(
+                    if (fromYoutube) CoreR.string.coordinator_subscribers_youtube
+                    else CoreR.string.coordinator_subscribers_kept
+                ),
+            picked = coordinators,
+            onPick = { onPick(true) },
+        )
+        SubscribersChoice(
+            title = stringResource(CoreR.string.ta_tubearchivist),
+            summary = stringResource(CoreR.string.coordinator_subscribers_ta),
+            picked = !coordinators,
+            onPick = { onPick(false) },
+        )
+    }
+}
+
+@Composable
+private fun SubscribersChoice(
+    title: String,
+    summary: String,
+    picked: Boolean,
+    onPick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .selectable(selected = picked, role = Role.RadioButton, onClick = onPick)
+                .heightIn(min = 48.dp)
+                .padding(vertical = MaterialTheme.spacings.small),
+    ) {
+        RadioButton(selected = picked, onClick = null)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

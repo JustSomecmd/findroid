@@ -317,15 +317,16 @@ private fun TaChannelsPage(
     // By subscribers and newest download too: the same list has every channel's count, and (since
     // the coordinator's contract v0.14) its newest download
     LaunchedEffect(sort) { if (sort != TaChannelSort.NAME) viewModel.loadChannelSizes() }
+    val subscribers = LocalSubscriberCounts.current
     val sizedChannels =
-        remember(channelSizes, tab, sort) {
+        remember(channelSizes, tab, sort, subscribers) {
             channelSizes
                 ?.let { list ->
                     when (sort) {
                         TaChannelSort.SIZE -> list
                         // Most first, those without a count last
                         TaChannelSort.SUBSCRIBERS ->
-                            list.sortedByDescending { it.subscribers ?: it.channel?.subs ?: -1L }
+                            list.sortedByDescending { it.channel?.subscribers(subscribers) ?: -1L }
                         // Newest first, from a coordinator that says so; else looked up per row
                         TaChannelSort.NEWEST ->
                             list
@@ -435,12 +436,13 @@ private fun TaChannelsPage(
                                             }
                                             .thenBy { it.name.lowercase() }
                                     )
-                            // Most first: the coordinator's list, else TubeArchivist's counts,
-                            // those without one last
+                            // Most first, those without a count last
                             TaChannelSort.SUBSCRIBERS ->
                                 sizedChannels
                                     ?: list.items.sortedWith(
-                                        compareByDescending<TaChannel> { it.subs ?: -1L }
+                                        compareByDescending<TaChannel> {
+                                                it.subscribers(subscribers) ?: -1L
+                                            }
                                             .thenBy { it.name.lowercase() }
                                     )
                         }
@@ -716,8 +718,7 @@ private fun TaChannelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val subscribers =
-        channel.subs?.let { stringResource(CoreR.string.ta_subscribers, formatCount(it)) }
+    val subscribers = subscribersText(channel)
     // On a line of its own under the subscribers, so it all fits
     val details =
         listOfNotNull(

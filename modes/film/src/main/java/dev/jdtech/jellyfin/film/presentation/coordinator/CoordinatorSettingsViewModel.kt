@@ -53,6 +53,14 @@ data class CoordinatorSettingsState(
     /** Why the rule couldn't be changed, in the coordinator's words */
     val watchedRuleError: String? = null,
 ) {
+    /** Whether the coordinator gives channels' subscriber counts (contract v0.10) */
+    val subscribersOffered: Boolean
+        get() = ping?.features?.contains(CoordinatorFeature.CHANNEL_SIZES) == true
+
+    /** Whether they're YouTube's own, read once a day, rather than TubeArchivist's (v0.21) */
+    val subscribersFromYoutube: Boolean
+        get() = ping?.features?.contains(YOUTUBE_CHANNELS) == true
+
     /** Whether the coordinator keeps its own watched rule for TubeArchivist videos (v0.15) */
     val watchedRuleOffered: Boolean
         get() = ping?.features?.contains(CoordinatorFeature.WATCHED_RULE) == true
@@ -97,6 +105,13 @@ constructor(
             )
         )
     val state = _state.asStateFlow()
+
+    /** Whether channels' subscriber counts are the coordinator's, rather than TubeArchivist's. */
+    val coordinatorSubscribers =
+        appPreferences.stateOf(appPreferences.coordinatorSubscribers, viewModelScope)
+
+    fun setCoordinatorSubscribers(coordinators: Boolean) =
+        appPreferences.setValue(appPreferences.coordinatorSubscribers, coordinators)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -323,3 +338,6 @@ constructor(
         private const val UNAUTHORIZED = 401
     }
 }
+
+/** Coordinator 0.26.0: every channel as its page on YouTube has it, its subscribers among it. */
+private const val YOUTUBE_CHANNELS = "youtube_channels"

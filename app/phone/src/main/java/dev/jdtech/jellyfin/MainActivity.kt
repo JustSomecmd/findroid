@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.presentation.theme.AppTheme
+import dev.jdtech.jellyfin.presentation.tube.LocalSubscriberCounts
 import dev.jdtech.jellyfin.presentation.tube.LocalTaNowPlaying
 import dev.jdtech.jellyfin.presentation.utils.LocalEpisodeTitleFirst
 import dev.jdtech.jellyfin.presentation.utils.LocalHideEpisodeNumbers
@@ -20,6 +21,7 @@ import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.collectAsState
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
+import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
 import dev.jdtech.jellyfin.viewmodels.MainViewModel
 import dev.jdtech.jellyfin.work.RemovedVideoNotice
 import javax.inject.Inject
@@ -31,6 +33,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var appPreferences: AppPreferences
 
     @Inject lateinit var audioPlayer: AudioPlayer
+
+    @Inject lateinit var subscriberCounts: TaSubscriberCounts
 
     /** When this version of the app was installed. */
     private val installed by lazy { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }
@@ -47,6 +51,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val nowPlaying by TaNowPlaying.state.collectAsStateWithLifecycle()
+            val subscribers by subscriberCounts.counts.collectAsStateWithLifecycle(emptyMap())
 
             // Followed, so titles change as soon as they are switched
             val hideEpisodeNumbers by
@@ -60,6 +65,7 @@ class MainActivity : AppCompatActivity() {
                         LocalHideEpisodeNumbers provides hideEpisodeNumbers,
                         LocalEpisodeTitleFirst provides episodeTitleFirst,
                         LocalTaNowPlaying provides nowPlaying,
+                        LocalSubscriberCounts provides subscribers,
                     ) {
                         NavigationRoot(
                             hasServers = state.hasServers,

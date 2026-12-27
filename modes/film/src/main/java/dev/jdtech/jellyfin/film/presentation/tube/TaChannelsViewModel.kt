@@ -17,6 +17,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
+import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Deferred
@@ -89,6 +90,7 @@ constructor(
     private val appPreferences: AppPreferences,
     private val coordinatorApi: CoordinatorApi,
     private val seenVideos: TaSeenVideos,
+    private val subscriberCounts: TaSubscriberCounts,
 ) : ViewModel() {
     private val _subscribed = MutableStateFlow(TaListState<TaChannel>())
     val subscribed = _subscribed.asStateFlow()
@@ -275,6 +277,7 @@ constructor(
                             return@async null
                         }
                         val sizes = coordinatorApi.getChannelSizes(sort = "size", order = "desc")
+                        subscriberCounts.take(sizes.channels)
                         // Not read whole yet: each channel is asked of TubeArchivist instead
                         if (sizes.indexed == null) return@async null
                         _channelSizes.value = sizes.channels
