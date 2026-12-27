@@ -236,7 +236,12 @@ fun JrwiHomeScreen(
                             onLoadMore = viewModel::loadMoreFeed,
                             onHideUpNext = viewModel::hideUpNext,
                         )
-                        ToTopButton(viewModel.homeListState)
+                        // Purple like the bars around the page, where its own buttons are grey
+                        ToTopButton(
+                            viewModel.homeListState,
+                            color = JrwiPurple.Input,
+                            arrow = JrwiPurple.Accent,
+                        )
                     }
                 },
                 server = {

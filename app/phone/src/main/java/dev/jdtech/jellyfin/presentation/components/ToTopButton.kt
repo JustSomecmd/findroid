@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,12 +33,18 @@ import kotlinx.coroutines.launch
 
 /** Takes the list of [state] back to its top, once it's a few screens down. */
 @Composable
-fun BoxScope.ToTopButton(state: LazyListState) {
+fun BoxScope.ToTopButton(
+    state: LazyListState,
+    color: Color = MaterialTheme.colorScheme.secondaryContainer,
+    arrow: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+) {
     ToTopButton(
         above = { state.firstVisibleItemIndex },
         shown = { state.layoutInfo.visibleItemsInfo.size },
         jumpTo = { state.scrollToItem(it) },
         glideToTop = { state.animateScrollToItem(0) },
+        color = color,
+        arrow = arrow,
     )
 }
 
@@ -49,6 +56,8 @@ fun BoxScope.ToTopButton(state: LazyGridState) {
         shown = { state.layoutInfo.visibleItemsInfo.size },
         jumpTo = { state.scrollToItem(it) },
         glideToTop = { state.animateScrollToItem(0) },
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        arrow = MaterialTheme.colorScheme.onSecondaryContainer,
     )
 }
 
@@ -64,6 +73,8 @@ private fun BoxScope.ToTopButton(
     shown: () -> Int,
     jumpTo: suspend (Int) -> Unit,
     glideToTop: suspend () -> Unit,
+    color: Color,
+    arrow: Color,
 ) {
     val scope = rememberCoroutineScope()
     var visible by remember { mutableStateOf(false) }
@@ -88,8 +99,8 @@ private fun BoxScope.ToTopButton(
                 }
             },
             shape = LocalPillShape.current,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = color,
+            contentColor = arrow,
             shadowElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
