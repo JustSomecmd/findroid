@@ -51,9 +51,11 @@ import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
+import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.presentation.player.LitIcon
 import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
 import dev.jdtech.jellyfin.presentation.player.PlayerIcon
+import dev.jdtech.jellyfin.presentation.player.SleepMark
 import dev.jdtech.jellyfin.presentation.player.icon
 import dev.jdtech.jellyfin.presentation.player.rememberTicker
 import dev.jdtech.jellyfin.presentation.player.speedLabel
@@ -68,6 +70,7 @@ import kotlin.math.max
 @Composable
 internal fun SeekBar(
     state: AudioState,
+    sleep: SleepTimerControl,
     showLength: Boolean,
     onToggleEnd: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -122,6 +125,7 @@ internal fun SeekBar(
                 },
                 modifier = Modifier.height(SLIDER_HEIGHT),
             )
+            SleepMark(sleep, inset = SLIDER_THUMB_INSET, modifier = Modifier.matchParentSize())
             // The name of the chapter under the finger, over the thumb, while it's held
             held?.let { fraction ->
                 chapterName(state.chapters, (fraction * duration).toLong())?.let { name ->

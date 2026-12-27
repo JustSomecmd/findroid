@@ -71,8 +71,10 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -127,6 +129,7 @@ import dev.jdtech.jellyfin.presentation.player.PlayerUpNextActions
 import dev.jdtech.jellyfin.presentation.player.PlayerUpNextPanel
 import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.SidePanel
+import dev.jdtech.jellyfin.presentation.player.SleepMark
 import dev.jdtech.jellyfin.presentation.player.SleepSheet
 import dev.jdtech.jellyfin.presentation.player.SpeedSheet
 import dev.jdtech.jellyfin.presentation.player.chapterChoices
@@ -624,19 +627,33 @@ class PlayerActivity : BasePlayerActivity() {
         // Set marker color
         val timeBar = binding.playerView.findViewById<DefaultTimeBar>(R.id.exo_progress)
         timeBar.setAdMarkerColor(Color.WHITE)
+        // As wide as the bar, and beside what shows over it while it's dragged
+        val progressArea = binding.playerView.findViewById<View>(R.id.progress_area)
+
+        binding.playerView.findViewById<ComposeView>(R.id.sleep_mark).setPlayerContent {
+            // As the bar has it, whichever way the language reads
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                SleepMark(
+                    viewModel.sleep,
+                    inset = TIME_BAR_INSET,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
 
         // The chapter's name over the bar while it's dragged, with or without trickplay pictures
         chapterScrubListener =
             ChapterScrubListener(
                 binding.playerView.findViewById(R.id.chapter_note),
-                timeBar,
+                progressArea,
                 viewModel.player,
             )
         timeBar.addListener(chapterScrubListener!!)
 
         if (appPreferences.getValue(appPreferences.playerTrickplay)) {
             val imagePreview = binding.playerView.findViewById<ImageView>(R.id.image_preview)
-            previewScrubListener = PreviewScrubListener(imagePreview, timeBar, viewModel.player)
+            previewScrubListener =
+                PreviewScrubListener(imagePreview, progressArea, viewModel.player)
 
             timeBar.addListener(previewScrubListener!!)
         }
@@ -1960,6 +1977,9 @@ private const val PIP_CONTROL_BACKGROUND = 3
 // The empty button in the small window's row, which does nothing
 private const val PIP_CONTROL_NONE = 0
 private const val CONTROLS_FADE_IN_MS = 150L
+
+// Where Media3's bar starts and ends: half its handle, as large as that gets, in from its sides
+private val TIME_BAR_INSET = 8.dp
 
 /** Where the transcript is beside the video, and how wide or tall in pixels. */
 private data class TranscriptSpace(val wide: Boolean, val size: Int)

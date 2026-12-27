@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.player.local.domain
 
 import android.os.SystemClock
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,6 +41,23 @@ class SleepTimerControl(
     /** Whether to stop at the end of what plays. */
     val stopsAtEnd: Boolean
         get() = _timer.value == SleepTimer.AtEnd
+
+    /**
+     * How far along what plays it will stop, from 0 to 1, when it plays on as it does now. Null
+     * without a timer, and when what plays ends before that.
+     */
+    fun stopsAtFraction(): Float? {
+        val player = player() ?: return null
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return null
+        return when (val timer = _timer.value) {
+            null -> null
+            SleepTimer.AtEnd -> 1f
+            is SleepTimer.At -> {
+                val left = timer.millisLeft() * player.playbackParameters.speed
+                ((player.currentPosition + left) / duration).takeIf { it <= 1f }
+            }
+        }
+    }
 
     private var job: Job? = null
 

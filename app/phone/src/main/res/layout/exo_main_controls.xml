@@ -163,6 +163,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingTop="16dp"
@@ -197,12 +199,27 @@
             tools:text="The Dragon's Lair"
             tools:visibility="visible" />
 
-        <androidx.media3.ui.DefaultTimeBar
-            android:id="@+id/exo_progress"
+        <!-- The bar, with where the sleep timer stops marked on it, a little over its top. As tall
+             as the bar is by itself, as the mark would take all the room there is -->
+        <FrameLayout
+            android:id="@+id/progress_area"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/player_controls_progress"
-            app:played_color="?attr/colorPrimary" />
+            android:layout_height="26dp"
+            android:clipChildren="false">
+
+            <androidx.media3.ui.DefaultTimeBar
+                android:id="@+id/exo_progress"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/player_controls_progress"
+                app:played_color="?attr/colorPrimary" />
+
+            <androidx.compose.ui.platform.ComposeView
+                android:id="@+id/sleep_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+        </FrameLayout>
 
         <!-- Under the bar, the time in one pill and the buttons in another -->
         <LinearLayout
