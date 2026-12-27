@@ -910,11 +910,7 @@ constructor(
     }
 
     private suspend fun loadJrwi(postId: Long, fromStart: Boolean, startAt: Long?) {
-        // What was playing keeps its place, and stops while this loads
-        if (_state.value.episode != null) save(Save.LEAVE)
-        forgetVideo()
-        _state.update { loadingState(PlayerStyle.Jrwi(show = null)) }
-        exo?.pause()
+        startLoading(PlayerStyle.Jrwi(show = null))
         val download = jrwiDownloads.forAudio(postId)
         val item =
             try {
@@ -1269,6 +1265,7 @@ constructor(
         videoId: String? = null,
     ) {
         loadJob?.cancel()
+        if (!_state.value.active) startLoading(PlayerStyle.Jrwi(show = null))
         loadJob = scope.launch { loadJrwiFromVideo(itemId, episodeId, videoPositionMs, videoId) }
     }
 
@@ -1291,6 +1288,11 @@ constructor(
             return
         }
         loadJob?.cancel()
+        if (!_state.value.active) {
+            startLoading(
+                if (jrwiItemId != null) PlayerStyle.Jrwi(show = null) else PlayerStyle.App
+            )
+        }
         loadJob = scope.launch {
             val jrwiId = jrwiItemId ?: jrwiProgress.itemForYoutube(videoId)?.id
             if (jrwiId != null) {
@@ -1416,10 +1418,7 @@ constructor(
         style: PlayerStyle = PlayerStyle.App,
         shuffle: Boolean = false,
     ) {
-        if (_state.value.episode != null) save(Save.LEAVE)
-        forgetVideo()
-        _state.update { loadingState(style) }
-        exo?.pause()
+        startLoading(style)
         // Only the sound, converted by Jellyfin; a download plays from the phone
         val manager = playlistManagers.get().apply { quality = StreamQuality.AUDIO_ONLY }
         val loaded = playlistId?.let { loadPlaylist(it) }
@@ -1852,6 +1851,17 @@ constructor(
         exo?.setPlaybackSpeed(value)
         _state.update { it.copy(speed = value) }
         session?.setMediaButtonPreferences(mediaButtons())
+    }
+
+    /**
+     * Has what was playing keep its place and stop, and shows the player as loading, in [style],
+     * from this moment on, so it can be opened while what it plays is still being looked up.
+     */
+    private fun startLoading(style: PlayerStyle) {
+        if (_state.value.episode != null) save(Save.LEAVE)
+        forgetVideo()
+        _state.update { loadingState(style) }
+        exo?.pause()
     }
 
     /** What it shows while something loads, with the speed and the sleep timer as they are. */

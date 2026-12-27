@@ -130,6 +130,7 @@ import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SleepSheet
 import dev.jdtech.jellyfin.presentation.player.SpeedSheet
 import dev.jdtech.jellyfin.presentation.player.chapterChoices
+import dev.jdtech.jellyfin.presentation.player.overVideo
 import dev.jdtech.jellyfin.presentation.player.playerLook
 import dev.jdtech.jellyfin.presentation.player.state
 import dev.jdtech.jellyfin.presentation.player.title
@@ -1631,7 +1632,7 @@ class PlayerActivity : BasePlayerActivity() {
             .map { it.style }
             .distinctUntilChanged()
             .collectLatest { style ->
-                snapshotFlow { playerLook(style, appColors, shows) }
+                snapshotFlow { playerLook(style, appColors, shows).overVideo() }
                     .collect {
                         look = it
                         applyLook(it)

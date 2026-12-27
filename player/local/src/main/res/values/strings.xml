@@ -58,9 +58,10 @@
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_sleep_timer_on">Sleep timer on</string>
     <string name="player_sleep_off">Off</string>
-    <string name="player_sleep_end_of_video">End of this video</string>
+    <string name="player_sleep_at_end">When this ends</string>
     <string name="player_sleep_set">Pauses in %1$s</string>
-    <string name="player_sleep_set_end">Stops when this video ends</string>
+    <string name="player_sleep_set_end">Pauses when this ends</string>
+    <string name="player_sleep_turn_off">Turn off</string>
     <string name="player_sleep_cancelled">Sleep timer off</string>
     <string name="player_sleep_paused">Paused by the sleep timer</string>
     <plurals name="player_sleep_minutes">

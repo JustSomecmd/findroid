@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.audio.AudioPlayer.Companion.MAX_SPEED
 import dev.jdtech.jellyfin.audio.AudioPlayer.Companion.MIN_SPEED
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiGhostBorder
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
@@ -62,7 +63,7 @@ internal fun SpeedSheet(
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
             Text(
-                text = stringResource(CoreR.string.jrwi_player_speed),
+                text = stringResource(PlayerR.string.player_playback_speed),
                 style = MaterialTheme.typography.titleMedium,
                 color = look.text,
             )
@@ -152,7 +153,7 @@ internal fun SleepSheet(
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
             Text(
-                text = stringResource(CoreR.string.jrwi_player_sleep),
+                text = stringResource(PlayerR.string.player_sleep_timer),
                 style = MaterialTheme.typography.titleMedium,
                 color = look.text,
             )
@@ -184,7 +185,7 @@ internal fun SleepSheet(
                 }
                 SleepTimer.AtEnd -> {
                     Text(
-                        text = stringResource(CoreR.string.jrwi_player_sleep_at_end),
+                        text = stringResource(PlayerR.string.player_sleep_set_end),
                         color = look.text,
                     )
                     OffButton(onOff)
@@ -207,7 +208,7 @@ internal fun SleepSheet(
                             )
                         }
                         Choice(
-                            text = stringResource(CoreR.string.jrwi_player_sleep_end),
+                            text = stringResource(PlayerR.string.player_sleep_at_end),
                             selected = false,
                             onClick = onAtEnd,
                         )
@@ -228,11 +229,11 @@ private fun OffButton(onClick: () -> Unit) {
             border = JrwiGhostBorder,
             colors = jrwiGhostButtonColors(),
         ) {
-            Text(stringResource(CoreR.string.jrwi_player_sleep_off))
+            Text(stringResource(PlayerR.string.player_sleep_turn_off))
         }
     } else {
         OutlinedButton(onClick = onClick) {
-            Text(stringResource(CoreR.string.jrwi_player_sleep_off))
+            Text(stringResource(PlayerR.string.player_sleep_turn_off))
         }
     }
 }

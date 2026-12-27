@@ -43,6 +43,7 @@ import androidx.navigation3.ui.NavDisplay
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiNavViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaNavViewModel
 import dev.jdtech.jellyfin.navigation.navigateOrReuse
+import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.presentation.audio.AudioMiniPlayer
 import dev.jdtech.jellyfin.presentation.audio.AudioViewModel
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
@@ -194,10 +195,17 @@ private fun MainNavigation(
     }
 
     val shownRoute = navigationState.currentBackStack().last()
-    SystemBarIcons(overDark = shownRoute is JrwiPage)
-
     val audioViewModel: AudioViewModel = hiltViewModel()
     val audioPlayer = audioViewModel.player
+    val audioStyle by
+        remember(audioPlayer) { audioPlayer.state.map { it.style }.distinctUntilChanged() }
+            .collectAsStateWithLifecycle(initialValue = audioPlayer.state.value.style)
+    // Dark whatever the theme is: the archive's pages, and the audio player in its look
+    SystemBarIcons(
+        overDark =
+            shownRoute is JrwiPage ||
+                (shownRoute == AudioPlayerRoute && audioStyle is PlayerStyle.Jrwi)
+    )
     // The audio's notification opens the player
     val openPlayer by audioPlayer.openRequested.collectAsStateWithLifecycle()
     LaunchedEffect(openPlayer) {

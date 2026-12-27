@@ -690,12 +690,7 @@
     <string name="jrwi_player_loading">Loading…</string>
     <string name="jrwi_player_nothing">Nothing is playing</string>
     <string name="jrwi_player_from_phone">On this phone</string>
-    <string name="jrwi_player_speed">Playback speed</string>
-    <string name="jrwi_player_sleep">Sleep timer</string>
     <string name="jrwi_player_minutes">%1$d min</string>
-    <string name="jrwi_player_sleep_end">End of episode</string>
-    <string name="jrwi_player_sleep_at_end">Pauses at the end of the episode</string>
-    <string name="jrwi_player_sleep_off">Turn off</string>
     <string name="jrwi_player_watch_video">Watch the video from here</string>
     <!-- An episode's transcript, followed as it plays (contract v0.23) -->
     <string name="jrwi_transcript">Transcript</string>

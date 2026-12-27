@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.presentation.player.LitIcon
 import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
@@ -292,7 +293,7 @@ private fun EndToggle(
 internal fun SpeedToggle(speed: Float, onClick: () -> Unit) {
     EndToggle(
         on = speed != 1f,
-        contentDescription = stringResource(CoreR.string.jrwi_player_speed),
+        contentDescription = stringResource(PlayerR.string.player_playback_speed),
         onClick = onClick,
     ) {
         if (speed == 1f) {
@@ -314,7 +315,7 @@ internal fun SleepToggle(state: AudioState, onClick: () -> Unit) {
     val now by rememberTicker(running = timer is SleepTimer.At)
     EndToggle(
         on = timer != null,
-        contentDescription = stringResource(CoreR.string.jrwi_player_sleep),
+        contentDescription = stringResource(PlayerR.string.player_sleep_timer),
         onClick = onClick,
     ) {
         if (timer is SleepTimer.At) {

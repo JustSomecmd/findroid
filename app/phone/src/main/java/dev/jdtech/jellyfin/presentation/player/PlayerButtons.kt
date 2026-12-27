@@ -240,7 +240,7 @@ internal fun PlayerButton.state(state: PlayerControlsState): PlayerButtonState? 
                                 DateUtils.formatElapsedTime(timer.millisLeft(now) / 1000),
                             )
                         }
-                        SleepTimer.AtEnd -> stringResource(PlayerR.string.player_sleep_end_of_video)
+                        SleepTimer.AtEnd -> stringResource(PlayerR.string.player_sleep_at_end)
                     },
                 opensChoices = true,
             )

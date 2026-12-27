@@ -513,14 +513,6 @@ constructor(
         viewModelScope.launch { progressSync.appWrites(fresh = true) }
         viewModelScope.launch { followSavesElsewhere() }
         viewModelScope.launch { followJrwiSavesElsewhere() }
-        viewModelScope.launch {
-            sleep.timer.collect { timer ->
-                _uiState.update {
-                    it.copy(sleepTimer = timer, upNext = if (timer == null) it.upNext else null)
-                }
-                applyLoop()
-            }
-        }
         viewModelScope.launch { followAutoplay() }
 
         val audioAttributes =
@@ -578,8 +570,16 @@ constructor(
                     it.addAnalyticsListener(decoderNames)
                     syncGuard.attach(it)
                 }
-        // Once there's a player to put them in
+        // Once there's a player for them
         viewModelScope.launch { playQueue.queue.collect { prepareQueued(it) } }
+        viewModelScope.launch {
+            sleep.timer.collect { timer ->
+                _uiState.update {
+                    it.copy(sleepTimer = timer, upNext = if (timer == null) it.upNext else null)
+                }
+                applyLoop()
+            }
+        }
     }
 
     fun initializePlayer(

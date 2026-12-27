@@ -33,7 +33,7 @@ internal data class PlayerLook(
     /** The bars, sliders and spinner, and in a button what says that it's on. */
     val accent: Color,
     val onAccent: Color,
-    /** The audio player's buttons: filled, and the quieter ones next to them. */
+    /** The buttons: filled, and the quieter ones next to them. */
     val button: Color,
     val onButton: Color,
     val tonal: Color,
@@ -79,7 +79,7 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 buttonShape = CircleShape,
                 pictureShape = shapes.medium,
             )
-        // The archiver's yellow for the audio player's buttons, the show's accent on the rest
+        // The archiver's yellow for the buttons, the show's accent on the rest
         is PlayerStyle.Jrwi ->
             PlayerLook(
                 jrwi = true,
@@ -101,6 +101,13 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 pictureShape = JrwiShape,
             )
     }
+
+/**
+ * This look over the video, where the play button has the accent and there's none of the archive's
+ * yellow: the buttons in its sheets go by that too.
+ */
+internal fun PlayerLook.overVideo(): PlayerLook =
+    if (jrwi) copy(button = accent, onButton = onAccent, tonal = pill, onTonal = accent) else this
 
 /** Shows [content] in the look for [style], in the theme's colours or the archive's. */
 @Composable
