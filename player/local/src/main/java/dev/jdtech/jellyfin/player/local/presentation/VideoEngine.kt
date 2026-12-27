@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -24,8 +23,8 @@ import timber.log.Timber
 
 /**
  * The ExoPlayer the video player plays with, and how it decodes: made as the settings say, with
- * sound and picture watched and put back in step ([AvSyncGuard]), tunneled playback, the picture
- * turned off in the background, and what's in use, for the Playback info.
+ * sound and picture watched and put back in step ([AvSyncGuard]), the picture turned off in the
+ * background, and what's in use, for the Playback info.
  */
 class VideoEngine(
     context: Context,
@@ -35,22 +34,12 @@ class VideoEngine(
     // Watches sound and picture staying in step while a video plays, and what happened to them
     private val syncGuard = AvSyncGuard(appPreferences.getValue(appPreferences.playerSyncGuard))
     private var syncWatchJob: Job? = null
-
-    // Whether each video is put back in step once it has played for a moment, needed or not, and
-    // the one that already was, so it's only done once for each
-    private val resyncAfterStart = appPreferences.getValue(appPreferences.playerResyncAfterStart)
-    private var resyncedMediaId: String? = null
     private var resyncJob: Job? = null
-
-    // Whether playback was tunneled when the picture was last turned off, as it will be again
-    // when it comes back
-    private var tunneledBeforeHidden = false
 
     private val trackSelector =
         DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setTunnelingEnabled(appPreferences.getValue(appPreferences.playerTunneling))
                     .setPreferredAudioLanguage(
                         appPreferences.getValue(appPreferences.preferredAudioLanguage)
                     )
@@ -87,16 +76,7 @@ class VideoEngine(
     private val syncListener =
         object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) resyncOnce()
                 watchSync(isPlaying)
-            }
-
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                // A looping video starting over is the same video
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
-                // One that plays straight on from the last one doesn't pause in between
-                resyncJob?.cancel()
-                if (player.isPlaying) resyncOnce()
             }
         }
 
@@ -148,20 +128,16 @@ class VideoEngine(
     /**
      * Turns video decoding off while playing in the background and back on when the player is shown
      * again. The picture coming back joins the sound as it plays on and catches up by itself, which
-     * the guard watches, and resyncs if it stays behind. Tunneled, where the phone times the
-     * picture and nothing can be measured, or without the guard, it's put back in step with a
-     * resync as before.
+     * the guard watches, and resyncs if it stays behind. Without the guard, it's put back in step
+     * with a resync.
      */
     fun setVideoEnabled(enabled: Boolean) {
         val parameters = player.trackSelectionParameters
         if (parameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == !enabled) return
         try {
-            if (!enabled) tunneledBeforeHidden = player.isTunnelingEnabled
             player.trackSelectionParameters =
                 parameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !enabled).build()
-            if (enabled && (!syncGuard.enabled || tunneledBeforeHidden)) {
-                resync("picture back after the background")
-            }
+            if (enabled && !syncGuard.enabled) resync("picture back after the background")
             // The guard has nothing to look at without the picture, so it rests until it's back
             watchSync(player.isPlaying)
         } catch (e: IllegalStateException) {
@@ -169,43 +145,13 @@ class VideoEngine(
         }
     }
 
-    /** Whether tunneled playback is asked for, which the menu and settings turn on and off. */
-    val tunnelingOn: Boolean
-        get() = trackSelector.parameters.tunnelingEnabled
-
-    /**
-     * Turns tunneled playback on or off, for this video and from now on. ExoPlayer restarts the
-     * decoders for it, so sound and picture are put back in step after.
-     */
-    fun setTunneling(enabled: Boolean) {
-        appPreferences.setValue(appPreferences.playerTunneling, enabled)
-        trackSelector.setParameters(
-            trackSelector.buildUponParameters().setTunnelingEnabled(enabled)
-        )
-        resync(if (enabled) "tunneled playback turned on" else "tunneled playback turned off")
-    }
-
-    /**
-     * Videos, streamed and downloaded alike, can start with sound and picture out of step, which a
-     * seek puts right. With this turned on in settings, each video gets that seek once it has
-     * played for a moment, to where it already is, whether it needs it or not. Waits until it's
-     * actually playing, so a video that starts paused is still done. Off, as it is unless turned
-     * on, a video is only resynced when the guard measures that it needs it.
-     */
-    private fun resyncOnce() {
-        if (!resyncAfterStart) return
-        val mediaId = player.currentMediaItem?.mediaId ?: return
-        if (mediaId == resyncedMediaId || resyncJob?.isActive == true) return
-        resync("a moment after starting") { resyncedMediaId = mediaId }
-    }
-
     /**
      * Puts sound and picture back in step with a seek to where it already is, once it has played
      * for a moment: from now if it's playing, or from when it next is, such as after the stream has
-     * loaded again. Also for when the picture comes back after playing in the background, and after
-     * tunneling is turned on or off. [reason] says why, for the Playback info.
+     * loaded again. For when the picture comes back after playing in the background. [reason] says
+     * why, for the Playback info.
      */
-    private fun resync(reason: String, onDone: () -> Unit = {}) {
+    private fun resync(reason: String) {
         val mediaId = player.currentMediaItem?.mediaId ?: return
         resyncJob?.cancel()
         resyncJob = scope.launch {
@@ -216,7 +162,6 @@ class VideoEngine(
             }
             delay(RESYNC_DELAY_MS)
             if (player.isPlaying && player.currentMediaItem?.mediaId == mediaId) {
-                onDone()
                 resyncNow(reason)
             }
         }
@@ -255,9 +200,9 @@ class VideoEngine(
     }
 
     /**
-     * What's playing and how, for the player's Playback info: the formats, the decoders, whether
-     * playback is tunneled, and the frames shown and dropped. For finding out why sound and picture
-     * drift apart. A stream is in [quality].
+     * What's playing and how, for the player's Playback info: the formats, the decoders, and the
+     * frames shown and dropped. For finding out why sound and picture drift apart. A stream is in
+     * [quality].
      */
     fun info(quality: StreamQuality): List<Pair<String, String>> {
         val uri = player.currentMediaItem?.localConfiguration?.uri
@@ -289,14 +234,6 @@ class VideoEngine(
                 )
             }
             add("Audio decoder" to describeDecoder(audioDecoderName))
-            add(
-                "Tunneled playback" to
-                    when {
-                        !tunnelingOn -> "Off"
-                        player.isTunnelingEnabled -> "On, in use"
-                        else -> "On, but not possible for this video on this phone"
-                    }
-            )
             player.videoDecoderCounters?.let {
                 it.ensureUpdated()
                 add(

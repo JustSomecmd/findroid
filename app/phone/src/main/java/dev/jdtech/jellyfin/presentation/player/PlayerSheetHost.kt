@@ -171,8 +171,8 @@ private fun SleepTimerSheet(
 private fun Context.toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
 /**
- * What's playing and how: formats, decoders, tunneling, frames, and how well sound and picture are
- * in step, with what happened to them lately under it.
+ * What's playing and how: formats, decoders, frames, and how well sound and picture are in step,
+ * with what happened to them lately under it.
  */
 private fun playbackInfo(viewModel: PlayerViewModel): String {
     val info =

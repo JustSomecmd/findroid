@@ -85,9 +85,6 @@
     <string name="player_playlist">Up next</string>
     <string name="player_playlist_position">%1$d of %2$d</string>
     <string name="player_playlist_video_missing">Jellyfin doesn\'t have this video yet</string>
-    <string name="player_tunneling">Tunneled playback</string>
-    <string name="player_tunneling_on">Tunneled playback on</string>
-    <string name="player_tunneling_off">Tunneled playback off</string>
     <string name="player_playback_info">Playback info</string>
     <string name="player_playback_info_copied">Playback info copied</string>
     <string name="player_on">On</string>

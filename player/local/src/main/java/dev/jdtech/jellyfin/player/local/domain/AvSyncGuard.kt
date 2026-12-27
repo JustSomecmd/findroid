@@ -71,11 +71,6 @@ import timber.log.Timber
  *
  * One cause of that kind is put right here: the Opus sound of an MP4 file reaching the decoder with
  * its header misread ([OpusHeaderRenderer]).
- *
- * With tunneled playback the phone's video hardware times the picture itself, so neither the player
- * nor this can see or correct it. There, a resync is asked for after each rebuffer, as that's when
- * sound and picture were seen to come apart. Whether the hardware is what loses its place then
- * isn't settled: nothing here can measure it.
  */
 class AvSyncGuard(val enabled: Boolean) {
     private val log = SyncLog()
@@ -111,9 +106,7 @@ class AvSyncGuard(val enabled: Boolean) {
     private var lateSinceMs = 0L
     private var lateResyncs = 0
 
-    // A resync asked for a moment from now, and when the last one was done
-    private var pendingResync: String? = null
-    private var pendingResyncAtMs = 0L
+    // When the last resync was done
     private var lastResyncAtMs = 0L
 
     /**
@@ -141,20 +134,6 @@ class AvSyncGuard(val enabled: Boolean) {
     fun watch(): String? {
         val player = player ?: return null
         val nowMs = SystemClock.elapsedRealtime()
-        pendingResync?.let { reason ->
-            // Waits its turn when it's too soon after the last one: nothing else puts right what
-            // it was asked for
-            if (nowMs >= pendingResyncAtMs && player.isPlaying && mayResync(nowMs)) {
-                pendingResync = null
-                return reason
-            }
-        }
-        // Tunneled frames are shown by the phone's video hardware, which doesn't say when
-        if (player.isTunnelingEnabled) {
-            pictureLateMs = null
-            lateSinceMs = 0
-            return null
-        }
         val late = pictureLate(player)
         pictureLateMs = late
         if (late == null) {
@@ -188,7 +167,6 @@ class AvSyncGuard(val enabled: Boolean) {
         if (!enabled) return
         resyncs++
         lastResyncAtMs = SystemClock.elapsedRealtime()
-        pendingResync = null
         lateSinceMs = 0
         steadySinceNs = NOT_STEADY
         log.add("Resynced: $reason")
@@ -288,7 +266,6 @@ class AvSyncGuard(val enabled: Boolean) {
     }
 
     private fun pictureText(): String {
-        if (player?.isTunnelingEnabled == true) return "Timed by the phone's video hardware"
         val late = pictureLateMs ?: return "Not measured right now"
         return buildString {
             append(lateText(late))
@@ -341,7 +318,6 @@ class AvSyncGuard(val enabled: Boolean) {
                 rebufferSinceMs = 0
                 pictureLateMs = null
                 lateSinceMs = 0
-                pendingResync = null
                 if (mediaItem?.mediaId == mediaId) return
                 mediaId = mediaItem?.mediaId
                 rebuffers = 0
@@ -375,10 +351,6 @@ class AvSyncGuard(val enabled: Boolean) {
                             val seconds = "%.1f".format(Locale.ROOT, (nowMs - since) / 1000.0)
                             val at = clockTime(eventTime.currentPlaybackPositionMs)
                             log.add("Rebuffered for $seconds s at $at")
-                            if (player?.isTunnelingEnabled == true) {
-                                pendingResync = "after rebuffering, tunneled"
-                                pendingResyncAtMs = nowMs + RESYNC_AFTER_REBUFFER_MS
-                            }
                         }
                         if (!wasReady) {
                             val at = clockTimeMs(eventTime.currentPlaybackPositionMs)
@@ -414,8 +386,6 @@ class AvSyncGuard(val enabled: Boolean) {
                 ) {
                     settling = true
                 }
-                // A skip puts sound and picture back in step by itself
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) pendingResync = null
                 notSteady(player?.isPlaying == true)
                 // A skip of the viewer's own, which a resync is not
                 val ownSkip =
@@ -458,12 +428,7 @@ class AvSyncGuard(val enabled: Boolean) {
                 eventTime: AnalyticsListener.EventTime,
                 audioTrackConfig: AudioSink.AudioTrackConfig,
             ) {
-                val how =
-                    when {
-                        audioTrackConfig.tunneling -> ", tunneled"
-                        audioTrackConfig.offload -> ", by the phone's audio chip"
-                        else -> ""
-                    }
+                val how = if (audioTrackConfig.offload) ", by the phone's audio chip" else ""
                 log.add("Sound output opened: ${audioTrackConfig.sampleRate} Hz$how")
             }
 
@@ -516,7 +481,6 @@ class AvSyncGuard(val enabled: Boolean) {
         // behind again and again isn't going to be fixed by another
         const val RESYNC_GAP_MS = 20_000L
         const val MAX_LATE_RESYNCS = 2
-        const val RESYNC_AFTER_REBUFFER_MS = 1_500L
 
         // A skip this soon after a resync is the resync's own
         const val OWN_SKIP_AFTER_MS = 1_000L
@@ -1190,8 +1154,6 @@ private class WatchedOutput(
         offSinceNs = nowNs
         offAtStartUs = offUs
         if (closedUs >= offForNs / 1000 / 20) return
-        // Tunneled, the phone's hardware times the picture by the sound itself
-        if (config.isTunneling) return
         if (corrections >= MAX_CORRECTIONS) {
             if (clock.stuckOffUs == 0L) {
                 clock.log.add("Sound clock stays ${signedMs(offUs / 1000)} off the phone's timing")
@@ -1301,7 +1263,6 @@ private class WatchedOutput(
                     "$sampleRate Hz",
                     if (roomMs == bufferMs) "$bufferMs ms buffer"
                     else "$bufferMs ms buffer with room for $roomMs",
-                    "tunneled".takeIf { config.isTunneling },
                 )
                 .joinToString(", ")
         val before = clock.output

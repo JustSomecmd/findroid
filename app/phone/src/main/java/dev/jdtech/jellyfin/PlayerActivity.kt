@@ -642,8 +642,8 @@ class PlayerActivity : BasePlayerActivity() {
 
     /**
      * The optional buttons, in the bars the settings put them in and their order there. The
-     * cogwheel comes last in the top bar, always: the menu also has tunneling and the playback
-     * info. The bottom bar's pill goes with its buttons.
+     * cogwheel comes last in the top bar, always: the menu also has the playback info. The bottom
+     * bar's pill goes with its buttons.
      */
     private fun addButtons() {
         binding.playerView.findViewById<ComposeView>(R.id.top_buttons).setPlayerContent {
@@ -771,9 +771,9 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /**
-     * The menu's lines: the buttons put there, then tunneling and the playback info, for finding
-     * out why sound and picture drift apart. Captions are there from a bar too, as the button there
-     * only turns them on and off, while the menu picks the track.
+     * The menu's lines: the buttons put there, then the playback info, for finding out why sound
+     * and picture drift apart. Captions are there from a bar too, as the button there only turns
+     * them on and off, while the menu picks the track.
      */
     @Composable
     private fun menuLines(playing: PlayerUiState): List<PlayerMenuLine> {
@@ -796,24 +796,7 @@ class PlayerActivity : BasePlayerActivity() {
                     else onButton(state.button)
                 }
             }
-        val tunneling = viewModel.engine.tunnelingOn
         return buttons +
-            PlayerMenuLine(
-                icon = PlayerIcon(CoreR.drawable.ic_arrow_down_up),
-                title = stringResource(PlayerR.string.player_tunneling),
-                on = tunneling,
-                value =
-                    stringResource(
-                        if (tunneling) PlayerR.string.player_on else PlayerR.string.player_sleep_off
-                    ),
-            ) {
-                sheet = null
-                viewModel.engine.setTunneling(!tunneling)
-                toast(
-                    if (tunneling) PlayerR.string.player_tunneling_off
-                    else PlayerR.string.player_tunneling_on
-                )
-            } +
             PlayerMenuLine(
                 icon = PlayerIcon(CoreR.drawable.ic_info),
                 title = stringResource(PlayerR.string.player_playback_info),
