@@ -88,8 +88,7 @@ import kotlinx.coroutines.delay
 @Immutable
 private class TranscriptLook(look: PlayerLook) {
     val turn: Color = look.turn
-    // On the turn's colour, which is lighter than the panel
-    val name: Color = look.accent.readableOn(look.turn)
+    val name: Color = look.accent
     val button: Color = look.accent
     val onButton: Color = look.onAccent
     val text: Color = JrwiColors.BodyText

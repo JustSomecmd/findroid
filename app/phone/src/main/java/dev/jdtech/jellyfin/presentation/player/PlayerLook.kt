@@ -47,7 +47,7 @@ internal data class PlayerLook(
     val track: Color,
     /** Around an upright video, and its cards. */
     val main: Color,
-    /** The video player's pills. */
+    /** Behind the time and the row of buttons in the video player. */
     val pill: Color,
     /** Behind the mini player. */
     val bar: Color,
@@ -94,13 +94,13 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 pictureShape = shapes.medium,
             )
         // The archiver's yellow for the buttons, the show's accent on the rest, and its main colour
-        // on the turn being said, with a hint of it in the panel around that
+        // on the turn being said and the video player's pills, with a hint of it in the panel
         is PlayerStyle.Jrwi -> {
             val turn = jrwiTurnColor(style.show?.let(shows::main), text = JrwiQuietText)
             val panel = lerp(JrwiPanel, turn, PANEL_TINT)
             PlayerLook(
                 jrwi = true,
-                accent = jrwiPlayerAccent(style.show?.let(shows::accent)),
+                accent = jrwiPlayerAccent(style.show?.let(shows::accent), on = turn),
                 onAccent = JrwiPurple.Ink,
                 button = JrwiColors.Accent,
                 onButton = JrwiColors.AccentInk,
@@ -110,7 +110,7 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
                 muted = JrwiColors.Muted,
                 track = JrwiBarTrack,
                 main = JrwiColors.Header,
-                pill = JrwiPurple.Card,
+                pill = turn,
                 bar = JrwiColors.Header,
                 sheet = JrwiColors.Header,
                 panel = panel,
@@ -129,10 +129,12 @@ private const val PANEL_TINT = 0.16f
 
 /**
  * This look over the video, where the play button has the accent and there's none of the archive's
- * yellow: the buttons in its sheets go by that too.
+ * yellow: the buttons in its sheets go by that too, on the sheets' purple.
  */
 internal fun PlayerLook.overVideo(): PlayerLook =
-    if (jrwi) copy(button = accent, onButton = onAccent, tonal = pill, onTonal = accent) else this
+    if (!jrwi) this
+    else
+        copy(button = accent, onButton = onAccent, tonal = JrwiPurple.Card, onTonal = accent)
 
 /** Shows [content] in the look for [style], in the theme's colours or the archive's. */
 @Composable

@@ -183,16 +183,18 @@ internal fun ReadShowColors(shows: List<JrwiShow>) {
 }
 
 /**
- * The accent the players take from a show's: the same, lightened when it's too dark to be seen on
- * the players' purple. JRWI's own purple for null, a show whose accent isn't known.
+ * The accent the players take from a show's: the same, lightened when it's too dark to be read on
+ * the players' purple or [on] the show's main colour, as the time played is. JRWI's own purple for
+ * null, a show whose accent isn't known.
  */
-internal fun jrwiPlayerAccent(accent: Color?): Color =
-    accent?.readableOn(JrwiPurple.Card) ?: JrwiPurple.Accent
+internal fun jrwiPlayerAccent(accent: Color?, on: Color): Color =
+    (accent ?: JrwiPurple.Accent).readableOn(JrwiPurple.Card).readableOn(on)
 
 /**
- * Behind the turn being said in a transcript: the show's main colour, a little lighter when it's
- * too dark to stand out on the panel, and darker when [text] can't be read on it, as a picked one
- * can be any colour. The players' purple for null, a show whose main colour isn't known.
+ * Behind the turn being said in a transcript, and the video player's pills: the show's main colour,
+ * a little lighter when it's too dark to stand out on the panel, and darker when [text] can't be
+ * read on it, as a picked one can be any colour. The players' purple for null, a show whose main
+ * colour isn't known.
  */
 internal fun jrwiTurnColor(main: Color?, text: Color): Color {
     val panel = JrwiPanel.toArgb()
@@ -202,7 +204,7 @@ internal fun jrwiTurnColor(main: Color?, text: Color): Color {
 }
 
 /** This colour, lightened when it's too dark for text on [behind]. */
-internal fun Color.readableOn(behind: Color): Color =
+private fun Color.readableOn(behind: Color): Color =
     until(0.02f) { ColorUtils.calculateContrast(it, behind.toArgb()) >= TEXT_CONTRAST }
 
 /**
