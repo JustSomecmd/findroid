@@ -90,7 +90,7 @@ sealed interface JrwiDownloadCard {
 }
 
 /**
- * One show's downloads, its videos, audio and posts together, newest first. [showId] is the
+ * One show's downloads, its videos, audio and posts together, oldest first. [showId] is the
  * archiver's ID for it, from the items kept with its downloads; null when none has one.
  */
 data class JrwiShowDownloads(
@@ -100,15 +100,15 @@ data class JrwiShowDownloads(
 )
 
 /**
- * JRWI's downloads by show, as TubeArchivist's are by channel, sorted as Shows and a show's page
- * are: the shows in [showOrder], the archiver's, each with its numbered episodes first from the
- * newest down, an episode's video before its audio, then the rest, newest first. [other] names the
- * posts without a show. A video's watched mark and bar show how far the archive has it played
- * ([videoWatch], by episode ID), as its page does, in place of the position kept with its Jellyfin
- * download. TubeArchivist's downloads of JRWI episodes ([tubeArchivist], by episode ID) go under
- * their show with their number, which Jellyfin doesn't know them by, as it files them under the
- * channel. [videoItems] gives the item kept with each video, by episode ID, and [showNames] the
- * shows' names, by ID.
+ * JRWI's downloads by show, as TubeArchivist's are by channel: the shows in [showOrder], the
+ * archiver's, as Shows lists them, each with its numbered episodes first from the oldest on, an
+ * episode's video before its audio, then the rest, oldest first. [other] names the posts without a
+ * show. A video's watched mark and bar show how far the archive has it played ([videoWatch], by
+ * episode ID), as its page does, in place of the position kept with its Jellyfin download.
+ * TubeArchivist's downloads of JRWI episodes ([tubeArchivist], by episode ID) go under their show
+ * with their number, which Jellyfin doesn't know them by, as it files them under the channel.
+ * [videoItems] gives the item kept with each video, by episode ID, and [showNames] the shows'
+ * names, by ID.
  */
 fun jrwiDownloadsByShow(
     videos: List<FindroidItem>,
@@ -193,14 +193,14 @@ fun jrwiDownloadsByShow(
         }
     val order =
         compareBy<Pair<Sorted, JrwiDownloadCard>>(
-                { it.first.number == null },
-                { -(it.first.number?.season ?: 0) },
-                { -(it.first.number?.episode ?: 0) },
-            )
+            { it.first.number == null },
+            { it.first.number?.season ?: 0 },
+            { it.first.number?.episode ?: 0 },
             // Numbered, the video and the audio of one episode, whatever their dates
-            .thenByDescending { if (it.first.number == null) it.first.date.orEmpty() else "" }
-            .thenBy { if (it.first.number == null) it.first.title.lowercase() else "" }
-            .thenBy { it.first.second }
+            { if (it.first.number == null) it.first.date ?: NO_DATE else "" },
+            { if (it.first.number == null) it.first.title.lowercase() else "" },
+            { it.first.second },
+        )
     fun downloadsOf(key: String, cards: List<Pair<Sorted, JrwiDownloadCard>>): JrwiShowDownloads {
         val sorted = cards.sortedWith(order).map { it.second }
         return JrwiShowDownloads(
@@ -222,6 +222,9 @@ fun jrwiDownloadsByShow(
 // The archiver's show for items without one
 private const val OTHER_SHOW = "other"
 private const val OTHER_KEY = "other"
+
+// Sorts after every date, for what has none
+private const val NO_DATE = "~"
 
 /** The episode as far played as [watch] says, in the video's timeline. */
 private fun FindroidEpisode.playedAs(watch: JrwiProgress): FindroidEpisode =
