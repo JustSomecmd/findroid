@@ -193,6 +193,42 @@ class CoordinatorAccount(
         }
     }
 
+    /**
+     * Whether [group] is as the user's other devices have it: agreed on with the coordinator that's
+     * set up, and not kept for this phone only.
+     */
+    fun isShared(group: SharedGroup): Boolean =
+        coordinatorApi.isConfigured &&
+            address()?.let { prefs.getBoolean(CHOSEN + it, false) } == true &&
+            group !in _deviceOnly.value
+
+    /** This phone's settings that are in [group]; the shows' colours are in [ShowColorPicks]. */
+    fun settingsIn(group: SharedGroup): List<Preference<*>> {
+        val p = appPreferences
+        return when (group) {
+            SharedGroup.ACCENT -> listOf(p.accentColor)
+            SharedGroup.PLAYER ->
+                listOf(
+                    p.playerSeekBackInc,
+                    p.playerSeekForwardInc,
+                    p.playerAutoplay,
+                    p.playerAutoplayJrwi,
+                    p.playerAccentControls,
+                    p.playerChapterMarkers,
+                    p.playerOfferDeleteDownloads,
+                )
+            SharedGroup.SHOW_COLORS -> emptyList()
+            SharedGroup.LANGUAGES ->
+                listOf(
+                    p.preferredAudioLanguage,
+                    p.preferredSubtitleLanguage,
+                    p.tubeArchivistSponsorBlock,
+                    p.playerMediaSegmentsAutoSkip,
+                    p.playerMediaSegmentsSkipButton,
+                )
+        }
+    }
+
     private suspend fun pull() {
         if (!ready()) {
             // Not asked about a coordinator that's gone

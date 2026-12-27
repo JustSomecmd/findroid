@@ -22,6 +22,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.HiltAndroidApp
+import dev.jdtech.jellyfin.account.ConfigBackup
 import dev.jdtech.jellyfin.account.CoordinatorAccount
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiHandOvers
 import dev.jdtech.jellyfin.held.HeldEvents
@@ -61,6 +62,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var downloadRemover: DownloadRemover
 
     @Inject lateinit var coordinatorAccount: CoordinatorAccount
+    @Inject lateinit var configBackup: ConfigBackup
     @Inject lateinit var holdingsReport: HoldingsReport
     @Inject lateinit var subscriberCounts: TaSubscriberCounts
     @Inject lateinit var topics: TaTopics
@@ -139,6 +141,9 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
             jrwiDownloads,
             ProcessLifecycleOwner.get().lifecycleScope,
         )
+
+        // This phone's settings, kept as a file by the media coordinator
+        configBackup.follow(ProcessLifecycleOwner.get().lifecycleScope)
 
         scheduleUserDataSync(workManager)
         scheduleNewItemsCheck(workManager)

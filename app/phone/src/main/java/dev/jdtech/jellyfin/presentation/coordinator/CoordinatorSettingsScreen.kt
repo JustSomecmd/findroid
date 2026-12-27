@@ -196,6 +196,7 @@ fun CoordinatorSettingsScreen(
                     onSend = viewModel::sendThisPhone,
                     onTake = viewModel::takeCoordinators,
                 )
+                if (state.backupOffered) ConfigBackupSection()
             }
 
             Spacer(Modifier.height(MaterialTheme.spacings.medium))
@@ -675,7 +676,7 @@ private fun PushSection(
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? =
+internal tailrec fun Context.findActivity(): Activity? =
     when (this) {
         is Activity -> this
         is ContextWrapper -> baseContext.findActivity()

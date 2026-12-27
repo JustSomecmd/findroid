@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.account.ConfigBackup
 import dev.jdtech.jellyfin.account.CoordinatorAccount
 import dev.jdtech.jellyfin.account.SharedGroup
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
@@ -72,6 +73,10 @@ data class CoordinatorSettingsState(
     val settingsOffered: Boolean
         get() = ping?.features?.contains(CoordinatorFeature.SETTINGS) == true
 
+    /** Whether the coordinator keeps each app's configuration as a file (contract v0.23) */
+    val backupOffered: Boolean
+        get() = ping?.features?.contains(CoordinatorFeature.CLIENT_CONFIGS) == true
+
     /** Whether the coordinator can push (contract v0.3) */
     val pushOffered: Boolean
         get() = ping?.features?.contains(CoordinatorFeature.UNIFIED_PUSH) == true
@@ -99,6 +104,7 @@ constructor(
     private val coordinatorPush: CoordinatorPush,
     private val account: CoordinatorAccount,
     private val taTopics: TaTopics,
+    private val configBackup: ConfigBackup,
 ) : ViewModel() {
     private val _state =
         MutableStateFlow(
@@ -287,6 +293,7 @@ constructor(
                 coordinatorPush.forget()
                 appPreferences.setValue(appPreferences.coordinatorUrl, url)
                 appPreferences.setValue(appPreferences.coordinatorToken, token)
+                configBackup.coordinatorChanged()
                 coordinatorPush.sync()
                 _state.update {
                     it.copy(checking = false, connected = true, ping = ping, refused = false)
