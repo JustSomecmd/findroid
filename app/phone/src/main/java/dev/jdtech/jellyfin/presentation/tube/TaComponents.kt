@@ -249,6 +249,18 @@ fun taMessageText(context: Context, message: String): String =
                         count,
                     )
                 }
+                message.startsWith(TaMessages.VIDEOS_SEEN) -> {
+                    val count = message.removePrefix(TaMessages.VIDEOS_SEEN).toInt()
+                    context.resources.getQuantityString(CoreR.plurals.ta_marked_seen, count, count)
+                }
+                message.startsWith(TaMessages.VIDEOS_UNSEEN) -> {
+                    val count = message.removePrefix(TaMessages.VIDEOS_UNSEEN).toInt()
+                    context.resources.getQuantityString(
+                        CoreR.plurals.ta_marked_unseen,
+                        count,
+                        count,
+                    )
+                }
                 message.startsWith(TaMessages.WATCHED_REMOVED) -> {
                     val count = message.removePrefix(TaMessages.WATCHED_REMOVED).toInt()
                     context.resources.getQuantityString(

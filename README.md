@@ -24,7 +24,7 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 - Subscribed, All channels and Playlists tabs.
 - Subscribe to channels and YouTube playlists, or make your own playlists.
 - Channel pages show the banner, the number of videos, their playing time and their storage on the server, with tabs for videos, shorts, streams and playlists.
-- The server side of a channel has its download settings, refresh buttons, and a list to select videos and mark them watched, reindex, redownload or delete them.
+- The server side of a channel has its download settings, refresh buttons, and a list to select videos and mark them watched or seen, reindex, redownload or delete them.
 
 **Videos**
 - Description, comments, watched state, favorite, save to a playlist, download to the phone, open in TubeArchivist's web interface.

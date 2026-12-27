@@ -83,7 +83,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelTab
 import dev.jdtech.jellyfin.film.presentation.tube.TaChannelViewModel
-import dev.jdtech.jellyfin.film.presentation.tube.TaMarking
 import dev.jdtech.jellyfin.film.presentation.tube.TaVideoAction
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.rememberSides
@@ -595,7 +594,7 @@ private fun TaChannelSettings(
 
 /**
  * The channel's side on the server: its details and settings, then all its videos, which can be
- * picked to mark watched, reindex, download again or delete.
+ * picked to mark watched or seen, reindex, download again or delete.
  */
 @Composable
 private fun TaChannelServerPage(
@@ -610,6 +609,7 @@ private fun TaChannelServerPage(
     val working by viewModel.working.collectAsStateWithLifecycle()
     val selectingAll by viewModel.selectingAll.collectAsStateWithLifecycle()
     val marking by viewModel.marking.collectAsStateWithLifecycle()
+    val seen by viewModel.seen.collectAsStateWithLifecycle()
     var confirming by rememberSaveable { mutableStateOf<TaVideoAction?>(null) }
 
     val listState = rememberLazyListState()
@@ -732,20 +732,42 @@ private fun TaChannelServerPage(
                             Text(stringResource(CoreR.string.cancel))
                         }
                     }
-                    // Once all that's picked is watched, it's the way back
-                    val allWatched =
-                        videos.items
-                            .filter { it.youtubeId in selected }
-                            .let { picked ->
-                                picked.size == selected.size &&
-                                    picked.all { it.player?.watched == true }
-                            }
-                    MarkWatchedButton(
-                        watched = !allWatched,
-                        marking = marking,
-                        enabled = !working,
-                        onClick = { viewModel.markSelected(watched = !allWatched) },
-                    )
+                    // Once all that's picked is watched, or seen, it's the way back
+                    val picked = videos.items.filter { it.youtubeId in selected }
+                    val allKnown = picked.size == selected.size
+                    val allWatched = allKnown && picked.all { it.player?.watched == true }
+                    val allSeen = allKnown && picked.all { it.youtubeId in seen }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)
+                    ) {
+                        PickedMarkButton(
+                            icon = CoreR.drawable.ic_check,
+                            label =
+                                marking?.let {
+                                    stringResource(CoreR.string.ta_marking, it.done, it.total)
+                                }
+                                    ?: stringResource(
+                                        if (allWatched) CoreR.string.ta_mark_unwatched_short
+                                        else CoreR.string.ta_mark_watched_short
+                                    ),
+                            busy = marking != null,
+                            enabled = !working,
+                            onClick = { viewModel.markSelected(watched = !allWatched) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PickedMarkButton(
+                            icon =
+                                if (allSeen) CoreR.drawable.ic_eye_off else CoreR.drawable.ic_eye,
+                            label =
+                                stringResource(
+                                    if (allSeen) CoreR.string.ta_mark_unseen_short
+                                    else CoreR.string.ta_mark_seen_short
+                                ),
+                            enabled = !working,
+                            onClick = { viewModel.markSelectedSeen(seen = !allSeen) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     TaVideoActionButtons(
                         onAction = { confirming = it },
                         enabled = !working,
@@ -769,33 +791,36 @@ private fun TaChannelServerPage(
     }
 }
 
-/** Marks the picked videos [watched], or not, at once: it can be undone the same way. */
+/**
+ * Marks the picked videos, at once: it can be undone the same way. [busy] while that's under way,
+ * which [label] then says how far it is.
+ */
 @Composable
-private fun MarkWatchedButton(
-    watched: Boolean,
-    marking: TaMarking?,
+private fun PickedMarkButton(
+    @DrawableRes icon: Int,
+    label: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
 ) {
-    FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-        if (marking != null) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = TaActionPadding,
+        modifier = modifier,
+    ) {
+        if (busy) {
             CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
         } else {
             Icon(
-                painter = painterResource(CoreR.drawable.ic_check),
+                painter = painterResource(icon),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.width(MaterialTheme.spacings.small))
-        Text(
-            when {
-                marking != null ->
-                    stringResource(CoreR.string.ta_marking, marking.done, marking.total)
-                watched -> stringResource(CoreR.string.ta_mark_watched_short)
-                else -> stringResource(CoreR.string.ta_mark_unwatched_short)
-            }
-        )
+        TaActionLabel(label)
     }
 }
 

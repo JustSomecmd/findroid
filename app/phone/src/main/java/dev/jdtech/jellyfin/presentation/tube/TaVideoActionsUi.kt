@@ -85,11 +85,11 @@ fun TaVideoActionButtons(
 }
 
 // Less room around the labels than usual, so three buttons fit side by side on a phone
-private val TaActionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+internal val TaActionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
 
 /** A button label that shrinks to fit on one line rather than being cut off. */
 @Composable
-private fun TaActionLabel(text: String) {
+internal fun TaActionLabel(text: String) {
     val style = LocalTextStyle.current
     BasicText(
         text = text,

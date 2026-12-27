@@ -11,6 +11,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaChannelNav
 import dev.jdtech.jellyfin.tubearchivist.TaChannelTotals
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
+import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
@@ -25,6 +26,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -79,6 +84,7 @@ constructor(
     private val coordinatorApi: CoordinatorApi,
     private val videoRemover: TaVideoRemover,
     private val watchedMarks: TaWatchedMarks,
+    private val seenVideos: TaSeenVideos,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaChannelState())
     val state = _state.asStateFlow()
@@ -114,6 +120,10 @@ constructor(
     private val _marking = MutableStateFlow<TaMarking?>(null)
     val marking = _marking.asStateFlow()
 
+    /** Which of [serverVideos] are seen, by ID, for what the button for that offers. */
+    private val _seen = MutableStateFlow<Set<String>>(emptySet())
+    val seen = _seen.asStateFlow()
+
     // The videos marked here, until TubeArchivist was asked about each again
     private val markedHere = ConcurrentHashMap<String, Boolean>()
 
@@ -136,6 +146,20 @@ constructor(
             if (marked != null && marked != player.watched) return@followWatchedVideos
             _videos.update { it.withPlayer(id, player) }
             _serverVideos.update { it.withPlayer(id, player) }
+        }
+        // Seen or not, as more of the list comes in and as videos are marked, here or elsewhere
+        viewModelScope.launch {
+            combine(
+                    _serverVideos.map { it.items }.distinctUntilChanged(),
+                    seenVideos.seen,
+                    seenVideos.markedUnseenVideos,
+                    seenVideos.unseenCounts,
+                ) { videos, _, _, _ ->
+                    videos
+                }
+                .collectLatest { videos ->
+                    if (videos.isNotEmpty()) _seen.value = seenVideos.seenAmong(videos)
+                }
         }
     }
 
@@ -446,6 +470,32 @@ constructor(
                 _marking.value = null
                 _working.value = false
             }
+        }
+    }
+
+    /**
+     * Marks the picked videos seen, as opening their page does, or unseen again, which only those in
+     * the list can be. The mark is kept here at once, and sent to the coordinator when it can be.
+     */
+    fun markSelectedSeen(seen: Boolean) {
+        val ids = _selected.value
+        if (ids.isEmpty() || _working.value) return
+        _selected.value = emptySet()
+        if (seen) {
+            _seen.update { it + ids }
+            seenVideos.markSeen(ids)
+        } else {
+            _seen.update { it - ids }
+            seenVideos.markUnseen(_serverVideos.value.items.filter { it.youtubeId in ids })
+        }
+        viewModelScope.launch {
+            _messages.send(
+                when {
+                    seen -> TaMessages.VIDEOS_SEEN + ids.size
+                    seenVideos.unseenStaysHere() -> TaMessages.MARKED_UNSEEN_HERE
+                    else -> TaMessages.VIDEOS_UNSEEN + ids.size
+                }
+            )
         }
     }
 

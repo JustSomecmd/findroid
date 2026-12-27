@@ -23,10 +23,11 @@ import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
 /**
- * Which TubeArchivist videos have been seen: those whose video page was opened.
+ * Which TubeArchivist videos have been seen: those whose video page was opened, or that were marked
+ * seen on their channel's page.
  *
  * With a media coordinator that keeps seen videos (`seen_videos`), the account's list is the
- * coordinator's: each opened page is sent to it (queued while it can't be reached), and every
+ * coordinator's: each mark is sent to it (queued while it can't be reached), and every
  * channel's unseen count comes from it in one request, as [unseenCounts], kept up to date by its
  * `seen_changed` events. A video marked unseen is sent too (`seen_unmark`), queued the same way.
  * Without one, the phone keeps its own list, where a video downloaded before this was first used
@@ -51,7 +52,7 @@ class TaSeenVideos(
     // Oldest first, so the oldest go when there are too many
     private var order: List<String> = readList(KEY_IDS)
 
-    // Opened but not yet told to the coordinator
+    // Marked seen but not yet told to the coordinator
     private var pending: List<String> = readList(KEY_PENDING)
 
     // Marked unseen but not yet told to the coordinator
@@ -76,7 +77,7 @@ class TaSeenVideos(
 
     private val _seen = MutableStateFlow(order.toSet())
 
-    /** The IDs of the videos whose page was opened on this phone. */
+    /** The IDs of the videos marked seen on this phone, by opening their page or by hand. */
     val seen: StateFlow<Set<String>> = _seen.asStateFlow()
 
     private val _unseenCounts = MutableStateFlow<Map<String, Int>?>(null)
@@ -98,65 +99,91 @@ class TaSeenVideos(
                 }
             }
 
-    /** Notes that [youtubeId]'s video page was opened, here and on the coordinator. */
-    fun markSeen(youtubeId: String) {
+    /**
+     * Marks these videos seen, here and on the coordinator: one whose page was opened, or those
+     * picked on their channel's page.
+     */
+    fun markSeen(youtubeIds: Collection<String>) {
+        val ids = youtubeIds.toSet()
+        if (ids.isEmpty()) return
         synchronized(this) {
-            if (youtubeId !in _seen.value) {
-                order = (order + youtubeId).takeLast(MAX_IDS)
-                prefs.edit().putString(KEY_IDS, order.joinToString("\n")).apply()
-                _seen.value = order.toSet()
-            }
-            if (youtubeId !in pending) {
-                pending = (pending + youtubeId).takeLast(MAX_IDS)
-                prefs.edit().putString(KEY_PENDING, pending.joinToString("\n")).apply()
-            }
-            if (youtubeId in pendingUnseen) {
-                pendingUnseen = pendingUnseen - youtubeId
-                prefs.edit().putString(KEY_PENDING_UNSEEN, pendingUnseen.joinToString("\n")).apply()
-            }
-            if (youtubeId in markedUnseen) {
-                markedUnseen = markedUnseen - youtubeId
-                prefs
-                    .edit()
-                    .putString(
-                        KEY_MARKED_UNSEEN,
-                        markedUnseen.entries.joinToString("\n") { "${it.key}|${it.value}" },
-                    )
-                    .apply()
-                _markedUnseenFlow.value = markedUnseen
-            }
+            order = (order + (ids - _seen.value)).takeLast(MAX_IDS)
+            pending = (pending + (ids - pending.toSet())).takeLast(MAX_IDS)
+            pendingUnseen = pendingUnseen - ids
+            markedUnseen = markedUnseen - ids
+            keep()
         }
         scope.launch { if (send()) refreshCounts() }
     }
 
     /**
-     * Marks [youtubeId] unseen again, so it counts on its channel until its page is opened anew
+     * Marks [videos] unseen again, so they count on their channel until their page is opened anew
      * (here and, through [CoordinatorFeature.SEEN_VIDEOS]'s coordinator when it can take it back).
-     * [channelId] and [dateDownloaded] place a video older than [since] on its channel.
      */
-    fun markUnseen(youtubeId: String, channelId: String?, dateDownloaded: Long?) {
+    fun markUnseen(videos: Collection<TaVideo>) {
+        val ids = videos.map { it.youtubeId }.toSet()
+        if (ids.isEmpty()) return
         synchronized(this) {
-            order = order - youtubeId
-            pending = pending - youtubeId
-            if (youtubeId !in pendingUnseen)
-                pendingUnseen = (pendingUnseen + youtubeId).takeLast(MAX_IDS)
-            if (channelId != null && (dateDownloaded ?: 0L) <= since) {
-                markedUnseen = markedUnseen + (youtubeId to channelId)
-            }
-            prefs
-                .edit()
-                .putString(KEY_IDS, order.joinToString("\n"))
-                .putString(KEY_PENDING, pending.joinToString("\n"))
-                .putString(KEY_PENDING_UNSEEN, pendingUnseen.joinToString("\n"))
-                .putString(
-                    KEY_MARKED_UNSEEN,
-                    markedUnseen.entries.joinToString("\n") { "${it.key}|${it.value}" },
-                )
-                .apply()
-            _seen.value = order.toSet()
-            _markedUnseenFlow.value = markedUnseen
+            order = order - ids
+            pending = pending - ids
+            pendingUnseen = (pendingUnseen + (ids - pendingUnseen.toSet())).takeLast(MAX_IDS)
+            // One older than [since] is placed on its channel, where its date alone has it seen
+            markedUnseen =
+                markedUnseen +
+                    videos
+                        .filter { (it.dateDownloaded ?: 0L) <= since }
+                        .mapNotNull { video -> video.channel?.id?.let { video.youtubeId to it } }
+            keep()
         }
         scope.launch { if (send()) refreshCounts() }
+    }
+
+    /** Keeps the lists on the phone, and tells of them. Called with the lock held. */
+    private fun keep() {
+        prefs
+            .edit()
+            .putString(KEY_IDS, order.joinToString("\n"))
+            .putString(KEY_PENDING, pending.joinToString("\n"))
+            .putString(KEY_PENDING_UNSEEN, pendingUnseen.joinToString("\n"))
+            .putString(
+                KEY_MARKED_UNSEEN,
+                markedUnseen.entries.joinToString("\n") { "${it.key}|${it.value}" },
+            )
+            .apply()
+        _seen.value = order.toSet()
+        _markedUnseenFlow.value = markedUnseen
+    }
+
+    /**
+     * Which of [videos] are seen, by ID: as the coordinator has it, with what it wasn't told yet,
+     * or else by the phone's own list.
+     */
+    suspend fun seenAmong(videos: List<TaVideo>): Set<String> {
+        val ids = videos.map { it.youtubeId }
+        val kept =
+            try {
+                if (!coordinatorApi.isConfigured || !coordinatorApi.has(SEEN)) null
+                else coordinatorApi.getSeen(ids).seen.toSet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "The coordinator couldn't say which videos were seen")
+                null
+            }
+        return synchronized(this) {
+            if (kept != null) {
+                kept + pending.filter(ids.toSet()::contains) - pendingUnseen.toSet()
+            } else {
+                val seen = _seen.value
+                videos
+                    .filter {
+                        it.youtubeId in seen ||
+                            (it.dateDownloaded ?: 0L) <= since && it.youtubeId !in markedUnseen
+                    }
+                    .map { it.youtubeId }
+                    .toSet()
+            }
+        }
     }
 
     /**
@@ -200,8 +227,8 @@ class TaSeenVideos(
     }
 
     /**
-     * Sends the videos opened but not yet told to the coordinator, and, the first time it has seen
-     * videos, every video this phone marked before, so none are lost. True when it's all there.
+     * Sends the marks not yet told to the coordinator, and, the first time it has seen videos,
+     * every video this phone marked before, so none are lost. True when it's all there.
      */
     private suspend fun send(): Boolean = sendLock.withLock {
         try {
@@ -209,15 +236,23 @@ class TaSeenVideos(
                 return@withLock false
             }
             val first = !prefs.getBoolean(KEY_SENT_ALL, false)
-            val waiting = synchronized(this) { if (first) order + pending else pending }
-            if (waiting.isNotEmpty()) coordinatorApi.markSeen(waiting)
-            synchronized(this) {
-                pending = pending - waiting.toSet()
-                prefs
-                    .edit()
-                    .putString(KEY_PENDING, pending.joinToString("\n"))
-                    .putBoolean(KEY_SENT_ALL, true)
-                    .apply()
+            val opened = synchronized(this) { if (first) order + pending else pending }
+            if (opened.isNotEmpty()) {
+                coordinatorApi.markSeen(opened)
+                synchronized(this) {
+                    pending = pending - opened.toSet()
+                    keep()
+                }
+            }
+            if (first) prefs.edit().putBoolean(KEY_SENT_ALL, true).apply()
+            // Those marked unseen wait for a coordinator that can take a seen mark back
+            val unseen = synchronized(this) { pendingUnseen }
+            if (unseen.isNotEmpty() && coordinatorApi.has(CoordinatorFeature.SEEN_UNMARK)) {
+                coordinatorApi.markUnseen(unseen)
+                synchronized(this) {
+                    pendingUnseen = pendingUnseen - unseen.toSet()
+                    keep()
+                }
             }
             true
         } catch (e: CancellationException) {

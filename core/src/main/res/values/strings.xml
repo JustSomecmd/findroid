@@ -152,6 +152,8 @@
     <string name="ta_mark_unwatched">Mark as unwatched</string>
     <string name="ta_mark_watched_short">Mark watched</string>
     <string name="ta_mark_unwatched_short">Mark unwatched</string>
+    <string name="ta_mark_seen_short">Mark seen</string>
+    <string name="ta_mark_unseen_short">Mark unseen</string>
     <string name="ta_marking">Marking %1$d of %2$d</string>
     <string name="ta_finding_in_jellyfin">Finding the video in Jellyfin…</string>
     <string name="ta_not_in_jellyfin">Jellyfin doesn\'t have this video yet, so it can\'t be played. A library scan in Jellyfin should pick it up.</string>
@@ -429,7 +431,7 @@
     <string name="ta_confirm_playlist_download_text">They go into the phone\'s download queue, after anything already in it. Videos already on the phone are skipped.</string>
     <string name="ta_playlist_saved_copy">Saved copy: TubeArchivist can\'t be reached</string>
     <string name="ta_channel_videos">Videos on the server</string>
-    <string name="ta_channel_videos_hint">Tap videos to select them, then mark them watched, reindex, redownload or delete them.</string>
+    <string name="ta_channel_videos_hint">Tap videos to select them, then mark them watched or seen, reindex, redownload or delete them.</string>
     <string name="ta_select_all">Select all</string>
     <string name="ta_select_none">Select none</string>
     <string name="ta_selecting_all">Selecting all…</string>
@@ -942,6 +944,14 @@
     <plurals name="ta_marked_unwatched">
         <item quantity="one">%1$d video marked as unwatched</item>
         <item quantity="other">%1$d videos marked as unwatched</item>
+    </plurals>
+    <plurals name="ta_marked_seen">
+        <item quantity="one">%1$d video marked as seen</item>
+        <item quantity="other">%1$d videos marked as seen</item>
+    </plurals>
+    <plurals name="ta_marked_unseen">
+        <item quantity="one">%1$d video marked as unseen</item>
+        <item quantity="other">%1$d videos marked as unseen</item>
     </plurals>
     <plurals name="ta_playlist_watched_removed">
         <item quantity="one">%1$d watched video removed</item>

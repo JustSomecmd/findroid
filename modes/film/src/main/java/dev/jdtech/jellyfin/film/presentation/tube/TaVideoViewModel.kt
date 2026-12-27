@@ -82,7 +82,7 @@ constructor(
         this.videoId = videoId
         // Its page is open, so it's no longer new on Channels. Only as it opens, so one marked
         // unseen here stays unseen when the page loads again
-        if (firstLoad) seenVideos.markSeen(videoId)
+        if (firstLoad) seenVideos.markSeen(listOf(videoId))
         viewModelScope.launch {
             // In offline mode the saved copy is all there is
             if (firstLoad) {
@@ -190,7 +190,7 @@ constructor(
     /** Marks the video unseen again, so it counts on Channels until its page is opened anew. */
     fun markUnseen() {
         val video = _state.value.video ?: return
-        seenVideos.markUnseen(video.youtubeId, video.channel?.id, video.dateDownloaded)
+        seenVideos.markUnseen(listOf(video))
         viewModelScope.launch {
             // The coordinator's counts win while it gives them, so say if it can't take it back
             _messages.send(
