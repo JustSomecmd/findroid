@@ -40,8 +40,6 @@ import dev.jdtech.jellyfin.MediaButtons
 import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.PlaybackService
 import dev.jdtech.jellyfin.PlayerActivity
-import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
-import dev.jdtech.jellyfin.jrwi.JrwiAfterEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
@@ -49,7 +47,6 @@ import dev.jdtech.jellyfin.jrwi.JrwiNextVersion
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.jrwi.openImage
-import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSourceType
@@ -58,24 +55,31 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
+import dev.jdtech.jellyfin.player.local.domain.JrwiFollowing
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
+import dev.jdtech.jellyfin.player.local.domain.NextOption
+import dev.jdtech.jellyfin.player.local.domain.NextPick
 import dev.jdtech.jellyfin.player.local.domain.OpusHeaderRenderersFactory
+import dev.jdtech.jellyfin.player.local.domain.Place
+import dev.jdtech.jellyfin.player.local.domain.PlaceSync
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
+import dev.jdtech.jellyfin.player.local.domain.Playing
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.SkipAction
 import dev.jdtech.jellyfin.player.local.domain.SkipRules
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
+import dev.jdtech.jellyfin.player.local.domain.UpNext
+import dev.jdtech.jellyfin.player.local.domain.WhereToNext
 import dev.jdtech.jellyfin.player.local.domain.at
 import dev.jdtech.jellyfin.player.local.domain.offlineAwareMediaSources
 import dev.jdtech.jellyfin.player.local.domain.sponsorBlockSegments
+import dev.jdtech.jellyfin.player.local.domain.upNextSeconds
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.progress.PlayedRule
 import dev.jdtech.jellyfin.repository.JellyfinRepository
-import dev.jdtech.jellyfin.repository.MediaChanges
-import dev.jdtech.jellyfin.repository.WatchedAgain
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.thumbs.KeptPictures
 import dev.jdtech.jellyfin.tubearchivist.TaApi
@@ -93,7 +97,6 @@ import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -168,12 +171,7 @@ data class AudioState(
      */
     val hasNext: Boolean = false,
     /** The show's next episode, in the last seconds of this one when it's going to play on. */
-    val upNext: AudioUpNext? = null,
-    /**
-     * Once an episode with a Just Rolled With It about it has ended: where to go next, asked for a
-     * few seconds before the setting's choice plays.
-     */
-    val afterChoice: AudioAfterChoice? = null,
+    val upNext: UpNext? = null,
     /** The archiver's item of a JRWI episode whose video's sound this is, whose page it has. */
     val linkedJrwiId: Long? = null,
     /**
@@ -196,28 +194,6 @@ data class AudioState(
     val video: AudioEpisode.Video?
         get() = episode as? AudioEpisode.Video
 }
-
-/** The episode that plays next, as the video player's Up next card shows it. */
-data class AudioUpNext(val title: String, val picture: String?, val secondsLeft: Int)
-
-/**
- * Where to go once an episode a Just Rolled With It is about has ended: the Rolled ([rolledTitle],
- * already watched when [rolledWatched]), or the next episode ([nextTitle], null after the show's
- * last). [rolledFirst] is what plays when [secondsLeft] runs out.
- */
-data class AudioAfterChoice(
-    /** Null after the last Rolled in its tab, when only the next episode is offered. */
-    val rolledTitle: String?,
-    val rolledPicture: String?,
-    val rolledWatched: Boolean,
-    val nextTitle: String?,
-    val nextPicture: String?,
-    val rolledFirst: Boolean,
-    /** Null with autoplay off: nothing plays until one is picked. */
-    val secondsLeft: Int?,
-    /** What ended was a Rolled itself, and the one offered is the next in its tab. */
-    val nextRolled: Boolean = false,
-)
 
 /** For starting the player from code that isn't injected, such as a play button's handler. */
 @EntryPoint
@@ -260,6 +236,7 @@ constructor(
     private val taPlaylistSessions: TaPlaylistSessions,
     private val showNext: JrwiShowNext,
     private val progressSync: CoordinatorProgressSync,
+    private val places: PlaceSync,
     // Online or offline as it is at the time, so asked for each time
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
@@ -277,9 +254,6 @@ constructor(
 
     /** The sleep timer, which [AudioState.sleep] follows. */
     val sleep = SleepTimerControl(scope, player = { exo })
-
-    // This player, as the archive's saves name it (v0.33): new each time the player is built
-    private var jrwiPlayerId = UUID.randomUUID().toString()
 
     /** The session for the notification and Bluetooth controls, while something is loaded. */
     var session: MediaLibraryService.MediaLibrarySession? = null
@@ -470,37 +444,18 @@ constructor(
     private var loadJob: Job? = null
     private var tickJob: Job? = null
 
-    /** The episode after the JRWI episode loaded, by its ID, once looked up; null at the end. */
-    private var nextJrwi: Pair<Long, JrwiItem?>? = null
+    /** What follows the JRWI episode loaded, once looked up. */
+    private var following: JrwiFollowing? = null
     private var nextJob: Job? = null
+
+    /** The question at the end of a JRWI episode a Rolled is about, or of a Rolled. */
+    val whereToNext = WhereToNext(scope, showNext, video = false)
 
     /** The JRWI episode whose Up next was cancelled, so it stops at its end. */
     private var upNextCancelledFor: Long? = null
 
-    /**
-     * The Just Rolled With It to offer once the JRWI episode loaded ends, by its ID, once known.
-     */
-    private var rolledAfter: Pair<Long, JrwiAfterEpisode?>? = null
-
-    /**
-     * A Just Rolled With It played after an episode, by its ID, and the episode to go on to after
-     * it, which is the one after that episode, not after the Rolled in its own tab.
-     */
-    private var afterRolled: Pair<Long, JrwiItem?>? = null
-    private var choiceJob: Job? = null
-
-    /**
-     * Where this player last told the archive, TubeArchivist and Jellyfin the episode [key] was,
-     * for each that took it, so a place another device saved since can be told from its own.
-     */
-    private class SavedPlaces(val key: Any) {
-        var jrwiMs: Long? = null
-        var taMs: Long? = null
-        var jellyfinMs: Long? = null
-    }
-
-    private var savedPlaces: SavedPlaces? = null
     private var catchUpJob: Job? = null
+    private var followJob: Job? = null
     private var wentToBackground = false
 
     init {
@@ -511,20 +466,28 @@ constructor(
                 publish()
             }
         }
-        // Back in the app: another device may have saved a newer place meanwhile. Watched from the
-        // main thread, which the app's lifecycle needs, wherever this is first made
+        // Back in the app: another device may have saved a newer place meanwhile, and while it's
+        // open they're told as they're saved. Watched from the main thread, which the app's
+        // lifecycle needs, wherever this is first made
         scope.launch {
             ProcessLifecycleOwner.get()
                 .lifecycle
                 .addObserver(
                     object : DefaultLifecycleObserver {
                         override fun onStart(owner: LifecycleOwner) {
+                            followJob = scope.launch {
+                                places.follow(
+                                    current = { nowPlaying().takeIf { exo?.isPlaying == false } },
+                                    onFinished = ::closeFinishedElsewhere,
+                                )
+                            }
                             if (!wentToBackground) return
                             wentToBackground = false
                             catchUpWithServer()
                         }
 
                         override fun onStop(owner: LifecycleOwner) {
+                            followJob?.cancel()
                             wentToBackground = true
                         }
                     }
@@ -532,16 +495,33 @@ constructor(
         }
     }
 
-    // An episode's own key, the same for its saves however often its state changes
-    private fun placeKey(episode: AudioEpisode): Any =
-        when (episode) {
-            is AudioEpisode.Jrwi -> "jrwi:${episode.item.id}"
-            is AudioEpisode.Video -> "video:${episode.itemId}"
+    /** What's loaded, as the servers that keep its place know it; null while nothing is. */
+    private fun nowPlaying(): Playing? =
+        when (val episode = _state.value.episode) {
+            is AudioEpisode.Jrwi ->
+                Playing(
+                    key = "jrwi:${episode.item.id}",
+                    itemId = null,
+                    videoId = null,
+                    episode = episode.item,
+                    audio = true,
+                )
+            is AudioEpisode.Video ->
+                Playing(
+                    key = "video:${episode.itemId}",
+                    itemId = episode.itemId,
+                    videoId = episode.videoId,
+                    episode = linkedJrwi,
+                )
+            null -> null
         }
 
-    private fun savedPlacesFor(episode: AudioEpisode): SavedPlaces {
-        val key = placeKey(episode)
-        return savedPlaces?.takeIf { it.key == key } ?: SavedPlaces(key).also { savedPlaces = it }
+    /** Finished on another device: nothing left to listen to here, unless it's playing. */
+    private fun closeFinishedElsewhere() {
+        if (exo?.isPlaying != false) return
+        // Its older place isn't saved over the finished one
+        stop()
+        Toast.makeText(context, PlayerR.string.player_finished_elsewhere, Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -551,115 +531,28 @@ constructor(
      */
     fun catchUpWithServer() {
         val player = exo ?: return
-        val episode = _state.value.episode ?: return
+        val playing = nowPlaying() ?: return
         if (player.isPlaying || _state.value.loading) return
         catchUpJob?.cancel()
         catchUpJob = scope.launch {
-            // Finished on another device meanwhile: nothing left to listen to here
-            val finished =
-                try {
-                    withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { finishedElsewhere(episode) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not check whether it was finished elsewhere")
-                    null
-                }
-            if (finished == true) {
-                val current = exo
-                val now = _state.value.episode
-                if (current == null || current.isPlaying || now == null) return@launch
-                if (placeKey(now) != placeKey(episode)) return@launch
-                // Its older place isn't saved over the finished one
-                stop(keepPlace = false)
-                Toast.makeText(
-                        context,
-                        context.getString(PlayerR.string.player_finished_elsewhere),
-                        Toast.LENGTH_LONG,
-                    )
-                    .show()
+            val left = places.lookElsewhere(playing, player.currentPosition) ?: return@launch
+            if (exo !== player || player.isPlaying || nowPlaying()?.key != playing.key)
+                return@launch
+            if (left.finished) {
+                closeFinishedElsewhere()
                 return@launch
             }
-            val newer =
-                try {
-                    withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { newerElsewhere(episode) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not check for a newer place")
-                    null
-                } ?: return@launch
-            val current = exo ?: return@launch
-            val now = _state.value.episode ?: return@launch
-            if (placeKey(now) != placeKey(episode) || current.isPlaying) return@launch
-            current.seekTo(newer)
+            player.seekTo(left.positionMs)
             Toast.makeText(
                     context,
                     context.getString(
                         PlayerR.string.player_caught_up,
-                        DateUtils.formatElapsedTime(newer / 1000),
+                        DateUtils.formatElapsedTime(left.positionMs / 1000),
                     ),
                     Toast.LENGTH_LONG,
                 )
                 .show()
         }
-    }
-
-    /**
-     * Where another device left the episode, when it's more than a few seconds from where this
-     * player last saved it there: the archive's place for JRWI audio and a JRWI episode's video,
-     * TubeArchivist's for one of its videos, Jellyfin's for the rest. Null when this player saved
-     * nothing there yet, the episode was finished elsewhere, or the server's place is the start.
-     */
-    private suspend fun newerElsewhere(episode: AudioEpisode): Long? {
-        val saved = savedPlaces?.takeIf { it.key == placeKey(episode) } ?: return null
-        when (episode) {
-            is AudioEpisode.Jrwi -> {
-                val mine = saved.jrwiMs ?: return null
-                val progress = jrwiProgress.progress(episode.item, audio = true) ?: return null
-                if (progress.finished) return null
-                return movedFrom(mine, (progress.position * 1000).toLong())
-            }
-            is AudioEpisode.Video -> {
-                val linked = linkedJrwi
-                if (linked != null) {
-                    val mine = saved.jrwiMs ?: return null
-                    val progress = jrwiProgress.progress(linked, audio = false) ?: return null
-                    if (progress.finished) return null
-                    return movedFrom(mine, (progress.position * 1000).toLong())
-                }
-                val videoId = episode.videoId
-                if (videoId != null && taApi.isConfigured) {
-                    val mine = saved.taMs ?: return null
-                    val position = taApi.getVideo(videoId).player?.position ?: return null
-                    return movedFrom(mine, (position * 1000).toLong())
-                }
-                val mine = saved.jellyfinMs ?: return null
-                val item = repositories.get().getItem(episode.itemId) ?: return null
-                return movedFrom(mine, item.playbackPositionTicks / TICKS_PER_MS)
-            }
-        }
-    }
-
-    /**
-     * Whether another device or player finished the archive's episode after this player last saved
-     * a place in it. Only for the archive's episodes (JRWI audio, and a JRWI episode's video),
-     * whose saves say which player made them, and only once this player has saved there.
-     */
-    private suspend fun finishedElsewhere(episode: AudioEpisode): Boolean {
-        val saved = savedPlaces?.takeIf { it.key == placeKey(episode) } ?: return false
-        if (saved.jrwiMs == null) return false
-        val progress =
-            when (episode) {
-                is AudioEpisode.Jrwi -> jrwiProgress.progress(episode.item, audio = true)
-                is AudioEpisode.Video ->
-                    linkedJrwi?.let { jrwiProgress.progress(it, audio = false) }
-            } ?: return false
-        return progress.finished && progress.player != jrwiPlayerId
-    }
-
-    private fun movedFrom(savedMs: Long, serverMs: Long): Long? = serverMs.takeIf {
-        it > 0 && abs(it - savedMs) > CATCH_UP_TOLERANCE_MS
     }
 
     // Whether what plays is a file on the phone, and when a save last went out
@@ -700,9 +593,6 @@ constructor(
     private var jellyfinStarted = false
     private var linkedJrwi: JrwiItem? = null
 
-    /** Takes the watched mark off a video's sound played again. */
-    private val watchedAgain = WatchedAgain(taApi, progressSync)
-
     private var segments: List<FindroidSegment> = emptyList()
     // Read as each video starts
     private var skipRules = SkipRules(appPreferences)
@@ -714,6 +604,9 @@ constructor(
                 val player = exo ?: return
                 if (isPlaying) {
                     pausedAtMs = null
+                    places.playsOn()
+                    // Played again rather than waiting at its end
+                    whereToNext.close()
                     startTicking()
                     tellJellyfinStarted()
                     // Each time it plays, the service holds the session again: after a long pause
@@ -833,11 +726,11 @@ constructor(
             is Source.Show -> {
                 val item = source.item
                 val autoplay = appPreferences.getValue(appPreferences.autoplayFor(jrwi = true))
-                val rolled = rolledAfter?.takeIf { it.first == item.id }?.second
-                if (ended && rolled != null) {
+                val following = followingOf(item)
+                if (ended && following?.after != null) {
                     // Asked first when a Rolled about it is meant to be watched now; with
                     // autoplay off too, only without the seconds running out
-                    offerAfterChoice(item, rolled, timed = autoplay)
+                    askWhereToNext(following, timed = autoplay)
                 } else if (!ended || autoplay) {
                     // The show's next episode follows, as a video's next one does
                     playNextJrwi(item, now = !ended)
@@ -987,11 +880,9 @@ constructor(
                 )
                 .build()
         upNextCancelledFor = null
-        choiceJob?.cancel()
         source = Source.Show(item)
         _state.update {
             it.copy(
-                afterChoice = null,
                 episode = AudioEpisode.Jrwi(item),
                 style = PlayerStyle.Jrwi(item.show),
                 // The archive has no chapters
@@ -1018,8 +909,8 @@ constructor(
     private fun playNextJrwi(item: JrwiItem, now: Boolean = false) {
         loadJob?.cancel()
         loadJob = scope.launch {
-            val known = nextJrwi?.takeIf { it.first == item.id }
-            val next = if (known != null) known.second else showNext.after(item, video = false)
+            val known = followingOf(item)
+            val next = if (known != null) known.next else showNext.after(item, video = false)
             if (next == null || !playable(next)) return@launch
             // Asked of the player itself: at the end of an episode this runs before the state
             // says it ended (on the main thread at once, when the next one is already known)
@@ -1034,97 +925,49 @@ constructor(
      */
     private fun lookUpNextJrwi(item: JrwiItem) {
         nextJob?.cancel()
-        nextJrwi = null
-        rolledAfter = null
+        following = null
         nextJob = scope.launch {
-            // A Rolled played after an episode goes on to that episode's next one
-            val afterThis = afterRolled?.takeIf { it.first == item.id }
-            // At the end of a Rolled: the next Rolled, or the episode after those it's about
-            val rolled =
-                if (item.covers.isNotEmpty()) {
-                    showNext.afterRolled(item, video = false, episodeAfter = afterThis?.second)
-                } else if (afterThis != null) null else showNext.rolledAfter(item, video = false)
-            val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = false)
+            val found = whereToNext.following(item)
             if (!follows(item)) return@launch
-            rolledAfter = item.id to rolled
-            nextJrwi = item.id to next
-            sourceHasNext = next != null && playable(next)
+            following = found
+            sourceHasNext = found.next?.let(::playable) == true
             publish()
         }
     }
 
-    /**
-     * Asks, for a few seconds, whether to watch the Rolled or go on to the next episode, then plays
-     * what the setting picks.
-     */
-    private fun offerAfterChoice(item: JrwiItem, after: JrwiAfterEpisode, timed: Boolean) {
-        choiceJob?.cancel()
-        val next = after.next?.takeIf(::playable)
-        // Whatever versions it has, as an episode: most are audio, some only a video
-        val rolled = after.rolled?.takeIf(::playable)
-        if (rolled == null && next == null) return
-        val rolledFirst =
-            rolled != null && (next == null || showNext.prefersRolled(after.nextRolled))
-        choiceJob = scope.launch {
-            // Without autoplay it waits for an answer: asked once, with no seconds
-            val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
-            for (left in countdown) {
-                _state.update {
-                    it.copy(
-                        afterChoice =
-                            AudioAfterChoice(
-                                rolledTitle = rolled?.title,
-                                rolledPicture =
-                                    rolled?.let { r ->
-                                        jrwiDownloads.thumbnailUri(r.id) ?: r.thumbnail
-                                    },
-                                rolledWatched = rolled?.progress?.finished == true,
-                                nextTitle = next?.title,
-                                nextPicture =
-                                    next?.let { n ->
-                                        jrwiDownloads.thumbnailUri(n.id) ?: n.thumbnail
-                                    },
-                                rolledFirst = rolledFirst,
-                                secondsLeft = left,
-                                nextRolled = after.nextRolled,
-                            )
-                    )
-                }
-                publish()
-                if (left == null) return@launch
-                delay(1_000)
-            }
-            if (!follows(item)) return@launch
-            if (rolledFirst) playRolledAfter(item, after) else playAfterRolledNext(item, next)
-        }
+    private fun followingOf(item: JrwiItem): JrwiFollowing? = following?.takeIf {
+        it.itemId == item.id
     }
 
-    /**
-     * Plays the Rolled offered once [item] ended, and the episode after [item] once it ends: in the
-     * version a show's next episode goes on in, its audio here or its video in the video player.
-     */
-    private fun playRolledAfter(item: JrwiItem, after: JrwiAfterEpisode) {
-        clearAfterChoice()
-        val rolled = after.rolled?.takeIf(::playable) ?: return
-        // A Rolled played after an episode goes on to that episode's next; the next Rolled in the
-        // tab goes on to the episode after those it's about, found when it starts
-        afterRolled = if (after.nextRolled) null else rolled.id to after.next
-        loadJob?.cancel()
-        loadJob = scope.launch {
-            if (!follows(item)) return@launch
-            playNextEpisode(rolled)
-        }
-    }
+    /** Asks whether to go on to the Rolled or the next episode, whatever versions they have. */
+    private fun askWhereToNext(following: JrwiFollowing, timed: Boolean) =
+        whereToNext.ask(
+            rolled = following.after?.rolled?.takeIf(::playable)?.let(::optionOf),
+            episode = following.next?.takeIf(::playable)?.let(::optionOf),
+            nextRolled = following.after?.nextRolled == true,
+            timed = timed,
+            goOn = ::goOn,
+        )
 
-    /** Goes on to [next], the episode after [item], passing over its Rolled. */
-    private fun playAfterRolledNext(item: JrwiItem, next: JrwiItem?) {
-        clearAfterChoice()
-        if (next == null || !playable(next)) return
+    private fun optionOf(item: JrwiItem): NextOption =
+        NextOption(
+            title = item.title,
+            picture = jrwiDownloads.thumbnailUri(item.id) ?: item.thumbnail,
+            watched = item.progress?.finished == true,
+        )
+
+    /** Goes on to what was [pick]ed at the end of a JRWI episode. */
+    fun goOn(pick: NextPick) {
+        val item = (source as? Source.Show)?.item ?: return
+        val following = followingOf(item) ?: return
+        val after = following.after
+        val next =
+            (if (pick == NextPick.ROLLED) after?.rolled else following.next)?.takeIf(::playable)
+                ?: return
+        whereToNext.close()
+        if (pick == NextPick.ROLLED) after?.let(whereToNext::rolledPicked)
         loadJob?.cancel()
-        loadJob = scope.launch {
-            if (!follows(item)) return@launch
-            playNextEpisode(next)
-        }
+        loadJob = scope.launch { if (follows(item)) playNextEpisode(next) }
     }
 
     /** Whether the app is on screen, so the video player may open. */
@@ -1178,34 +1021,6 @@ constructor(
         )
     }
 
-    /** The Rolled, picked on the question after an episode. */
-    fun chooseRolled() {
-        val item = (source as? Source.Show)?.item ?: return
-        val after = rolledAfter?.takeIf { it.first == item.id }?.second ?: return
-        choiceJob?.cancel()
-        playRolledAfter(item, after)
-    }
-
-    /** The next episode, picked on the question after an episode. */
-    fun chooseNextEpisode() {
-        val item = (source as? Source.Show)?.item ?: return
-        val after = rolledAfter?.takeIf { it.first == item.id }?.second ?: return
-        choiceJob?.cancel()
-        playAfterRolledNext(item, after.next)
-    }
-
-    /** Neither: stops here. */
-    fun dismissAfterChoice() {
-        choiceJob?.cancel()
-        clearAfterChoice()
-    }
-
-    private fun clearAfterChoice() {
-        if (_state.value.afterChoice == null) return
-        _state.update { it.copy(afterChoice = null) }
-        publish()
-    }
-
     /** What's next isn't played on its own at the end of this one. */
     fun cancelUpNext() {
         upNextCancelledFor = _state.value.jrwiItem?.id ?: return
@@ -1216,33 +1031,18 @@ constructor(
      * Up next's card on a JRWI episode: the first of the play queue, or else the show's next
      * episode, in this one's last seconds at the speed it plays.
      */
-    private fun upNextCard(player: ExoPlayer, state: AudioState): AudioUpNext? {
+    private fun upNextCard(player: ExoPlayer, state: AudioState): UpNext? {
         val item = state.jrwiItem ?: return null
         if (upNextCancelledFor == item.id || sleep.stopsAtEnd) return null
-        val queued = playQueue.queue.value.entries.firstOrNull()
-        val next =
-            if (queued != null) null
-            else nextJrwi?.takeIf { it.first == item.id }?.second?.takeIf(::playable)
-        if (queued == null) {
-            if (
-                next == null ||
-                    rolledAfter?.takeIf { it.first == item.id }?.second != null ||
-                    !appPreferences.getValue(appPreferences.autoplayFor(jrwi = true))
-            ) {
-                return null
-            }
+        val seconds = player.upNextSeconds() ?: return null
+        playQueue.queue.value.entries.firstOrNull()?.let { queued ->
+            return UpNext(queued.title, seconds, queued.thumbUrl?.let(::queuePicture))
         }
-        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return null
-        val speed = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
-        val remaining = duration - player.currentPosition
-        if (remaining < 0 || remaining > UP_NEXT_MS * speed) return null
-        return AudioUpNext(
-            title = queued?.title ?: next?.title.orEmpty(),
-            picture =
-                if (next != null) jrwiDownloads.thumbnailUri(next.id) ?: next.thumbnail
-                else queued?.thumbUrl?.let(::queuePicture),
-            secondsLeft = ceil(remaining / speed / 1000.0).toInt(),
-        )
+        // Asks where to next at its end instead
+        val following = followingOf(item)?.takeIf { it.after == null }
+        val next = following?.next?.takeIf(::playable) ?: return null
+        if (!appPreferences.getValue(appPreferences.autoplayFor(jrwi = true))) return null
+        return UpNext(next.title, seconds, jrwiDownloads.thumbnailUri(next.id) ?: next.thumbnail)
     }
 
     /** The full address of a queued video's picture, which TubeArchivist gives as a path. */
@@ -1493,12 +1293,8 @@ constructor(
         val videoId = knownVideoId ?: findVideoId(item.itemId)
         // Opened from its page while it waited in the play queue
         playQueue.started(itemId = item.itemId, videoId = videoId)
-        // Watched before, it's being watched again: the mark comes off at its first save
-        watchedAgain.start(item.itemId, details?.played == true)
-        videoId?.let { watchedAgain.taVideo(item.itemId, it) }
         val picture = details?.images?.let { it.primary ?: it.backdrop }?.toString()
         val subtitle = item.subtitle ?: (details as? FindroidEpisode)?.seriesName
-        choiceJob?.cancel()
         jellyfinStarted = false
         linkedJrwi = null
         segments = emptyList()
@@ -1530,7 +1326,6 @@ constructor(
                 error = null,
                 ended = false,
                 segment = null,
-                afterChoice = null,
                 linkedJrwiId = null,
                 transcriptPostId = null,
                 commentSource = videoId?.let { CommentSource.TubeArchivist(it) },
@@ -1540,7 +1335,7 @@ constructor(
         if (!fromQueue) {
             sourceHasNext = (source as? Source.Videos)?.manager?.nextTaVideoId != null
         }
-        start(mediaItem, startMs)
+        start(mediaItem, startMs, watched = details?.played == true)
         // Where the playlist is, for carrying on with it from Home
         if (playlist != null && videoId != null) {
             taPlaylistSessions.update(playlist.id, playlist.name, videoId)
@@ -1741,8 +1536,11 @@ constructor(
         }
     }
 
-    private fun start(mediaItem: MediaItem, startMs: Long) {
+    /** Plays what's been set as the state's episode, [watched] before or not. */
+    private fun start(mediaItem: MediaItem, startMs: Long, watched: Boolean = false) {
         val player = ensurePlayer()
+        whereToNext.close()
+        nowPlaying()?.let { places.start(it.key, it.itemId, watched) }
         // What played before, left most of the way through
         offerPlayedDownload(ended = false)
         scope.launch { playedRules = PlayedRule.read(progressSync, jrwiApi) }
@@ -1858,6 +1656,7 @@ constructor(
     private fun startLoading(style: PlayerStyle) {
         if (_state.value.episode != null) save(Save.LEAVE)
         forgetVideo()
+        whereToNext.close()
         _state.update { loadingState(style) }
         exo?.pause()
     }
@@ -1894,7 +1693,7 @@ constructor(
         offerPlayedDownload(ended = false)
         loadedDownload = null
         loadJob?.cancel()
-        choiceJob?.cancel()
+        whereToNext.close()
         if (keepPlace) save(Save.LEAVE)
         sleep.cancel()
         tickJob?.cancel()
@@ -1968,7 +1767,7 @@ constructor(
                 .build()
         player.addListener(listener)
         exo = player
-        jrwiPlayerId = UUID.randomUUID().toString()
+        places.renew()
         session =
             MediaLibraryService.MediaLibrarySession.Builder(context, player, sessionCallback)
                 // The video player has a session of its own
@@ -2149,194 +1948,42 @@ constructor(
      */
     private fun save(kind: Save): Job? {
         val player = exo ?: return null
-        val episode = _state.value.episode ?: return null
-        val position = player.currentPosition
-        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
-        val finished =
-            kind == Save.END ||
-                (duration != null && playedRules.watched(position, duration, jrwi = false))
-        // A JRWI episode counts as watched at its end; before that the archive decides from the
-        // place, by its own rule (v0.22)
-        val jrwiFinished = kind == Save.END
-        val linked = linkedJrwi
+        val playing = nowPlaying() ?: return null
+        val place =
+            Place(
+                positionMs = player.currentPosition,
+                durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 },
+                standing = !player.isPlaying,
+                leaving = kind == Save.LEAVE || kind == Save.END,
+                // Before its end the servers decide from the place whether it's watched
+                finished = kind == Save.END,
+            )
         val now = SystemClock.elapsedRealtime()
         lastSaveMs = now
         // A JRWI episode on the phone with nothing showing it: the regular saves are kept on the
         // phone, and one goes to the archiver every couple of minutes, so the radio can rest
+        val item = playing.episode
         if (
-            episode is AudioEpisode.Jrwi &&
+            item != null &&
+                playing.audio &&
                 kind == Save.TICK &&
-                !finished &&
                 fromPhone &&
                 _state.subscriptionCount.value == 0 &&
-                now - lastSentMs < SEND_EVERY_MS
+                now - lastSentMs < SEND_EVERY_MS &&
+                !playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi = false)
         ) {
             jrwiProgress.audioKept(
-                episode.item,
-                position / 1000.0,
-                duration?.div(1000.0),
-                jrwiPlayerId,
+                item,
+                place.positionMs / 1000.0,
+                place.durationMs?.div(1000.0),
+                places.playerId,
             )
             return null
         }
         lastSentMs = now
         return scope.launch {
             // Saved even when the player is closed meanwhile
-            withContext(NonCancellable) {
-                val places = savedPlacesFor(episode)
-                when (episode) {
-                    is AudioEpisode.Jrwi ->
-                        if (
-                            saveJrwi(
-                                episode.item,
-                                position,
-                                duration,
-                                jrwiFinished,
-                                kind != Save.TICK,
-                            )
-                        ) {
-                            places.jrwiMs = if (jrwiFinished) null else position
-                        }
-                    is AudioEpisode.Video -> {
-                        watchedAgain.beforeSave(
-                            repositories.get(),
-                            episode.itemId,
-                            position,
-                            duration,
-                        )
-                        saveVideo(episode, linked, position, duration, jrwiFinished, kind, places)
-                    }
-                }
-            }
-        }
-    }
-
-    /** True when the archiver took it, or kept it to send later. */
-    private suspend fun saveJrwi(
-        item: JrwiItem,
-        positionMs: Long,
-        durationMs: Long?,
-        finished: Boolean,
-        handOff: Boolean,
-    ): Boolean =
-        try {
-            jrwiProgress.audioPlayed(
-                item,
-                positionMs / 1000.0,
-                finished,
-                handOff,
-                durationMs?.div(1000.0),
-                jrwiPlayerId,
-            )
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not save the JRWI progress of ${item.id}")
-            false
-        }
-
-    private suspend fun saveVideo(
-        episode: AudioEpisode.Video,
-        linked: JrwiItem?,
-        positionMs: Long,
-        durationMs: Long?,
-        finished: Boolean,
-        kind: Save,
-        places: SavedPlaces,
-    ) {
-        val seconds = positionMs / 1000.0
-        val videoId = episode.videoId
-        try {
-            val repository = repositories.get()
-            val ticks = positionMs * TICKS_PER_MS
-            val report: suspend () -> Unit = {
-                when (kind) {
-                    Save.TICK,
-                    Save.PAUSE ->
-                        repository.postPlaybackProgress(episode.itemId, ticks, kind == Save.PAUSE)
-                    Save.LEAVE,
-                    Save.END -> {
-                        val percent = durationMs?.let { (positionMs * 100 / it).toInt() } ?: 0
-                        repository.postPlaybackStop(episode.itemId, ticks, percent)
-                    }
-                }
-            }
-            // Noted for the coordinator's comparison when it writes this place too (phase 3)
-            val played = videoId ?: linked?.video?.postId?.toString()
-            if (played == null) report()
-            else
-                progressSync.wrote(
-                    CoordinatorWriteTarget.JELLYFIN,
-                    jellyfinId(episode.itemId),
-                    seconds,
-                    watched = null,
-                    player = jrwiPlayerId,
-                    played = played,
-                    write = report,
-                )
-            places.jellyfinMs = positionMs
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not save the progress in Jellyfin")
-        }
-        // The coordinator's save (phase 3): a TubeArchivist video, or one of Jellyfin's own items;
-        // a JRWI episode's place goes to the archiver below, which the coordinator copies from
-        if (linked == null) {
-            val kept =
-                progressSync.save(
-                    youtubeId = videoId,
-                    jellyfinItem = episode.itemId.takeIf { videoId == null },
-                    positionSeconds = seconds,
-                    durationSeconds = durationMs?.div(1000.0),
-                    player = jrwiPlayerId,
-                )
-            if (kept != null && videoId != null) places.taMs = positionMs
-            if (kept == null && videoId != null && !progressSync.appWrites()) {
-                taOfflineStore.addPendingProgress(videoId, seconds)
-            }
-        }
-        if (videoId != null && taApi.isConfigured && progressSync.appWrites()) {
-            try {
-                progressSync.wrote(
-                    CoordinatorWriteTarget.TUBEARCHIVIST,
-                    videoId,
-                    seconds,
-                    watched = null,
-                    player = jrwiPlayerId,
-                    played = linked?.video?.postId?.toString(),
-                ) {
-                    taApi.postProgress(videoId, seconds)
-                }
-                taOfflineStore.clearPendingProgress(videoId)
-                places.taMs = positionMs
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Sent when TubeArchivist can be reached again
-                Timber.w(e, "Could not save progress in TubeArchivist")
-                taOfflineStore.addPendingProgress(videoId, seconds)
-            }
-            // Pages showing the video update when it's left or paused, not every few seconds; for
-            // Jellyfin, saving it tells them
-            if (kind != Save.TICK) MediaChanges.watched(videoId = videoId)
-        }
-        if (linked != null) {
-            try {
-                jrwiProgress.videoPlayed(
-                    linked,
-                    seconds,
-                    finished,
-                    durationMs?.div(1000.0),
-                    jrwiPlayerId,
-                )
-                places.jrwiMs = if (finished) null else positionMs
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Could not save the JRWI progress of ${linked.id}")
-            }
+            withContext(NonCancellable) { places.save(playing, place) }
         }
     }
 
@@ -2354,9 +2001,6 @@ constructor(
         private const val SPEED = "speed"
         private const val SESSION_ID = "audio"
 
-        // How long the question after an episode with a Rolled waits for an answer
-        private const val AFTER_CHOICE_SECONDS = 8
-
         // Long enough for Android to take the video player's card down after a hand-over
         private const val CARD_HANDOVER_MS = 1_500L
 
@@ -2371,19 +2015,9 @@ constructor(
         // How often a save goes to the archiver while an episode on the phone plays unseen
         private const val SEND_EVERY_MS = 120_000L
         private const val TICK_MS = 250L
-        /** Up next shows in the last 10 seconds, as in the video player. */
-        private const val UP_NEXT_MS = 10_000L
-
         private const val REWIND_AFTER_PAUSE_MS = 60_000L
         private const val REWIND_MS = 5_000L
         // A saved place further than this from the player's is taken over
         private const val RESYNC_MS = 3_000L
-        // Jellyfin counts time in ticks of 100 nanoseconds
-        private const val TICKS_PER_MS = 10_000L
     }
 }
-
-// How long the check for a place saved elsewhere may take when coming back, and how far that place
-// has to be from this player's own to count as another device's
-private const val CATCH_UP_TIMEOUT_MS = 4_000L
-private const val CATCH_UP_TOLERANCE_MS = 10_000L

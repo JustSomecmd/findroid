@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -29,9 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.jdtech.jellyfin.audio.AudioAfterChoice
-import dev.jdtech.jellyfin.audio.AudioUpNext
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.NextOption
+import dev.jdtech.jellyfin.player.local.domain.NextPick
+import dev.jdtech.jellyfin.player.local.domain.NextQuestion
+import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiImage
 import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -42,10 +43,9 @@ import dev.jdtech.jellyfin.presentation.theme.spacings
  * them, and Cancel to stop here.
  */
 @Composable
-internal fun AfterChoiceCard(
-    choice: AudioAfterChoice,
-    onRolled: () -> Unit,
-    onNext: () -> Unit,
+internal fun WhereToNextCard(
+    question: NextQuestion,
+    onPick: (NextPick) -> Unit,
     onCancel: () -> Unit,
 ) {
     val look = LocalPlayerLook.current
@@ -62,33 +62,30 @@ internal fun AfterChoiceCard(
                 style = MaterialTheme.typography.titleSmall,
             )
             // No Rolled row after the last Rolled in its tab, only the next episode
-            choice.rolledTitle?.let { rolledTitle ->
-                Spacer(Modifier.height(MaterialTheme.spacings.small))
-                AfterChoiceRow(
+            question.rolled?.let { rolled ->
+                NextRow(
                     label =
                         stringResource(
-                            if (choice.nextRolled) PlayerR.string.player_after_episode_next_rolled
-                            else PlayerR.string.player_after_episode_rolled
+                            if (question.nextRolled) {
+                                PlayerR.string.player_after_episode_next_rolled
+                            } else PlayerR.string.player_after_episode_rolled
                         ),
-                    title = rolledTitle,
-                    picture = choice.rolledPicture,
+                    option = rolled,
                     note =
-                        if (choice.rolledWatched) {
+                        if (rolled.watched) {
                             stringResource(PlayerR.string.player_after_episode_watched)
                         } else null,
-                    secondsLeft = choice.secondsLeft?.takeIf { choice.rolledFirst },
-                    onClick = onRolled,
+                    secondsLeft = question.secondsUntil(NextPick.ROLLED),
+                    onClick = { onPick(NextPick.ROLLED) },
                 )
             }
-            choice.nextTitle?.let { title ->
-                Spacer(Modifier.height(MaterialTheme.spacings.small))
-                AfterChoiceRow(
+            question.episode?.let { episode ->
+                NextRow(
                     label = stringResource(PlayerR.string.player_after_episode_next),
-                    title = title,
-                    picture = choice.nextPicture,
+                    option = episode,
                     note = null,
-                    secondsLeft = choice.secondsLeft?.takeIf { !choice.rolledFirst },
-                    onClick = onNext,
+                    secondsLeft = question.secondsUntil(NextPick.EPISODE),
+                    onClick = { onPick(NextPick.EPISODE) },
                 )
             }
             Row(
@@ -107,14 +104,13 @@ internal fun AfterChoiceCard(
 }
 
 /**
- * One choice: its picture, what it is ([label]) and its [title]. The one that plays on its own is
+ * One choice: its picture, what it is ([label]) and its title. The one that plays on its own is
  * outlined in the accent colour with the seconds left.
  */
 @Composable
-private fun AfterChoiceRow(
+private fun NextRow(
     label: String,
-    title: String,
-    picture: String?,
+    option: NextOption,
     note: String?,
     secondsLeft: Int?,
     onClick: () -> Unit,
@@ -124,7 +120,8 @@ private fun AfterChoiceRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
-            Modifier.fillMaxWidth()
+            Modifier.padding(top = MaterialTheme.spacings.small)
+                .fillMaxWidth()
                 .clip(look.pictureShape)
                 .then(
                     if (chosen) Modifier.border(2.dp, look.accent, look.pictureShape)
@@ -140,7 +137,7 @@ private fun AfterChoiceRow(
                     .clip(look.pictureShape)
                     .background(look.picture)
         ) {
-            JrwiImage(path = picture, modifier = Modifier.fillMaxSize())
+            JrwiImage(path = option.picture, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -156,7 +153,7 @@ private fun AfterChoiceRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = title,
+                text = option.title,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -170,7 +167,7 @@ private fun AfterChoiceRow(
  * picture, when it starts, Play now and Cancel.
  */
 @Composable
-internal fun UpNextCard(upNext: AudioUpNext, onPlay: () -> Unit, onCancel: () -> Unit) {
+internal fun UpNextCard(upNext: UpNext, onPlay: () -> Unit, onCancel: () -> Unit) {
     val look = LocalPlayerLook.current
     Surface(
         shape = look.pictureShape,

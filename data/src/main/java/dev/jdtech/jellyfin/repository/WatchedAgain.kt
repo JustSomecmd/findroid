@@ -27,7 +27,8 @@ import timber.log.Timber
 class WatchedAgain(
     private val taApi: TaApi,
     private val progressSync: CoordinatorProgressSync? = null,
-    private val player: String? = null,
+    /** The player, as its saves name it. */
+    private val player: () -> String? = { null },
 ) {
     private var itemId: UUID? = null
     /** Jellyfin's mark, as the item was loaded, until it's taken off. */
@@ -122,6 +123,8 @@ class WatchedAgain(
         write: suspend () -> Unit,
     ) {
         val sync = progressSync ?: return write()
-        sync.wrote(target, id, null, watched = false, player = player, played = played) { write() }
+        sync.wrote(target, id, null, watched = false, player = player(), played = played) {
+            write()
+        }
     }
 }

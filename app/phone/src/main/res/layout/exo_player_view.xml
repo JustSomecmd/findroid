@@ -90,7 +90,7 @@
 
     <!-- Once a JRWI episode has ended: its Rolled, the next episode, or that in its other version -->
     <LinearLayout
-        android:id="@+id/after_choice_card"
+        android:id="@+id/where_to_next_card"
         android:layout_width="360dp"
         android:layout_height="wrap_content"
         android:layout_gravity="end|bottom"
@@ -113,11 +113,11 @@
             android:textColor="@android:color/white" />
 
         <LinearLayout
-            android:id="@+id/after_choice_rolled_row"
+            android:id="@+id/where_to_next_rolled"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="@drawable/after_choice_option"
+            android:background="@drawable/where_to_next_option"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
@@ -125,7 +125,7 @@
             android:padding="8dp">
 
             <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/after_choice_rolled_thumbnail"
+                android:id="@+id/where_to_next_rolled_thumbnail"
                 android:layout_width="96dp"
                 android:layout_height="54dp"
                 android:layout_marginEnd="12dp"
@@ -140,7 +140,7 @@
                 android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/after_choice_rolled_label"
+                    android:id="@+id/where_to_next_rolled_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
@@ -148,7 +148,7 @@
                     android:textColor="#B3FFFFFF" />
 
                 <TextView
-                    android:id="@+id/after_choice_rolled_title"
+                    android:id="@+id/where_to_next_rolled_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
@@ -160,11 +160,11 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/after_choice_next_row"
+            android:id="@+id/where_to_next_episode"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="@drawable/after_choice_option"
+            android:background="@drawable/where_to_next_option"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
@@ -172,7 +172,7 @@
             android:padding="8dp">
 
             <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/after_choice_next_thumbnail"
+                android:id="@+id/where_to_next_episode_thumbnail"
                 android:layout_width="96dp"
                 android:layout_height="54dp"
                 android:layout_marginEnd="12dp"
@@ -187,7 +187,7 @@
                 android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/after_choice_next_label"
+                    android:id="@+id/where_to_next_episode_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
@@ -195,7 +195,7 @@
                     android:textColor="#B3FFFFFF" />
 
                 <TextView
-                    android:id="@+id/after_choice_next_title"
+                    android:id="@+id/where_to_next_episode_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
@@ -214,7 +214,7 @@
 
             <!-- The next episode in its other version: as audio, or as video -->
             <Button
-                android:id="@+id/after_choice_other"
+                android:id="@+id/where_to_next_other"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -224,7 +224,7 @@
                 tools:visibility="visible" />
 
             <Button
-                android:id="@+id/after_choice_cancel"
+                android:id="@+id/where_to_next_cancel"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

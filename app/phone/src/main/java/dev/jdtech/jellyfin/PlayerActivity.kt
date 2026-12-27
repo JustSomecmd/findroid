@@ -93,7 +93,6 @@ import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.navigation3.runtime.NavKey
-import coil3.load
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -112,6 +111,7 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
 import dev.jdtech.jellyfin.presentation.player.BarButton
 import dev.jdtech.jellyfin.presentation.player.ICON_SIZE
+import dev.jdtech.jellyfin.presentation.player.NextCards
 import dev.jdtech.jellyfin.presentation.player.PlaybackInfoDialog
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonBar
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonState
@@ -253,6 +253,7 @@ class PlayerActivity : BasePlayerActivity() {
     private var controllerFadingOut: Boolean = false
 
     private lateinit var skipSegmentButton: Button
+    private lateinit var nextCards: NextCards
 
     private val isPipSupported by lazy {
         // Check if device has PiP feature
@@ -329,43 +330,14 @@ class PlayerActivity : BasePlayerActivity() {
         binding.playerView.findViewById<View>(R.id.btn_unlock).setOnClickListener {
             lockControls(false)
         }
-        val upNextCard = binding.playerView.findViewById<View>(R.id.up_next_card)
-        val upNextLabel = binding.playerView.findViewById<TextView>(R.id.up_next_label)
-        val upNextTitle = binding.playerView.findViewById<TextView>(R.id.up_next_title)
-        val upNextThumbnail = binding.playerView.findViewById<ImageView>(R.id.up_next_thumbnail)
-        // The picture asked for last, so it's loaded once rather than on every update. Empty
-        // before the first, so a missing picture hides the thumbnail then too
-        var upNextImage: String? = ""
-        val afterChoiceCard = binding.playerView.findViewById<View>(R.id.after_choice_card)
-        val afterRolledRow = binding.playerView.findViewById<View>(R.id.after_choice_rolled_row)
-        val afterNextRow = binding.playerView.findViewById<View>(R.id.after_choice_next_row)
-        val afterRolledLabel =
-            binding.playerView.findViewById<TextView>(R.id.after_choice_rolled_label)
-        val afterNextLabel = binding.playerView.findViewById<TextView>(R.id.after_choice_next_label)
-        val afterRolledTitle =
-            binding.playerView.findViewById<TextView>(R.id.after_choice_rolled_title)
-        val afterNextTitle = binding.playerView.findViewById<TextView>(R.id.after_choice_next_title)
-        val afterRolledThumbnail =
-            binding.playerView.findViewById<ImageView>(R.id.after_choice_rolled_thumbnail)
-        val afterNextThumbnail =
-            binding.playerView.findViewById<ImageView>(R.id.after_choice_next_thumbnail)
-        // As for Up next: each picture loaded once
-        var afterRolledImage: String? = ""
-        var afterNextImage: String? = ""
-        afterRolledRow.setOnClickListener { viewModel.chooseRolled() }
-        afterNextRow.setOnClickListener { viewModel.chooseNextEpisode() }
-        val afterOtherButton = binding.playerView.findViewById<Button>(R.id.after_choice_other)
-        afterOtherButton.setOnClickListener { viewModel.chooseOtherVersion() }
-        binding.playerView.findViewById<View>(R.id.after_choice_cancel).setOnClickListener {
-            viewModel.dismissAfterChoice()
-        }
-
-        binding.playerView.findViewById<View>(R.id.up_next_play).setOnClickListener {
-            viewModel.playNextNow()
-        }
-        binding.playerView.findViewById<View>(R.id.up_next_cancel).setOnClickListener {
-            viewModel.cancelUpNext()
-        }
+        nextCards =
+            NextCards(
+                binding.playerView,
+                onPlayNext = viewModel::playNextNow,
+                onCancelNext = viewModel::cancelUpNext,
+                onPick = viewModel::goOn,
+                onStopHere = viewModel::stopHere,
+            )
 
         // Sits between the picture and the controls
         val audioOnlyOverlay =
@@ -397,7 +369,12 @@ class PlayerActivity : BasePlayerActivity() {
                                 // Skip Button - text
                                 skipSegmentButton.text = getString(currentSkipButtonStringRes)
                                 // Skip Button - visibility
-                                skipSegmentButton.isVisible = !isInPictureInPictureMode
+                                // What comes next is asked in its place, and playing the next
+                                // one now does what it would
+                                skipSegmentButton.isVisible =
+                                    !isInPictureInPictureMode &&
+                                        upNext == null &&
+                                        viewModel.whereToNext.question.value == null
                                 if (skipSegmentButton.isVisible) {
                                     skipButtonTimeoutExpired = false
                                     handler.removeCallbacks(skipButtonTimeout)
@@ -414,115 +391,7 @@ class PlayerActivity : BasePlayerActivity() {
                             } ?: run { skipSegmentButton.isVisible = false }
                             hasCurrentSegment = currentSegment != null
 
-                            // The next video near the end of this one
-                            upNextCard.isVisible = upNext != null && !isInPictureInPictureMode
-                            upNext?.let { next ->
-                                upNextLabel.text =
-                                    getString(
-                                        if (next.inAudio) PlayerR.string.player_up_next_in_audio
-                                        else PlayerR.string.player_up_next_in,
-                                        next.secondsLeft,
-                                    )
-                                upNextTitle.text = next.title
-                                if (next.image != upNextImage) {
-                                    upNextImage = next.image
-                                    upNextThumbnail.isVisible = next.image != null
-                                    upNextThumbnail.setImageDrawable(null)
-                                    next.image?.let { image ->
-                                        upNextThumbnail.load(image) {
-                                            listener(
-                                                onError = { _, _ ->
-                                                    upNextThumbnail.isVisible = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                                // Playing the next one now does what the skip button would
-                                skipSegmentButton.isVisible = false
-                            }
-
-                            // Where to go after an episode a Rolled is about
-                            afterChoiceCard.isVisible =
-                                afterChoice != null && !isInPictureInPictureMode
-                            afterChoice?.let { choice ->
-                                fun label(base: Int, chosen: Boolean, note: String?) =
-                                    listOfNotNull(
-                                            getString(base),
-                                            note,
-                                            choice.secondsLeft
-                                                ?.takeIf { chosen }
-                                                ?.let {
-                                                    getString(
-                                                        PlayerR.string.player_after_episode_in,
-                                                        it,
-                                                    )
-                                                },
-                                        )
-                                        .joinToString(" · ")
-                                afterRolledLabel.text =
-                                    label(
-                                        if (choice.nextRolled) {
-                                            PlayerR.string.player_after_episode_next_rolled
-                                        } else PlayerR.string.player_after_episode_rolled,
-                                        choice.rolledFirst,
-                                        listOfNotNull(
-                                                if (choice.rolledWatched) {
-                                                    getString(
-                                                        PlayerR.string.player_after_episode_watched
-                                                    )
-                                                } else null,
-                                                // Said when it plays in the audio player
-                                                if (choice.rolledAudio) {
-                                                    getString(
-                                                        PlayerR.string.player_after_episode_in_audio
-                                                    )
-                                                } else null,
-                                            )
-                                            .joinToString(" · ")
-                                            .ifEmpty { null },
-                                    )
-                                afterRolledTitle.text = choice.rolledTitle.orEmpty()
-                                // No Rolled row after the last Rolled in its tab
-                                afterRolledRow.isVisible = choice.rolledTitle != null
-                                afterRolledRow.isSelected =
-                                    choice.secondsLeft != null && choice.rolledFirst
-                                afterNextRow.isVisible = choice.nextTitle != null
-                                afterNextLabel.text =
-                                    label(
-                                        PlayerR.string.player_after_episode_next,
-                                        !choice.rolledFirst,
-                                        // Said when it goes on in the audio player
-                                        if (choice.nextAudio) {
-                                            getString(PlayerR.string.player_after_episode_in_audio)
-                                        } else null,
-                                    )
-                                afterOtherButton.isVisible = choice.otherVersion != null
-                                choice.otherVersion?.let { version ->
-                                    afterOtherButton.text =
-                                        getString(
-                                            if (version == "audio") {
-                                                PlayerR.string.player_after_episode_as_audio
-                                            } else PlayerR.string.player_after_episode_as_video
-                                        )
-                                }
-                                afterNextTitle.text = choice.nextTitle.orEmpty()
-                                afterNextRow.isSelected =
-                                    choice.secondsLeft != null && !choice.rolledFirst
-                                if (choice.rolledImage != afterRolledImage) {
-                                    afterRolledImage = choice.rolledImage
-                                    afterRolledThumbnail.setImageDrawable(null)
-                                    choice.rolledImage?.let { afterRolledThumbnail.load(it) }
-                                }
-                                // A Rolled without a picture: no empty box
-                                afterRolledThumbnail.isVisible = choice.rolledImage != null
-                                if (choice.nextImage != afterNextImage) {
-                                    afterNextImage = choice.nextImage
-                                    afterNextThumbnail.setImageDrawable(null)
-                                    choice.nextImage?.let { afterNextThumbnail.load(it) }
-                                }
-                                skipSegmentButton.isVisible = false
-                            }
+                            nextCards.show(upNext)
 
                             // Trickplay
                             previewScrubListener?.let { it.currentTrickplay = currentTrickplay }
@@ -549,6 +418,13 @@ class PlayerActivity : BasePlayerActivity() {
 
                             audioOnlyOverlay?.isVisible = isAudioOnly
                         }
+                    }
+                }
+
+                launch {
+                    viewModel.whereToNext.question.collect { question ->
+                        nextCards.show(question)
+                        if (question != null) skipSegmentButton.isVisible = false
                     }
                 }
 
@@ -676,7 +552,6 @@ class PlayerActivity : BasePlayerActivity() {
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
             shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
-            jrwiAudioPostId = intent.extras?.getLong(EXTRA_JRWI_AUDIO, 0L)?.takeIf { it > 0 },
         )
         hideSystemUI()
     }
@@ -733,7 +608,6 @@ class PlayerActivity : BasePlayerActivity() {
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
             shufflePlaylist = intent.getBooleanExtra("taPlaylistShuffle", false),
-            jrwiAudioPostId = intent.extras?.getLong(EXTRA_JRWI_AUDIO, 0L)?.takeIf { it > 0 },
         )
     }
 
@@ -1761,7 +1635,7 @@ class PlayerActivity : BasePlayerActivity() {
             player.findViewById<View>(id)?.backgroundTintList = pill
         }
         // These keep how see-through they are
-        listOf(R.id.up_next_card, R.id.after_choice_card, R.id.chapter_note).forEach { id ->
+        listOf(R.id.up_next_card, R.id.where_to_next_card, R.id.chapter_note).forEach { id ->
             player.findViewById<View>(id)?.backgroundTintList = ColorStateList.valueOf(main)
         }
         listOf(R.id.exo_position, R.id.time_left).forEach { id ->
@@ -1893,6 +1767,7 @@ class PlayerActivity : BasePlayerActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         viewModel.isInPictureInPictureMode = isInPictureInPictureMode
         inPip = isInPictureInPictureMode
+        nextCards.inSmallWindow = isInPictureInPictureMode
         overOtherApps.inSmallWindow(isInPictureInPictureMode)
         when (isInPictureInPictureMode) {
             true -> {
@@ -1963,9 +1838,6 @@ class PlayerActivity : BasePlayerActivity() {
 
 private const val ACTION_PIP_CONTROL = "dev.jdtech.jellyfin.PIP_CONTROL"
 private const val EXTRA_REOPEN_IN_PIP = "reopenInPip"
-
-/** The post ID of a JRWI episode's audio, to play from the archiver rather than Jellyfin. */
-const val EXTRA_JRWI_AUDIO = "jrwiAudioPostId"
 
 /** Shows the picture even when Settings stream only the sound, as asked from the audio player. */
 const val EXTRA_SHOW_VIDEO = "showVideo"

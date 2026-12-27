@@ -580,8 +580,9 @@ fun AudioPlayerScreen(
                     }
                 }
                 // Once an episode a Rolled is about has ended: where to go next
+                val question by player.whereToNext.question.collectAsStateWithLifecycle()
                 AnimatedVisibility(
-                    visible = state.afterChoice != null,
+                    visible = question != null,
                     enter = fadeIn() + slideInVertically { it / 2 },
                     exit = fadeOut() + slideOutVertically { it / 2 },
                     modifier =
@@ -590,14 +591,13 @@ fun AudioPlayerScreen(
                             .widthIn(max = 560.dp)
                             .fillMaxWidth(),
                 ) {
-                    var shown by remember { mutableStateOf(state.afterChoice) }
-                    state.afterChoice?.let { shown = it }
-                    shown?.let { choice ->
-                        AfterChoiceCard(
-                            choice = choice,
-                            onRolled = player::chooseRolled,
-                            onNext = player::chooseNextEpisode,
-                            onCancel = player::dismissAfterChoice,
+                    var shown by remember { mutableStateOf(question) }
+                    question?.let { shown = it }
+                    shown?.let { asked ->
+                        WhereToNextCard(
+                            question = asked,
+                            onPick = player::goOn,
+                            onCancel = player.whereToNext::close,
                         )
                     }
                 }
