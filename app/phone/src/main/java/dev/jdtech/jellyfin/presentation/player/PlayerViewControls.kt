@@ -91,14 +91,16 @@ private fun View.pop() {
 }
 
 /**
- * A tap on the time switches between how far the video is and how long until it ends, which is
- * remembered. That takes the playback speed into account, as the audio player's does.
+ * A tap on the time switches between how far the video is, with its length, and how long until it
+ * ends, on its own, which is remembered. That takes the playback speed into account, as the audio
+ * player's does.
  */
 internal fun PlayerView.switchTimeWhenTapped(preferences: AppPreferences) {
     val pill = findViewById<View>(R.id.time_pill) ?: return
     val position = pill.findViewById<TextView>(R.id.exo_position) ?: return
     val duration = pill.findViewById<TextView>(R.id.exo_duration) ?: return
     val left = pill.findViewById<TextView>(R.id.time_left) ?: return
+    val divider = pill.findViewById<View>(R.id.time_divider) ?: return
     fun show() {
         // Read from the times shown, so it goes along while the bar is dragged
         val total = secondsOf(duration.text)
@@ -114,7 +116,7 @@ internal fun PlayerView.switchTimeWhenTapped(preferences: AppPreferences) {
                 )
         }
         left.isVisible = showLeft
-        position.isVisible = !showLeft
+        listOf(position, divider, duration).forEach { it.isVisible = !showLeft }
     }
     position.doAfterTextChanged { show() }
     duration.doAfterTextChanged { show() }

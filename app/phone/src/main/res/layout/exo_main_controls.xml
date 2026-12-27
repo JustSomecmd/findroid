@@ -248,7 +248,7 @@
                     android:textSize="14sp"
                     tools:text="00:00" />
 
-                <!-- In the position's place once it's tapped -->
+                <!-- In place of the position and the length once they're tapped -->
                 <TextView
                     android:id="@+id/time_left"
                     android:layout_width="wrap_content"
@@ -260,6 +260,7 @@
                     tools:text="-24:21" />
 
                 <TextView
+                    android:id="@+id/time_divider"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:importantForAccessibility="no"
