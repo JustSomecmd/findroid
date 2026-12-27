@@ -107,15 +107,13 @@ internal class VideoPlaylist(
         playlistManager.currentTaVideoId?.let(::remember)
     }
 
-    /** Its video ended without another one following: it carries on from the next one next time. */
+    /**
+     * Its video ended without another one following: it carries on from the next one next time, or
+     * there's nothing to carry on with after its last.
+     */
     fun rememberNext() {
         val next = playlistManager.nextTaVideoId
         if (next != null) remember(next) else forget()
-    }
-
-    /** Watched to the end of the playlist: there's nothing to carry on with. */
-    fun forgetAtEnd() {
-        if (playlistManager.nextTaVideoId == null) forget()
     }
 
     private fun remember(videoId: String) {

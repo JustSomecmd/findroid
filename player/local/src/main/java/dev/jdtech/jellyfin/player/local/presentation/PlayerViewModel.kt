@@ -578,8 +578,7 @@ constructor(
         // A looping video starting over: the same video, with nothing to look up again
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
         readPlayedRule()
-        // Another video: the question after the last one goes
-        whereToNext.close()
+        awayFromEnd()
         progress.start()
         val item = lineup.current
         item?.let { places.start(it.itemId.toString(), it.itemId, watched = it.played) }
@@ -651,51 +650,53 @@ constructor(
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        // Report playback stopped for current item and transition to the next one
-        if (
-            !playWhenReady &&
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
-                player.playbackState == ExoPlayer.STATE_READY
-        ) {
-            val mediaId = player.currentMediaItem?.mediaId
-            markUploadWatched()
-            mediaId?.toUuid()?.let { lastPlayed.finished(itemId = it) }
-            val saving = viewModelScope.launch { progress.end() }
-            viewModelScope.launch {
-                // Before the next one starts, though servers that are slow don't hold it up
-                withTimeoutOrNull(END_SAVE_WAIT_MS) { saving.join() }
-                offerPlayedDownload(mediaId)
-                // A video just added to the play queue may still be looked up
-                lineup.awaitQueue(QUEUED_WAIT_MS)
-                // Something else was picked meanwhile, or it plays again from earlier on
-                if (player.currentMediaItem?.mediaId != mediaId || player.isPlaying) return@launch
-                val cancelled = upNextCancelledFor == mediaId
-                // The sleep timer was set to stop here
-                val stops = sleep.stopsAtEnd
-                val startOver = loopsAfter(mediaId)
-                if (stops) sleep.cancel()
-                _uiState.update { it.copy(upNext = null) }
-                val following = followingOf(mediaId)
-                if (!cancelled && !stops && following != null) {
-                    // A JRWI episode asks where to next: its Rolled, the next episode, or that
-                    // in its other version; with autoplay off too, only without the seconds
-                    // running out
-                    askWhereToNext(following)
-                } else if (
-                    // What was put in the play queue plays with autoplay off too
-                    (autoplay || lineup.queueWaits) &&
-                        !cancelled &&
-                        !stops &&
-                        player.hasNextMediaItem()
-                ) {
-                    lineup.goOn()
-                } else if (startOver) {
-                    restartTaPlaylist()
-                } else {
-                    // The playlist carries on from the next video next time
-                    playlist.rememberNext()
-                    eventsChannel.trySend(PlayerEvents.NavigateBack)
-                }
+        // ExoPlayer pauses at the end of each video
+        val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+        if (!playWhenReady && atEnd) onVideoEnded()
+    }
+
+    // Whether what follows the end of the video was seen to, until it plays again. ExoPlayer tells
+    // the end of the last video in the player twice: as its end, and as that of all it has
+    private var endSeenTo = false
+
+    /** The video played to its end: saves that, and goes on to what follows it. */
+    private fun onVideoEnded() {
+        if (endSeenTo) return
+        endSeenTo = true
+        val mediaId = player.currentMediaItem?.mediaId
+        markUploadWatched()
+        mediaId?.toUuid()?.let { lastPlayed.finished(itemId = it) }
+        val saving = viewModelScope.launch { progress.end() }
+        viewModelScope.launch {
+            // Before the next one starts, though servers that are slow don't hold it up
+            withTimeoutOrNull(END_SAVE_WAIT_MS) { saving.join() }
+            offerPlayedDownload(mediaId)
+            // A video just added to the play queue may still be looked up
+            lineup.awaitQueue(QUEUED_WAIT_MS)
+            // Something else was picked meanwhile, or it plays again from earlier on
+            if (player.currentMediaItem?.mediaId != mediaId || !endSeenTo) return@launch
+            goOnAfter(mediaId)
+        }
+    }
+
+    private fun goOnAfter(mediaId: String?) {
+        // The sleep timer was set to stop here, or what's next was cancelled
+        val stops = sleep.stopsAtEnd || upNextCancelledFor == mediaId
+        val startOver = loopsAfter(mediaId)
+        val following = followingOf(mediaId)
+        if (sleep.stopsAtEnd) sleep.cancel()
+        _uiState.update { it.copy(upNext = null) }
+        when {
+            // A JRWI episode asks where to next: its Rolled, the next episode, or that in its
+            // other version; with autoplay off too, only without the seconds running out
+            !stops && following != null -> askWhereToNext(following)
+            // What was put in the play queue plays with autoplay off too
+            !stops && (autoplay || lineup.queueWaits) && player.hasNextMediaItem() -> lineup.goOn()
+            startOver -> restartTaPlaylist()
+            else -> {
+                // The playlist carries on from the next video next time
+                playlist.rememberNext()
+                eventsChannel.trySend(PlayerEvents.NavigateBack)
             }
         }
     }
@@ -970,35 +971,23 @@ constructor(
         reason: Int,
     ) {
         // Back to something earlier in it: the question comes again at its end
-        if (reason == Player.DISCONTINUITY_REASON_SEEK) whereToNext.close()
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) awayFromEnd()
+    }
+
+    /** It plays again, or something else does, rather than waiting at the end. */
+    private fun awayFromEnd() {
+        endSeenTo = false
+        whereToNext.close()
     }
 
     override fun onPlaybackStateChanged(state: Int) {
-        var stateString = "UNKNOWN_STATE             -"
         when (state) {
-            ExoPlayer.STATE_IDLE -> {
-                stateString = "ExoPlayer.STATE_IDLE      -"
-            }
-            ExoPlayer.STATE_BUFFERING -> {
-                stateString = "ExoPlayer.STATE_BUFFERING -"
-            }
-            ExoPlayer.STATE_READY -> {
-                stateString = "ExoPlayer.STATE_READY     -"
-                _uiState.update { it.copy(fileLoaded = true) }
-            }
-            ExoPlayer.STATE_ENDED -> {
-                stateString = "ExoPlayer.STATE_ENDED     -"
-                if (loopsAfter(player.currentMediaItem?.mediaId)) {
-                    // A looping playlist starts over instead
-                    restartTaPlaylist()
-                } else {
-                    // Watched to the end of the playlist
-                    playlist.forgetAtEnd()
-                    eventsChannel.trySend(PlayerEvents.NavigateBack)
-                }
-            }
+            Player.STATE_READY -> _uiState.update { it.copy(fileLoaded = true) }
+            // The end of the last video in the player, also when it was dragged there while paused
+            Player.STATE_ENDED -> onVideoEnded()
+            else -> Unit
         }
-        Timber.d("Changed player state to $stateString")
+        Timber.d("Changed player state to $state")
     }
 
     override fun onCleared() {
@@ -1081,8 +1070,7 @@ constructor(
         // back to the app has already gone to another player's newer place before this
         if (isPlaying) {
             places.playsOn()
-            // Playing again rather than waiting at its end
-            whereToNext.close()
+            awayFromEnd()
         }
     }
 
