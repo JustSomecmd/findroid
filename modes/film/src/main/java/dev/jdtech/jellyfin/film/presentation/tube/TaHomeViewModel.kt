@@ -83,10 +83,8 @@ constructor(
     private val _latest = MutableStateFlow(TaListState<TaVideo>())
     val latest = _latest.asStateFlow()
 
-    private val _unwatchedOnly =
-        MutableStateFlow(appPreferences.getValue(appPreferences.taHomeUnwatchedOnly))
     /** Latest videos leaves out those already watched, as switched on Home and remembered. */
-    val unwatchedOnly = _unwatchedOnly.asStateFlow()
+    val unwatchedOnly = appPreferences.stateOf(appPreferences.taHomeUnwatchedOnly, viewModelScope)
 
     private var latestJob: Job? = null
 
@@ -182,7 +180,7 @@ constructor(
         loadContinueWatching()
         loadWatchLater()
         if (latestJob?.isActive == true) return
-        val unwatchedOnly = _unwatchedOnly.value
+        val unwatchedOnly = appPreferences.getValue(appPreferences.taHomeUnwatchedOnly)
         latestJob = viewModelScope.launch {
             try {
                 val first = latestPage(1)
@@ -226,15 +224,16 @@ constructor(
     private suspend fun latestPage(page: Int): TaPage<TaVideo> =
         library.videos(
             page = page,
-            watch = if (_unwatchedOnly.value) "unwatched" else null,
+            watch =
+                if (appPreferences.getValue(appPreferences.taHomeUnwatchedOnly)) "unwatched"
+                else null,
             sort = "downloaded",
             order = "desc",
         )
 
     /** Shows only the videos not watched yet in Latest videos, or all of them again. */
     fun setUnwatchedOnly(on: Boolean) {
-        if (on == _unwatchedOnly.value) return
-        _unwatchedOnly.value = on
+        if (on == appPreferences.getValue(appPreferences.taHomeUnwatchedOnly)) return
         appPreferences.setValue(appPreferences.taHomeUnwatchedOnly, on)
         latestJob?.cancel()
         _latest.value = TaListState()

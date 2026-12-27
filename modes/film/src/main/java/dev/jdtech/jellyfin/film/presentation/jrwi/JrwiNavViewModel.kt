@@ -29,21 +29,8 @@ class JrwiNavViewModel @Inject constructor(appPreferences: AppPreferences, jrwiA
 
     /** Whether the bottom bar's double tap and hold are swapped (Settings > Interface). */
     val barGesturesSwapped =
-        appPreferences
-            .observe(appPreferences.barGesturesSwapped)
-            .stateIn(
-                viewModelScope,
-                SharingStarted.Eagerly,
-                appPreferences.getValue(appPreferences.barGesturesSwapped),
-            )
+        appPreferences.stateOf(appPreferences.barGesturesSwapped, viewModelScope)
 
     /** Whether Home and Downloads always open on the phone's side (Settings > Interface). */
-    val tabsOpenOnPhone =
-        appPreferences
-            .observe(appPreferences.tabsOpenOnPhone)
-            .stateIn(
-                viewModelScope,
-                SharingStarted.Eagerly,
-                appPreferences.getValue(appPreferences.tabsOpenOnPhone),
-            )
+    val tabsOpenOnPhone = appPreferences.stateOf(appPreferences.tabsOpenOnPhone, viewModelScope)
 }

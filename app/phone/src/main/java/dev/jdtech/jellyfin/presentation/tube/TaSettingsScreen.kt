@@ -43,6 +43,7 @@ import dev.jdtech.jellyfin.presentation.settings.components.ServerConnection
 import dev.jdtech.jellyfin.presentation.settings.components.ServerConnectionState
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
+import dev.jdtech.jellyfin.settings.domain.Constants
 import dev.jdtech.jellyfin.tubearchivist.TaSchedule
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.serialization.json.JsonElement
@@ -57,6 +58,7 @@ import kotlinx.serialization.json.contentOrNull
 fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sponsorBlock by viewModel.sponsorBlock.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<TaSetting?>(null) }
     var editingSchedule by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
@@ -130,9 +132,9 @@ fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             listOf(
-                    "button" to CoreR.string.ta_sponsorblock_button,
-                    "auto" to CoreR.string.ta_sponsorblock_auto,
-                    "off" to CoreR.string.ta_sponsorblock_off,
+                    Constants.SponsorBlock.BUTTON to CoreR.string.ta_sponsorblock_button,
+                    Constants.SponsorBlock.AUTO to CoreR.string.ta_sponsorblock_auto,
+                    Constants.SponsorBlock.OFF to CoreR.string.ta_sponsorblock_off,
                 )
                 .forEach { (mode, label) ->
                     Row(
@@ -140,12 +142,12 @@ fun TaSettingsScreen(navigateBack: () -> Unit, viewModel: TaSettingsViewModel = 
                         modifier =
                             Modifier.fillMaxWidth()
                                 .selectable(
-                                    selected = state.sponsorBlock == mode,
+                                    selected = sponsorBlock == mode,
                                     onClick = { viewModel.setSponsorBlock(mode) },
                                     role = Role.RadioButton,
                                 ),
                     ) {
-                        RadioButton(selected = state.sponsorBlock == mode, onClick = null)
+                        RadioButton(selected = sponsorBlock == mode, onClick = null)
                         Text(
                             text = stringResource(label),
                             style = MaterialTheme.typography.bodyLarge,

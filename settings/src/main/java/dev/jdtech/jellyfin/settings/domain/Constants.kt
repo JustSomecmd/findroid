@@ -14,6 +14,18 @@ object Constants {
         const val OFF = "off"
     }
 
+    /** What plays after a JRWI episode when both a Rolled and an episode could. */
+    object AfterEpisode {
+        const val NEXT = "next"
+        const val ROLLED = "rolled"
+    }
+
+    /** The version of a JRWI episode the players go on to. */
+    object EpisodeVersion {
+        const val VIDEO = "video"
+        const val AUDIO = "audio"
+    }
+
     // Network
     const val NETWORK_DEFAULT_REQUEST_TIMEOUT = 30_000L
     const val NETWORK_DEFAULT_CONNECT_TIMEOUT = 6_000L

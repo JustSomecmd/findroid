@@ -3,9 +3,13 @@ package dev.jdtech.jellyfin.settings.domain
 import android.content.SharedPreferences
 import dev.jdtech.jellyfin.settings.domain.models.Preference
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.stateIn
 import timber.log.Timber
 
 class AppPreferences @Inject constructor(val sharedPreferences: SharedPreferences) {
@@ -119,6 +123,10 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     /** The same for JRWI episodes, kept apart from the rest. */
     val playerAutoplayJrwi = Preference("pref_player_autoplay_jrwi", true)
 
+    /** The one of the two that decides for what plays: a JRWI episode or anything else. */
+    fun autoplayFor(jrwi: Boolean): Preference<Boolean> =
+        if (jrwi) playerAutoplayJrwi else playerAutoplay
+
     init {
         // JRWI starts as autoplay was before it had its own
         if (
@@ -137,19 +145,22 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
 
     /**
      * After a JRWI episode with a Just Rolled With It about it, what plays when the question of
-     * where to go next isn't answered in time: `rolled` or `next`.
+     * where to go next isn't answered in time, one of [Constants.AfterEpisode].
      */
-    val playerAfterRolled = Preference<String?>("pref_player_after_rolled", "next")
+    val playerAfterRolled =
+        Preference<String?>("pref_player_after_rolled", Constants.AfterEpisode.NEXT)
     /**
      * After a Just Rolled With It, what plays when the question of whether to watch the next Rolled
-     * or go on to the episodes isn't answered in time: `rolled` or `next`.
+     * or go on to the episodes isn't answered in time, one of [Constants.AfterEpisode].
      */
-    val playerAtRolledEnd = Preference<String?>("pref_player_at_rolled_end", "next")
+    val playerAtRolledEnd =
+        Preference<String?>("pref_player_at_rolled_end", Constants.AfterEpisode.NEXT)
     /**
      * Which version of a JRWI show's next episode the players go on to when neither is downloaded:
-     * `video` or `audio`. A downloaded version always comes first.
+     * one of [Constants.EpisodeVersion]. A downloaded version always comes first.
      */
-    val playerJrwiNextVersion = Preference<String?>("pref_player_jrwi_next_version", "video")
+    val playerJrwiNextVersion =
+        Preference<String?>("pref_player_jrwi_next_version", Constants.EpisodeVersion.VIDEO)
     /**
      * The title of a JRWI episode that plays through TubeArchivist opens its JRWI page in the
      * players, rather than its TubeArchivist page.
@@ -247,6 +258,13 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
         sharedPreferences.registerOnSharedPreferenceChangeListener(listener)
         awaitClose { sharedPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
+
+    /** The value of [preference] for as long as [scope] lives, followed as it changes. */
+    inline fun <reified T> stateOf(
+        preference: Preference<T>,
+        scope: CoroutineScope,
+    ): StateFlow<T> =
+        observe(preference).stateIn(scope, SharingStarted.Eagerly, getValue(preference))
 
     inline fun <reified T> setValue(preference: Preference<T>, value: T) {
         val editor = sharedPreferences.edit()

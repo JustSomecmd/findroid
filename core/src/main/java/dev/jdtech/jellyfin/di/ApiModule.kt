@@ -394,8 +394,17 @@ object ApiModule {
         taApi: TaApi,
         taJellyfinLookup: TaJellyfinLookup,
         taOfflineStore: TaOfflineStore,
+        appPreferences: AppPreferences,
     ): JrwiShowNext =
-        JrwiShowNext(jrwiApi, jrwiProgress, downloads, taApi, taJellyfinLookup, taOfflineStore)
+        JrwiShowNext(
+            jrwiApi,
+            jrwiProgress,
+            downloads,
+            taApi,
+            taJellyfinLookup,
+            taOfflineStore,
+            appPreferences,
+        )
 
     @Singleton
     @Provides

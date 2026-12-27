@@ -1,5 +1,7 @@
 package dev.jdtech.jellyfin.jrwi
 
+import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.settings.domain.Constants
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
@@ -22,6 +24,7 @@ class JrwiShowNext(
     private val taApi: TaApi,
     private val taJellyfinLookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
+    private val appPreferences: AppPreferences,
 ) {
     /**
      * The item after [item], or null at the show's end. Without a connection, among the downloaded
@@ -173,11 +176,21 @@ class JrwiShowNext(
     }
 
     /**
-     * Which version of [item], a show's next episode, a player goes on to: one downloaded to the
-     * phone first (when only one is), else the user's pick ([preferAudio]), else the version it
-     * has. Null when it has neither.
+     * Whether a Rolled plays rather than the episode when both could and the question isn't
+     * answered in time, as picked in the settings: one pick for after an episode, and one for after
+     * another Rolled ([nextRolled]).
      */
-    suspend fun versionFor(item: JrwiItem, preferAudio: Boolean): JrwiNextVersion? {
+    fun prefersRolled(nextRolled: Boolean): Boolean =
+        appPreferences.getValue(
+            if (nextRolled) appPreferences.playerAtRolledEnd else appPreferences.playerAfterRolled
+        ) == Constants.AfterEpisode.ROLLED
+
+    /**
+     * Which version of [item], a show's next episode, a player goes on to: one downloaded to the
+     * phone first (when only one is), else the one picked in the settings, else the version it has.
+     * Null when it has neither.
+     */
+    suspend fun versionFor(item: JrwiItem): JrwiNextVersion? {
         val video = item.video
         val audio = item.audio
         if (video == null && audio == null) return null
@@ -192,6 +205,9 @@ class JrwiShowNext(
         val audioKept =
             audio != null &&
                 withContext(Dispatchers.IO) { downloads.forAudio(audio.postId)?.done == true }
+        val preferAudio =
+            appPreferences.getValue(appPreferences.playerJrwiNextVersion) ==
+                Constants.EpisodeVersion.AUDIO
         return when {
             videoKept && !audioKept -> JrwiNextVersion.VIDEO
             audioKept && !videoKept -> JrwiNextVersion.AUDIO

@@ -284,10 +284,7 @@ constructor(
 
     // Whether the next video plays when one ends: JRWI episodes have a setting of their own
     private val autoplay: Boolean
-        get() = appPreferences.getValue(autoplayPreference())
-
-    private fun autoplayPreference() =
-        if (jrwiItem != null) appPreferences.playerAutoplayJrwi else appPreferences.playerAutoplay
+        get() = appPreferences.getValue(appPreferences.autoplayFor(jrwi = jrwiItem != null))
 
     // Where this player last told the archive, TubeArchivist and Jellyfin the video was, for each
     // that took it, so a place another device saved since can be told from its own
@@ -825,11 +822,8 @@ constructor(
                     showNext.afterRolled(item, video = true, episodeAfter = afterThis?.second)
                 } else if (afterThis != null) null else showNext.rolledAfter(item, video = true)
             val next = afterThis?.second ?: rolled?.next ?: showNext.after(item, video = true)
-            // A downloaded version first, else the version picked in the settings
-            val preferAudio =
-                appPreferences.getValue(appPreferences.playerJrwiNextVersion) == "audio"
             val inAudio = next?.takeIf {
-                showNext.versionFor(it, preferAudio) == JrwiNextVersion.AUDIO && it.audio != null
+                showNext.versionFor(it) == JrwiNextVersion.AUDIO && it.audio != null
             }
             val playerItem =
                 next
@@ -909,8 +903,7 @@ constructor(
      */
     private suspend fun offerFor(after: JrwiAfterEpisode): RolledOffer? {
         val rolled = after.rolled ?: return null
-        val preferAudio = appPreferences.getValue(appPreferences.playerJrwiNextVersion) == "audio"
-        val version = showNext.versionFor(rolled, preferAudio) ?: return null
+        val version = showNext.versionFor(rolled) ?: return null
         val inAudio = RolledOffer(rolled, null, null, after.next, after.nextRolled, inAudio = true)
         if (version == JrwiNextVersion.AUDIO && rolled.audio != null) return inAudio
         val playerItem =
@@ -976,8 +969,6 @@ constructor(
         // Or the next episode in the audio player
         val audioNext = if (nextItem == null) audioNextFor(mediaId) else null
         val nextRolled = offer?.nextRolled == true
-        val setting =
-            if (nextRolled) appPreferences.playerAtRolledEnd else appPreferences.playerAfterRolled
         val rolled = offer?.rolled
         val rolledItem = offer?.playerItem
         val canRoll = offer?.playable == true
@@ -985,8 +976,7 @@ constructor(
         if (!canRoll && nextItem == null && audioNext == null) return
         val rolledFirst =
             canRoll &&
-                ((nextItem == null && audioNext == null) ||
-                    appPreferences.getValue(setting) == "rolled")
+                ((nextItem == null && audioNext == null) || showNext.prefersRolled(nextRolled))
         choiceJob = viewModelScope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -2404,7 +2394,7 @@ constructor(
      * episodes while one plays, else for the rest.
      */
     fun setAutoplay(enabled: Boolean) {
-        appPreferences.setValue(autoplayPreference(), enabled)
+        appPreferences.setValue(appPreferences.autoplayFor(jrwi = jrwiItem != null), enabled)
         if (enabled) upNextCancelledFor = null else _uiState.update { it.copy(upNext = null) }
     }
 

@@ -9,6 +9,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorChannelSize
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.settings.domain.models.Preference
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
@@ -24,9 +25,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -94,28 +99,14 @@ constructor(
     private val _playlists = MutableStateFlow(TaListState<TaPlaylist>())
     val playlists = _playlists.asStateFlow()
 
-    private val _sort =
-        MutableStateFlow(
-            TaChannelSort.entries.firstOrNull {
-                it.name == appPreferences.getValue(appPreferences.taChannelSort)
-            } ?: TaChannelSort.NEWEST
-        )
     /** The channel tabs' order, as picked on the page and remembered. */
-    val sort = _sort.asStateFlow()
+    val sort = sortOf(appPreferences.taChannelSort, TaChannelSort.NEWEST)
 
-    private val _playlistSort =
-        MutableStateFlow(
-            TaPlaylistSort.entries.firstOrNull {
-                it.name == appPreferences.getValue(appPreferences.taPlaylistSort)
-            } ?: TaPlaylistSort.SERVER
-        )
     /** The Playlists tab's order, as picked on the page and remembered. */
-    val playlistSort = _playlistSort.asStateFlow()
+    val playlistSort = sortOf(appPreferences.taPlaylistSort, TaPlaylistSort.SERVER)
 
-    private val _customApart =
-        MutableStateFlow(appPreferences.getValue(appPreferences.taPlaylistsCustomApart))
     /** Whether custom playlists are listed apart from YouTube's, each ordered on its own. */
-    val customApart = _customApart.asStateFlow()
+    val customApart = appPreferences.stateOf(appPreferences.taPlaylistsCustomApart, viewModelScope)
 
     // Whether sizes are in GB rather than GiB, as TubeArchivist's user settings have it
     private val _metricSizes = MutableStateFlow(false)
@@ -219,9 +210,24 @@ constructor(
         }
     }
 
+    // The order remembered by name in [preference], or [default] without one
+    private inline fun <reified T : Enum<T>> sortOf(
+        preference: Preference<String>,
+        default: T,
+    ): StateFlow<T> {
+        val named = { name: String -> enumValues<T>().firstOrNull { it.name == name } ?: default }
+        return appPreferences
+            .observe(preference)
+            .map { named(it) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                named(appPreferences.getValue(preference)),
+            )
+    }
+
     /** Orders the channel tabs by [sort], remembered for next time. */
     fun setSort(sort: TaChannelSort) {
-        _sort.value = sort
         appPreferences.setValue(appPreferences.taChannelSort, sort.name)
     }
 
@@ -235,13 +241,11 @@ constructor(
 
     /** Orders the Playlists tab by [sort], remembered for next time. */
     fun setPlaylistSort(sort: TaPlaylistSort) {
-        _playlistSort.value = sort
         appPreferences.setValue(appPreferences.taPlaylistSort, sort.name)
     }
 
     /** Lists custom playlists apart from YouTube's, or all together, remembered for next time. */
     fun setCustomApart(apart: Boolean) {
-        _customApart.value = apart
         appPreferences.setValue(appPreferences.taPlaylistsCustomApart, apart)
     }
 

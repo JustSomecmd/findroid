@@ -42,7 +42,8 @@ data class PlayerButtonConfig(val button: PlayerButton, val placement: PlayerBut
 fun List<PlayerButtonConfig>.placedAt(placement: PlayerButtonPlacement): List<PlayerButton> =
     filter {
         it.placement == placement
-    }.map { it.button }
+    }
+    .map { it.button }
 
 /**
  * Reads and writes the button layout, stored as "lock:top,pip:top,...". The order of the list is

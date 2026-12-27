@@ -832,7 +832,7 @@ constructor(
             is Source.Videos -> playNext(source, ended)
             is Source.Show -> {
                 val item = source.item
-                val autoplay = appPreferences.getValue(appPreferences.playerAutoplayJrwi)
+                val autoplay = appPreferences.getValue(appPreferences.autoplayFor(jrwi = true))
                 val rolled = rolledAfter?.takeIf { it.first == item.id }?.second
                 if (ended && rolled != null) {
                     // Asked first when a Rolled about it is meant to be watched now; with
@@ -1067,11 +1067,8 @@ constructor(
         // Whatever versions it has, as an episode: most are audio, some only a video
         val rolled = after.rolled?.takeIf(::playable)
         if (rolled == null && next == null) return
-        val setting =
-            if (after.nextRolled) appPreferences.playerAtRolledEnd
-            else appPreferences.playerAfterRolled
         val rolledFirst =
-            rolled != null && (next == null || appPreferences.getValue(setting) == "rolled")
+            rolled != null && (next == null || showNext.prefersRolled(after.nextRolled))
         choiceJob = scope.launch {
             // Without autoplay it waits for an answer: asked once, with no seconds
             val countdown = if (timed) (AFTER_CHOICE_SECONDS downTo 1).toList() else listOf(null)
@@ -1149,8 +1146,7 @@ constructor(
      * here instead. A version Jellyfin or the archive doesn't have falls back to the other.
      */
     private suspend fun playNextEpisode(next: JrwiItem) {
-        val preferAudio = appPreferences.getValue(appPreferences.playerJrwiNextVersion) == "audio"
-        val version = showNext.versionFor(next, preferAudio) ?: return
+        val version = showNext.versionFor(next) ?: return
         val audio = next.audio
         val video = next.video
         val episodeId = video?.let { showNext.videoEpisodeId(next) }
@@ -1235,7 +1231,7 @@ constructor(
             if (
                 next == null ||
                     rolledAfter?.takeIf { it.first == item.id }?.second != null ||
-                    !appPreferences.getValue(appPreferences.playerAutoplayJrwi)
+                    !appPreferences.getValue(appPreferences.autoplayFor(jrwi = true))
             ) {
                 return null
             }
@@ -1675,9 +1671,7 @@ constructor(
     private fun playNext(source: Source.Videos, ended: Boolean) {
         val playing = _state.value.episode
         // A JRWI episode played from TubeArchivist follows JRWI's autoplay, as in the video player
-        val autoplay =
-            if (_state.value.linkedJrwiId != null) appPreferences.playerAutoplayJrwi
-            else appPreferences.playerAutoplay
+        val autoplay = appPreferences.autoplayFor(jrwi = _state.value.linkedJrwiId != null)
         if (ended && !appPreferences.getValue(autoplay)) return
         loadJob?.cancel()
         loadJob = scope.launch {

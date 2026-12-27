@@ -57,8 +57,6 @@
     <string name="player_after_episode_in_audio">Audio</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_sleep_timer_on">Sleep timer on</string>
-    <string name="player_sleep_timer_left">Sleep timer: %1$s left</string>
-    <string name="player_sleep_timer_end_title">Sleep timer: at the end of this video</string>
     <string name="player_sleep_off">Off</string>
     <string name="player_sleep_end_of_video">End of this video</string>
     <string name="player_sleep_set">Pauses in %1$s</string>

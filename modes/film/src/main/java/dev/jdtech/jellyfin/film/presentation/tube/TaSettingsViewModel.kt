@@ -25,7 +25,6 @@ data class TaSettingsState(
     val checking: Boolean = false,
     val version: String? = null,
     val connectionError: String? = null,
-    val sponsorBlock: String = "button",
     /** TubeArchivist's own settings, by section. Null until loaded. */
     val config: JsonObject? = null,
     val schedules: List<TaSchedule> = emptyList(),
@@ -42,10 +41,13 @@ constructor(private val appPreferences: AppPreferences, private val taApi: TaApi
                 url = taApi.baseUrl.orEmpty(),
                 token = taApi.token.orEmpty(),
                 connected = taApi.isConfigured,
-                sponsorBlock = appPreferences.getValue(appPreferences.tubeArchivistSponsorBlock),
             )
         )
     val state = _state.asStateFlow()
+
+    /** What the players do at a SponsorBlock segment, one of Constants.SponsorBlock. */
+    val sponsorBlock =
+        appPreferences.stateOf(appPreferences.tubeArchivistSponsorBlock, viewModelScope)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -101,7 +103,6 @@ constructor(private val appPreferences: AppPreferences, private val taApi: TaApi
 
     fun setSponsorBlock(mode: String) {
         appPreferences.setValue(appPreferences.tubeArchivistSponsorBlock, mode)
-        _state.update { it.copy(sponsorBlock = mode) }
     }
 
     fun loadServerSettings() {
