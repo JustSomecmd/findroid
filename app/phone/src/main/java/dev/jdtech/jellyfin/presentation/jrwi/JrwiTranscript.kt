@@ -5,6 +5,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,11 +42,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -59,6 +68,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiTranscript
 import dev.jdtech.jellyfin.jrwi.JrwiTranscriptLine
+import dev.jdtech.jellyfin.jrwi.JrwiTranscriptPart
 import dev.jdtech.jellyfin.jrwi.JrwiTranscriptTimes
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -83,6 +93,10 @@ data class TranscriptLook(
     // The accent behind the line being spoken, as the web app's rgba(244, 228, 52, .14)
     val nowBackground: Color
         get() = accent.copy(alpha = NOW_ALPHA)
+
+    // The rest of a long turn, while a part of it is being said
+    val rest: Color
+        get() = text.copy(alpha = REST_ALPHA)
 
     companion object {
         /** The archiver's colours, as on the JRWI pages and in the audio player. */
@@ -112,10 +126,11 @@ private sealed interface TranscriptLoad {
 /**
  * An episode's transcript as the web app shows it under its player (v0.23): each speaker's turn
  * with the name in the accent, notes on their own in muted italics, and the line being spoken lit
- * up with the accent's bar, kept a third of the way down. Scrolling the lines stops them following
- * until "Back to the line being spoken"; a tap on a line plays from there. [positionMs] is read
- * four times a second while the page is on screen, in the timeline of the post [postId], which the
- * lines are timed in.
+ * up with the accent's bar, kept a third of the way down. In a long turn the part being said stands
+ * out (v0.42), and one taller than half the list goes along with its parts. Scrolling the lines
+ * stops them following until "Back to the line being spoken"; a tap on a line, or on a part of one,
+ * plays from there. [positionMs] is read four times a second while the page is on screen, in the
+ * timeline of the post [postId], which the lines are timed in.
  */
 @Composable
 fun JrwiTranscriptLines(
@@ -201,18 +216,25 @@ private fun TranscriptList(
     val lines = transcript.lines
     val listState = rememberLazyListState()
     var current by remember(transcript) { mutableIntStateOf(-1) }
+    // The part of that line, or -1 for a line that has none
+    var part by remember(transcript) { mutableIntStateOf(-1) }
+    // How the long turns' text lies on the screen, by their place in the list, to find a part in it
+    val laidOut = remember(transcript) { mutableMapOf<Int, LaidOutLine>() }
     var follow by remember(transcript) { mutableStateOf(true) }
     // Whether the list was brought to the line yet, which the first time is done without moving
     var placed by remember(transcript) { mutableStateOf(false) }
     val position by rememberUpdatedState(positionMs)
 
-    // The line being said, only while the page is on screen
+    // The line and the part being said, only while the page is on screen
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(times, lifecycle) {
         if (!times.any) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                current = times.lineAt(position() / 1000.0)
+                val seconds = position() / 1000.0
+                val line = times.lineAt(seconds)
+                current = line
+                part = lines.getOrNull(line)?.let { times.partAt(it, seconds) } ?: -1
                 delay(POSITION_EVERY_MS)
             }
         }
@@ -224,9 +246,11 @@ private fun TranscriptList(
             if (interaction is DragInteraction.Start) follow = false
         }
     }
-    LaunchedEffect(current, follow) {
+    LaunchedEffect(current, part, follow) {
         if (!follow || current < 0) return@LaunchedEffect
-        listState.bringToThird(current, animate = placed)
+        listState.bringToThird(current, animate = placed) {
+            laidOut[current]?.topOf(part) ?: 0
+        }
         placed = true
     }
 
@@ -257,13 +281,19 @@ private fun TranscriptList(
                         timed = transcript.aligned && line.start != null,
                         untimed = transcript.aligned && line.start == null,
                         now = index == current,
+                        part = if (index == current) part else -1,
+                        laidOut =
+                            if (line.parts.isEmpty()) null
+                            else {
+                                remember(laidOut, line) {
+                                    laidOut.getOrPut(index) { LaidOutLine(line) }
+                                }
+                            },
                         textStyle = textStyle,
                         look = look,
-                        onClick = {
-                            line.start?.let { start ->
-                                follow = true
-                                onPlayFrom((start * 1000).toLong())
-                            }
+                        onPlayFrom = { start ->
+                            follow = true
+                            onPlayFrom((start * 1000).toLong())
                         },
                     )
                 }
@@ -293,9 +323,74 @@ private fun TranscriptList(
 }
 
 /**
+ * Where a long turn's parts are on the screen. Written as its text is laid out and only read when
+ * the list moves or a tap lands, so nothing is drawn again for it.
+ */
+private class LaidOutLine(line: JrwiTranscriptLine) {
+    val parts: List<JrwiTranscriptPart> = JrwiTranscriptTimes.parts(line)
+
+    // How long the speaker's name is, which stands before the line's own text
+    private val before = speakerPrefix(line).length
+    var layout: TextLayoutResult? = null
+    var whole: LayoutCoordinates? = null
+    var text: LayoutCoordinates? = null
+
+    /** Where the text begins in the line, under the time it's said at. */
+    private fun textPlace(): Offset? {
+        val whole = whole?.takeIf { it.isAttached } ?: return null
+        return whole.localPositionOf(text?.takeIf { it.isAttached } ?: return null, Offset.Zero)
+    }
+
+    /** How far down the line [part] begins, in pixels: 0 for the first. */
+    fun topOf(part: Int): Int {
+        val layout = layout ?: return 0
+        val from = parts.getOrNull(part)?.from?.takeIf { it > 0 } ?: return 0
+        val offset = (before + from).coerceAtMost(layout.layoutInput.text.length)
+        val top = textPlace()?.y ?: return 0
+        return (top + layout.getLineTop(layout.getLineForOffset(offset))).toInt()
+    }
+
+    /** The part drawn at [place] in the line, or null before the text is laid out. */
+    fun partAt(place: Offset): JrwiTranscriptPart? {
+        val layout = layout ?: return null
+        val inText = place - (textPlace() ?: return null)
+        // The time over the name belongs to the start of the turn
+        if (inText.y < 0f) return parts.firstOrNull()
+        val offset = layout.getOffsetForPosition(inText) - before
+        return parts.lastOrNull { it.from <= offset } ?: parts.firstOrNull()
+    }
+}
+
+/** What stands before a line's own text: the speaker's name, unless it's a note of its own. */
+private fun speakerPrefix(line: JrwiTranscriptLine): String = line.speaker?.let { "$it " }.orEmpty()
+
+/** A line's text, with its [part] standing out from the rest of it, or all alike for -1. */
+private fun lineText(
+    line: JrwiTranscriptLine,
+    parts: List<JrwiTranscriptPart>,
+    part: Int,
+    look: TranscriptLook,
+): AnnotatedString = buildAnnotatedString {
+    val prefix = speakerPrefix(line)
+    if (line.speaker != null) {
+        withStyle(SpanStyle(color = look.accent, fontWeight = FontWeight.Bold)) { append(prefix) }
+        append(line.text)
+    } else {
+        withStyle(SpanStyle(color = look.muted, fontStyle = FontStyle.Italic)) {
+            append(line.text)
+        }
+    }
+    val said = parts.getOrNull(part) ?: return@buildAnnotatedString
+    val end = parts.getOrNull(part + 1)?.from ?: line.text.length
+    addStyle(SpanStyle(color = look.rest), prefix.length, prefix.length + line.text.length)
+    addStyle(SpanStyle(color = look.text), prefix.length + said.from, prefix.length + end)
+}
+
+/**
  * A speaker's turn: the name in bold in the accent, then what they said; a note of its own in muted
  * italics; a line that couldn't be placed dimmed. The line being spoken has the accent behind it
- * and its bar at the start, as the web app's `.tl.now`.
+ * and its bar at the start, as the web app's `.tl.now`, and with a [part] being said the rest of it
+ * is quieter. A tap plays from the part it lands on, or from the line's start.
  */
 @Composable
 private fun TranscriptLine(
@@ -303,33 +398,23 @@ private fun TranscriptLine(
     timed: Boolean,
     untimed: Boolean,
     now: Boolean,
+    part: Int,
+    laidOut: LaidOutLine?,
     textStyle: TextStyle,
     look: TranscriptLook,
-    onClick: () -> Unit,
+    onPlayFrom: (seconds: Double) -> Unit,
 ) {
     val text =
-        remember(line, look) {
-            buildAnnotatedString {
-                val speaker = line.speaker
-                if (speaker != null) {
-                    withStyle(SpanStyle(color = look.accent, fontWeight = FontWeight.Bold)) {
-                        append(speaker)
-                    }
-                    append(" ")
-                    append(line.text)
-                } else {
-                    withStyle(SpanStyle(color = look.muted, fontStyle = FontStyle.Italic)) {
-                        append(line.text)
-                    }
-                }
-            }
-        }
+        remember(line, part, look) { lineText(line, laidOut?.parts.orEmpty(), part, look) }
+    // Where the finger went down, for the part under it; nowhere for a screen reader's tap
+    var pressed by remember { mutableStateOf<Offset?>(null) }
     // When it's said sits over the speaker's name, small and quiet, in the block's top padding
     // rather than a row of its own
     val start = line.start?.takeIf { timed }
     Column(
         modifier =
             Modifier.fillMaxWidth()
+                .onPlaced { laidOut?.whole = it }
                 .clip(look.lineShape)
                 .then(
                     if (now)
@@ -339,11 +424,23 @@ private fun TranscriptLine(
                     else Modifier
                 )
                 .then(
+                    if (timed && laidOut != null) {
+                        Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                pressed = awaitFirstDown(requireUnconsumed = false).position
+                            }
+                        }
+                    } else Modifier
+                )
+                .then(
                     if (timed) {
                         Modifier.clickable(
-                            onClickLabel = stringResource(CoreR.string.jrwi_transcript_play_from),
-                            onClick = onClick,
-                        )
+                            onClickLabel = stringResource(CoreR.string.jrwi_transcript_play_from)
+                        ) {
+                            val said = pressed?.let { laidOut?.partAt(it) }
+                            pressed = null
+                            (said?.start ?: line.start)?.let(onPlayFrom)
+                        }
                     } else Modifier
                 )
                 .padding(
@@ -386,15 +483,22 @@ private fun TranscriptLine(
                         } else textStyle.lineHeightStyle,
                 ),
             color = look.text.copy(alpha = if (untimed) UNTIMED_ALPHA else 1f),
+            onTextLayout = { laidOut?.layout = it },
+            modifier = Modifier.onPlaced { laidOut?.text = it },
         )
     }
 }
 
 /**
  * Brings the line at [index] a third of the way down the list: gliding there when it's on screen
- * and [animate], or else straight there.
+ * and [animate], or else straight there. For a line taller than half the list it's the part being
+ * said that goes there, [partTop] pixels into it.
  */
-private suspend fun LazyListState.bringToThird(index: Int, animate: Boolean) {
+private suspend fun LazyListState.bringToThird(
+    index: Int,
+    animate: Boolean,
+    partTop: () -> Int,
+) {
     val info = layoutInfo
     val viewport = info.viewportEndOffset - info.viewportStartOffset
     if (viewport <= 0) {
@@ -402,17 +506,21 @@ private suspend fun LazyListState.bringToThird(index: Int, animate: Boolean) {
         return
     }
     val target = viewport / 3
+    val inside = { line: LazyListItemInfo -> if (line.size > viewport / 2) partTop() else 0 }
     val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
     if (visible != null && animate) {
-        animateScrollBy((visible.offset - target).toFloat())
+        animateScrollBy((visible.offset + inside(visible) - target).toFloat())
     } else {
         scrollToItem(index)
         // The lines before it above, as far as there are any
-        scrollBy(-target.toFloat())
+        val placed = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        scrollBy(((placed?.let(inside) ?: 0) - target).toFloat())
     }
 }
 
 private const val NOW_ALPHA = 0.14f
+// 5.3:1 on the line being spoken, so the rest of the turn still reads
+private const val REST_ALPHA = 0.62f
 private val NOW_BAR = 3.dp
 private const val UNTIMED_ALPHA = 0.65f
 private const val POSITION_EVERY_MS = 250L

@@ -114,6 +114,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                 launch { subscriberCounts.follow() }
                 // Whether to delete downloads finished on another device
                 launch { finishedElsewhere.run() }
+                // Transcripts kept by a version of the app that read less of them
+                launch { jrwiTranscripts.readAgainAfterUpdate() }
                 liveNotifier.run()
             }
         }

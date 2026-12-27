@@ -392,6 +392,25 @@ class JrwiDownloads(context: Context) {
 
     private fun transcriptFile(postId: Long): File = File(File(dir, TRANSCRIPTS), "$postId.json")
 
+    /**
+     * How much the app understood of a transcript when it last went through the kept ones, as the
+     * archiver's contract version: what a newer app reads as well isn't in a copy from before.
+     */
+    var transcriptsReadAs: Int
+        get() =
+            try {
+                File(File(dir, TRANSCRIPTS), TRANSCRIPTS_READ_AS).readText().trim().toInt()
+            } catch (_: IOException) {
+                0
+            } catch (_: NumberFormatException) {
+                0
+            }
+        set(value) {
+            val folder = File(dir, TRANSCRIPTS)
+            folder.mkdirs()
+            File(folder, TRANSCRIPTS_READ_AS).writeText(value.toString())
+        }
+
     /** A file fetched only to be shown, such as a PDF to draw, which Android can clear. */
     fun cacheFileFor(path: String): File = File(File(cacheDir, CACHE_DIR), storedName(path))
 
@@ -670,6 +689,7 @@ class JrwiDownloads(context: Context) {
         const val PICTURE_FROM_SUFFIX = ".picture_from"
         const val SHOW_ORDER = "order"
         const val TRANSCRIPTS = "transcripts"
+        const val TRANSCRIPTS_READ_AS = "read_as"
         // What's kept of the post's files, which a video's download can keep without the audio
         val FILE_PARTS = listOf(FILES, FILE_DIR, PREVIEW_DIR)
     }

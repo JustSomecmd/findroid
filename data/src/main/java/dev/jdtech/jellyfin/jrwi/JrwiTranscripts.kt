@@ -126,6 +126,25 @@ class JrwiTranscripts(private val jrwiApi: JrwiApi, private val downloads: JrwiD
         }
     }
 
+    /**
+     * Fetches the kept transcripts again once after an update of the app that reads more of them: a
+     * copy from before lacks it, and would until it's opened with a connection. It waits for an
+     * archiver that has it, and for the next start when one couldn't be read.
+     */
+    suspend fun readAgainAfterUpdate() {
+        if (!jrwiApi.isConfigured) return
+        withContext(Dispatchers.IO) {
+            if (downloads.transcriptsReadAs >= READ_AS) return@withContext
+            val targets = downloads.transcriptTargets()
+            if (targets.isNotEmpty() && jrwiApi.has(JrwiFeature.TRANSCRIPT_PARTS) != true) {
+                return@withContext
+            }
+            var state = JrwiTranscriptsCheck()
+            targets.forEach { state = checkOne(it, state) }
+            if (state.failed == 0) downloads.transcriptsReadAs = READ_AS
+        }
+    }
+
     private suspend fun checkOne(
         target: JrwiTranscriptTarget,
         state: JrwiTranscriptsCheck,
@@ -240,6 +259,8 @@ class JrwiTranscripts(private val jrwiApi: JrwiApi, private val downloads: JrwiD
 
     private companion object {
         const val NOT_FOUND = 404
+        // Contract v0.42: the parts of long turns
+        const val READ_AS = 42
         // A three-hour episode's lines are about 250 KB of text
         const val KEPT = 2
         const val KEPT_MS = 10 * 60_000L
