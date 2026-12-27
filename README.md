@@ -24,7 +24,7 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 - Subscribed, All channels and Playlists tabs.
 - Subscribe to channels and YouTube playlists, or make your own playlists.
 - Channel pages show the banner, the number of videos, their playing time and their storage on the server, with tabs for videos, shorts, streams and playlists.
-- The server side of a channel has its download settings, refresh buttons, and a list to select videos and reindex, redownload or delete them.
+- The server side of a channel has its download settings, refresh buttons, and a list to select videos and mark them watched, reindex, redownload or delete them.
 
 **Videos**
 - Description, comments, watched state, favorite, save to a playlist, download to the phone, open in TubeArchivist's web interface.
@@ -36,7 +36,7 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 - Playlists are cached, so they still open without a connection to TubeArchivist.
 
 **Downloads**
-- The phone's downloads and TubeArchivist's download queue side by side.
+- The phone's downloads and TubeArchivist's download queue side by side. The downloads are grouped by channel or show, and tapping one opens its page.
 - Add videos, playlists or channels by link, start downloads now, ignore videos or put them back, and clear the queue.
 
 **Offline mode**

@@ -742,13 +742,6 @@ private fun TaQueueItem(
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(CoreR.string.remove)) },
-                    onClick = {
-                        menuOpen = false
-                        onRemove()
-                    },
-                )
                 item.channelId
                     ?.takeIf { it.isNotBlank() }
                     ?.let { channelId ->
@@ -760,6 +753,13 @@ private fun TaQueueItem(
                             },
                         )
                     }
+                DropdownMenuItem(
+                    text = { Text(stringResource(CoreR.string.remove)) },
+                    onClick = {
+                        menuOpen = false
+                        onRemove()
+                    },
+                )
             }
         }
     }

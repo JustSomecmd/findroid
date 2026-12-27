@@ -204,23 +204,21 @@ fun TaVideoThumbnail(
 }
 
 /**
- * Marks a video that wasn't watched: a dot in the accent, on a dark ring to show on any picture.
+ * Marks a video that wasn't watched: a dot in the watched tick's colours, with a ring around it, so
+ * it shows on any picture.
  */
 @Composable
 private fun UnwatchedDot(modifier: Modifier = Modifier) {
     val unwatched = stringResource(CoreR.string.ta_unwatched_only)
     Box(
-        contentAlignment = Alignment.Center,
         modifier =
-            modifier.size(18.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).semantics {
-                contentDescription = unwatched
-            },
-    ) {
-        Box(
-            modifier =
-                Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
-        )
-    }
+            modifier
+                .size(16.dp)
+                .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
+                .padding(2.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                .semantics { contentDescription = unwatched }
+    )
 }
 
 /** Darkens a thumbnail and says the video is the one playing, or paused, in the player. */
