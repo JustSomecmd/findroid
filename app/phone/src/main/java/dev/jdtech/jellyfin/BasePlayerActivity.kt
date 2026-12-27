@@ -66,7 +66,7 @@ abstract class BasePlayerActivity : AppCompatActivity() {
             // Started while the player is on screen, which Android allows
             PlaybackService.currentSession = session
             startService(Intent(this, PlaybackService::class.java))
-            viewModel.setVideoEnabled(true)
+            viewModel.engine.setVideoEnabled(true)
             viewModel.onPlayerShown()
         }
     }
@@ -123,7 +123,7 @@ abstract class BasePlayerActivity : AppCompatActivity() {
             releaseSession()
         } else if (!wasPip || screenOffInPip) {
             // Nothing is shown, so stop decoding video and only play the sound
-            viewModel.setVideoEnabled(false)
+            viewModel.engine.setVideoEnabled(false)
             viewModel.onPlayerHidden()
         }
 

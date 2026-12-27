@@ -103,8 +103,11 @@ import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayingComments
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
+import dev.jdtech.jellyfin.player.local.presentation.ItemPage
 import dev.jdtech.jellyfin.player.local.presentation.PlayerEvents
+import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
+import dev.jdtech.jellyfin.player.local.presentation.TrackChoice
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
@@ -636,9 +639,8 @@ class PlayerActivity : BasePlayerActivity() {
         handedToAudio = true
         audioPlayer.takeOverMediaCard()
         when (page) {
-            is PlayerViewModel.ItemPage.Jrwi ->
-                audioPlayer.playJrwiFromVideo(page.postId, itemId, position)
-            is PlayerViewModel.ItemPage.TubeArchivist ->
+            is ItemPage.Jrwi -> audioPlayer.playJrwiFromVideo(page.postId, itemId, position)
+            is ItemPage.TubeArchivist ->
                 audioPlayer.playTaVideoSound(
                     itemId = itemId,
                     videoId = page.videoId,
@@ -646,7 +648,7 @@ class PlayerActivity : BasePlayerActivity() {
                     playlistId = page.playlistId,
                     jrwiItemId = page.jrwiItemId,
                 )
-            is PlayerViewModel.ItemPage.Jellyfin ->
+            is ItemPage.Jellyfin ->
                 audioPlayer.playVideoSound(
                     itemId = page.itemId,
                     kind = if (page.isEpisode) BaseItemKind.EPISODE else BaseItemKind.MOVIE,
@@ -743,7 +745,7 @@ class PlayerActivity : BasePlayerActivity() {
     @Composable
     private fun buttonStates(
         buttons: List<PlayerButton>,
-        playing: PlayerViewModel.UiState,
+        playing: PlayerUiState,
     ): List<PlayerButtonState> {
         val state = PlayerControlsState(playing, sidePanel, upright, isPipSupported)
         return buttons.mapNotNull { button -> key(button) { button.state(state) } }
@@ -773,7 +775,7 @@ class PlayerActivity : BasePlayerActivity() {
             // Turns captions on and off; holding it, or Captions in the menu, picks the track
             PlayerButton.SUBTITLES ->
                 toast(
-                    if (viewModel.toggleSubtitles()) PlayerR.string.player_captions_on
+                    if (viewModel.tracks.toggleCaptions()) PlayerR.string.player_captions_on
                     else PlayerR.string.player_captions_off
                 )
             PlayerButton.TRANSCRIPT -> toggleSidePanel(SidePanel.TRANSCRIPT)
@@ -844,9 +846,9 @@ class PlayerActivity : BasePlayerActivity() {
                             PlayerChoiceSheet(
                                 title = stringResource(PlayerR.string.chapters),
                                 choices = chapterChoices(playing.currentChapters),
-                                selected = remember { viewModel.currentChapterIndex() },
+                                selected = remember { viewModel.chapters.current },
                                 onPick = {
-                                    viewModel.seekToChapterIndex(it)
+                                    viewModel.chapters.goTo(it)
                                     sheet = null
                                 },
                                 onDismiss = dismiss,
@@ -873,7 +875,7 @@ class PlayerActivity : BasePlayerActivity() {
      * only turns them on and off, while the menu picks the track.
      */
     @Composable
-    private fun menuLines(playing: PlayerViewModel.UiState): List<PlayerMenuLine> {
+    private fun menuLines(playing: PlayerUiState): List<PlayerMenuLine> {
         val inMenu = buttonLayout.filter {
             it.placement == PlayerButtonPlacement.MENU ||
                 it.button == PlayerButton.SUBTITLES && it.placement != PlayerButtonPlacement.HIDDEN
@@ -893,7 +895,7 @@ class PlayerActivity : BasePlayerActivity() {
                     else onButton(state.button)
                 }
             }
-        val tunneling = viewModel.tunnelingOn
+        val tunneling = viewModel.engine.tunnelingOn
         return buttons +
             PlayerMenuLine(
                 icon = PlayerIcon(CoreR.drawable.ic_arrow_down_up),
@@ -905,7 +907,7 @@ class PlayerActivity : BasePlayerActivity() {
                     ),
             ) {
                 sheet = null
-                viewModel.setTunneling(!tunneling)
+                viewModel.engine.setTunneling(!tunneling)
                 toast(
                     if (tunneling) PlayerR.string.player_tunneling_off
                     else PlayerR.string.player_tunneling_on
@@ -950,7 +952,7 @@ class PlayerActivity : BasePlayerActivity() {
     private fun TrackSheet(
         @StringRes title: Int,
         type: @C.TrackType Int,
-        tracks: PlayerViewModel.TrackChoice,
+        tracks: TrackChoice,
         onDismiss: () -> Unit,
     ) {
         PlayerChoiceSheet(
@@ -958,8 +960,8 @@ class PlayerActivity : BasePlayerActivity() {
             choices = listOf(stringResource(PlayerR.string.none)) + tracks.names,
             selected = (tracks.selected ?: -1) + 1,
             onPick = {
-                // None is -1 to the player
-                viewModel.switchToTrack(type, it - 1)
+                // None of them is the first choice
+                viewModel.tracks.pick(type, if (it == 0) null else it - 1)
                 onDismiss()
             },
             onDismiss = onDismiss,
@@ -1007,8 +1009,13 @@ class PlayerActivity : BasePlayerActivity() {
      * are in step, with what happened to them lately under it.
      */
     private fun playbackInfo(): String = buildString {
-        append(viewModel.playbackInfo().joinToString("\n") { (label, value) -> "$label: $value" })
-        val record = viewModel.syncRecord()
+        append(
+            viewModel.engine.info(viewModel.uiState.value.currentQuality).joinToString("\n") {
+                (label, value) ->
+                "$label: $value"
+            }
+        )
+        val record = viewModel.engine.record()
         if (record.isNotEmpty()) {
             append("\n\n")
             append(record.joinToString("\n"))
@@ -1040,14 +1047,13 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     /** Shows [content] with what plays, in the player's look. */
-    private fun ComposeView.setPlayerContent(
-        content: @Composable (PlayerViewModel.UiState) -> Unit
-    ) = setContent {
-        val playing by viewModel.uiState.collectAsStateWithLifecycle()
-        AppTheme(appPreferences, darkTheme = true) {
-            look?.let { look -> PlayerLookTheme(look) { content(playing) } }
+    private fun ComposeView.setPlayerContent(content: @Composable (PlayerUiState) -> Unit) =
+        setContent {
+            val playing by viewModel.uiState.collectAsStateWithLifecycle()
+            AppTheme(appPreferences, darkTheme = true) {
+                look?.let { look -> PlayerLookTheme(look) { content(playing) } }
+            }
         }
-    }
 
     /**
      * The play queue and the playlist being played, on top of the player and hidden until they're
@@ -1193,7 +1199,7 @@ class PlayerActivity : BasePlayerActivity() {
     @Composable
     private fun SidePanelContent(
         panel: SidePanel,
-        state: PlayerViewModel.UiState,
+        state: PlayerUiState,
         commentsState: LazyListState,
     ) {
         when (panel) {
@@ -1322,10 +1328,9 @@ class PlayerActivity : BasePlayerActivity() {
     private fun openItemPage() {
         val route =
             when (val page = viewModel.titlePage() ?: return) {
-                is PlayerViewModel.ItemPage.Jrwi -> JrwiItemRoute(page.postId)
-                is PlayerViewModel.ItemPage.TubeArchivist ->
-                    TaVideoRoute(page.videoId, page.playlistId)
-                is PlayerViewModel.ItemPage.Jellyfin ->
+                is ItemPage.Jrwi -> JrwiItemRoute(page.postId)
+                is ItemPage.TubeArchivist -> TaVideoRoute(page.videoId, page.playlistId)
+                is ItemPage.Jellyfin ->
                     if (page.isEpisode) EpisodeRoute(page.itemId.toString())
                     else MovieRoute(page.itemId.toString())
             }

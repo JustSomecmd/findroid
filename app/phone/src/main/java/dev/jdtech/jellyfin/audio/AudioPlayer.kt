@@ -799,6 +799,8 @@ constructor(
             return
         }
         loadJob?.cancel()
+        // At once, so it can be opened while it loads
+        if (!_state.value.active) startLoading(PlayerStyle.Jrwi(show = null))
         loadJob = scope.launch { loadJrwi(postId, fromStart, startMs) }
     }
 

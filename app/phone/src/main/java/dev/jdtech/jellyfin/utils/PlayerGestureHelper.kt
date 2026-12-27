@@ -164,16 +164,14 @@ class PlayerGestureHelper(
 
         when (e.x.toInt()) {
             in leftmostAreaStart until middleAreaStart -> {
-                activity.viewModel.seekToPreviousChapter()?.let { chapter ->
-                    displayChapter(chapter)
-                }
+                activity.viewModel.chapters.previous()?.let { chapter -> displayChapter(chapter) }
             }
             in rightmostAreaStart until viewWidth -> {
-                if (activity.viewModel.isLastChapter()) {
+                if (activity.viewModel.chapters.inLast) {
                     playerView.player?.seekToNextMediaItem()
                     return
                 }
-                activity.viewModel.seekToNextChapter()?.let { chapter -> displayChapter(chapter) }
+                activity.viewModel.chapters.next()?.let { chapter -> displayChapter(chapter) }
             }
             else -> return
         }

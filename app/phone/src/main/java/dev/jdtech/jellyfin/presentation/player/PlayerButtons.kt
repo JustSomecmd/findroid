@@ -28,7 +28,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
-import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
+import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
 
 /**
@@ -114,7 +114,7 @@ internal val PlayerButton.title: Int
 /** What the video player's buttons go by. */
 @Immutable
 internal data class PlayerControlsState(
-    val playing: PlayerViewModel.UiState,
+    val playing: PlayerUiState,
     /** What's open beside the video. */
     val panel: SidePanel?,
     val upright: Boolean,
