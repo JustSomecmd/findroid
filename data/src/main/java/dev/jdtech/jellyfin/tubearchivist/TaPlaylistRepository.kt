@@ -17,8 +17,12 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
@@ -177,11 +181,24 @@ class TaPlaylistRepository(
     fun order(playlistId: String): TaPlaylistOrder =
         TaPlaylistOrder.fromName(orders.getString(playlistId, null))
 
+    /** Every order that was picked, by its playlist's ID. */
+    fun orders(): Map<String, TaPlaylistOrder> =
+        orders.all.keys.associateWith(::order).filterValues { it != TaPlaylistOrder.PLAYLIST }
+
+    private val _orderPicked =
+        MutableSharedFlow<Unit>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    /** Another order was picked for a playlist. */
+    val orderPicked: SharedFlow<Unit> = _orderPicked.asSharedFlow()
+
     fun setOrder(playlistId: String, order: TaPlaylistOrder) {
         val edit = orders.edit()
         if (order == TaPlaylistOrder.PLAYLIST) edit.remove(playlistId)
         else edit.putString(playlistId, order.name)
         edit.apply()
+        _orderPicked.tryEmit(Unit)
     }
 
     /**

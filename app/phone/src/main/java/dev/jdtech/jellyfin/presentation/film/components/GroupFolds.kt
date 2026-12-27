@@ -3,7 +3,9 @@ package dev.jdtech.jellyfin.presentation.film.components
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -61,7 +63,9 @@ class GroupFold(open: Boolean) {
  */
 @Stable
 class GroupFolds(
-    private val list: LazyListState,
+    private val list: ScrollableState,
+    /** Where the group with this key starts on the screen; null for one that isn't there. */
+    private val offsetOf: (key: String) -> Int?,
     private val scope: CoroutineScope,
     opened: List<String>,
 ) {
@@ -141,10 +145,6 @@ class GroupFolds(
         animate(share, target, animationSpec = foldSpec) { value, _ -> share = value }
     }
 
-    /** Where the group starts on the screen; less than 0 when that's above it. */
-    private fun offsetOf(key: String): Int? =
-        list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset
-
     private companion object {
         val foldSpec = tween<Float>(FOLD_MILLIS, easing = FastOutSlowInEasing)
 
@@ -154,17 +154,32 @@ class GroupFolds(
 }
 
 @Composable
-fun rememberGroupFolds(list: LazyListState): GroupFolds {
+fun rememberGroupFolds(list: LazyListState): GroupFolds =
+    rememberGroupFolds(list) { key ->
+        list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset
+    }
+
+@Composable
+fun rememberGroupFolds(grid: LazyGridState): GroupFolds =
+    rememberGroupFolds(grid) { key ->
+        grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset?.y
+    }
+
+@Composable
+private fun rememberGroupFolds(
+    list: ScrollableState,
+    offsetOf: (key: String) -> Int?,
+): GroupFolds {
     val scope = rememberCoroutineScope()
     return rememberSaveable(
         list,
         saver =
             listSaver(
                 save = { it.opened },
-                restore = { opened -> GroupFolds(list, scope, opened) },
+                restore = { opened -> GroupFolds(list, offsetOf, scope, opened) },
             ),
     ) {
-        GroupFolds(list, scope, opened = emptyList())
+        GroupFolds(list, offsetOf, scope, opened = emptyList())
     }
 }
 

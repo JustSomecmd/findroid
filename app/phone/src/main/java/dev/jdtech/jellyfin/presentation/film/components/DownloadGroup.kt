@@ -84,9 +84,7 @@ fun DownloadGroup(
     bannerFit: Boolean = false,
     rows: @Composable (shown: IntRange) -> Unit,
 ) {
-    // Not "2 of 3, 1 more", which takes the room of the one left out
-    val canOpen = count > atFirst + 1
-    val first = if (canOpen) atFirst else count
+    val canOpen = canFold(count, atFirst)
     val card =
         modifier
             .fillMaxWidth()
@@ -116,15 +114,8 @@ fun DownloadGroup(
             }
             GroupName(name, detail)
         }
-        rows(0 until first)
-        if (canOpen) {
-            // Never more than there are, also while more are made each frame
-            val made = minOf(fold.rows, count - first)
-            if (made > 0) {
-                Column(modifier = Modifier.foldedBy(fold)) { rows(first until first + made) }
-            }
-            MoreLine(fold.open, count - atFirst, cardColor != null, onToggle)
-        } else Box(Modifier.height(MaterialTheme.spacings.small))
+        FoldingRows(fold, count, atFirst, onToggle, onColor = cardColor != null, rows = rows)
+        if (!canOpen) Box(Modifier.height(MaterialTheme.spacings.small))
     }
     if (cardColor == null) {
         Column(modifier = card, content = content)
@@ -166,6 +157,34 @@ fun DownloadGroup(
     }
 }
 
+// Not "2 of 3, 1 more", which takes the room of the one left out
+private fun canFold(count: Int, atFirst: Int): Boolean = count > atFirst + 1
+
+/**
+ * The first [atFirst] of [count] rows, and a line that opens and folds the rest, for a column.
+ * [inset] is how far the line's text is from the edge, and [onColor] has it in the text's colour.
+ */
+@Composable
+fun FoldingRows(
+    fold: GroupFold,
+    count: Int,
+    atFirst: Int,
+    onToggle: () -> Unit,
+    inset: Dp = ROW_INSET,
+    onColor: Boolean = false,
+    rows: @Composable (shown: IntRange) -> Unit,
+) {
+    val first = if (canFold(count, atFirst)) atFirst else count
+    rows(0 until first)
+    if (first == count) return
+    // Never more than there are, also while more are made each frame
+    val made = minOf(fold.rows, count - first)
+    if (made > 0) {
+        Column(modifier = Modifier.foldedBy(fold)) { rows(first until first + made) }
+    }
+    MoreLine(fold.open, count - first, onColor, inset, onToggle)
+}
+
 /** A group's banner, whole when [fit], else as wide as the card with its top and foot cut off. */
 @Composable
 private fun Banner(banner: Any, fit: Boolean, modifier: Modifier) {
@@ -204,7 +223,13 @@ private fun GroupName(name: String, detail: String?) {
 
 /** The foot of a group with more downloads than it shows: opens them, or folds them again. */
 @Composable
-private fun MoreLine(open: Boolean, more: Int, onColor: Boolean, onClick: () -> Unit) {
+private fun MoreLine(
+    open: Boolean,
+    more: Int,
+    onColor: Boolean,
+    inset: Dp,
+    onClick: () -> Unit,
+) {
     val color =
         if (onColor) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
     val turn by
@@ -219,7 +244,7 @@ private fun MoreLine(open: Boolean, more: Int, onColor: Boolean, onClick: () -> 
             Modifier.fillMaxWidth()
                 .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = inset),
     ) {
         Text(
             text =
@@ -241,7 +266,8 @@ private fun MoreLine(open: Boolean, more: Int, onColor: Boolean, onClick: () -> 
  * One download in a [DownloadGroup]: its picture with [length] in the corner, its title with
  * [detail], such as its size, under it, and its menu's button ([menu]). [played] draws how far it
  * was watched along the picture's foot, [watched] a tick; [badges] go over the picture too. Holding
- * it does [onLongClick], which is to open the same menu.
+ * it does [onLongClick], which is to open the same menu. [inset] is how far the picture is from the
+ * edge.
  */
 @Composable
 fun DownloadRow(
@@ -252,6 +278,7 @@ fun DownloadRow(
     onLongClick: (() -> Unit)?,
     picture: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    inset: Dp = ROW_INSET,
     played: Float? = null,
     watched: Boolean = false,
     badges: @Composable BoxScope.() -> Unit = {},
@@ -266,7 +293,7 @@ fun DownloadRow(
                     onLongClickLabel = stringResource(CoreR.string.video_menu),
                     onLongClick = onLongClick,
                 )
-                .padding(start = 12.dp, end = 4.dp)
+                .padding(start = inset, end = 4.dp)
                 .padding(vertical = 6.dp)
     ) {
         DownloadPicture(
@@ -390,3 +417,6 @@ private val WIDE_FADED_BANNER_HEIGHT = 150.dp
 private val NAME_TOP = 40.dp
 private val WIDE_NAME_TOP = 76.dp
 private val PICTURE_WIDTH = 124.dp
+
+// In a card, clear of its round corners
+private val ROW_INSET = 12.dp

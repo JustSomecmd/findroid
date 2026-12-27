@@ -51,9 +51,6 @@ class TaLibrary(private val taApi: TaApi, private val phone: TaPhoneLibrary) {
         if (offline) phone.playlists(channelId)
         else taApi.getPlaylists(page = page, channel = channelId)
 
-    suspend fun search(query: String): TaSearchResults =
-        if (offline) phone.search(query) else taApi.search(query)
-
     /** Whether sizes are in GB rather than GiB, as TubeArchivist's user settings have it. */
     suspend fun usesMetricSizes(): Boolean =
         if (offline) phone.metricSizes else taApi.usesMetricSizes().also { phone.metricSizes = it }

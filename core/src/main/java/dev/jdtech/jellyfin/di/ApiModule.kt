@@ -6,6 +6,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.jdtech.jellyfin.account.ConfigBackup
 import dev.jdtech.jellyfin.account.CoordinatorAccount
 import dev.jdtech.jellyfin.api.JellyfinApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
@@ -53,6 +54,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPhoneLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
+import dev.jdtech.jellyfin.tubearchivist.TaSearch
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
 import dev.jdtech.jellyfin.tubearchivist.TaTopics
@@ -555,6 +557,18 @@ object ApiModule {
 
     @Singleton
     @Provides
+    fun provideConfigBackup(
+        @ApplicationContext application: Context,
+        appPreferences: AppPreferences,
+        coordinatorApi: CoordinatorApi,
+        account: CoordinatorAccount,
+        playlists: TaPlaylistRepository,
+        database: ServerDatabaseDao,
+    ): ConfigBackup =
+        ConfigBackup(application, appPreferences, coordinatorApi, account, playlists, database)
+
+    @Singleton
+    @Provides
     fun provideTaPlaylistCache(
         @ApplicationContext application: Context,
         taApi: TaApi,
@@ -575,6 +589,15 @@ object ApiModule {
     @Singleton
     @Provides
     fun provideTaLibrary(taApi: TaApi, phone: TaPhoneLibrary): TaLibrary = TaLibrary(taApi, phone)
+
+    @Singleton
+    @Provides
+    fun provideTaSearch(
+        taApi: TaApi,
+        coordinatorApi: CoordinatorApi,
+        phone: TaPhoneLibrary,
+        cache: TaPlaylistCache,
+    ): TaSearch = TaSearch(taApi, coordinatorApi, phone, cache)
 
     // The one place playlists are read and changed through
     @Singleton

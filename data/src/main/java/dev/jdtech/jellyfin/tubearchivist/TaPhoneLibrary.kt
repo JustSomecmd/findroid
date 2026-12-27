@@ -5,6 +5,7 @@ import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import dev.jdtech.jellyfin.search.SearchQuery
 import java.text.Normalizer
 import java.time.OffsetDateTime
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ class TaPhoneLibrary(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /** Every video on the phone, the one TubeArchivist downloaded last first. */
-    private suspend fun all(): List<TaVideo> =
+    suspend fun downloads(): List<TaDownload> =
         withContext(Dispatchers.IO) {
             repository()
                 .getDownloadedEpisodes()
@@ -34,10 +35,12 @@ class TaPhoneLibrary(
                     offlineStore
                         .videoIdForItem(episode.id)
                         ?.let { offlineStore.savedVideo(it) }
-                        ?.playedAs(episode)
+                        ?.let { TaDownload(it.playedAs(episode), episode) }
                 }
-                .sortedByDescending { it.dateDownloaded ?: 0L }
+                .sortedByDescending { it.video.dateDownloaded ?: 0L }
         }
+
+    private suspend fun all(): List<TaVideo> = downloads().map { it.video }
 
     // As TubeArchivist's own requests for these, all on one page
 
@@ -179,25 +182,39 @@ class TaPhoneLibrary(
     // Search
 
     /**
-     * What on the phone has every word of [query], ignoring case and accents: videos in their
-     * title, channel, tags or description, those with all of them in their title first, and
-     * channels and playlists in their name.
+     * What on the phone [query] finds, forgiving typos as [SearchQuery] does: channels and
+     * playlists by their name, and videos by their title, then all of a channel that's found, then
+     * those with every word as typed in their tags or description.
      */
-    suspend fun search(query: String): TaSearchResults {
+    suspend fun search(query: String): TaFound {
+        val typed = SearchQuery(query)
         val words = query.searchable().split(' ').filter { it.isNotEmpty() }
-        if (words.isEmpty()) return TaSearchResults()
-        fun String.hasAll() = searchable().let { text -> words.all { it in text } }
-        val (inTitle, others) = all().partition { it.title.hasAll() }
-        return TaSearchResults(
-            videos =
-                inTitle +
-                    others.filter { video ->
-                        (listOf(video.title, video.channel?.name, video.description) + video.tags)
-                            .joinToString(" ") { it.orEmpty() }
-                            .hasAll()
-                    },
-            channels = channels().data.filter { it.name.hasAll() },
-            playlists = playlists().data.filter { it.name.hasAll() },
+        if (words.isEmpty()) return TaFound()
+        val all = all()
+        val byTitle =
+            all.mapNotNull { video ->
+                    typed.title(video.title, video.channel?.name)?.let { video to it }
+                }
+                .sortedBy { it.second }
+                .map { it.first }
+        val channels = typed.search(channels().data) { it.name }
+        // As typed when there are any: "cars" isn't after a channel about cats too
+        val found = channels.filter { !it.second.near }.ifEmpty { channels }
+        val foundIds = found.map { it.first.id }.toSet()
+        val inText = all.filter { video ->
+            (listOf(video.title, video.channel?.name, video.description) + video.tags)
+                .joinToString(" ") { it.orEmpty() }
+                .searchable()
+                .let { text -> words.all { it in text } }
+        }
+        val videos =
+            (byTitle + all.filter { it.channel?.id in foundIds } + inText).distinctBy {
+                it.youtubeId
+            }
+        return TaFound(
+            channels = channels.map { it.first },
+            playlists = typed.search(playlists().data) { it.name }.map { it.first },
+            videos = onePage(videos),
         )
     }
 
@@ -210,6 +227,9 @@ class TaPhoneLibrary(
         const val KEY_METRIC_SIZES = "metric_sizes"
     }
 }
+
+/** A TubeArchivist video on the phone: the [video] as kept with it, and what it is in Jellyfin. */
+data class TaDownload(val video: TaVideo, val episode: FindroidEpisode)
 
 /**
  * The video with the mark and place the phone has for [episode], its download, which the details

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -169,9 +170,9 @@ fun DownloadsScreen(
     val spacing = MaterialTheme.spacings.medium
     // As wide as the list, to know how many go side by side
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val rowSize = (maxWidth / MIN_ROW_WIDTH).toInt().coerceAtLeast(1)
+        val rowSize = downloadsInARow(maxWidth)
         val atFirst = rowSize * ROWS_AT_FIRST
-        val fitting = ((maxHeight / MIN_ROW_HEIGHT).toInt() + 1) * rowSize
+        val fitting = downloadsOnScreen(maxHeight, rowSize)
         if (state.loaded && !queueShown && sections.isEmpty() && shows.isEmpty()) {
             Text(
                 text = stringResource(CoreR.string.no_downloads),
@@ -434,7 +435,7 @@ private fun ShowDownloads(
 
 /** [items] in rows of [rowSize], the last row's as wide as the others'. */
 @Composable
-private fun <T> SideBySide(items: List<T>, rowSize: Int, item: @Composable (T, Modifier) -> Unit) {
+fun <T> SideBySide(items: List<T>, rowSize: Int, item: @Composable (T, Modifier) -> Unit) {
     items.chunked(rowSize).forEach { row ->
         Row(modifier = Modifier.fillMaxWidth()) {
             row.forEach { item(it, Modifier.weight(1f)) }
@@ -456,6 +457,7 @@ fun VideoDownloadRow(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    inset: Dp = 12.dp,
     jrwi: JrwiItem? = null,
     showName: String? = null,
 ) {
@@ -478,6 +480,7 @@ fun VideoDownloadRow(
         onClick = onClick,
         onLongClick = openMenu,
         modifier = modifier,
+        inset = inset,
         picture = { modifier -> ItemPoster(item, Direction.HORIZONTAL, modifier) },
         played =
             item.runtimeTicks
@@ -526,6 +529,13 @@ private fun LazyItemScope.foldingItem(moving: Boolean): Modifier =
 
 /** How many rows of downloads a channel or show has before it's opened. */
 private const val ROWS_AT_FIRST = 2
+
+/** How many downloads go side by side in a list of this [width]. */
+fun downloadsInARow(width: Dp): Int = (width / MIN_ROW_WIDTH).toInt().coerceAtLeast(1)
+
+/** The most that fit on a screen of this [height], with [rowSize] side by side. */
+fun downloadsOnScreen(height: Dp, rowSize: Int): Int =
+    ((height / MIN_ROW_HEIGHT).toInt() + 1) * rowSize
 
 // The narrowest a download's row gets before two go side by side, and the lowest one is
 private val MIN_ROW_WIDTH = 340.dp
