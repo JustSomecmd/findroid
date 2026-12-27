@@ -310,13 +310,10 @@ constructor(
     }
 
     /**
-     * The session to give Android's media controls, headphones or the car when they ask for one.
-     *
-     * When Android's media controls make a card, they ask whether the app can carry on with what
-     * played; when they can, the card stays once its player closes. A session made only for being
-     * asked that, with nothing to carry on with any more, is let go of here and none is given, so
-     * the cards made from now on go when their player closes rather than staying with a play that
-     * does nothing.
+     * The session to give headphones or the car when they ask for one. A session made only for
+     * being asked, with nothing to carry on with any more, is let go of here and none is given.
+     * Android's media controls can't ask (see AudioService in the manifest), so a card goes when
+     * its player closes.
      */
     fun sessionToOffer(): MediaLibraryService.MediaLibrarySession? {
         val current = session ?: return sessionForResumption()

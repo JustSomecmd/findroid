@@ -104,7 +104,9 @@ fun DownloadGroup(
                     banner,
                     bannerFit,
                     Modifier.bannerSize(BANNER_RATIO, WIDE_BANNER_HEIGHT)
-                        .background(bannerColor ?: MaterialTheme.colorScheme.surfaceContainerHighest),
+                        .background(
+                            bannerColor ?: MaterialTheme.colorScheme.surfaceContainerHighest
+                        ),
                 )
             }
             GroupName(name, detail)

@@ -74,8 +74,13 @@
         </service>
 
         <!-- Keeps the audio player going in the background, with its notification. As the app's
-             one library service, it's also what Android's media controls, headphones and the car
-             start to carry on with what played last once the app is closed -->
+             one library service, it's also what headphones and the car start to carry on with what
+             played last once the app is closed.
+             No android.media.browse.MediaBrowserService among its actions: Android's media controls
+             look for that to ask, once for each new card, whether the app could carry on after it
+             closes. A yes, given whenever anything was left unfinished (as by an update in the
+             middle of a video), kept that card and passed on to every one after it, and the app
+             can't take it back, so finished videos stayed until a force stop -->
         <service
             android:name=".audio.AudioService"
             android:exported="true"
@@ -83,7 +88,6 @@
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
-                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
 
