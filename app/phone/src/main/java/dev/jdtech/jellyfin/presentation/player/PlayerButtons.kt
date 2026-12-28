@@ -54,7 +54,6 @@ internal val PlayerButton.icon: PlayerIcon
                 PlayerIcon(
                     off = CoreR.drawable.ic_autoplay_off,
                     on = CoreR.drawable.ic_autoplay_on,
-                    lit = CoreR.drawable.ic_autoplay_on_part,
                 )
             PlayerButton.LOOP ->
                 PlayerIcon(
