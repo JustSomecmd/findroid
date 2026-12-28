@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -63,6 +64,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -345,6 +347,8 @@ fun TaHomeScreen(
                                     watchLaterUnwatched = watchLaterUnwatched,
                                     onWatchLater = { viewModel.openWatchLater() },
                                     onPlaylists = onPlaylistsClick,
+                                    // They're on Channels, which can't be opened then either
+                                    playlistsEnabled = trouble == null,
                                     modifier =
                                         Modifier.padding(bottom = MaterialTheme.spacings.small),
                                 )
@@ -566,7 +570,7 @@ private fun TaSectionTitleRow(text: String, trailing: @Composable RowScope.() ->
 /**
  * The shortcuts under the header, side by side: Watch Later, with how many of its videos are left
  * to watch in the accent, and the playlists. A spinner takes the clock's place while Watch Later is
- * being looked up or made.
+ * being looked up or made. Without [playlistsEnabled] the playlists are greyed out.
  */
 @Composable
 private fun TaHomeShortcuts(
@@ -574,6 +578,7 @@ private fun TaHomeShortcuts(
     watchLaterUnwatched: Int?,
     onWatchLater: () -> Unit,
     onPlaylists: () -> Unit,
+    playlistsEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val count = watchLaterUnwatched?.takeIf { it > 0 }
@@ -612,6 +617,7 @@ private fun TaHomeShortcuts(
             label = stringResource(CoreR.string.ta_playlists),
             description = stringResource(CoreR.string.ta_playlists),
             onClick = onPlaylists,
+            enabled = playlistsEnabled,
             icon = {
                 Icon(
                     painter = painterResource(CoreR.drawable.ic_list_video),
@@ -630,6 +636,9 @@ private fun TaHomeShortcuts(
 // names stretch to fill them.
 private val SHORTCUT_MAX_WIDTH = 280.dp
 
+// How far Material fades what can't be tapped
+private const val DISABLED_ALPHA = 0.38f
+
 @Composable
 private fun TaShortcut(
     label: String,
@@ -638,19 +647,24 @@ private fun TaShortcut(
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
+    enabled: Boolean = true,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier =
             modifier.heightIn(min = 48.dp).clearAndSetSemantics {
                 contentDescription = description
+                if (!enabled) disabled()
             },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier =
+                Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
             icon()
             Spacer(Modifier.width(10.dp))

@@ -41,6 +41,7 @@ import dev.jdtech.jellyfin.presentation.tube.TaChannelsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaDownloadsScreen
 import dev.jdtech.jellyfin.presentation.tube.TaHomeScreen
 import java.util.UUID
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -49,8 +50,9 @@ import kotlinx.coroutines.launch
  * Downloads turn first, and the pager moves on once they're at their end, so swiping goes the
  * server's stats, Home, Subscribed, All channels, Playlists, the phone's downloads, then the
  * server's queue. The stats are left of Home, so they don't come between Home and Channels; JRWI's
- * archiver is left of its Home the same way. Offline there are no server sides. One [PageSwiper]
- * moves all of them, so every swipe feels the same.
+ * archiver is left of its Home the same way. Offline there are no server sides, and without a
+ * connection no Channels or Shows. One [PageSwiper] moves all of them, so every swipe feels the
+ * same.
  */
 @Composable
 fun MainPager(
@@ -62,21 +64,22 @@ fun MainPager(
 ) {
     val swiper = tabs.swiperOf(mode)
     val pages = swiper.pages
-    swiper.innerPages = { page -> mode.routes.getOrNull(page)?.let(tabs::pagesInside) }
+    swiper.innerPages = { page -> tabs.routesOf(mode).getOrNull(page)?.let(tabs::pagesInside) }
     // A swipe opens the tab it comes to rest on
     swiper.onSettled = { page ->
-        val route = mode.routes.getOrNull(page)
+        val route = tabs.routesOf(mode).getOrNull(page)
         if (route != null && tabs.mode == mode && tabs.open != route) navigator.navigate(route)
     }
     // Goes to the tab that's opened, such as by going back
     LaunchedEffect(tabs.open) {
-        val page = mode.routes.indexOf(tabs.open)
+        val page = tabs.routesOf(mode).indexOf(tabs.open)
         if (page >= 0) swiper.turnTo(page)
     }
     // A tab that's been left is on the phone's side when it's next opened, out of sight meanwhile.
     // Swipes already bring a tab in on its near side, which is the phone's.
-    LaunchedEffect(pages) {
-        snapshotFlow { mode.routes.getOrNull(pages.settledPage) }
+    LaunchedEffect(tabs, swiper) {
+        snapshotFlow { tabs.open.takeIf { swiper.resting && tabs.mode == mode } }
+            .filterNotNull()
             .collect { tabs.resetSides(mode, except = it) }
     }
     DisposableEffect(tabs) { onDispose { if (tabs.mode != mode) tabs.reset(mode) } }
@@ -101,9 +104,14 @@ fun MainPager(
                         ),
                 // Swiped by the swiper alone, which also moves the pages' own pages
                 userScrollEnabled = false,
+                // By its place among all of the mode's tabs, so the open one stays when Channels or
+                // Shows goes from before it
+                key = { page ->
+                    tabs.routesOf(mode).getOrNull(page)?.let(mode.routes::indexOf) ?: -1 - page
+                },
             ) { page ->
                 MainBarPageBox(index = page, host = barHost, pages = pages) {
-                    val route = mode.routes.getOrNull(page) ?: return@MainBarPageBox
+                    val route = tabs.routesOf(mode).getOrNull(page) ?: return@MainBarPageBox
                     MainPage(
                         route = route,
                         tabs = tabs,

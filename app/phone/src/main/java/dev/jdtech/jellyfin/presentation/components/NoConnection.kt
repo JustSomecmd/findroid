@@ -33,7 +33,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +55,7 @@ import dev.jdtech.jellyfin.film.presentation.OnPhone
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.rememberOfflineModeSwitch
+import kotlinx.coroutines.delay
 
 /** Whose Home it is that can't load, for what [NoConnectionPage] says. */
 enum class NoConnectionServer(
@@ -83,6 +88,15 @@ fun NoConnectionPage(
     modifier: Modifier = Modifier,
 ) {
     val switchTo = rememberOfflineModeSwitch()
+    // Shown to be trying for a moment, also when it's clear at once that it's no use
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(asked) {
+        if (asked) {
+            delay(ASKED_MS)
+            asked = false
+        }
+    }
+    val trying = retrying || asked
     val noNetwork = trouble.reason == HomeTrouble.Reason.NO_CONNECTION
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Without its picture where it wouldn't fit, such as on a phone held sideways
@@ -157,11 +171,16 @@ fun NoConnectionPage(
                     }
                 }
                 FilledTonalButton(
-                    onClick = { if (!retrying) onRetry() },
+                    onClick = {
+                        if (!trying) {
+                            asked = true
+                            onRetry()
+                        }
+                    },
                     shape = LocalPillShape.current,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 ) {
-                    if (retrying) {
+                    if (trying) {
                         CircularProgressIndicator(
                             color = LocalContentColor.current,
                             strokeWidth = 2.dp,
@@ -252,3 +271,5 @@ private val PAGE_WIDTH = 280.dp
 private val ROOMY_HEIGHT = 380.dp
 
 private const val LINE_MS = 250
+
+private const val ASKED_MS = 700L

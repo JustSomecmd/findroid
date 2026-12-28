@@ -47,6 +47,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.HomeTrouble
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiShowsViewModel
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.presentation.film.components.TabTopBar
@@ -64,7 +65,10 @@ fun JrwiShowsScreen(
     // In the archiver's own colours
     JrwiTheme {
         val state by viewModel.state.collectAsStateWithLifecycle()
-        LifecycleResumeEffect(Unit) {
+        val trouble by viewModel.trouble.collectAsStateWithLifecycle()
+        // Again once the phone is back on a network, or on another one
+        val network by viewModel.network.collectAsStateWithLifecycle()
+        LifecycleResumeEffect(network) {
             viewModel.load()
             onPauseOrDispose {}
         }
@@ -94,6 +98,7 @@ fun JrwiShowsScreen(
             ) {
                 val showColors = rememberJrwiShowColors()
                 ReadShowColors(state.shows)
+                val noConnectionText = stringResource(CoreR.string.no_connection)
                 LazyVerticalGrid(
                     // One band a row, wider in landscape
                     columns = GridCells.Fixed(1),
@@ -101,7 +106,9 @@ fun JrwiShowsScreen(
                     state = viewModel.showsGridState,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    state.error?.let { error ->
+                    val noConnection =
+                        trouble?.reason == HomeTrouble.Reason.NO_CONNECTION && !state.loaded
+                    (state.error ?: noConnectionText.takeIf { noConnection })?.let { error ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = error,

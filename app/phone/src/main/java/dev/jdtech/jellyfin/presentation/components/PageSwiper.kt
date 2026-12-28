@@ -81,6 +81,10 @@ class PageSwiper internal constructor(val pages: PagerState, private val scope: 
     private val innerPos = mutableMapOf<Int, Float>()
     private val innerOrigin = mutableMapOf<Int, Float>()
 
+    /** Nothing moves the row, so its pages can change. */
+    val resting: Boolean
+        get() = target == null && !pages.isScrollInProgress
+
     private val moving: Boolean
         get() = dragging || motion?.isActive == true
 

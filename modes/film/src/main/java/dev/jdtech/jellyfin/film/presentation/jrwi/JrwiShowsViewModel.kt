@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.film.presentation.HomeLoad
 import dev.jdtech.jellyfin.film.presentation.HomeTrouble
+import dev.jdtech.jellyfin.film.presentation.HomeTroubles
 import dev.jdtech.jellyfin.film.presentation.OnPhone
 import dev.jdtech.jellyfin.film.presentation.homeTrouble
 import dev.jdtech.jellyfin.film.presentation.noAnswer
@@ -108,6 +109,7 @@ constructor(
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
     private val connection: Connection,
+    private val troubles: HomeTroubles,
 ) : ViewModel() {
     // Read once: switching it starts the app again
     private val offline = !jrwiApi.isOnline
@@ -129,6 +131,7 @@ constructor(
                             }
                         },
                     connected = connection.connected,
+                    reaches = { connection.reaches(jrwiApi.baseUrl) },
                     onPhone = ::onPhone,
                 )
                 .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -140,9 +143,11 @@ constructor(
     }
 
     /** For [load] again once the phone is back on a network, or on another one. */
-    val network = connection.lastNetwork
+    val network = connection.changes
 
     private var job: Job? = null
+    // Which of the connection's changes the page was last asked for after
+    private var askedAt = -1
     private var continueJob: Job? = null
     private var upNextJob: Job? = null
 
@@ -158,6 +163,7 @@ constructor(
     private val detailsLoading = mutableSetOf<Long>()
 
     init {
+        viewModelScope.launch { trouble.collect { troubles.jrwi.value = it } }
         // Marks what's been played since the rows were loaded
         viewModelScope.launch {
             jrwiProgress.changes.collect { change ->
@@ -199,12 +205,20 @@ constructor(
             loadFromPhone()
             return
         }
-        // It's in and the phone is on no network, so it stays as it is
-        if (!connection.isConnected && _state.value.loaded) return
+        // The phone is on no network, so there's nobody to ask and the page stays as it is
+        if (!connection.isConnected) return
+        // What was asked for over a network that's gone since would only give up after a while
+        val again = askedAt != connection.changes.value
+        askedAt = connection.changes.value
+        if (again) {
+            continueJob?.cancel()
+            upNextJob?.cancel()
+        }
         loadContinue()
         loadUpNext()
-        loadFeed(force)
-        if (!force && (_state.value.shows.isNotEmpty() || job?.isActive == true)) return
+        loadFeed(force || again && _state.value.feed.isEmpty())
+        if (!force && _state.value.shows.isNotEmpty()) return
+        if (!force && !again && job?.isActive == true) return
         job?.cancel()
         job = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }

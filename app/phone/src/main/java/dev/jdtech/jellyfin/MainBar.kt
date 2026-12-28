@@ -53,7 +53,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * A tap opens a tab, and on the open one turns it to its other side. Holding a tab does that too,
  * and a double tap goes to its match in the other mode; with [gesturesSwapped] these two are the
  * other way round. With [openOnPhone] a tap always shows a tab's own side, the phone's, and never
- * turns it to the server's.
+ * turns it to the server's. A tab that can't be opened now is greyed out and does none of it.
  */
 @Composable
 fun MainBar(
@@ -120,8 +120,10 @@ fun MainBar(
                 )
             }
             tabs.mode.tabs.forEach { tab ->
+                val enabled = tabs.canOpen(tab)
                 item(
                     selected = tabs.lit == tab.route,
+                    enabled = enabled,
                     onClick = {
                         val doubleTap = lastTap.isSecond(tab.route, doubleTapMillis)
                         pendingSide.value?.cancel()
@@ -158,8 +160,10 @@ fun MainBar(
                                     contentDescription = stringResource(tab.title),
                                     modifier =
                                         Modifier.onHold {
-                                            pendingSide.value?.cancel()
-                                            onHold(tab.route)
+                                            if (enabled) {
+                                                pendingSide.value?.cancel()
+                                                onHold(tab.route)
+                                            }
                                         },
                                 )
                             }
@@ -255,6 +259,8 @@ private fun jrwiItemColors() =
                 indicatorColor = Color.Transparent,
                 unselectedIconColor = JrwiPurple.Muted,
                 unselectedTextColor = JrwiPurple.Muted,
+                disabledIconColor = JrwiPurple.Muted.copy(alpha = DISABLED_ALPHA),
+                disabledTextColor = JrwiPurple.Muted.copy(alpha = DISABLED_ALPHA),
             ),
         navigationRailItemColors =
             NavigationRailItemDefaults.colors(
@@ -263,6 +269,8 @@ private fun jrwiItemColors() =
                 indicatorColor = Color.Transparent,
                 unselectedIconColor = JrwiPurple.Muted,
                 unselectedTextColor = JrwiPurple.Muted,
+                disabledIconColor = JrwiPurple.Muted.copy(alpha = DISABLED_ALPHA),
+                disabledTextColor = JrwiPurple.Muted.copy(alpha = DISABLED_ALPHA),
             ),
         navigationDrawerItemColors =
             NavigationDrawerItemDefaults.colors(
@@ -305,3 +313,5 @@ private val BAR_HIGHLIGHT_WIDTH = 64.dp
 private val RAIL_HIGHLIGHT_WIDTH = 56.dp
 private val HIGHLIGHT_HEIGHT = 32.dp
 private val HIGHLIGHT_CORNER = 6.dp
+
+private const val DISABLED_ALPHA = 0.38f

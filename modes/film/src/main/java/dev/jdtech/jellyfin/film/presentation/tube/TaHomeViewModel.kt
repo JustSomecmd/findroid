@@ -11,6 +11,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.film.presentation.HomeLoad
 import dev.jdtech.jellyfin.film.presentation.HomeTrouble
+import dev.jdtech.jellyfin.film.presentation.HomeTroubles
 import dev.jdtech.jellyfin.film.presentation.OnPhone
 import dev.jdtech.jellyfin.film.presentation.homeTrouble
 import dev.jdtech.jellyfin.lists.CoordinatorLists
@@ -37,6 +38,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -70,6 +72,7 @@ constructor(
     private val lists: CoordinatorLists,
     private val coordinatorApi: CoordinatorApi,
     private val connection: Connection,
+    private val troubles: HomeTroubles,
     playQueueStore: PlayQueueStore,
 ) : ViewModel() {
     /** What waits to be played, for a way to its page while there's something in it. */
@@ -116,21 +119,24 @@ constructor(
                             }
                         },
                     connected = connection.connected,
+                    reaches = { connection.reaches(taApi.baseUrl) },
                     onPhone = { OnPhone(toPlay = phone.downloads().size) },
                 )
                 .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** For [onShown] again once the phone is back on a network, or on another one. */
-    val network = connection.lastNetwork
+    val network = connection.changes
 
-    /** The page is in and the phone is on no network, so it stays as it is. */
-    private val staysAsItIs: Boolean
-        get() = !library.offline && !connection.isConnected && _latest.value.page > 0
+    /** The phone is on no network, so there's nobody to ask and the page stays as it is. */
+    private val cutOff: Boolean
+        get() = !library.offline && !connection.isConnected
 
     /** Latest videos leaves out those already watched, as switched on Home and remembered. */
     val unwatchedOnly = appPreferences.stateOf(appPreferences.taHomeUnwatchedOnly, viewModelScope)
 
     private var latestJob: Job? = null
+    // Which of the connection's changes Latest videos was last asked for after
+    private var latestAskedAt = -1
 
     /** The playlist behind Home's Watch Later button, once looked up. */
     private val _watchLater = MutableStateFlow<TaWatchLater>(TaWatchLater.Unknown)
@@ -155,6 +161,7 @@ constructor(
     private var continueJob: Job? = null
 
     init {
+        viewModelScope.launch { trouble.collect { troubles.tubeArchivist.value = it } }
         // Watched or downloaded elsewhere, such as in the player or on a video's page. Home stays
         // open under the other pages, so it isn't loaded again on coming back to it.
         library.followWatchedVideos(
@@ -200,7 +207,8 @@ constructor(
 
     /** Loads the page the first time, and refreshes it when coming back after a while. */
     fun onShown() {
-        if (staysAsItIs) return
+        loadServers()
+        if (cutOff) return
         // Anything that couldn't be sent before. Continue watching may be asked for before the
         // servers have it, so it's asked for again after
         viewModelScope.launch {
@@ -208,11 +216,11 @@ constructor(
             taOfflineStore.sync()
             if (waited && !taOfflineStore.waits) loadContinueWatching()
         }
-        loadServers()
         val now = System.currentTimeMillis()
         if (_latest.value.page == 0) {
             lastLoad = now
-            loadMore()
+            // One asked for over a network that's gone since would only give up after a while
+            if (latestAskedAt == connection.changes.value) loadMore() else startLatestOver()
             loadContinueWatching()
             loadWatchLater()
         } else if (now - lastLoad > STALE_AFTER_MS) {
@@ -261,16 +269,26 @@ constructor(
     }
 
     fun refresh() {
-        if (staysAsItIs) return
+        if (cutOff) return
         lastLoad = System.currentTimeMillis()
-        latestJob?.cancel()
-        _latest.value = TaListState()
-        loadMore()
+        startLatestOver()
         loadContinueWatching()
         loadWatchLater()
     }
 
+    /** Latest videos from its first page, once what was still being asked for has stopped. */
+    private fun startLatestOver() {
+        val before = latestJob
+        latestAskedAt = connection.changes.value
+        latestJob = viewModelScope.launch {
+            before?.cancelAndJoin()
+            _latest.value = TaListState()
+            _latest.loadNextPage(key = { it.youtubeId }, fetch = ::latestPage)
+        }
+    }
+
     fun loadMore() {
+        if (_latest.value.loading) return
         latestJob = viewModelScope.launch {
             _latest.loadNextPage(key = { it.youtubeId }, fetch = ::latestPage)
         }
@@ -290,9 +308,7 @@ constructor(
     fun setUnwatchedOnly(on: Boolean) {
         if (on == appPreferences.getValue(appPreferences.taHomeUnwatchedOnly)) return
         appPreferences.setValue(appPreferences.taHomeUnwatchedOnly, on)
-        latestJob?.cancel()
-        _latest.value = TaListState()
-        loadMore()
+        startLatestOver()
     }
 
     /**
@@ -444,7 +460,7 @@ constructor(
                     taAddress = taApi.baseUrl,
                 )
             }
-            if (library.offline) return@launch
+            if (library.offline || cutOff) return@launch
             try {
                 val version = taApi.ping(taApi.baseUrl.orEmpty(), taApi.token.orEmpty())
                 _servers.update { it.copy(taVersion = version, taError = null) }
