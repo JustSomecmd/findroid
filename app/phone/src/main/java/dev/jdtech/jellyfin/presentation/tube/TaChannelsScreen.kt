@@ -412,8 +412,7 @@ private fun TaChannelsPage(
                 ?.filter { tab != TaChannelsTab.FOLLOWED || it.subscribed }
         }
     // Each channel's place among the topics, for its menu
-    val sizeOf =
-        remember(channelSizes) { channelSizes.orEmpty().associateBy { it.channelId } }
+    val sizeOf = remember(channelSizes) { channelSizes.orEmpty().associateBy { it.channelId } }
     val channels =
         when (tab) {
             // The coordinator's, else TubeArchivist's page by page

@@ -173,7 +173,7 @@ fun rememberLinkedText(text: String, times: TimeLinks? = null): AnnotatedString 
     val linkColor = MaterialTheme.colorScheme.primary
     return remember(text, linkColor, context, times) {
         val styles = TextLinkStyles(style = SpanStyle(color = linkColor))
-        buildAnnotatedString {
+        val linked = buildAnnotatedString {
             var last = 0
             urlPattern.findAll(text).forEach { match ->
                 append(text.substring(last, match.range.first))
@@ -183,7 +183,7 @@ fun rememberLinkedText(text: String, times: TimeLinks? = null): AnnotatedString 
             }
             append(text.substring(last))
         }
-            .withTimeLinks(times, styles)
+        linked.withTimeLinks(times, styles)
     }
 }
 

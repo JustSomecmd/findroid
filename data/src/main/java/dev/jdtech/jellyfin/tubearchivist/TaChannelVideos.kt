@@ -21,23 +21,21 @@ class TaChannelVideos(
      * Every video of [channelId], by ID. The coordinator lists them in one request (contract
      * v0.17); without it TubeArchivist does, a page at a time.
      */
-    suspend fun ids(channelId: String): Set<String> =
-        byCoordinator(channelId)
-            ?: pages {
-                    taApi.getVideos(
-                        page = it,
-                        channel = channelId,
-                        sort = "published",
-                        order = "desc",
-                    )
-                }
-                .map { it.youtubeId }
-                .toSet()
+    suspend fun ids(channelId: String): Set<String> {
+        byCoordinator(channelId)?.let {
+            return it
+        }
+        val videos = pages {
+            taApi.getVideos(page = it, channel = channelId, sort = "published", order = "desc")
+        }
+        return videos.map { it.youtubeId }.toSet()
+    }
 
     /** Those of [channelId] that aren't marked watched, some of them maybe part way through. */
-    suspend fun unwatched(channelId: String): List<TaVideo> =
-        pages { library.videos(page = it, channel = channelId, watch = "unwatched") }
-            .filter { it.player?.watched != true }
+    suspend fun unwatched(channelId: String): List<TaVideo> {
+        val videos = pages { library.videos(page = it, channel = channelId, watch = "unwatched") }
+        return videos.filter { it.player?.watched != true }
+    }
 
     /** Those of [channelId] whose page wasn't opened yet. */
     suspend fun unseen(channelId: String): Set<String> {
