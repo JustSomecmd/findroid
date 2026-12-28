@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
+import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
 import dev.jdtech.jellyfin.presentation.theme.AppTheme
 import dev.jdtech.jellyfin.presentation.tube.LocalSubscriberCounts
 import dev.jdtech.jellyfin.presentation.tube.LocalTaNowPlaying
@@ -35,6 +36,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var audioPlayer: AudioPlayer
 
     @Inject lateinit var subscriberCounts: TaSubscriberCounts
+
+    @Inject lateinit var sleepQuiet: SleepQuiet
 
     /** When this version of the app was installed. */
     private val installed by lazy { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }
@@ -104,6 +107,11 @@ class MainActivity : AppCompatActivity() {
             intent.removeExtra(AudioPlayer.EXTRA_OPEN_AUDIO_PLAYER)
             audioPlayer.requestOpen()
         }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        sleepQuiet.back()
     }
 
     override fun onResume() {

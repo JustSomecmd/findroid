@@ -98,6 +98,14 @@ class SleepTimerControl(
         _asleep.value = false
     }
 
+    /**
+     * The player closes by itself, with nothing left to stop. Whoever set it may still be [asleep].
+     */
+    fun closed() {
+        job?.cancel()
+        _timer.value = null
+    }
+
     /** What played ended, and it was set to stop there. */
     fun endReached() {
         _timer.value = null

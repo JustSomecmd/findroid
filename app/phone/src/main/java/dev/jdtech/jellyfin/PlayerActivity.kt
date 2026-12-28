@@ -486,7 +486,7 @@ class PlayerActivity : BasePlayerActivity() {
 
     private suspend fun onEvent(event: PlayerEvents) {
         when (event) {
-            is PlayerEvents.NavigateBack -> finishPlayback()
+            is PlayerEvents.NavigateBack -> finishPlayback(byItself = true)
             is PlayerEvents.ContinueInAudio -> continueInAudio(event.postId)
             is PlayerEvents.SleepTimerPaused ->
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -1154,12 +1154,12 @@ class PlayerActivity : BasePlayerActivity() {
         }
     }
 
-    private fun finishPlayback() {
+    private fun finishPlayback(byItself: Boolean = false) {
         // Stops the sound together with the picture. With background playback on, the player
         // would otherwise keep going until the screen has finished closing.
         viewModel.player.playWhenReady = false
         // It's a while before the player is gone, in which it could still run out
-        viewModel.sleep.cancel()
+        if (byItself) viewModel.sleep.closed() else viewModel.sleep.cancel()
         try {
             viewModel.player.clearVideoSurfaceView(
                 binding.playerView.videoSurfaceView as SurfaceView

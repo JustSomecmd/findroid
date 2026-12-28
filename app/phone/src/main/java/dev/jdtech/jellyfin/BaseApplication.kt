@@ -30,6 +30,7 @@ import dev.jdtech.jellyfin.held.HoldingsReport
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.local.domain.FinishedElsewhere
+import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
@@ -68,6 +69,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var topics: TaTopics
     @Inject lateinit var finishedElsewhere: FinishedElsewhere
     @Inject lateinit var playedDownloadOverApps: PlayedDownloadOverApps
+    @Inject lateinit var sleepQuiet: SleepQuiet
     @Inject lateinit var jrwiHandOvers: JrwiHandOvers
     @Inject lateinit var jrwiTranscripts: JrwiTranscripts
 
@@ -103,6 +105,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
         ProcessLifecycleOwner.get().lifecycleScope.launch {
             var pushChecked = false
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                sleepQuiet.back()
                 // Once a run, when opened (not when started for a push message)
                 if (!pushChecked) {
                     pushChecked = true

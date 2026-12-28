@@ -17,9 +17,15 @@ import kotlinx.coroutines.flow.update
 class SleepQuiet @Inject constructor(preferences: AppPreferences) {
     private val asleep = MutableStateFlow<Set<SleepTimerControl>>(emptySet())
 
+    // A player closed by itself while they may have been, until they're [back]
+    private val closedAsleep = MutableStateFlow(false)
+
     val quiet: Flow<Boolean> =
-        combine(asleep, preferences.observe(preferences.sleepNoQuestions)) { players, noQuestions ->
-                noQuestions && players.isNotEmpty()
+        combine(asleep, closedAsleep, preferences.observe(preferences.sleepNoQuestions)) {
+                players,
+                closed,
+                noQuestions ->
+                noQuestions && (closed || players.isNotEmpty())
             }
             .distinctUntilChanged()
 
@@ -28,7 +34,13 @@ class SleepQuiet @Inject constructor(preferences: AppPreferences) {
         try {
             sleep.asleep.collect { on -> asleep.update { if (on) it + sleep else it - sleep } }
         } finally {
+            if (sleep.asleep.value) closedAsleep.value = true
             asleep.update { it - sleep }
         }
+    }
+
+    /** The app is opened again, or touched. */
+    fun back() {
+        closedAsleep.value = false
     }
 }
