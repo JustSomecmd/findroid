@@ -527,9 +527,6 @@ object TaMessages {
     const val VIDEOS_SEEN = "ta:videos_seen:"
     /** Followed by how many */
     const val VIDEOS_UNSEEN = "ta:videos_unseen:"
-    /** Many are being marked, which takes a while; followed by how many */
-    const val MARKING_WATCHED = "ta:marking_watched:"
-    const val ALL_WATCHED = "ta:all_watched"
     const val ALL_SEEN = "ta:all_seen"
     const val SUBSCRIBED = "ta:subscribed"
     const val UNSUBSCRIBED = "ta:unsubscribed"

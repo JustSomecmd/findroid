@@ -371,7 +371,6 @@ fun VideoMenuHost(
             onDismiss = { channel = null },
         )
     }
-    MarkChannelWatchedDialog(channelViewModel)
     moving?.let { pick ->
         TopicPickSheet(pick = pick, viewModel = topicViewModel, onDismiss = { moving = null })
     }

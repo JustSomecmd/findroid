@@ -3,17 +3,12 @@ package dev.jdtech.jellyfin.presentation.tube
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,7 +58,7 @@ fun Modifier.channelClickable(request: ChannelMenuRequest, onClick: () -> Unit):
 }
 
 /**
- * What can be done with a whole channel: marking its videos, moving it to a topic or straight out
+ * What can be done with a whole channel: marking its videos seen, moving it to a topic or straight out
  * of the one it's in, pinning it to the Channels tab, and its subscription.
  */
 @Composable
@@ -79,10 +74,8 @@ internal fun ChannelMenuSheet(
     val actions = buildList {
         fun add(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
             add(VideoMenuAction(icon, label, onClick))
-        add(CoreR.drawable.ic_check, context.getString(CoreR.string.channel_mark_watched)) {
-            viewModel.askMarkWatched(channel)
-        }
-        if (request.unseen != 0) {
+        // Offline it's all there is, so it's there then either way
+        if (request.unseen != 0 || !viewModel.online) {
             add(CoreR.drawable.ic_eye, context.getString(CoreR.string.channel_mark_seen)) {
                 viewModel.markSeen(channel)
             }
@@ -126,39 +119,5 @@ internal fun ChannelMenuSheet(
         actions = actions,
         onDismiss = onDismiss,
         picture = { TaAvatar(path = channel.thumbUrl, size = 48.dp) },
-    )
-}
-
-/** Whether to mark every video of a channel watched, which can't be taken back in one go. */
-@Composable
-internal fun MarkChannelWatchedDialog(viewModel: ChannelActionsViewModel) {
-    val asked = viewModel.toMark.collectAsStateWithLifecycle().value ?: return
-    val count = asked.videos?.size
-    AlertDialog(
-        onDismissRequest = viewModel::closeQuestion,
-        title = { Text(stringResource(CoreR.string.channel_mark_watched_title)) },
-        text = {
-            if (count == null) CircularProgressIndicator()
-            else {
-                Text(
-                    pluralStringResource(
-                        CoreR.plurals.channel_mark_watched_text,
-                        count,
-                        count,
-                        asked.channel.name,
-                    )
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = viewModel::markWatched, enabled = count != null) {
-                Text(stringResource(CoreR.string.ta_mark_watched_short))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = viewModel::closeQuestion) {
-                Text(stringResource(CoreR.string.cancel))
-            }
-        },
     )
 }

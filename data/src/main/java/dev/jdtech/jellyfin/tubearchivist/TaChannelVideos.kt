@@ -31,12 +31,6 @@ class TaChannelVideos(
         return videos.map { it.youtubeId }.toSet()
     }
 
-    /** Those of [channelId] that aren't marked watched, some of them maybe part way through. */
-    suspend fun unwatched(channelId: String): List<TaVideo> {
-        val videos = pages { library.videos(page = it, channel = channelId, watch = "unwatched") }
-        return videos.filter { it.player?.watched != true }
-    }
-
     /** Those of [channelId] whose page wasn't opened yet. */
     suspend fun unseen(channelId: String): Set<String> {
         val all = byCoordinator(channelId)
