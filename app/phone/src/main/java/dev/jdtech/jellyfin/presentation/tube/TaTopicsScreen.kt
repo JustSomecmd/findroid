@@ -369,6 +369,8 @@ private fun TopicVideos(
                         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
     ) {
+        // Keeps the list at the top while pages load below, instead of following the footer down
+        item(key = "top") { Spacer(Modifier) }
         items(videos.items, key = { it.video.youtubeId }) { entry ->
             val video = entry.video
             val pick =
