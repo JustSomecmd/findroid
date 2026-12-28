@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -62,9 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -115,8 +109,10 @@ fun TaHomeScreen(
     onPlaylistsClick: () -> Unit,
     onManageServers: () -> Unit,
     onTubeArchivistSettings: () -> Unit,
-    /** Opens every video gone from YouTube, from the stats' Video types. */
+    /** Opens every video that can't be watched on YouTube any more, from the server side. */
     onRemovedVideosClick: () -> Unit,
+    /** Opens TubeArchivist's download queue, from the server side. */
+    onQueueClick: () -> Unit,
     onPlayQueueClick: () -> Unit,
     /**
      * The server's stats and Home, in that order, which the main pager turns. The stats are to the
@@ -483,6 +479,7 @@ fun TaHomeScreen(
                         onRefresh = { statsViewModel.refresh() },
                         onChannelClick = onChannelClick,
                         onRemovedClick = onRemovedVideosClick,
+                        onQueueClick = onQueueClick,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
@@ -588,12 +585,7 @@ private fun TaHomeShortcuts(
         } else {
             stringResource(CoreR.string.ta_watch_later)
         }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        // A share of the row, up to the widest a shortcut gets
-        val shared = Modifier.weight(1f, fill = false).widthIn(max = SHORTCUT_MAX_WIDTH)
+    TaShortcutRow(modifier) { shared ->
         TaShortcut(
             label = stringResource(CoreR.string.ta_watch_later),
             description = watchLaterLabel,
@@ -628,65 +620,6 @@ private fun TaHomeShortcuts(
             },
             modifier = shared,
         )
-    }
-}
-
-// As wide as a shortcut gets: held sideways or on a tablet, the rest of the row is left empty.
-// Shortcuts that weigh without filling take this or the room they get, whichever is less, as their
-// names stretch to fill them.
-private val SHORTCUT_MAX_WIDTH = 280.dp
-
-// How far Material fades what can't be tapped
-private const val DISABLED_ALPHA = 0.38f
-
-@Composable
-private fun TaShortcut(
-    label: String,
-    description: String,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    badge: String? = null,
-    enabled: Boolean = true,
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier =
-            modifier.heightIn(min = 48.dp).clearAndSetSemantics {
-                contentDescription = description
-                if (!enabled) disabled()
-            },
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-        ) {
-            icon()
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (badge != null) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    Text(
-                        text = badge,
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
     }
 }
 

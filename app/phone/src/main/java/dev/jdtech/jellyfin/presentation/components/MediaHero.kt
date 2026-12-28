@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,19 +75,82 @@ fun MediaHero(
     fadeColor: Color? = null,
     clicks: Modifier = Modifier.clickable(onClick = onOpen),
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth().then(clicks)) {
-        // 16:9 across the width, no taller than 420 dp on a wide screen
-        val pictureHeight = min(maxWidth * 9f / 16f, 420.dp)
-        // Only the small line is over the picture, at its foot, so the rest of it shows. Sideways
-        // the picture is as tall as the screen, so there the title and buttons lie over it
-        val wide = isWideLayout()
-        val textTop = if (wide) pictureHeight * 0.62f else pictureHeight - KICKER_OVERLAP
+    HomeHero(
+        picture = picture,
+        kicker = kicker,
+        title = title,
+        subtitle = subtitle,
+        progress = progress,
+        progressText = timeLeft?.let { stringResource(CoreR.string.hero_left, it) },
+        modifier = modifier.then(clicks),
+        accent = accent,
+        fadeColor = fadeColor,
+    ) {
+        Button(
+            onClick = onPlay,
+            shape = buttonShape,
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = onAccent,
+                ),
+            modifier = Modifier.weight(1f).height(48.dp),
+        ) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_play),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text =
+                    stringResource(if (started) CoreR.string.hero_resume else CoreR.string.play),
+                modifier = Modifier.padding(start = MaterialTheme.spacings.small),
+            )
+        }
+        OutlinedButton(
+            onClick = onOpen,
+            shape = buttonShape,
+            modifier = Modifier.height(48.dp),
+        ) {
+            Text(text = stringResource(CoreR.string.hero_details))
+        }
+    }
+}
+
+/**
+ * How the top of every Home is laid out, on the phone's side ([MediaHero]) and the server's
+ * ([StatsHero]): a picture across the full width that fades into the page, with the small line at
+ * its foot and the title, a quiet line, a bar with [progressText] and the [buttons] under it.
+ *
+ * Sideways, with [textOver], the picture is as tall as the screen and all of that lies over it. No
+ * picture is taller than [tallest].
+ */
+@Composable
+fun HomeHero(
+    picture: @Composable (Modifier) -> Unit,
+    kicker: String,
+    title: String,
+    subtitle: String?,
+    progress: Float?,
+    progressText: String?,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    fadeColor: Color? = null,
+    textOver: Boolean = isWideLayout(),
+    tallest: Dp = 420.dp,
+    buttons: (@Composable RowScope.() -> Unit)? = null,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // 16:9 across the width
+        val pictureHeight = min(maxWidth * 9f / 16f, tallest)
+        // Only the small line is over the picture, at its foot, so the rest of it shows
+        val textTop = if (textOver) pictureHeight * 0.62f else pictureHeight - KICKER_OVERLAP
         picture(
             Modifier.fillMaxWidth()
                 .height(pictureHeight)
                 .then(
-                    if (fadeColor != null) Modifier.fadeTo(fadeColor, wide)
-                    else Modifier.fadeOut(if (wide) WIDE_FADE else FADE)
+                    if (fadeColor != null) Modifier.fadeTo(fadeColor, textOver)
+                    else Modifier.fadeOut(if (textOver) WIDE_FADE else FADE)
                 )
         )
         Column(
@@ -133,49 +197,21 @@ fun MediaHero(
                         accent = accent,
                         modifier = Modifier.weight(1f),
                     )
-                    if (timeLeft != null) {
+                    if (progressText != null) {
                         Text(
-                            text = stringResource(CoreR.string.hero_left, timeLeft),
+                            text = progressText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                modifier = Modifier.padding(top = MaterialTheme.spacings.extraSmall),
-            ) {
-                Button(
-                    onClick = onPlay,
-                    shape = buttonShape,
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = onAccent,
-                        ),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(CoreR.drawable.ic_play),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text =
-                            stringResource(
-                                if (started) CoreR.string.hero_resume else CoreR.string.play
-                            ),
-                        modifier = Modifier.padding(start = MaterialTheme.spacings.small),
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpen,
-                    shape = buttonShape,
-                    modifier = Modifier.height(48.dp),
-                ) {
-                    Text(text = stringResource(CoreR.string.hero_details))
-                }
+            if (buttons != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+                    modifier = Modifier.padding(top = MaterialTheme.spacings.extraSmall),
+                    content = buttons,
+                )
             }
         }
     }

@@ -35,6 +35,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiServerViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiStatsViewModel
+import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.TA_CARD_MIN_WIDTH
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
@@ -87,12 +88,22 @@ internal fun JrwiServerContent(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
             modifier = Modifier.fillMaxSize(),
         ) {
+            jrwiWideItem("hero") {
+                JrwiStatsHero(
+                    stats = stats.stats,
+                    status = state.status,
+                    modifier =
+                        Modifier.heroBleed(
+                            horizontal = MaterialTheme.spacings.medium,
+                            top = MaterialTheme.spacings.medium,
+                        ),
+                )
+            }
             state.error?.let { error ->
                 jrwiWideItem("error") {
                     Text(text = error, color = MaterialTheme.colorScheme.error)
                 }
             }
-            jrwiWideItem("hero") { JrwiStatsHero(stats = stats.stats, status = state.status) }
             val numbers = stats.stats
             when {
                 numbers != null ->

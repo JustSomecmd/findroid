@@ -167,6 +167,12 @@ class MainTabs(
         navigator.navigate(tab)
     }
 
+    /** Opens [tab] of the open mode on the server's side. */
+    fun openOnServer(tab: NavKey) {
+        if (hasServerSides) sides[tab]?.jumpTo(Side.SERVER)
+        open(tab)
+    }
+
     /** Turns [tab] to its other side. */
     fun flip(tab: NavKey) {
         if (hasServerSides) sides[tab]?.flip()

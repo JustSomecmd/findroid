@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.presentation.tube
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +48,11 @@ import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaServerStats
 import dev.jdtech.jellyfin.film.presentation.tube.TaUnavailableStats
-import dev.jdtech.jellyfin.presentation.components.HeroStat
 import dev.jdtech.jellyfin.presentation.components.StatBar
 import dev.jdtech.jellyfin.presentation.components.StatLine
 import dev.jdtech.jellyfin.presentation.components.StatsHero
 import dev.jdtech.jellyfin.presentation.components.formatPercent
+import dev.jdtech.jellyfin.presentation.components.heroBleed
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestChannel
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestOrder
@@ -63,8 +67,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * Home's server side: TubeArchivist's numbers, as on its dashboard. The main ones sit in a card at
- * the top, with the rest in cards below.
+ * Home's server side: TubeArchivist's numbers, as on its dashboard. It's laid out as Home itself:
+ * the main ones across the top, then two buttons, with the rest in cards below.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +78,7 @@ fun TaHomeStatsPage(
     onRefresh: () -> Unit,
     onChannelClick: (channelId: String) -> Unit,
     onRemovedClick: () -> Unit,
+    onQueueClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = modifier) {
@@ -101,7 +106,22 @@ fun TaHomeStatsPage(
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
-                        TaStatsHero(stats = stats, version = version)
+                        TaStatsHero(
+                            stats = stats,
+                            version = version,
+                            modifier =
+                                Modifier.heroBleed(
+                                    horizontal = MaterialTheme.spacings.medium,
+                                    top = MaterialTheme.spacings.medium,
+                                ),
+                        )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "shortcuts") {
+                        TaStatsShortcuts(
+                            stats = stats,
+                            onQueueClick = onQueueClick,
+                            onRemovedClick = onRemovedClick,
+                        )
                     }
                     stats.watch
                         ?.takeIf { it.watched != null || it.unwatched != null }
@@ -112,7 +132,6 @@ fun TaHomeStatsPage(
                                 videos = videos,
                                 unavailable = stats.unavailable,
                                 metricSizes = stats.metricSizes,
-                                onRemovedClick = onRemovedClick,
                             )
                         }
                     }
@@ -140,30 +159,92 @@ fun TaHomeStatsPage(
 
 /** The main numbers, at the top. */
 @Composable
-private fun TaStatsHero(stats: TaServerStats, version: String?) {
+private fun TaStatsHero(stats: TaServerStats, version: String?, modifier: Modifier = Modifier) {
     val videos = stats.videos ?: TaVideoStats()
     StatsHero(
         icon = CoreR.drawable.ic_ta_logo_ring,
-        overline =
-            listOfNotNull(
-                    stringResource(CoreR.string.ta_stats_archive),
-                    version?.let { "TubeArchivist $it" },
-                )
-                .joinToString(" · "),
+        overline = stringResource(CoreR.string.ta_stats_archive),
         headline = videoCount(videos.count),
+        details =
+            listOfNotNull(
+                formatSize(videos.mediaSize, stats.metricSizes),
+                formatPlaytime(videos.duration),
+                version?.let { "TubeArchivist $it" },
+            ),
         watchedShare = stats.watch?.watched?.progress,
-    ) {
-        HeroStat(
-            icon = CoreR.drawable.ic_database,
-            label = stringResource(CoreR.string.ta_stats_storage),
-            value = formatSize(videos.mediaSize, stats.metricSizes),
+        left = stats.watch?.unwatched?.let { formatPlaytime(it.duration) },
+        modifier = modifier,
+    )
+}
+
+/**
+ * The buttons under the main numbers, as Watch Later and Playlists on Home: TubeArchivist's queue,
+ * and the videos that can't be watched on YouTube any more, each with how many there are.
+ */
+@Composable
+private fun TaStatsShortcuts(
+    stats: TaServerStats,
+    onQueueClick: () -> Unit,
+    onRemovedClick: () -> Unit,
+) {
+    val checked = stats.unavailable != null
+    TaShortcutRow { shared ->
+        TaStatsShortcut(
+            icon = CoreR.drawable.ic_download,
+            label = stringResource(CoreR.string.ta_queue_short),
+            name = stringResource(CoreR.string.ta_stats_queue),
+            count = stats.downloads?.pending ?: 0,
+            onClick = onQueueClick,
+            modifier = shared,
         )
-        HeroStat(
-            icon = CoreR.drawable.ic_clock,
-            label = stringResource(CoreR.string.ta_stats_playtime),
-            value = formatPlaytime(videos.duration),
+        TaStatsShortcut(
+            icon = CoreR.drawable.ic_video_off,
+            label =
+                stringResource(
+                    if (checked) CoreR.string.ta_unavailable_short
+                    else CoreR.string.ta_unavailable_removed
+                ),
+            name =
+                stringResource(
+                    if (checked) CoreR.string.ta_unavailable else CoreR.string.ta_stats_removed
+                ),
+            count = stats.unavailable?.totals?.count ?: stats.videos?.inactive?.count ?: 0,
+            onClick = onRemovedClick,
+            modifier = shared,
         )
     }
+}
+
+/** A button with how many there are of something, whose [name] in full is for screen readers. */
+@Composable
+private fun TaStatsShortcut(
+    @DrawableRes icon: Int,
+    label: String,
+    name: String,
+    count: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The accent itself: on the server side the main colors take its place
+    val accent = MaterialTheme.colorScheme.inversePrimary
+    TaShortcut(
+        label = label,
+        description = listOf(name, formatNumber(count)).joinToString(", "),
+        onClick = onClick,
+        icon = {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        // Any longer and the name wouldn't fit beside it. The cards have the number itself
+        badge = if (count > 999) "999+" else count.toString().takeIf { count > 0 },
+        highlight = accent,
+        onHighlight = MaterialTheme.colorScheme.background,
+        modifier = modifier,
+    )
 }
 
 /** How much of the archive was watched, by playing time. */
@@ -204,16 +285,14 @@ private fun TaWatchCard(watch: TaWatchStats) {
 }
 
 /**
- * Regular videos, shorts and streams, and what can't be watched on YouTube any more, which opens
- * them all when tapped: counted by the media coordinator, which asked YouTube itself, or else what
- * TubeArchivist marks removed.
+ * Regular videos, shorts and streams, and what can't be watched on YouTube any more: counted by the
+ * media coordinator, which asked YouTube itself, or else what TubeArchivist marks removed.
  */
 @Composable
 private fun TaVideoTypesCard(
     videos: TaVideoStats,
     unavailable: TaUnavailableStats?,
     metricSizes: Boolean,
-    onRemovedClick: () -> Unit,
 ) {
     TaStatsCard(title = stringResource(CoreR.string.ta_stats_video_types)) {
         val types =
@@ -229,34 +308,25 @@ private fun TaVideoTypesCard(
         (unavailable?.totals ?: videos.inactive)
             ?.takeIf { it.count > 0 || checking > 0 }
             ?.let { totals ->
-                TaButtonTile(
-                    onClick = onRemovedClick,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    verticalPadding = 4.dp,
-                    modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (checking > 0) {
-                            StatLine(
-                                label = stringResource(CoreR.string.ta_unavailable),
-                                detail =
-                                    stringResource(
-                                        CoreR.string.ta_unavailable_checking,
-                                        formatNumber(checking.toLong()),
-                                    ),
-                                value = formatNumber(totals.count),
-                            )
-                        } else {
-                            TaTotalsLine(
-                                stringResource(
-                                    if (unavailable != null) CoreR.string.ta_unavailable
-                                    else CoreR.string.ta_stats_removed
-                                ),
-                                totals,
-                                metricSizes,
-                            )
-                        }
-                    }
+                if (checking > 0) {
+                    StatLine(
+                        label = stringResource(CoreR.string.ta_unavailable),
+                        detail =
+                            stringResource(
+                                CoreR.string.ta_unavailable_checking,
+                                formatNumber(checking.toLong()),
+                            ),
+                        value = formatNumber(totals.count),
+                    )
+                } else {
+                    TaTotalsLine(
+                        stringResource(
+                            if (unavailable != null) CoreR.string.ta_unavailable
+                            else CoreR.string.ta_stats_removed
+                        ),
+                        totals,
+                        metricSizes,
+                    )
                 }
             }
     }

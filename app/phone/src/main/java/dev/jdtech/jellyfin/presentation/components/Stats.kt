@@ -1,23 +1,18 @@
 package dev.jdtech.jellyfin.presentation.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,8 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,133 +33,58 @@ import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.presentation.theme.LocalPillShape
 import dev.jdtech.jellyfin.presentation.theme.spacings
-import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import java.util.Locale
 
 // What both servers' numbers are drawn with, on Home's server side of either tab
 
 /**
- * An archive's main numbers, in a card at the top of its page: [overline] names the archive and its
- * server's version, [headline] says how much is in it, and [stats] are the [HeroStat]s under that,
- * with a bar for the share that was watched. [icon] is drawn large and faint behind them.
+ * An archive's main numbers, at the top of its page as [MediaHero] is on Home's own side:
+ * [overline] names the archive, [headline] says how much is in it, [details] go under that, and the
+ * bar is the share that was watched, with the time [left]. In the picture's place is the accent,
+ * with the archive's [icon] large and faint in it.
  */
 @Composable
 fun StatsHero(
     @DrawableRes icon: Int,
     overline: String,
     headline: String,
+    details: List<String>,
     watchedShare: Double?,
-    stats: @Composable () -> Unit,
+    left: String?,
+    modifier: Modifier = Modifier,
 ) {
     // The accent itself: on the server side the main colors take its place
     val accent = MaterialTheme.colorScheme.inversePrimary
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().padding(top = MaterialTheme.spacings.small)
-    ) {
-        // The whole width on a phone. Wider screens are split in two or three, and the card is as
-        // tall as a picture in one part, and as wide as two of three
-        val spacing = MaterialTheme.spacings.medium
-        val parts =
-            when {
-                maxWidth >= 840.dp -> 3
-                maxWidth >= 600.dp -> if (isWideLayout()) 3 else 2
-                else -> 1
-            }
-        val partWidth = (maxWidth - spacing * (parts - 1)) / parts
-        Box(
-            modifier =
-                Modifier.width(if (parts == 3) partWidth * 2 + spacing else partWidth)
-                    .height(partWidth / 1.77f)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(accent)
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.22f),
+    HomeHero(
+        picture = { pictureModifier ->
+            Box(
                 modifier =
-                    Modifier.size(150.dp).align(Alignment.TopEnd).offset(x = 30.dp, y = (-24).dp),
-            )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(brush = Brush.verticalGradient(colorStops = HERO_SHADE))
-            }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .padding(
-                            horizontal = MaterialTheme.spacings.default,
-                            vertical = MaterialTheme.spacings.medium,
-                        )
-                        .align(Alignment.BottomStart),
+                    pictureModifier
+                        .clipToBounds()
+                        .background(Color.Black.copy(alpha = 0.23f).compositeOver(accent))
             ) {
-                Text(
-                    text = overline,
-                    color = Color.LightGray,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.3f),
+                    modifier =
+                        Modifier.align(Alignment.TopEnd)
+                            .offset(x = 34.dp, y = (-28).dp)
+                            .requiredSize(230.dp),
                 )
-                Text(
-                    text = headline,
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium)
-                ) {
-                    stats()
-                }
-                watchedShare?.let { share ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatBar(
-                            fraction = share.toFloat(),
-                            color = Color.White,
-                            trackColor = Color.White.copy(alpha = 0.3f),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(MaterialTheme.spacings.small))
-                        Text(
-                            text =
-                                stringResource(
-                                    CoreR.string.ta_stats_watched_share,
-                                    formatPercent(share),
-                                ),
-                            color = Color.LightGray,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
             }
-        }
-    }
-}
-
-// Darker towards the text at the bottom
-private val HERO_SHADE =
-    arrayOf(
-        0.0f to Color.Black.copy(alpha = 0.25f),
-        0.5f to Color.Black.copy(alpha = 0.5f),
-        1f to Color.Black.copy(alpha = 0.65f),
+        },
+        kicker = overline,
+        title = headline,
+        subtitle = details.joinToString(" · "),
+        progress = watchedShare?.toFloat(),
+        progressText = left?.let { stringResource(CoreR.string.hero_left, it) },
+        modifier = modifier,
+        accent = accent,
+        // There's nothing to see in it, so sideways it stays a band with the numbers under it
+        textOver = false,
+        tallest = 240.dp,
     )
-
-/**
- * One of the numbers in a [StatsHero], with its icon; [label] says what it is to screen readers.
- */
-@Composable
-fun HeroStat(@DrawableRes icon: Int, label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = label,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(text = value, color = Color.White, style = MaterialTheme.typography.titleMedium)
-    }
 }
 
 /** A number's name, with a detail under it, and the number on the right. A tap opens it. */

@@ -412,6 +412,7 @@
     <string name="ta_stats_removed">Removed from YouTube</string>
     <string name="ta_removed_none">Nothing on the server has been removed from YouTube.</string>
     <string name="ta_unavailable">Unavailable on YouTube</string>
+    <string name="ta_unavailable_short">Unavailable</string>
     <string name="ta_unavailable_none">Everything on the server can still be watched on YouTube.</string>
     <string name="ta_unavailable_checking">%1$s more to check</string>
     <string name="ta_unavailable_checking_title">YouTube hasn\'t been asked about %1$s more yet</string>
@@ -428,6 +429,7 @@
     <string name="ta_stats_subscribed">%1$s subscribed</string>
     <string name="ta_stats_downloads">Downloads</string>
     <string name="ta_stats_queue">Waiting in the queue</string>
+    <string name="ta_queue_short">Queue</string>
     <string name="ta_stats_queue_detail">Videos: %1$s · Shorts: %2$s · Streams: %3$s</string>
     <string name="ta_stats_ignored">Ignored</string>
     <string name="ta_stats_history">Downloaded in the last 8 days</string>

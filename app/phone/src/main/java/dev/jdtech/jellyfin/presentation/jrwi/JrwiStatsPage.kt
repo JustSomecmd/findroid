@@ -47,7 +47,6 @@ import dev.jdtech.jellyfin.jrwi.JrwiCheckRun
 import dev.jdtech.jellyfin.jrwi.JrwiCommentStats
 import dev.jdtech.jellyfin.jrwi.JrwiFileCount
 import dev.jdtech.jellyfin.jrwi.JrwiStatus
-import dev.jdtech.jellyfin.presentation.components.HeroStat
 import dev.jdtech.jellyfin.presentation.components.StatBar
 import dev.jdtech.jellyfin.presentation.components.StatLine
 import dev.jdtech.jellyfin.presentation.components.StatsHero
@@ -65,53 +64,41 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 // The archiver page's numbers, in the purples of JRWI Home's server side, laid out as
-// TubeArchivist's stats on its Home's server side: the main ones in a card at the top, the rest in
-// cards below, side by side where there's room.
+// TubeArchivist's stats on its Home's server side: the main ones across the top, the rest in cards
+// below, side by side where there's room.
 
 /**
  * The archive's main numbers, at the top: its posts, storage, playing time and how much was
  * watched. Shows the status's counts until the rest is in.
  */
 @Composable
-internal fun JrwiStatsHero(stats: JrwiArchiveStats?, status: JrwiStatus?) {
+internal fun JrwiStatsHero(
+    stats: JrwiArchiveStats?,
+    status: JrwiStatus?,
+    modifier: Modifier = Modifier,
+) {
     val posts = stats?.posts ?: status?.counts?.archived ?: 0
+    val watch = stats?.watch?.takeIf { it.total > 0 }
     StatsHero(
         // The dice of JRWI mode's switch
         icon = CoreR.drawable.ic_dice,
-        overline =
-            listOfNotNull(
-                    stringResource(CoreR.string.jrwi_stats_archive),
-                    stats?.version?.let { "jrwi-archiver $it" },
-                )
-                .joinToString(" · "),
+        overline = stringResource(CoreR.string.jrwi_stats_archive),
         headline =
             pluralStringResource(
                 CoreR.plurals.jrwi_post_count,
                 posts,
                 formatNumber(posts.toLong()),
             ),
-        watchedShare = stats?.watch?.takeIf { it.total > 0 }?.share,
-    ) {
-        status?.disk?.archiveBytes?.let {
-            HeroStat(
-                icon = CoreR.drawable.ic_database,
-                label = stringResource(CoreR.string.ta_stats_storage),
-                value = formatBytes(it),
-            )
-        }
-        stats?.let {
-            HeroStat(
-                icon = CoreR.drawable.ic_clock,
-                label = stringResource(CoreR.string.ta_stats_playtime),
-                value = formatPlaytime(it.playtime.toLong()),
-            )
-            HeroStat(
-                icon = CoreR.drawable.ic_film,
-                label = stringResource(CoreR.string.jrwi_stats_episodes),
-                value = formatNumber(it.episodes.toLong()),
-            )
-        }
-    }
+        details =
+            listOfNotNull(
+                status?.disk?.archiveBytes?.let(::formatBytes),
+                stats?.let { formatPlaytime(it.playtime.toLong()) },
+                stats?.let { episodeCount(it.episodes) },
+            ),
+        watchedShare = watch?.share,
+        left = watch?.let { formatPlaytime((it.total - it.played).coerceAtLeast(0.0).toLong()) },
+        modifier = modifier,
+    )
 }
 
 /** The cards under the main numbers, each where it has something to show. */
