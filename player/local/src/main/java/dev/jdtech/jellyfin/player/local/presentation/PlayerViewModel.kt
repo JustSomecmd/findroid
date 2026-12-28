@@ -35,6 +35,7 @@ import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
 import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
+import dev.jdtech.jellyfin.player.local.domain.WayBack
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
 import dev.jdtech.jellyfin.player.local.domain.upNextSeconds
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
@@ -171,6 +172,15 @@ constructor(
         }
 
     private fun currentPlayer(): Player = player
+
+    /** The way back from a time tapped in the comments. */
+    val wayBack = WayBack(viewModelScope, { player.currentPosition }, ::playFrom)
+
+    /** Plays on from [positionMs], as a tap on a line of the transcript does. */
+    fun playFrom(positionMs: Long) {
+        player.seekTo(positionMs)
+        player.play()
+    }
 
     // Whether the next video plays when one ends: JRWI episodes have a setting of their own
     private val autoplay: Boolean
@@ -577,6 +587,7 @@ constructor(
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
         readPlayedRule()
         awayFromEnd()
+        wayBack.close()
         progress.start()
         val item = lineup.current
         item?.let { places.start(it.itemId.toString(), it.itemId, watched = it.played) }

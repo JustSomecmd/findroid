@@ -51,6 +51,7 @@ import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
 import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
+import dev.jdtech.jellyfin.player.local.domain.WayBack
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
 import dev.jdtech.jellyfin.player.local.domain.upNextSeconds
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
@@ -154,6 +155,9 @@ constructor(
 
     /** The sleep timer, which [AudioState.sleep] follows. */
     val sleep = SleepTimerControl(scope, player = { exo })
+
+    /** The way back from a time tapped in the comments. */
+    val wayBack = WayBack(scope, { exo?.currentPosition }, ::playFrom)
 
     private val mediaSession =
         AudioSession(
@@ -1245,6 +1249,7 @@ constructor(
     private fun start(mediaItem: MediaItem, startMs: Long, watched: Boolean = false) {
         val player = ensurePlayer()
         whereToNext.close()
+        wayBack.close()
         nowPlaying()?.let { places.start(it.key, it.itemId, watched) }
         // What played before, left most of the way through
         offerPlayedDownload(ended = false)

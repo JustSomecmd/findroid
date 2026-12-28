@@ -41,6 +41,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.jrwi.JrwiAuthor
 import dev.jdtech.jellyfin.jrwi.JrwiBadge
 import dev.jdtech.jellyfin.jrwi.JrwiComment
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.fullDate
 import java.time.LocalDate
@@ -81,7 +82,12 @@ internal fun List<JrwiComment>.flattenReplies(depth: Int = 0): List<FlatComment>
  * and a link to it on the site.
  */
 @Composable
-internal fun JrwiCommentRow(comment: JrwiComment, depth: Int, onOpen: (String) -> Unit) {
+internal fun JrwiCommentRow(
+    comment: JrwiComment,
+    depth: Int,
+    onOpen: (String) -> Unit,
+    times: TimeLinks? = null,
+) {
     val author = comment.author
     val avatarSize = if (depth == 0) 36.dp else 28.dp
     Row(
@@ -103,6 +109,7 @@ internal fun JrwiCommentRow(comment: JrwiComment, depth: Int, onOpen: (String) -
                 text = comment.bodyText,
                 style = MaterialTheme.typography.bodyMedium,
                 gap = JRWI_COMMENT_PARAGRAPH_GAP,
+                times = times,
             )
             comment.likeCount
                 ?.takeIf { it > 0 }

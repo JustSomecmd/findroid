@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.text.HtmlCompat
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
+import dev.jdtech.jellyfin.presentation.components.withTimeLinks
 import dev.jdtech.jellyfin.presentation.utils.canOpen
 import dev.jdtech.jellyfin.presentation.utils.openUrl
 import java.util.Locale
@@ -36,7 +38,7 @@ import java.util.Locale
  * A post's or comment's text as the archive's web app shows it: each paragraph and heading apart,
  * [gap] between them, headings in capitals and larger, lists with their bullets or numbers, and
  * links in the accent colour, which open only web and mail addresses. Without [html], the plain
- * [text] is split into paragraphs at its empty lines.
+ * [text] is split into paragraphs at its empty lines. With [times] those in it can be tapped too.
  */
 @Composable
 internal fun JrwiHtmlText(
@@ -45,22 +47,24 @@ internal fun JrwiHtmlText(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     gap: Dp = JRWI_PARAGRAPH_GAP,
+    times: TimeLinks? = null,
 ) {
     val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
     val paragraphs =
-        remember(html, text, linkColor, context) {
-            if (html != null) {
-                jrwiHtmlParagraphs(html, TextLinkStyles(style = SpanStyle(color = linkColor))) {
-                    openUrl(context, it)
+        remember(html, text, linkColor, context, times) {
+            val links = TextLinkStyles(style = SpanStyle(color = linkColor))
+            val plain =
+                if (html != null) {
+                    jrwiHtmlParagraphs(html, links) { openUrl(context, it) }
+                } else {
+                    text
+                        .split(BLANK_LINE)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .map { JrwiParagraph(AnnotatedString(it)) }
                 }
-            } else {
-                text
-                    .split(BLANK_LINE)
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .map { JrwiParagraph(AnnotatedString(it)) }
-            }
+            plain.map { it.copy(text = it.text.withTimeLinks(times, links)) }
         }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         paragraphs.forEach { paragraph ->

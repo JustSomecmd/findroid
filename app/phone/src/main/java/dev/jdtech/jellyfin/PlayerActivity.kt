@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -81,6 +82,7 @@ import dev.jdtech.jellyfin.player.local.presentation.PlayerEvents
 import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
 import dev.jdtech.jellyfin.presentation.components.PlayedDownloadPopup
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShowColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
@@ -106,6 +108,7 @@ import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SidePanelRoom
 import dev.jdtech.jellyfin.presentation.player.SleepMark
 import dev.jdtech.jellyfin.presentation.player.SmallWindow
+import dev.jdtech.jellyfin.presentation.player.WayBackOffer
 import dev.jdtech.jellyfin.presentation.player.applyLook
 import dev.jdtech.jellyfin.presentation.player.overVideo
 import dev.jdtech.jellyfin.presentation.player.playerLook
@@ -433,6 +436,12 @@ class PlayerActivity : BasePlayerActivity() {
                     inset = TIME_BAR_INSET,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+        }
+
+        binding.playerView.findViewById<ComposeView>(R.id.way_back).setPlayerContent {
+            if (!inPip) {
+                WayBackOffer(viewModel.wayBack, CircleShape, Modifier.padding(bottom = 8.dp))
             }
         }
 
@@ -965,10 +974,7 @@ class PlayerActivity : BasePlayerActivity() {
                         postId = postId,
                         transcripts = jrwiTranscripts,
                         positionMs = { viewModel.player.currentPosition },
-                        onPlayFrom = { position ->
-                            viewModel.player.seekTo(position)
-                            viewModel.player.play()
-                        },
+                        onPlayFrom = viewModel::playFrom,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         contentPadding = PaddingValues(MaterialTheme.spacings.small),
                         modifier = Modifier.fillMaxSize(),
@@ -976,10 +982,12 @@ class PlayerActivity : BasePlayerActivity() {
                 }
             SidePanel.COMMENTS ->
                 state.commentSource?.let { source ->
+                    val length = if (state.fileLoaded) viewModel.player.duration else 0
                     PlayingCommentList(
                         source = source,
                         comments = playingComments,
                         listState = commentsState,
+                        times = remember(length) { TimeLinks(length, viewModel.wayBack::jumpTo) },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

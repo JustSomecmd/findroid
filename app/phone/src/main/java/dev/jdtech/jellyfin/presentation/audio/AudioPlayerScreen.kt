@@ -88,6 +88,7 @@ import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.audio.AudioEpisode
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.domain.skipLabel
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.jrwi.JRWI_BAR_HEIGHT
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiScaffold
@@ -100,6 +101,7 @@ import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SleepSheet
 import dev.jdtech.jellyfin.presentation.player.SpeedSheet
+import dev.jdtech.jellyfin.presentation.player.WayBackOffer
 import dev.jdtech.jellyfin.presentation.player.icon
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
@@ -451,6 +453,10 @@ fun AudioPlayerScreen(
                             source = commentSource,
                             comments = viewModel.comments,
                             listState = commentsState,
+                            times =
+                                remember(state.durationMs) {
+                                    TimeLinks(state.durationMs, player.wayBack::jumpTo)
+                                },
                             modifier =
                                 boxModifier
                                     .clip(look.pictureShape)
@@ -466,7 +472,7 @@ fun AudioPlayerScreen(
                 // The picture, or the transcript or comments in its place, fills the space the
                 // buttons leave;
                 // the buttons stay as they are whichever shows, so nothing under it moves
-                val media: @Composable (Modifier) -> Unit = { areaModifier ->
+                val picture: @Composable (Modifier) -> Unit = { areaModifier ->
                     AnimatedContent(
                         targetState = panel,
                         transitionSpec = {
@@ -515,6 +521,18 @@ fun AudioPlayerScreen(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                         }
+                    }
+                }
+                val media: @Composable (Modifier) -> Unit = { areaModifier ->
+                    Box(modifier = areaModifier) {
+                        picture(Modifier.fillMaxSize())
+                        // Over its foot, so nothing moves as this comes and goes
+                        WayBackOffer(
+                            wayBack = player.wayBack,
+                            shape = look.buttonShape,
+                            modifier =
+                                Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        )
                     }
                 }
                 if (maxWidth > maxHeight && maxHeight < SIDE_BY_SIDE_HEIGHT) {

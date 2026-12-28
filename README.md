@@ -29,6 +29,7 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 
 **Videos**
 - Description, comments, watched state, favorite, save to a playlist, download to the phone, open in TubeArchivist's web interface.
+- A time in a comment, such as 07:30, goes there in the player, with a button to go back for ten seconds.
 - Hold a video, or tap its three dots, to mark it watched or seen, move it to a topic, or put it in the play queue or a playlist.
 - The server side can reindex, redownload or delete the video, each with a confirmation.
 

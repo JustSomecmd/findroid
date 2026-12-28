@@ -71,251 +71,262 @@
         android:layout_height="match_parent"
         app:animation_enabled="false"/>
 
-    <Button
-        android:id="@+id/btn_skip_segment"
-        style="@style/Widget.Material3.Button.OutlinedButton.Icon"
+    <!-- What's offered over the video, one above the other -->
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end|bottom"
         android:layout_marginEnd="24dp"
         android:layout_marginBottom="92dp"
-        android:textColor="@android:color/white"
-        android:visibility="gone"
-        app:backgroundTint="@color/player_background"
-        app:icon="@drawable/ic_skip_forward"
-        app:iconTint="@android:color/white"
-        app:strokeColor="@android:color/white"
-        tools:text="@string/player_controls_skip_intro"
-        tools:visibility="visible" />
+        android:orientation="vertical">
 
-    <!-- Once a JRWI episode has ended: its Rolled, the next episode, or that in its other version -->
-    <LinearLayout
-        android:id="@+id/where_to_next_card"
-        android:layout_width="360dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end|bottom"
-        android:layout_marginEnd="24dp"
-        android:layout_marginBottom="92dp"
-        android:background="@drawable/overlay_background"
-        android:orientation="vertical"
-        android:paddingStart="12dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="4dp"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <TextView
+        <!-- Back to where it was, after a tap on a time in the comments -->
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/way_back"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/player_after_episode_title"
-            android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
-            android:textColor="@android:color/white" />
+            android:layout_gravity="end" />
 
-        <LinearLayout
-            android:id="@+id/where_to_next_rolled"
-            android:layout_width="match_parent"
+        <Button
+            android:id="@+id/btn_skip_segment"
+            style="@style/Widget.Material3.Button.OutlinedButton.Icon"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/where_to_next_option"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="8dp">
+            android:layout_gravity="end"
+            android:textColor="@android:color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/player_background"
+            app:icon="@drawable/ic_skip_forward"
+            app:iconTint="@android:color/white"
+            app:strokeColor="@android:color/white"
+            tools:text="@string/player_controls_skip_intro"
+            tools:visibility="visible" />
 
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/where_to_next_rolled_thumbnail"
-                android:layout_width="96dp"
-                android:layout_height="54dp"
-                android:layout_marginEnd="12dp"
-                android:contentDescription="@null"
-                android:scaleType="centerCrop"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/where_to_next_rolled_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
-                    android:textColor="#B3FFFFFF" />
-
-                <TextView
-                    android:id="@+id/where_to_next_rolled_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
-                    android:textColor="@android:color/white" />
-            </LinearLayout>
-        </LinearLayout>
-
+        <!-- Once a JRWI episode has ended: its Rolled, the next episode, or that in its other version -->
         <LinearLayout
-            android:id="@+id/where_to_next_episode"
-            android:layout_width="match_parent"
+            android:id="@+id/where_to_next_card"
+            android:layout_width="360dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/where_to_next_option"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="8dp">
+            android:layout_gravity="end"
+            android:background="@drawable/overlay_background"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone"
+            tools:visibility="visible">
 
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/where_to_next_episode_thumbnail"
-                android:layout_width="96dp"
-                android:layout_height="54dp"
-                android:layout_marginEnd="12dp"
-                android:contentDescription="@null"
-                android:scaleType="centerCrop"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/where_to_next_episode_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
-                    android:textColor="#B3FFFFFF" />
-
-                <TextView
-                    android:id="@+id/where_to_next_episode_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
-                    android:textColor="@android:color/white" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="end"
-            android:orientation="horizontal">
-
-            <!-- The next episode in its other version: as audio, or as video -->
-            <Button
-                android:id="@+id/where_to_next_other"
-                style="@style/Widget.Material3.Button.TextButton"
+            <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@android:color/white"
-                android:visibility="gone"
-                tools:text="@string/player_after_episode_as_audio"
-                tools:visibility="visible" />
-
-            <Button
-                android:id="@+id/where_to_next_cancel"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/player_up_next_cancel"
+                android:text="@string/player_after_episode_title"
+                android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
                 android:textColor="@android:color/white" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- The next video, shown in the last seconds of this one when it plays next on its own -->
-    <LinearLayout
-        android:id="@+id/up_next_card"
-        android:layout_width="320dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end|bottom"
-        android:layout_marginEnd="24dp"
-        android:layout_marginBottom="92dp"
-        android:background="@drawable/overlay_background"
-        android:orientation="vertical"
-        android:paddingStart="12dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="4dp"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <!-- A small thumbnail of the next video, left out when there is none -->
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/up_next_thumbnail"
-                android:layout_width="96dp"
-                android:layout_height="54dp"
-                android:layout_marginEnd="12dp"
-                android:contentDescription="@null"
-                android:scaleType="centerCrop"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:id="@+id/where_to_next_rolled"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:layout_marginTop="8dp"
+                android:background="@drawable/where_to_next_option"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="8dp">
 
-                <TextView
-                    android:id="@+id/up_next_label"
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/where_to_next_rolled_thumbnail"
+                    android:layout_width="96dp"
+                    android:layout_height="54dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/where_to_next_rolled_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
+                        android:textColor="#B3FFFFFF" />
+
+                    <TextView
+                        android:id="@+id/where_to_next_rolled_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                        android:textColor="@android:color/white" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/where_to_next_episode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/where_to_next_option"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="8dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/where_to_next_episode_thumbnail"
+                    android:layout_width="96dp"
+                    android:layout_height="54dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/where_to_next_episode_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
+                        android:textColor="#B3FFFFFF" />
+
+                    <TextView
+                        android:id="@+id/where_to_next_episode_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                        android:textColor="@android:color/white" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <!-- The next episode in its other version: as audio, or as video -->
+                <Button
+                    android:id="@+id/where_to_next_other"
+                    style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
-                    android:textColor="#B3FFFFFF"
-                    tools:text="Up next in 8" />
-
-                <TextView
-                    android:id="@+id/up_next_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginEnd="8dp"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
                     android:textColor="@android:color/white"
-                    tools:text="The next video in the playlist" />
+                    android:visibility="gone"
+                    tools:text="@string/player_after_episode_as_audio"
+                    tools:visibility="visible" />
+
+                <Button
+                    android:id="@+id/where_to_next_cancel"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/player_up_next_cancel"
+                    android:textColor="@android:color/white" />
             </LinearLayout>
         </LinearLayout>
 
-
+        <!-- The next video, shown in the last seconds of this one when it plays next on its own -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:id="@+id/up_next_card"
+            android:layout_width="320dp"
             android:layout_height="wrap_content"
-            android:gravity="end"
-            android:orientation="horizontal">
+            android:layout_gravity="end"
+            android:background="@drawable/overlay_background"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone"
+            tools:visibility="visible">
 
-            <Button
-                android:id="@+id/up_next_cancel"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/player_up_next_cancel"
-                android:textColor="@android:color/white" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/up_next_play"
-                style="@style/Widget.Material3.Button"
-                android:layout_width="wrap_content"
+                <!-- A small thumbnail of the next video, left out when there is none -->
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/up_next_thumbnail"
+                    android:layout_width="96dp"
+                    android:layout_height="54dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/up_next_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
+                        android:textColor="#B3FFFFFF"
+                        tools:text="Up next in 8" />
+
+                    <TextView
+                        android:id="@+id/up_next_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginEnd="8dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                        android:textColor="@android:color/white"
+                        tools:text="The next video in the playlist" />
+                </LinearLayout>
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="@string/player_up_next_play" />
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/up_next_cancel"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/player_up_next_cancel"
+                    android:textColor="@android:color/white" />
+
+                <Button
+                    android:id="@+id/up_next_play"
+                    style="@style/Widget.Material3.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/player_up_next_play" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 

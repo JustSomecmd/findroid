@@ -70,6 +70,7 @@ import dev.jdtech.jellyfin.models.TICKS_PER_SECOND
 import dev.jdtech.jellyfin.presentation.components.AlsoDownloadedOn
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.components.FoldingText
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.components.rememberSides
 import dev.jdtech.jellyfin.presentation.film.components.FOLD_MILLIS
 import dev.jdtech.jellyfin.presentation.theme.ServerSideTheme
@@ -505,10 +506,14 @@ private fun TaVideoContent(
 }
 
 @Composable
-internal fun TaCommentItem(comment: TaComment, modifier: Modifier = Modifier) {
+internal fun TaCommentItem(
+    comment: TaComment,
+    modifier: Modifier = Modifier,
+    times: TimeLinks? = null,
+) {
     var showReplies by rememberSaveable(comment.id) { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
-        TaCommentBody(comment = comment)
+        TaCommentBody(comment, times)
         if (comment.replies.isNotEmpty()) {
             TextButton(
                 onClick = { showReplies = !showReplies },
@@ -530,7 +535,7 @@ internal fun TaCommentItem(comment: TaComment, modifier: Modifier = Modifier) {
                 exit = shrinkVertically(fold, shrinkTowards = Alignment.Top),
             ) {
                 Column(modifier = Modifier.padding(start = 40.dp)) {
-                    comment.replies.forEach { reply -> TaCommentBody(comment = reply) }
+                    comment.replies.forEach { reply -> TaCommentBody(reply, times) }
                 }
             }
         }
@@ -539,7 +544,7 @@ internal fun TaCommentItem(comment: TaComment, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TaCommentBody(comment: TaComment) {
+private fun TaCommentBody(comment: TaComment, times: TimeLinks?) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.spacings.small)) {
         TaAvatar(path = comment.authorThumbnail, size = 32.dp)
         Spacer(Modifier.width(MaterialTheme.spacings.small))
@@ -566,7 +571,7 @@ private fun TaCommentBody(comment: TaComment) {
                 }
             }
             Text(
-                text = rememberLinkedText(comment.text),
+                text = rememberLinkedText(comment.text, times),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(

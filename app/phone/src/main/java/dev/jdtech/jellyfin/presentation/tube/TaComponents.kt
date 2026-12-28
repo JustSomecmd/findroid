@@ -49,7 +49,9 @@ import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.TaMessages
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.components.openInApp
+import dev.jdtech.jellyfin.presentation.components.withTimeLinks
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.openUrl
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -162,14 +164,14 @@ fun LoadMoreEffect(state: LazyListState, onLoadMore: () -> Unit) {
 private const val LOAD_MORE_THRESHOLD = 4
 
 /**
- * Text with web addresses that can be tapped, which open as every other link does. The text itself
- * is only ever shown: it's anyone's, as a comment is.
+ * Text with web addresses that can be tapped, which open as every other link does, and with [times]
+ * the times in it too. The text itself is only ever shown: it's anyone's, as a comment is.
  */
 @Composable
-fun rememberLinkedText(text: String): AnnotatedString {
+fun rememberLinkedText(text: String, times: TimeLinks? = null): AnnotatedString {
     val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
-    return remember(text, linkColor, context) {
+    return remember(text, linkColor, context, times) {
         val styles = TextLinkStyles(style = SpanStyle(color = linkColor))
         buildAnnotatedString {
             var last = 0
@@ -181,6 +183,7 @@ fun rememberLinkedText(text: String): AnnotatedString {
             }
             append(text.substring(last))
         }
+            .withTimeLinks(times, styles)
     }
 }
 

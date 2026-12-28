@@ -29,6 +29,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.LoadedComments
 import dev.jdtech.jellyfin.player.local.domain.PlayingComments
+import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiCommentRow
 import dev.jdtech.jellyfin.presentation.jrwi.withReplies
 import dev.jdtech.jellyfin.presentation.theme.spacings
@@ -47,13 +48,14 @@ private sealed interface CommentsLoad {
 /**
  * The comments of what's playing to scroll through, each as its own page shows it: TubeArchivist's
  * with their replies behind a tap, the archive's with theirs under them. [listState] keeps the
- * place while they're closed.
+ * place while they're closed. A time in one, such as 07:30, goes there with a tap ([times]).
  */
 @Composable
 fun PlayingCommentList(
     source: CommentSource,
     comments: PlayingComments,
     listState: LazyListState,
+    times: TimeLinks,
     modifier: Modifier = Modifier,
 ) {
     var attempt by remember(source) { mutableIntStateOf(0) }
@@ -75,7 +77,7 @@ fun PlayingCommentList(
                 Note(stringResource(CoreR.string.comments_failed)) {
                     TextButton(onClick = { attempt++ }) { Text(stringResource(CoreR.string.retry)) }
                 }
-            is CommentsLoad.Shown -> CommentList(now.comments, listState)
+            is CommentsLoad.Shown -> CommentList(now.comments, listState, times)
         }
     }
 }
@@ -84,7 +86,7 @@ private fun shown(comments: LoadedComments?): CommentsLoad =
     comments?.let { CommentsLoad.Shown(it) } ?: CommentsLoad.Loading
 
 @Composable
-private fun CommentList(loaded: LoadedComments, listState: LazyListState) {
+private fun CommentList(loaded: LoadedComments, listState: LazyListState, times: TimeLinks) {
     val context = LocalContext.current
     when (loaded) {
         is LoadedComments.TubeArchivist -> {
@@ -101,7 +103,7 @@ private fun CommentList(loaded: LoadedComments, listState: LazyListState) {
                     ),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(loaded.comments, key = { it.id }) { TaCommentItem(it) }
+                items(loaded.comments, key = { it.id }) { TaCommentItem(it, times = times) }
             }
         }
         is LoadedComments.Jrwi -> {
@@ -120,6 +122,7 @@ private fun CommentList(loaded: LoadedComments, listState: LazyListState) {
                         comment = row.comment,
                         depth = row.depth,
                         onOpen = { openUrl(context, it) },
+                        times = times,
                     )
                 }
             }
