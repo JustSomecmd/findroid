@@ -34,6 +34,8 @@ class SleepTimerControl(
     private val player: () -> Player?,
     /** How long the sound takes to go quiet before it pauses, asked as the timer is set. */
     private val fadeMs: () -> Long,
+    /** Whether whoever set it has paused the player or left it since, so there's nothing to do. */
+    private val pausedByHand: () -> Boolean,
     /** Called once the time ran out and the player was paused. */
     private val onPaused: () -> Unit = {},
 ) {
@@ -127,9 +129,10 @@ class SleepTimerControl(
                     fading?.volume = volume * (left.toFloat() / fade).coerceAtMost(1f)
                     delay(FADE_STEP_MS)
                 }
+                val awake = pausedByHand()
                 player?.pause()
                 _timer.value = null
-                onPaused()
+                if (awake) wake() else onPaused()
             } finally {
                 fading?.volume = volume
             }

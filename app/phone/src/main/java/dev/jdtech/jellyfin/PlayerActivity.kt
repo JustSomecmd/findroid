@@ -1157,6 +1157,8 @@ class PlayerActivity : BasePlayerActivity() {
         // Stops the sound together with the picture. With background playback on, the player
         // would otherwise keep going until the screen has finished closing.
         viewModel.player.playWhenReady = false
+        // It's a while before the player is gone, in which it could still run out
+        viewModel.sleep.cancel()
         try {
             viewModel.player.clearVideoSurfaceView(
                 binding.playerView.videoSurfaceView as SurfaceView

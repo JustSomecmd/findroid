@@ -13,6 +13,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * once the sleep timer has stopped the player, and with its button before that. The same for both
  * players; [T] is what one needs to play something again ([Host]).
  *
+ * Not by itself when they paused what played or left it on their own ([pausedByHand]), as they
+ * weren't asleep then.
+ *
  * That can be in the video before, or the one before that. It then counts as not finished, and what
  * started after it as not started. The way back from there is offered ([WayBack]).
  *
@@ -63,6 +66,10 @@ class SleepRewind<T : Any>(
     private var ended = false
     private var follows = false
 
+    /** Whether the player stands still because it was paused by hand, or the app was left. */
+    var pausedByHand = false
+        private set
+
     /** While it goes to another video, when the place of the one it leaves isn't to be saved. */
     var going = false
         private set
@@ -74,6 +81,8 @@ class SleepRewind<T : Any>(
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
         if (!playWhenReady && atEnd) atEnd()
+        pausedByHand =
+            !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {

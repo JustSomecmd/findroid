@@ -166,6 +166,7 @@ constructor(
             scope = scope,
             player = { exo },
             fadeMs = { sleepSettings.fadeMs },
+            pausedByHand = { rewind.pausedByHand },
             onPaused = ::stoppedAsleep,
         )
 

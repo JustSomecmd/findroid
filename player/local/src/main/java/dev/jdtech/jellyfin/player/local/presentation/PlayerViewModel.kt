@@ -179,6 +179,7 @@ constructor(
             scope = viewModelScope,
             player = ::currentPlayer,
             fadeMs = { sleepSettings.fadeMs },
+            pausedByHand = { rewind.pausedByHand },
             onPaused = ::stoppedAsleep,
         )
 
