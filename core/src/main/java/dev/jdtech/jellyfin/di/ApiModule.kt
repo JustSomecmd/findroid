@@ -45,6 +45,7 @@ import dev.jdtech.jellyfin.thumbs.PictureClient
 import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaChannelVideos
 import dev.jdtech.jellyfin.tubearchivist.TaConfig
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
@@ -449,6 +450,7 @@ object ApiModule {
         taOfflineStore: TaOfflineStore,
         progressSync: CoordinatorProgressSync,
         jrwiProgress: JrwiProgressSync,
+        jrwiDownloads: JrwiDownloads,
         // Online or offline, as it is at the time
         repository: Provider<JellyfinRepository>,
     ): TaWatchedMarks =
@@ -458,8 +460,18 @@ object ApiModule {
             taOfflineStore,
             progressSync,
             jrwiProgress,
+            jrwiDownloads,
             repository::get,
         )
+
+    @Singleton
+    @Provides
+    fun provideTaChannelVideos(
+        taApi: TaApi,
+        library: TaLibrary,
+        coordinatorApi: CoordinatorApi,
+        seenVideos: TaSeenVideos,
+    ): TaChannelVideos = TaChannelVideos(taApi, library, coordinatorApi, seenVideos)
 
     // Phase 3: saves to the coordinator, who writes progress, and the comparison
     @Singleton

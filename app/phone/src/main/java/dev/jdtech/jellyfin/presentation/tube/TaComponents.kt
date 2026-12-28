@@ -222,6 +222,10 @@ fun taMessageText(context: Context, message: String): String =
         TaMessages.VPN_BUSY -> context.getString(CoreR.string.ta_vpn_busy)
         TaMessages.VPN_SAME -> context.getString(CoreR.string.ta_vpn_same)
         TaMessages.TOPIC_NAME_TAKEN -> context.getString(CoreR.string.ta_topic_name_taken)
+        TaMessages.ALL_WATCHED -> context.getString(CoreR.string.channel_all_watched)
+        TaMessages.ALL_SEEN -> context.getString(CoreR.string.channel_all_seen)
+        TaMessages.SUBSCRIBED -> context.getString(CoreR.string.ta_subscribed)
+        TaMessages.UNSUBSCRIBED -> context.getString(CoreR.string.ta_unsubscribed)
         TaMessages.CHANNEL_PINNED -> context.getString(CoreR.string.ta_channel_pinned)
         TaMessages.CHANNEL_UNPINNED -> context.getString(CoreR.string.ta_channel_unpinned)
         TaMessages.ADDED_WITHOUT_TOPIC -> context.getString(CoreR.string.ta_added_without_topic)
@@ -247,6 +251,14 @@ fun taMessageText(context: Context, message: String): String =
                         CoreR.string.ta_saved_playlist,
                         message.removePrefix(TaMessages.SAVED_TO_PLAYLIST),
                     )
+                message.startsWith(TaMessages.MARKING_WATCHED) -> {
+                    val count = message.removePrefix(TaMessages.MARKING_WATCHED).toInt()
+                    context.resources.getQuantityString(
+                        CoreR.plurals.channel_marking_watched,
+                        count,
+                        count,
+                    )
+                }
                 message.startsWith(TaMessages.MARKED_WATCHED) -> {
                     val count = message.removePrefix(TaMessages.MARKED_WATCHED).toInt()
                     context.resources.getQuantityString(

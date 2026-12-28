@@ -23,11 +23,13 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 **Channels**
 - Subscribed, All channels and Playlists tabs.
 - Subscribe to channels and YouTube playlists, or make your own playlists.
+- Hold a channel to mark all its videos watched or seen, move it to a topic or out of one, or change its subscription.
 - Channel pages show the banner, the number of videos, their playing time and their storage on the server, with tabs for videos, shorts, streams and playlists.
 - The server side of a channel has its download settings, refresh buttons, and a list to select videos and mark them watched or seen, reindex, redownload or delete them.
 
 **Videos**
 - Description, comments, watched state, favorite, save to a playlist, download to the phone, open in TubeArchivist's web interface.
+- Hold a video, or tap its three dots, to mark it watched or seen, move it to a topic, or put it in the play queue or a playlist.
 - The server side can reindex, redownload or delete the video, each with a confirmation.
 
 **Playlists**

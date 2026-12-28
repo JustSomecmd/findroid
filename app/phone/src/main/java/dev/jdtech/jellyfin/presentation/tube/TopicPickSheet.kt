@@ -115,10 +115,29 @@ internal fun TopicPickSheet(
             if (from != null) {
                 item(key = "out") {
                     SheetOption(
-                        icon = CoreR.drawable.ic_x,
+                        icon = CoreR.drawable.ic_folder_output,
                         label = stringResource(CoreR.string.ta_topic_take_out, from.name.orEmpty()),
                         onClick = {
                             viewModel.takeOut(pick, wholeChannel, from)
+                            close()
+                        },
+                    )
+                }
+            }
+            // A video that's only here because its channel is: straight out with all of it
+            val channelFrom = topics.firstOrNull { it.id == places.ofChannel }
+            if (!wholeChannel && own == null && channelFrom != null) {
+                item(key = "channel_out") {
+                    SheetOption(
+                        icon = CoreR.drawable.ic_folder_output,
+                        label =
+                            stringResource(
+                                CoreR.string.ta_topic_take_channel_out,
+                                pick.channel?.name.orEmpty(),
+                                channelFrom.name.orEmpty(),
+                            ),
+                        onClick = {
+                            viewModel.takeOut(pick, wholeChannel = true, channelFrom)
                             close()
                         },
                     )

@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.repository
 
+import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import java.util.UUID
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,9 +20,14 @@ object MediaChanges {
 
     /**
      * Whether something was watched, or how far, changed. [itemId] is the Jellyfin item and
-     * [videoId] the TubeArchivist video, each when known.
+     * [videoId] the TubeArchivist video, each when known. [marked] is what the video was marked by
+     * hand, which stands even while TubeArchivist, asked at once, doesn't have it yet.
      */
-    data class Watched(val itemId: UUID? = null, val videoId: String? = null) : Change
+    data class Watched(
+        val itemId: UUID? = null,
+        val videoId: String? = null,
+        val marked: Boolean? = null,
+    ) : Change
 
     private val _changes =
         MutableSharedFlow<Change>(
@@ -34,8 +40,21 @@ object MediaChanges {
         _changes.tryEmit(Downloads)
     }
 
-    fun watched(itemId: UUID? = null, videoId: String? = null) {
-        _changes.tryEmit(Watched(itemId = itemId, videoId = videoId))
+    fun watched(itemId: UUID? = null, videoId: String? = null, marked: Boolean? = null) {
+        _changes.tryEmit(Watched(itemId = itemId, videoId = videoId, marked = marked))
+    }
+
+    private val _subscriptions =
+        MutableSharedFlow<TaChannel>(
+            extraBufferCapacity = 16,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+    /** The TubeArchivist channels subscribed to or left in the app, as they are now. */
+    val subscriptions: SharedFlow<TaChannel> = _subscriptions.asSharedFlow()
+
+    fun subscriptionChanged(channel: TaChannel) {
+        _subscriptions.tryEmit(channel)
     }
 
     private val _playlists =

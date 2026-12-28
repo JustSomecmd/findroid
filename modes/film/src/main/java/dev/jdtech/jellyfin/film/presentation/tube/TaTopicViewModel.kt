@@ -3,6 +3,7 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorPlacedChannel
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopicVideo
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The topic a page is of, and its place among the others. */
@@ -181,6 +183,36 @@ constructor(
     fun move(index: Int) {
         val topic = state.value.topic ?: return
         change { topics.move(topic.id, index) }
+    }
+
+    private val _channels = MutableStateFlow<List<CoordinatorPlacedChannel>?>(null)
+    /** The channels in the topic whole; null while they're asked for. */
+    val channels = _channels.asStateFlow()
+
+    fun loadChannels() {
+        val topic = state.value.topic ?: return
+        _channels.value = null
+        viewModelScope.launch {
+            _channels.value =
+                try {
+                    topics.channelsIn(topic.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _messages.send(e.topicErrorText())
+                    emptyList()
+                }
+        }
+    }
+
+    /** Takes a whole channel out of the topic, to where it was before. */
+    fun takeOut(channel: CoordinatorPlacedChannel) {
+        val topic = state.value.topic ?: return
+        change {
+            topics.place(null, channelIds = listOf(channel.channelId))
+            _channels.update { all -> all?.filter { it.channelId != channel.channelId } }
+            _messages.send(TaMessages.TAKEN_OUT_OF_TOPIC + topic.name.orEmpty())
+        }
     }
 
     fun delete() {

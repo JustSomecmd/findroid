@@ -6,6 +6,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorApiException
 import dev.jdtech.jellyfin.coordinator.CoordinatorChannelTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorPlaced
+import dev.jdtech.jellyfin.coordinator.CoordinatorPlacedChannel
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopicVideos
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopics
@@ -149,6 +150,10 @@ class TaTopics(
     /** Which topics a video and a channel are in. */
     suspend fun of(videoId: String?, channelId: String?): CoordinatorTopicsOf =
         coordinatorApi.getTopicsOf(listOfNotNull(videoId), listOfNotNull(channelId))
+
+    /** The channels put in [topicId] whole, by name. */
+    suspend fun channelsIn(topicId: String): List<CoordinatorPlacedChannel> =
+        coordinatorApi.getTopic(topicId).placed
 
     // Changing. Each has [all] up to date once it's done, and tells [changes]
 

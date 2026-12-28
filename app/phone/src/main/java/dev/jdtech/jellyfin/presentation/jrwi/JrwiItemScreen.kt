@@ -306,8 +306,7 @@ fun JrwiItemScreen(
                 }
                 if (item.video != null || item.audio != null) {
                     item(key = "buttons") {
-                        // Its video can wait in the play queue, and one on YouTube goes in
-                        // TubeArchivist's playlists
+                        // Its video can wait in the play queue
                         val menu = LocalVideoMenu.current
                         val queue = menu?.queue?.collectAsStateWithLifecycle()?.value
                         val entry =

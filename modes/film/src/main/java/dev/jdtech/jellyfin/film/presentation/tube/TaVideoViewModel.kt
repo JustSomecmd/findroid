@@ -10,7 +10,6 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.repository.JellyfinRepository
-import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaApiException
@@ -153,10 +152,6 @@ constructor(
         // Unwatched starts over, so the play button says so at once
         _state.update { it.copy(video = video.markedAs(watched)) }
         viewModelScope.launch {
-            if (appPreferences.getValue(appPreferences.offlineMode)) {
-                markOnPhone(video, watched)
-                return@launch
-            }
             try {
                 watchedMarks.set(
                     video,
@@ -174,25 +169,6 @@ constructor(
             // With the mark on its copy in Jellyfin
             if (_state.value.episode != null) findEpisode(video)
         }
-    }
-
-    /**
-     * In offline mode the mark goes on the phone's copy, and to the servers once there's a
-     * connection; to the JRWI episode the video is a version of too.
-     */
-    private suspend fun markOnPhone(video: TaVideo, watched: Boolean) {
-        taOfflineStore.addPendingMark(video.youtubeId, watched)
-        _state.value.episode?.let { episode ->
-            if (watched) repository.markAsPlayed(episode.id)
-            else repository.markAsUnplayed(episode.id)
-        }
-        MediaChanges.watched(videoId = video.youtubeId)
-        val jrwiItem =
-            _state.value.jrwiItemId?.let {
-                withContext(Dispatchers.IO) { jrwiDownloads.savedVideo(it)?.item }
-            }
-        if (jrwiItem != null) jrwiProgress.setWatched(jrwiItem, watched)
-        findEpisode(video)
     }
 
     /** Marks the video unseen again, so it counts on Channels until its page is opened anew. */

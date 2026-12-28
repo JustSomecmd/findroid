@@ -56,9 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.tube.ChannelActionsViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TopicPick
 import dev.jdtech.jellyfin.film.presentation.tube.TopicPickViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.VideoActionsViewModel
+import dev.jdtech.jellyfin.film.presentation.tube.VideoMarks
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItem
@@ -99,19 +101,28 @@ class VideoMenuRequest(
     val loading: Boolean = false,
     /** Opened from the play queue itself, whose own [extra] takes it out. */
     val fromQueue: Boolean = false,
+    /** The one TubeArchivist video it's for, which can be marked and put in a topic. */
+    val video: TaVideo? = null,
+    /** Without the marks, on the video's own page, which has buttons for them. */
+    val marks: Boolean = true,
 ) {
     /** Those that are TubeArchivist's, which its playlists can hold. */
     val videoIds: List<String>
         get() = entries.mapNotNull { it.videoId }
 
     companion object {
-        fun of(video: TaVideo, extra: List<VideoMenuAction> = emptyList()) =
-            of(video.toQueueEntry(), extra)
+        fun of(
+            video: TaVideo,
+            extra: List<VideoMenuAction> = emptyList(),
+            marks: Boolean = true,
+        ) = of(video.toQueueEntry(), extra, video = video, marks = marks)
 
         fun of(
             entry: PlayQueueEntry,
             extra: List<VideoMenuAction> = emptyList(),
             fromQueue: Boolean = false,
+            video: TaVideo? = null,
+            marks: Boolean = true,
         ) =
             VideoMenuRequest(
                 title = entry.title,
@@ -121,11 +132,17 @@ class VideoMenuRequest(
                 extra = extra,
                 link = entry.videoId?.let(::youtubeLink),
                 fromQueue = fromQueue,
+                video = video,
+                marks = marks,
             )
 
         private fun youtubeLink(videoId: String) = "https://youtu.be/$videoId"
 
-        /** For a JRWI episode, whose [entry] is null while it's looked up or when it has none. */
+        /**
+         * For a JRWI episode, whose [entry] is null while it's looked up or when it has none. What
+         * TubeArchivist and YouTube do with a video, such as playlists and sharing, stays out of
+         * it: JRWI's side is apart from them.
+         */
         internal fun of(
             item: JrwiItem,
             showName: String?,
@@ -139,7 +156,6 @@ class VideoMenuRequest(
                 thumbUrl = null,
                 entries = listOfNotNull(entry),
                 extra = extra,
-                link = entry?.videoId?.let(::youtubeLink),
                 jrwi = item,
                 loading = loading,
             )
@@ -166,7 +182,7 @@ fun FindroidItem.toQueueEntry(videoId: String? = null): PlayQueueEntry? {
     )
 }
 
-/** Opens the menu of a video, from anywhere in the app that shows one. */
+/** Opens the menu of a video or a channel, from anywhere in the app that shows one. */
 class VideoMenu
 internal constructor(
     /** What waits in the play queue, for a page to show what's in it. */
@@ -174,10 +190,21 @@ internal constructor(
     /** Opens the play queue's page. */
     val openQueue: () -> Unit,
     private val showJrwi: (JrwiItem, String?, PlayQueueEntry?, List<VideoMenuAction>) -> Unit,
+    private val showDownload: (FindroidItem, PlayQueueEntry, List<VideoMenuAction>) -> Unit,
     private val showTopics: (TopicPick) -> Unit,
+    private val showChannel: (ChannelMenuRequest) -> Unit,
     private val show: (VideoMenuRequest, Boolean) -> Unit,
 ) {
     fun open(request: VideoMenuRequest) = show(request, false)
+
+    /** The menu of a download, as TubeArchivist's video when it's one. */
+    fun openDownload(
+        item: FindroidItem,
+        entry: PlayQueueEntry,
+        extra: List<VideoMenuAction> = emptyList(),
+    ) = showDownload(item, entry, extra)
+
+    fun openChannel(request: ChannelMenuRequest) = showChannel(request)
 
     /**
      * The menu of the JRWI episode [item], in JRWI's look. What it has to play is looked up while
@@ -259,12 +286,14 @@ fun VideoMenuHost(
     onOpenQueue: () -> Unit,
     viewModel: VideoActionsViewModel = hiltViewModel(),
     topicViewModel: TopicPickViewModel = hiltViewModel(),
+    channelViewModel: ChannelActionsViewModel = hiltViewModel(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var request by remember { mutableStateOf<VideoMenuRequest?>(null) }
     var saving by remember { mutableStateOf<VideoMenuRequest?>(null) }
     var moving by remember { mutableStateOf<TopicPick?>(null) }
+    var channel by remember { mutableStateOf<ChannelMenuRequest?>(null) }
     val scope = rememberCoroutineScope()
     val openQueue by rememberUpdatedState(onOpenQueue)
     val menu = remember {
@@ -286,20 +315,32 @@ fun VideoMenuHost(
                     }
                 }
             },
+            showDownload = { item, entry, extra ->
+                scope.launch {
+                    val video = viewModel.videoOf(item)
+                    video?.let(viewModel::lookUp)
+                    request = VideoMenuRequest.of(entry, extra, video = video)
+                }
+            },
             showTopics = { pick ->
                 topicViewModel.open(pick)
                 moving = pick
             },
+            showChannel = { channel = it },
         ) { asked, toPlaylist ->
             if (toPlaylist) {
                 viewModel.loadOwn()
                 saving = asked
             } else {
+                asked.video?.let(viewModel::lookUp)
                 request = asked
             }
         }
     }
     ObserveAsEvents(viewModel.messages) { message ->
+        Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_SHORT).show()
+    }
+    ObserveAsEvents(channelViewModel.messages) { message ->
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_SHORT).show()
     }
     ObserveAsEvents(topicViewModel.messages) { message ->
@@ -310,14 +351,27 @@ fun VideoMenuHost(
 
     request?.let { asked ->
         val queue by viewModel.queue.collectAsStateWithLifecycle()
+        val marks by viewModel.marks.collectAsStateWithLifecycle()
+        val topics by topicViewModel.all.collectAsStateWithLifecycle()
         VideoMenuLook(asked) {
             VideoMenuSheet(
                 request = asked,
-                actions = videoActions(context, asked, viewModel, queue, menu) + asked.extra,
+                actions =
+                    videoActions(context, asked, viewModel, queue, marks, topics != null, menu) +
+                        asked.extra,
                 onDismiss = { request = null },
             )
         }
     }
+    channel?.let { asked ->
+        ChannelMenuSheet(
+            request = asked,
+            viewModel = channelViewModel,
+            onMove = { menu.moveToTopic(TopicPick(asked.channel.name, channel = asked.channel)) },
+            onDismiss = { channel = null },
+        )
+    }
+    MarkChannelWatchedDialog(channelViewModel)
     moving?.let { pick ->
         TopicPickSheet(pick = pick, viewModel = topicViewModel, onDismiss = { moving = null })
     }
@@ -348,6 +402,8 @@ private fun videoActions(
     request: VideoMenuRequest,
     viewModel: VideoActionsViewModel,
     queue: PlayQueue,
+    marks: VideoMarks?,
+    hasTopics: Boolean,
     menu: VideoMenu,
 ): List<VideoMenuAction> = buildList {
     fun add(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
@@ -376,8 +432,32 @@ private fun videoActions(
             )
         )
     }
+    request.video?.let { video ->
+        val marked = marks?.takeIf { request.marks && it.videoId == video.youtubeId }
+        if (marked != null) {
+            add(
+                CoreR.drawable.ic_check,
+                if (marked.watched) CoreR.string.ta_mark_unwatched
+                else CoreR.string.ta_mark_watched,
+            ) {
+                viewModel.setWatched(video, !marked.watched)
+            }
+            add(
+                if (marked.seen) CoreR.drawable.ic_eye_off else CoreR.drawable.ic_eye,
+                if (marked.seen) CoreR.string.ta_mark_unseen else CoreR.string.ta_mark_seen,
+            ) {
+                viewModel.setSeen(video, !marked.seen)
+            }
+        }
+        if (hasTopics && viewModel.online) {
+            add(CoreR.drawable.ic_folder, CoreR.string.ta_topic_move) {
+                menu.moveToTopic(TopicPick(video.title, video.youtubeId, video.channel))
+            }
+        }
+    }
     val videoIds = request.videoIds
-    if (videoIds.isNotEmpty() && viewModel.online) {
+    // JRWI's side has nothing of TubeArchivist's playlists
+    if (videoIds.isNotEmpty() && request.jrwi == null && viewModel.online) {
         if (videoIds.size == 1) {
             add(CoreR.drawable.ic_clock, CoreR.string.ta_save_watch_later) {
                 viewModel.saveForLater(videoIds)
@@ -402,12 +482,59 @@ private fun videoActions(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VideoMenuSheet(
     request: VideoMenuRequest,
     actions: List<VideoMenuAction>,
     onDismiss: () -> Unit,
+) {
+    MenuSheet(
+        title = request.title,
+        subtitle = request.subtitle,
+        actions = actions,
+        onDismiss = onDismiss,
+        picture = {
+            val picture =
+                Modifier.width(96.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)
+            if (request.jrwi != null) JrwiItemPicture(request.jrwi, picture)
+            else TaImage(path = request.thumbUrl, modifier = picture)
+        },
+    ) {
+        if (request.loading) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            }
+        } else if (request.jrwi?.video != null && request.entries.isEmpty()) {
+            Text(
+                text = stringResource(CoreR.string.jrwi_not_in_jellyfin),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier.padding(
+                        horizontal = MaterialTheme.spacings.default,
+                        vertical = 14.dp,
+                    ),
+            )
+        }
+    }
+}
+
+/**
+ * A menu from the foot of the screen: what it's for at its top, with its [picture], then [note] and
+ * the [actions]. A tap does one and closes it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MenuSheet(
+    title: String,
+    subtitle: String?,
+    actions: List<VideoMenuAction>,
+    onDismiss: () -> Unit,
+    picture: @Composable () -> Unit,
+    note: @Composable () -> Unit = {},
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -422,19 +549,16 @@ private fun VideoMenuSheet(
                         bottom = MaterialTheme.spacings.medium,
                     ),
             ) {
-                val picture =
-                    Modifier.width(96.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)
-                if (request.jrwi != null) JrwiItemPicture(request.jrwi, picture)
-                else TaImage(path = request.thumbUrl, modifier = picture)
+                picture()
                 Spacer(Modifier.width(MaterialTheme.spacings.medium))
                 Column {
                     Text(
-                        text = request.title,
+                        text = title,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    request.subtitle?.let {
+                    subtitle?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodySmall,
@@ -446,25 +570,7 @@ private fun VideoMenuSheet(
                 }
             }
             HorizontalDivider()
-            if (request.loading) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                }
-            } else if (request.jrwi?.video != null && request.entries.isEmpty()) {
-                Text(
-                    text = stringResource(CoreR.string.jrwi_not_in_jellyfin),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier.padding(
-                            horizontal = MaterialTheme.spacings.default,
-                            vertical = 14.dp,
-                        ),
-                )
-            }
+            note()
             actions.forEach { action ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

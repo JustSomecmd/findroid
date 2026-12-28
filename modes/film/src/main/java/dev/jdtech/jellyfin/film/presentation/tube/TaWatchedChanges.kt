@@ -4,6 +4,7 @@ import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlayer
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import dev.jdtech.jellyfin.tubearchivist.markedAs
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -16,28 +17,30 @@ import timber.log.Timber
 /**
  * Keeps a page's videos in step when they're watched elsewhere in the app, such as in the player or
  * on a video's page. Each video watched that [shows] is asked for again, and [onChange] gets its
- * new watched state and position. Runs as long as [scope].
+ * new watched state and position. What a video was just marked by hand stands, whether or not it's
+ * in TubeArchivist yet. Runs as long as [scope].
  */
 fun TaLibrary.followWatchedVideos(
     scope: CoroutineScope,
     shows: (videoId: String) -> Boolean,
     onChange: (videoId: String, player: TaPlayer) -> Unit,
 ) {
-    val pending = mutableSetOf<String>()
+    // With what each was marked by hand, or null
+    val pending = mutableMapOf<String, Boolean?>()
     scope.launch {
         MediaChanges.changes
             .filterIsInstance<MediaChanges.Watched>()
-            .mapNotNull { it.videoId }
-            .collectLatest { videoId ->
-                pending += videoId
+            .mapNotNull { change -> change.videoId?.let { it to change.marked } }
+            .collectLatest { (videoId, marked) ->
+                pending[videoId] = marked
                 // A stop is often reported more than once, so they're gathered first
                 delay(WATCHED_SETTLE_MS)
-                val videoIds = pending.filter(shows)
+                val changed = pending.filterKeys(shows)
                 pending.clear()
-                if (videoIds.isEmpty()) return@collectLatest
+                if (changed.isEmpty()) return@collectLatest
                 // Not cancelled by the next change, which would lose these
                 scope.launch {
-                    for (id in videoIds) {
+                    for ((id, mark) in changed) {
                         val player =
                             try {
                                 video(id).player
@@ -47,8 +50,9 @@ fun TaLibrary.followWatchedVideos(
                                 // Left as it was until the page is loaded again
                                 Timber.w(e, "Couldn't get the watched state of $id")
                                 null
-                            } ?: continue
-                        onChange(id, player)
+                            }
+                        if (mark != null) onChange(id, player.markedAs(mark))
+                        else if (player != null) onChange(id, player)
                     }
                 }
             }

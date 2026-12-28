@@ -3,13 +3,13 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorChannelTopic
-import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaChannel
 import dev.jdtech.jellyfin.tubearchivist.TaChannelNav
 import dev.jdtech.jellyfin.tubearchivist.TaChannelTotals
+import dev.jdtech.jellyfin.tubearchivist.TaChannelVideos
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
@@ -18,12 +18,10 @@ import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import dev.jdtech.jellyfin.tubearchivist.TaVideoRemover
 import dev.jdtech.jellyfin.tubearchivist.TaWatchedMarks
 import dev.jdtech.jellyfin.tubearchivist.markedAs
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,8 +33,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -83,11 +79,11 @@ class TaChannelViewModel
 constructor(
     private val taApi: TaApi,
     private val library: TaLibrary,
-    private val coordinatorApi: CoordinatorApi,
     private val videoRemover: TaVideoRemover,
     private val watchedMarks: TaWatchedMarks,
     private val seenVideos: TaSeenVideos,
     private val topics: TaTopics,
+    private val channelVideos: TaChannelVideos,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaChannelState())
     val state = _state.asStateFlow()
@@ -139,9 +135,6 @@ constructor(
     private val _place = MutableStateFlow<CoordinatorChannelTopic?>(null)
     val place = _place.asStateFlow()
 
-    // The videos marked here, until TubeArchivist was asked about each again
-    private val markedHere = ConcurrentHashMap<String, Boolean>()
-
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
@@ -156,9 +149,6 @@ constructor(
                     _serverVideos.value.items.any { it.youtubeId == id }
             },
         ) { id, player ->
-            // Asked before the mark got to TubeArchivist: what was picked here stands
-            val marked = markedHere.remove(id)
-            if (marked != null && marked != player.watched) return@followWatchedVideos
             _videos.update { it.withPlayer(id, player) }
             _serverVideos.update { it.withPlayer(id, player) }
         }
@@ -338,6 +328,7 @@ constructor(
                 taApi.setChannelSubscribed(channel.id, subscribed)
                 // Which puts it on the Channels tab, or its videos among the topics
                 topics.subscriptionsChanged()
+                MediaChanges.subscriptionChanged(channel.copy(subscribed = subscribed))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -367,9 +358,7 @@ constructor(
 
     /**
      * Picks every video the channel has on the server, those not loaded into the list yet too, or
-     * none if they all are picked already. The coordinator lists them in one request (contract
-     * v0.17); without it TubeArchivist does, a page at a time, so every page is asked for, a few at
-     * once.
+     * none if they all are picked already.
      */
     fun toggleSelectAll() {
         val channelId = channelId ?: return
@@ -384,8 +373,7 @@ constructor(
         _selectingAll.value = true
         selectAllJob = viewModelScope.launch {
             try {
-                _selected.value =
-                    (coordinatorVideoIds(channelId) ?: allVideoIds(channelId)) + loaded
+                _selected.value = channelVideos.ids(channelId) + loaded
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -395,45 +383,6 @@ constructor(
                 _selectingAll.value = false
             }
         }
-    }
-
-    // Every video of the channel from the coordinator, or null when it can't say: not set up,
-    // without the feature, not read TubeArchivist whole yet, or not reached
-    private suspend fun coordinatorVideoIds(channelId: String): Set<String>? =
-        try {
-            if (
-                coordinatorApi.isConfigured && coordinatorApi.has(CoordinatorFeature.CHANNEL_VIDEOS)
-            ) {
-                coordinatorApi
-                    .getChannelVideos(channelId)
-                    .takeIf { it.indexed != null }
-                    ?.youtubeIds
-                    ?.toSet()
-            } else {
-                null
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not ask the coordinator for the channel's videos")
-            null
-        }
-
-    // Every video of the channel, by asking for its first page and then the rest
-    private suspend fun allVideoIds(channelId: String): Set<String> = coroutineScope {
-        val pages = Semaphore(PAGES_AT_ONCE)
-        suspend fun page(number: Int) = pages.withPermit {
-            taApi.getVideos(
-                page = number,
-                channel = channelId,
-                sort = "published",
-                order = "desc",
-            )
-        }
-        val first = page(1)
-        val last = first.paginate?.lastPage ?: 1
-        val rest = (2..last).map { number -> async { page(number) } }.awaitAll()
-        (listOf(first) + rest).flatMap { it.data }.map { it.youtubeId }.toSet()
     }
 
     fun clearSelection() {
@@ -488,7 +437,6 @@ constructor(
             try {
                 watchedMarks.setAll(toMark, _state.value.channel, watched) { video ->
                     val player = video.markedAs(watched).player ?: return@setAll
-                    markedHere[video.youtubeId] = watched
                     _videos.update { it.withPlayer(video.youtubeId, player) }
                     _serverVideos.update { it.withPlayer(video.youtubeId, player) }
                     _selected.update { it - video.youtubeId }
@@ -549,6 +497,3 @@ constructor(
         }
     }
 }
-
-// How many of a channel's pages are asked for at once, to pick all its videos
-private const val PAGES_AT_ONCE = 4

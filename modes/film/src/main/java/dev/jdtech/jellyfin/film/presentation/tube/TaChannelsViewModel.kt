@@ -175,6 +175,8 @@ constructor(
                 if (change.channels && _channelSizes.value != null) rereadSizes()
             }
         }
+        // Subscribed to or left from a channel's page or menu
+        viewModelScope.launch { MediaChanges.subscriptions.collect(::subscriptionChanged) }
         // Playlists made, renamed, deleted or changed elsewhere, once the tab was opened
         viewModelScope.launch {
             MediaChanges.playlists.debounce(PLAYLISTS_SETTLE_MS).collect {
@@ -182,6 +184,21 @@ constructor(
                     _playlists.reloadInPlace(key = { it.id }) { page -> taPlaylists.page(page) }
                 }
             }
+        }
+    }
+
+    private fun subscriptionChanged(channel: TaChannel) {
+        fun List<TaChannel>.with() = map { if (it.id == channel.id) channel else it }
+        _all.update { it.copy(items = it.items.with()) }
+        _subscribed.update { list ->
+            val others = list.items.filter { it.id != channel.id }
+            // Not before the first page, which has it
+            val items = if (channel.subscribed && list.page > 0) others + channel else others
+            val total = list.total?.let { it + items.size - list.items.size }
+            list.copy(items = items, total = total)
+        }
+        _channelSizes.update { sizes ->
+            sizes?.map { if (it.channelId == channel.id) it.copy(channel = channel) else it }
         }
     }
 
@@ -510,6 +527,12 @@ object TaMessages {
     const val VIDEOS_SEEN = "ta:videos_seen:"
     /** Followed by how many */
     const val VIDEOS_UNSEEN = "ta:videos_unseen:"
+    /** Many are being marked, which takes a while; followed by how many */
+    const val MARKING_WATCHED = "ta:marking_watched:"
+    const val ALL_WATCHED = "ta:all_watched"
+    const val ALL_SEEN = "ta:all_seen"
+    const val SUBSCRIBED = "ta:subscribed"
+    const val UNSUBSCRIBED = "ta:unsubscribed"
     const val NOT_DOWNLOADED = "ta:not_downloaded"
     const val NOT_DOWNLOADED_IGNORED = "ta:not_downloaded_ignored"
     /** Followed by the playlist's name */

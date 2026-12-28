@@ -151,6 +151,13 @@
     <string name="ta_downloading_video">Downloading</string>
     <string name="ta_mark_watched">Mark as watched</string>
     <string name="ta_mark_unwatched">Mark as unwatched</string>
+    <string name="ta_mark_seen">Mark as seen</string>
+    <string name="channel_menu">More about this channel</string>
+    <string name="channel_mark_watched">Mark all as watched</string>
+    <string name="channel_mark_seen">Mark all as seen</string>
+    <string name="channel_mark_watched_title">Mark all as watched?</string>
+    <string name="channel_all_watched">Every video is watched already</string>
+    <string name="channel_all_seen">Every video is seen already</string>
     <string name="ta_mark_watched_short">Mark watched</string>
     <string name="ta_mark_unwatched_short">Mark unwatched</string>
     <string name="ta_mark_seen_short">Mark seen</string>
@@ -555,6 +562,7 @@
     <string name="jrwi_not_saved">Not kept on this phone</string>
     <string name="jrwi_downloads_other">Other posts</string>
     <string name="section_less">Show less</string>
+    <string name="section_open">Show all</string>
     <plurals name="downloaded_count">
         <item quantity="one">%d download</item>
         <item quantity="other">%d downloads</item>
@@ -900,6 +908,7 @@
     <string name="ta_vpn_why_403">HTTP 403</string>
     <string name="ta_vpn_why_asked">asked</string>
     <string name="ta_unsubscribe">Unsubscribe</string>
+    <string name="ta_unsubscribed">Unsubscribed</string>
     <string name="ta_server_with_videos">Reindex with videos</string>
     <string name="ta_info_on_server">On the server</string>
     <string name="ta_channel_short_autodelete">Delete watched after</string>
@@ -978,8 +987,13 @@
     <string name="ta_topic_all_of">All of %1$s</string>
     <string name="ta_topic_here">It\'s here now</string>
     <string name="ta_topic_take_out">Take out of %1$s</string>
+    <string name="ta_topic_take_channel_out">Take all of %1$s out of %2$s</string>
     <string name="ta_topic_moved">Moved to %1$s</string>
     <string name="ta_topic_taken_out">Taken out of %1$s</string>
+    <string name="ta_topic_channels">Channels in this topic</string>
+    <string name="ta_topic_channels_text">All their videos are in %1$s, new ones too.</string>
+    <string name="ta_topic_channels_none">No whole channels are in this topic.</string>
+    <string name="ta_topic_channel_take_out">Take out</string>
     <string name="ta_topic_name_taken">There\'s a topic with that name already</string>
     <string name="ta_added_without_topic">Some links aren\'t in the topic: only video links and links with a channel\'s ID can be</string>
     <string name="ta_channel_pin">Pin to Channels</string>

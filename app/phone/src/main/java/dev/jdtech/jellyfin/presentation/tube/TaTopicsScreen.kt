@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorPlacedChannel
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopicVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopics
@@ -223,6 +228,7 @@ fun TaTopicScreen(
     val videoMenu = LocalVideoMenu.current
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var listingChannels by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(topicId) { viewModel.load(topicId) }
     LifecycleResumeEffect(topicId) {
@@ -262,6 +268,10 @@ fun TaTopicScreen(
                         TopicMenuButton(
                             state = state,
                             onRename = { renaming = true },
+                            onChannels = {
+                                viewModel.loadChannels()
+                                listingChannels = true
+                            },
                             onMove = viewModel::move,
                             onDelete = { deleting = true },
                         )
@@ -300,6 +310,15 @@ fun TaTopicScreen(
                 renaming = false
             },
             onDismiss = { renaming = false },
+        )
+    }
+    if (listingChannels && topic != null) {
+        val channels by viewModel.channels.collectAsStateWithLifecycle()
+        TopicChannelsSheet(
+            topic = topic,
+            channels = channels,
+            onTakeOut = viewModel::takeOut,
+            onDismiss = { listingChannels = false },
         )
     }
     if (deleting && topic != null) {
@@ -378,6 +397,84 @@ private fun TopicVideos(
                     ),
             )
         }
+    }
+}
+
+/** The channels that are in a topic whole, each with a button that takes it out. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TopicChannelsSheet(
+    topic: CoordinatorTopic,
+    channels: List<CoordinatorPlacedChannel>?,
+    onTakeOut: (CoordinatorPlacedChannel) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Text(
+            text = stringResource(CoreR.string.ta_topic_channels),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacings.default),
+        )
+        Text(
+            text = stringResource(CoreR.string.ta_topic_channels_text, topic.name.orEmpty()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier.padding(
+                    start = MaterialTheme.spacings.default,
+                    end = MaterialTheme.spacings.default,
+                    bottom = MaterialTheme.spacings.small,
+                ),
+        )
+        when {
+            channels == null ->
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().padding(MaterialTheme.spacings.medium),
+                ) {
+                    CircularProgressIndicator()
+                }
+            channels.isEmpty() ->
+                Text(
+                    text = stringResource(CoreR.string.ta_topic_channels_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(MaterialTheme.spacings.default),
+                )
+            else ->
+                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                    items(channels, key = { it.channelId }) { channel ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier.animateItem()
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .padding(start = MaterialTheme.spacings.default, end = 12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = channel.name ?: channel.channelId,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = topicVideoCount(channel.videos),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { onTakeOut(channel) }) {
+                                Text(stringResource(CoreR.string.ta_topic_channel_take_out))
+                            }
+                        }
+                    }
+                }
+        }
+        Spacer(Modifier.height(MaterialTheme.spacings.medium))
     }
 }
 
@@ -461,6 +558,7 @@ private fun TopicOrderButton(order: TaTopicOrder, onPick: (TaTopicOrder) -> Unit
 private fun TopicMenuButton(
     state: TaTopicState,
     onRename: () -> Unit,
+    onChannels: () -> Unit,
     onMove: (index: Int) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -484,6 +582,9 @@ private fun TopicMenuButton(
                     },
                 )
             option(CoreR.string.ta_topic_rename, onClick = onRename)
+            if ((state.topic?.channels ?: 0) > 0) {
+                option(CoreR.string.ta_topic_channels, onClick = onChannels)
+            }
             option(CoreR.string.ta_playlist_move_top, enabled = state.index > 0) { onMove(0) }
             option(CoreR.string.move_up, enabled = state.index > 0) { onMove(state.index - 1) }
             option(CoreR.string.move_down, enabled = state.index < state.count - 1) {

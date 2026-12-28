@@ -411,6 +411,9 @@ private fun TaChannelsPage(
                 ?.mapNotNull { it.channel }
                 ?.filter { tab != TaChannelsTab.FOLLOWED || it.subscribed }
         }
+    // Each channel's place among the topics, for its menu
+    val sizeOf =
+        remember(channelSizes) { channelSizes.orEmpty().associateBy { it.channelId } }
     val channels =
         when (tab) {
             // The coordinator's, else TubeArchivist's page by page
@@ -533,17 +536,20 @@ private fun TaChannelsPage(
                         }
                     }
                     items(ordered, key = { it.id }) { channel ->
+                        val unseen =
+                            unseenCounts?.let { it[channel.id] ?: 0 }
+                                ?: activity[channel.id]?.let { found ->
+                                    found.recent.count { it !in seen } +
+                                        markedUnseen.count { (id, ch) ->
+                                            ch == channel.id && id !in seen
+                                        }
+                                }
                         TaChannelRow(
                             channel = channel,
                             activity = activity[channel.id],
-                            unseenCount =
-                                unseenCounts?.let { it[channel.id] ?: 0 }
-                                    ?: activity[channel.id]?.let { found ->
-                                        found.recent.count { it !in seen } +
-                                            markedUnseen.count { (id, ch) ->
-                                                ch == channel.id && id !in seen
-                                            }
-                                    },
+                            unseenCount = unseen,
+                            menu =
+                                ChannelMenuRequest.of(channel, sizeOf[channel.id], unseen = unseen),
                             metricSizes = metricSizes,
                             nowMillis = now,
                             onClick = { onChannelClick(channel.id) },
@@ -790,6 +796,7 @@ private fun TaChannelRow(
     activity: TaChannelActivity?,
     // From the coordinator, else counted on the phone, or null before its videos are read
     unseenCount: Int?,
+    menu: ChannelMenuRequest,
     metricSizes: Boolean,
     nowMillis: Long,
     onClick: () -> Unit,
@@ -815,7 +822,7 @@ private fun TaChannelRow(
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .clip(MaterialTheme.shapes.medium)
-                .clickable(onClick = onClick)
+                .channelClickable(menu, onClick)
                 .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
         TaAvatar(path = channel.thumbUrl, size = 48.dp)
