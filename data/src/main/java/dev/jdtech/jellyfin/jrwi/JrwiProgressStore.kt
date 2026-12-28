@@ -25,6 +25,16 @@ class JrwiProgressStore(context: Context) {
 
     fun remember(itemId: Long, progress: JrwiProgress) = write(LAST + itemId, progress)
 
+    /**
+     * Takes over the archive's [progress] of an episode when another device saved it after this
+     * phone last did. Not while a save of this phone still waits to be sent.
+     */
+    fun follow(itemId: Long, progress: JrwiProgress) {
+        if (pending(itemId) != null) return
+        val newer = progress.updatedAt.orEmpty() > last(itemId)?.updatedAt.orEmpty()
+        if (newer) remember(itemId, progress)
+    }
+
     private fun allLast(): Map<Long, JrwiProgress> =
         prefs.all.keys
             .filter { it.startsWith(LAST) }

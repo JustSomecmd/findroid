@@ -146,29 +146,43 @@ class TaPhoneLibrary(
     // Continue watching
 
     /**
-     * The videos on the phone that are part way through, with when each was played here without a
-     * connection, in milliseconds, or 0: those first, then the rest as Continue watching had them.
+     * The videos on the phone that are part way through, as Continue watching had them, those it
+     * didn't have last. [lastPlayed] says when, which goes before this order.
      */
-    suspend fun continueWatching(): List<Pair<TaVideo, Long>> {
+    suspend fun continueWatching(): List<TaVideo> {
         val order = prefs.getString(KEY_CONTINUE, null)?.split('\n').orEmpty()
         val leftOut = prefs.getStringSet(KEY_CONTINUE_LEFT_OUT, null).orEmpty()
         return partWay()
-            .map { video ->
-                val playedAt =
-                    offlineStore.pendingProgressTime(video.youtubeId)?.let {
-                        runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }
-                            .getOrNull()
-                    }
-                video to (playedAt ?: 0L)
+            // Back on it once it's played here again
+            .filter { it.youtubeId !in leftOut || playedHere(it.youtubeId) != null }
+            .sortedBy { video ->
+                order.indexOf(video.youtubeId).let { if (it < 0) Int.MAX_VALUE else it }
             }
-            .filter { (video, playedAt) -> playedAt > 0 || video.youtubeId !in leftOut }
-            .sortedWith(
-                compareByDescending<Pair<TaVideo, Long>> { it.second }
-                    .thenBy { (video, _) ->
-                        order.indexOf(video.youtubeId).let { if (it < 0) Int.MAX_VALUE else it }
-                    }
-            )
     }
+
+    /**
+     * When each of [videoIds] was last played, in milliseconds: as the servers had it when they
+     * were last asked, or here since then without a connection. 0 when neither is known.
+     */
+    fun lastPlayed(videoIds: Collection<String>): Map<String, Long> {
+        val there =
+            prefs
+                .getString(KEY_CONTINUE_PLAYED, null)
+                .orEmpty()
+                .lines()
+                .mapNotNull { line ->
+                    val at = line.substringAfterLast(' ').toLongOrNull()
+                    at?.let { line.substringBeforeLast(' ') to it }
+                }
+                .toMap()
+        return videoIds.associateWith { maxOf(there[it] ?: 0L, playedHere(it) ?: 0L) }
+    }
+
+    /** When a video was played here without a connection, or null once that was sent. */
+    private fun playedHere(videoId: String): Long? =
+        offlineStore.pendingProgressTime(videoId)?.let {
+            runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
+        }
 
     private suspend fun partWay(): List<TaVideo> =
         all().filter { it.player?.watched != true && (it.player?.position ?: 0.0) > 0 }
@@ -179,15 +193,24 @@ class TaPhoneLibrary(
         set(value) = prefs.edit().putBoolean(KEY_METRIC_SIZES, value).apply()
 
     /**
-     * Keeps Continue watching as the servers had it, for [continueWatching]: its [order], and what
-     * the coordinator left out though it's part way through, such as a video taken off it. [listed]
-     * is all the coordinator has on it, or null when that isn't known.
+     * Keeps Continue watching as the servers had it, for [continueWatching]: its [order], when each
+     * video was last played ([playedAt], in milliseconds), and what the coordinator left out though
+     * it's part way through, such as a video taken off it. [listed] is all the coordinator has on
+     * it, or null when that isn't known.
      */
-    suspend fun keepContinue(order: List<String>, listed: List<String>?) {
+    suspend fun keepContinue(
+        order: List<String>,
+        playedAt: Map<String, Long>,
+        listed: List<String>?,
+    ) {
         val leftOut = listed?.let { on -> partWay().map { it.youtubeId }.toSet() - on.toSet() }
         prefs
             .edit()
             .putString(KEY_CONTINUE, order.joinToString("\n"))
+            .putString(
+                KEY_CONTINUE_PLAYED,
+                playedAt.entries.joinToString("\n") { (videoId, at) -> "$videoId $at" },
+            )
             .putStringSet(KEY_CONTINUE_LEFT_OUT, leftOut)
             .apply()
     }
@@ -237,6 +260,7 @@ class TaPhoneLibrary(
     private companion object {
         const val PREFS_NAME = "tubearchivist_phone_library"
         const val KEY_CONTINUE = "continue_order"
+        const val KEY_CONTINUE_PLAYED = "continue_played"
         const val KEY_CONTINUE_LEFT_OUT = "continue_left_out"
         const val KEY_METRIC_SIZES = "metric_sizes"
     }

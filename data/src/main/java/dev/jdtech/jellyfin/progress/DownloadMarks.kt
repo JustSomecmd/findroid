@@ -202,8 +202,7 @@ class DownloadMarks(
                     Timber.d(e, "The archive doesn't have $id")
                     null
                 }
-            val newer = there?.updatedAt.orEmpty() > jrwiProgress.last(id)?.updatedAt.orEmpty()
-            if (there != null && newer) jrwiProgress.remember(id, there)
+            if (there != null) jrwiProgress.follow(id, there)
             if (there != null && there.finished && there.device != JRWI_DEVICE_NAME) {
                 tellJrwi(id, there.updatedAt)
             }

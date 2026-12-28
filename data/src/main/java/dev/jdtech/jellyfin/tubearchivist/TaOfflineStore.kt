@@ -132,6 +132,11 @@ class TaOfflineStore(
         }
     }
 
+    /** Whether any place or mark made on the phone still waits to be sent. */
+    val waits: Boolean
+        get() =
+            prefs.all.keys.any { it.startsWith(PROGRESS_PREFIX) || it.startsWith(MARK_PREFIX) }
+
     /** Whether a place or mark made on the phone for [videoId] still waits to be sent. */
     fun hasPendingProgress(videoId: String): Boolean =
         prefs.contains(PROGRESS_PREFIX + videoId) || prefs.contains(MARK_PREFIX + videoId)

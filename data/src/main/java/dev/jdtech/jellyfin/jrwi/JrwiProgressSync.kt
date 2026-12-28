@@ -91,7 +91,9 @@ class JrwiProgressSync(
      */
     suspend fun sendPending(): Boolean {
         if (!jrwiApi.isConfigured) return true
-        for ((itemId, progress) in store.pending()) {
+        // The one played last goes last, as lists put each first when it's saved
+        val waiting = store.pending().entries.sortedBy { it.value.updatedAt.orEmpty() }
+        for ((itemId, progress) in waiting) {
             try {
                 send(itemId, progress)
             } catch (e: CancellationException) {
@@ -557,7 +559,11 @@ class JrwiProgressSync(
         // Asked of the archiver unless it lists its features without this one
         if (jrwiApi.has(JrwiFeature.CONTINUE) != false) {
             try {
-                return jrwiApi.getContinue(limit)
+                val entries = jrwiApi.getContinue(limit)
+                // For offline mode, which goes by what the phone has: played last on another
+                // device, an episode is first there too, at the place it was left
+                entries.forEach { store.follow(it.item.id, it.progress) }
+                return entries
             } catch (e: JrwiApiException) {
                 if (e.code != NOT_FOUND) throw e
             }

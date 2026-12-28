@@ -164,8 +164,13 @@ constructor(
 
     /** Loads the page the first time, and refreshes it when coming back after a while. */
     fun onShown() {
-        // Anything that couldn't be sent before
-        viewModelScope.launch { taOfflineStore.sync() }
+        // Anything that couldn't be sent before. Continue watching may be asked for before the
+        // servers have it, so it's asked for again after
+        viewModelScope.launch {
+            val waited = taOfflineStore.waits
+            taOfflineStore.sync()
+            if (waited && !taOfflineStore.waits) loadContinueWatching()
+        }
         loadServers()
         val now = System.currentTimeMillis()
         if (_latest.value.page == 0) {
@@ -501,6 +506,7 @@ constructor(
                 // For when there's no connection
                 phone.keepContinue(
                     order = inOrder.map { it.video.youtubeId },
+                    playedAt = playedAt,
                     listed =
                         coordinatorOrder
                             ?.takeIf { it.size < CoordinatorProgressSync.CONTINUE_MAX }
@@ -536,14 +542,17 @@ constructor(
     /** What there is to go on with on the phone, for when there's no connection. */
     private suspend fun continueOnPhone(): List<TaContinueItem> {
         val videos = phone.continueWatching()
-        val playedAt = videos.associate { (video, at) -> video.youtubeId to at }
-        val playlists =
-            playlistSessions.sessions.value.take(MAX_PLAYLISTS).mapNotNull { session ->
-                playlistOnPhone(session)?.let {
-                    it to maxOf(session.updatedAt, playedAt[session.videoId] ?: 0L)
-                }
+        val sessions = playlistSessions.sessions.value.take(MAX_PLAYLISTS)
+        // By the same times as with a connection, so the order stays when offline mode is turned
+        // on or off
+        val playedAt =
+            phone.lastPlayed(videos.map { it.youtubeId } + sessions.map { it.videoId })
+        val playlists = sessions.mapNotNull { session ->
+            playlistOnPhone(session)?.let {
+                it to maxOf(session.updatedAt, playedAt[session.videoId] ?: 0L)
             }
-        return byLastPlayed(playlists, videos)
+        }
+        return byLastPlayed(playlists, videos.map { it to (playedAt[it.youtubeId] ?: 0L) })
     }
 
     /**
