@@ -173,21 +173,35 @@
     </string-array>
     <string-array name="sleep_rewind">
         <item>@string/sleep_off</item>
+        <item>@string/sleep_rewind_on</item>
+        <item>@string/sleep_rewind_ask</item>
+    </string-array>
+    <string-array name="sleep_rewind_values">
+        <item>off</item>
+        <item>on</item>
+        <item>ask</item>
+    </string-array>
+    <string-array name="sleep_rewind_length">
         <item>@string/sleep_rewind_1</item>
         <item>@string/sleep_rewind_2</item>
         <item>@string/sleep_rewind_5</item>
         <item>@string/sleep_rewind_10</item>
         <item>@string/sleep_rewind_15</item>
         <item>@string/sleep_rewind_30</item>
+        <item>@string/sleep_rewind_quarter</item>
+        <item>@string/sleep_rewind_half</item>
+        <item>@string/sleep_rewind_three_quarters</item>
     </string-array>
-    <string-array name="sleep_rewind_values">
-        <item>0</item>
+    <string-array name="sleep_rewind_length_values">
         <item>1</item>
         <item>2</item>
         <item>5</item>
         <item>10</item>
         <item>15</item>
         <item>30</item>
+        <item>25%</item>
+        <item>50%</item>
+        <item>75%</item>
     </string-array>
     <string-array name="sleep_dim">
         <item>@string/sleep_off</item>

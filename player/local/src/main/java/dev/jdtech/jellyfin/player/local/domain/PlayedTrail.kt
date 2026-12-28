@@ -15,6 +15,8 @@ class PlayedTrail<T> {
     class Spot<T>(val what: T, val positionMs: Long, val later: List<Later<T>>)
 
     private val stretches = ArrayDeque<Stretch<T>>()
+    // How much was heard in what isn't kept any more
+    private var forgottenMs = 0L
 
     /** What plays, or played last. */
     val current: T?
@@ -30,7 +32,10 @@ class PlayedTrail<T> {
             moved(last.toMs, positionMs)
             return
         }
-        if (!follows) stretches.clear()
+        if (!follows) {
+            stretches.clear()
+            forgottenMs = 0
+        }
         add(Stretch(key, what(), positionMs, positionMs))
     }
 
@@ -68,6 +73,12 @@ class PlayedTrail<T> {
         add(Stretch(last.key, last.what, toMs, toMs))
     }
 
+    /** How much of it was heard until [nowMs]: less than before after a jump back. */
+    fun heardMs(nowMs: Long): Long {
+        left(nowMs)
+        return forgottenMs + stretches.sumOf { it.toMs - it.fromMs }
+    }
+
     /**
      * Goes back by [byMs] of what played until [nowMs], which is then where the trail ends. Where
      * less than that was played, it's further back in the first of it, as far as that goes.
@@ -97,7 +108,10 @@ class PlayedTrail<T> {
 
     private fun add(stretch: Stretch<T>) {
         stretches.addLast(stretch)
-        if (stretches.size > KEPT) stretches.removeFirst()
+        if (stretches.size > KEPT) {
+            val first = stretches.removeFirst()
+            forgottenMs += first.toMs - first.fromMs
+        }
     }
 
     private companion object {

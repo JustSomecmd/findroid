@@ -158,9 +158,9 @@ private fun SleepTimerSheet(
             onDismiss()
         },
         onAdd = viewModel.sleep::addMinutes,
-        rewindMinutes = viewModel.sleepRewindMinutes,
+        rewind = viewModel.rewind,
         onRewind = {
-            viewModel.rewindAsleep()
+            viewModel.rewind.back(playOn = true)
             onDismiss()
         },
         onOff = {

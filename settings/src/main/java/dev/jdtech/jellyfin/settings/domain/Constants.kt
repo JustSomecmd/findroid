@@ -26,6 +26,14 @@ object Constants {
         const val AUDIO = "audio"
     }
 
+    /** Whether what played goes back once the sleep timer has stopped it. */
+    object SleepRewind {
+        const val OFF = "off"
+        const val ON = "on"
+        /** As the switch in the timer's sheet says, each time it's set. */
+        const val ASK = "ask"
+    }
+
     // Network
     const val NETWORK_DEFAULT_REQUEST_TIMEOUT = 30_000L
     const val NETWORK_DEFAULT_CONNECT_TIMEOUT = 6_000L

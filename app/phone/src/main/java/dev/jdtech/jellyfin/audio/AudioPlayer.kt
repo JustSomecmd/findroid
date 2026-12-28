@@ -166,7 +166,7 @@ constructor(
             scope = scope,
             player = { exo },
             fadeMs = { sleepSettings.fadeMs },
-            pausedByHand = { rewind.pausedByHand },
+            pausedByHand = ::pausedByHand,
             onPaused = ::stoppedAsleep,
         )
 
@@ -175,14 +175,10 @@ constructor(
         WayBack(scope, { exo?.currentPosition }, ::playFrom) { exo?.isPlaying == true }
 
     /** Goes back in what played, for who fell asleep to it. */
-    private val rewind = SleepRewind(scope, sleepSettings, places, wayBack, RewindHost())
+    val rewind: SleepRewind<*> =
+        SleepRewind(scope, sleepSettings, sleep.timer, places, wayBack, RewindHost())
 
-    /** How far [rewindAsleep] goes back, in minutes; 0 while the setting is off. */
-    val sleepRewindMinutes: Int
-        get() = rewind.minutes
-
-    /** Goes back as the sleep timer would once it stopped the player, and plays on from there. */
-    fun rewindAsleep() = rewind.back(playOn = true)
+    private fun pausedByHand(): Boolean = rewind.pausedByHand
 
     /** The sleep timer stopped the player. */
     private fun stoppedAsleep() {
@@ -591,7 +587,7 @@ constructor(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val ended = playbackState == Player.STATE_ENDED
-                if (ended && sleep.stopsAtEnd && sleepSettings.rewindMs > 0) {
+                if (ended && sleep.stopsAtEnd && rewind.minutes > 0) {
                     // It goes back from here, so it doesn't count as finished. Once ExoPlayer is
                     // done telling about the end
                     sleep.endReached()

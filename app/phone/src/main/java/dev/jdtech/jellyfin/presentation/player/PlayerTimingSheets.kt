@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.presentation.player
 
 import android.os.SystemClock
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -20,26 +24,34 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.audio.AudioPlayer.Companion.MAX_SPEED
 import dev.jdtech.jellyfin.audio.AudioPlayer.Companion.MIN_SPEED
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.SleepRewind
+import dev.jdtech.jellyfin.player.local.domain.SleepRewindLength
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiGhostBorder
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
@@ -135,8 +147,9 @@ internal fun SpeedSheet(
 
 /**
  * The sleep timer: a few lengths to pick or the end of the episode, or once it's set, the time left
- * on it, moving it by a few minutes, going back [rewindMinutes] in what played, for who dozed off
- * already, and turning it off. 0 minutes is without that button.
+ * on it, moving it by a few minutes, going back in what played ([rewind]), for who dozed off
+ * already, and turning it off. Where the setting is to ask about going back once it stops, there's
+ * a switch for that too, which is off each time the timer is set.
  */
 @Composable
 internal fun SleepSheet(
@@ -144,19 +157,26 @@ internal fun SleepSheet(
     onMinutes: (Int) -> Unit,
     onAtEnd: () -> Unit,
     onAdd: (Int) -> Unit,
-    rewindMinutes: Int,
+    rewind: SleepRewind<*>,
     onRewind: () -> Unit,
     onOff: () -> Unit,
     onDismiss: () -> Unit,
     fullScreen: Boolean = false,
 ) {
     val look = LocalPlayerLook.current
-    val now by rememberTicker(running = timer is SleepTimer.At)
+    val now by rememberTicker(running = timer != null)
+    val wanted by rewind.wanted.collectAsStateWithLifecycle()
+    // How far back is further on each time, with a share of the time the timer was on
+    val rewindMinutes = remember(now, wanted) { rewind.minutes }
+    var chosen by remember { mutableStateOf(false) }
     PlayerBottomSheet(onDismiss = onDismiss, fullScreen = fullScreen) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
             Text(
                 text = stringResource(PlayerR.string.player_sleep_timer),
@@ -187,6 +207,7 @@ internal fun SleepSheet(
                             }
                         }
                     }
+                    if (rewind.asks) RewindSwitch(rewind.length, wanted, rewind::want)
                     SetButtons(rewindMinutes, onRewind, onOff)
                 }
                 SleepTimer.AtEnd -> {
@@ -194,9 +215,11 @@ internal fun SleepSheet(
                         text = stringResource(PlayerR.string.player_sleep_set_end),
                         color = look.text,
                     )
+                    if (rewind.asks) RewindSwitch(rewind.length, wanted, rewind::want)
                     SetButtons(rewindMinutes, onRewind, onOff)
                 }
                 null -> {
+                    if (rewind.asks) RewindSwitch(rewind.length, chosen) { chosen = it }
                     FlowRow(
                         horizontalArrangement =
                             Arrangement.spacedBy(
@@ -210,18 +233,83 @@ internal fun SleepSheet(
                             Choice(
                                 text = stringResource(CoreR.string.jrwi_player_minutes, minutes),
                                 selected = false,
-                                onClick = { onMinutes(minutes) },
+                                onClick = {
+                                    rewind.want(chosen)
+                                    onMinutes(minutes)
+                                },
                             )
                         }
                         Choice(
                             text = stringResource(PlayerR.string.player_sleep_at_end),
                             selected = false,
-                            onClick = onAtEnd,
+                            onClick = {
+                                rewind.want(chosen)
+                                onAtEnd()
+                            },
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/** Whether to go back by [length] once the sleep timer has stopped what plays. */
+@Composable
+private fun RewindSwitch(length: SleepRewindLength, on: Boolean, onChange: (Boolean) -> Unit) {
+    val look = LocalPlayerLook.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(look.pictureShape)
+                .background(look.turn)
+                .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+                .padding(start = 16.dp, top = 10.dp, end = 14.dp, bottom = 10.dp),
+    ) {
+        Icon(
+            painter = painterResource(CoreR.drawable.ic_history),
+            contentDescription = null,
+            tint = look.text,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(PlayerR.string.player_sleep_rewind_after),
+                style = MaterialTheme.typography.labelLarge,
+                color = look.text,
+            )
+            Text(
+                text =
+                    when (length) {
+                        is SleepRewindLength.Minutes ->
+                            stringResource(
+                                PlayerR.string.player_sleep_rewind_minutes,
+                                stringResource(CoreR.string.jrwi_player_minutes, length.minutes),
+                            )
+                        is SleepRewindLength.Share ->
+                            stringResource(
+                                PlayerR.string.player_sleep_rewind_share,
+                                length.percent,
+                            )
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = look.muted,
+            )
+        }
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            colors =
+                SwitchDefaults.colors(
+                    checkedThumbColor = look.onAccent,
+                    checkedTrackColor = look.accent,
+                    uncheckedThumbColor = look.muted,
+                    uncheckedTrackColor = look.track,
+                    uncheckedBorderColor = look.muted,
+                ),
+        )
     }
 }
 

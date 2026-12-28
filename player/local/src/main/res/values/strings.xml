@@ -66,6 +66,9 @@
     <string name="player_sleep_paused">Paused by the sleep timer</string>
     <string name="player_sleep_paused_rewound">Paused by the sleep timer, and went back %1$s</string>
     <string name="player_sleep_rewind">Rewind %1$s</string>
+    <string name="player_sleep_rewind_after">Rewind after sleep</string>
+    <string name="player_sleep_rewind_minutes">Goes back %1$s once it stops</string>
+    <string name="player_sleep_rewind_share">Goes back %1$d%% of its length once it stops</string>
     <plurals name="player_sleep_minutes">
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>

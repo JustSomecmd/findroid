@@ -1,17 +1,27 @@
 package dev.jdtech.jellyfin.player.local.domain
 
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import dev.jdtech.jellyfin.settings.domain.Constants
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Goes back in what played by as much as the settings say, for who fell asleep to it: by itself
- * once the sleep timer has stopped the player, and with its button before that. The same for both
- * players; [T] is what one needs to play something again ([Host]).
+ * once the sleep timer has stopped the player, and with its button before that, as if it had
+ * stopped then. The same for both players; [T] is what one needs to play something again ([Host]).
  *
  * Not by itself when they paused what played or left it on their own ([pausedByHand]), as they
  * weren't asleep then.
@@ -25,6 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class SleepRewind<T : Any>(
     private val scope: CoroutineScope,
     private val settings: SleepSettings,
+    private val timer: StateFlow<SleepTimer?>,
     private val places: PlaceSync,
     private val wayBack: WayBack,
     private val host: Host<T>,
@@ -74,9 +85,57 @@ class SleepRewind<T : Any>(
     var going = false
         private set
 
-    /** How far it goes back, in minutes; 0 while that's off. */
+    private val _wanted = MutableStateFlow(false)
+
+    /** Whether to go back this time, where the setting is to [ask][asks] each time. */
+    val wanted: StateFlow<Boolean> = _wanted.asStateFlow()
+
+    /** Answers that, as the timer is set or later on. */
+    fun want(goesBack: Boolean) {
+        _wanted.value = goesBack
+    }
+
+    val asks: Boolean
+        get() = settings.rewinds == Constants.SleepRewind.ASK
+
+    val length: SleepRewindLength
+        get() = settings.rewindLength
+
+    /** How far it would go back now, in minutes; 0 while that's off. */
     val minutes: Int
-        get() = (settings.rewindMs / 60_000).toInt()
+        get() = (byMs() / MILLIS_PER_MINUTE.toFloat()).roundToInt()
+
+    private fun byMs(): Long {
+        val on = settings.rewinds == Constants.SleepRewind.ON || (asks && wanted.value)
+        if (!on) return 0
+        return when (val length = length) {
+            is SleepRewindLength.Minutes -> length.minutes * MILLIS_PER_MINUTE
+            is SleepRewindLength.Share -> {
+                val heardMs = host.player?.let { trail.heardMs(it.currentPosition) } ?: 0
+                heard
+                    .inLast(length.percent, SystemClock.elapsedRealtime(), heardMs)
+                    .coerceAtLeast(MILLIS_PER_MINUTE)
+            }
+        }
+    }
+
+    private val heard = HeardOverTime()
+
+    init {
+        // Kept until the next time it's set, as it goes back once the timer is done
+        scope.launch {
+            timer.map { it != null }.distinctUntilChanged().collectLatest { on ->
+                if (!on) return@collectLatest
+                heard.restart()
+                while (true) {
+                    host.player?.let {
+                        heard.note(SystemClock.elapsedRealtime(), trail.heardMs(it.currentPosition))
+                    }
+                    delay(HEARD_EVERY_MS)
+                }
+            }
+        }
+    }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
@@ -134,7 +193,7 @@ class SleepRewind<T : Any>(
     /** Goes back, and plays on from there, or waits there without [playOn]. */
     fun back(playOn: Boolean) {
         val player = host.player ?: return
-        val byMs = settings.rewindMs
+        val byMs = byMs()
         if (byMs == 0L || going) return
         if (!playOn) player.pause()
         note()
@@ -235,5 +294,7 @@ class SleepRewind<T : Any>(
 
     private companion object {
         const val SAVE_WAIT_MS = 2_000L
+        const val MILLIS_PER_MINUTE = 60_000L
+        const val HEARD_EVERY_MS = 5_000L
     }
 }

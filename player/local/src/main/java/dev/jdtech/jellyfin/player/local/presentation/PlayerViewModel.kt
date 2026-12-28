@@ -179,7 +179,7 @@ constructor(
             scope = viewModelScope,
             player = ::currentPlayer,
             fadeMs = { sleepSettings.fadeMs },
-            pausedByHand = { rewind.pausedByHand },
+            pausedByHand = ::pausedByHand,
             onPaused = ::stoppedAsleep,
         )
 
@@ -190,20 +190,16 @@ constructor(
         WayBack(viewModelScope, { player.currentPosition }, ::playFrom) { player.isPlaying }
 
     /** Goes back in what played, for who fell asleep to it. */
-    private val rewind =
-        SleepRewind(viewModelScope, sleepSettings, places, wayBack, RewindHost())
+    val rewind: SleepRewind<*> =
+        SleepRewind(viewModelScope, sleepSettings, sleep.timer, places, wayBack, RewindHost())
 
-    /** How far [rewindAsleep] goes back, in minutes; 0 while the setting is off. */
-    val sleepRewindMinutes: Int
-        get() = rewind.minutes
-
-    /** Goes back as the sleep timer would once it stopped the video, and plays on from there. */
-    fun rewindAsleep() = rewind.back(playOn = true)
+    private fun pausedByHand(): Boolean = rewind.pausedByHand
 
     /** The sleep timer stopped the video. */
     private fun stoppedAsleep() {
-        if (rewind.minutes > 0) rewind.back(playOn = false) else updatePlaybackProgress()
-        eventsChannel.trySend(PlayerEvents.SleepTimerPaused(rewind.minutes))
+        val minutes = rewind.minutes
+        if (minutes > 0) rewind.back(playOn = false) else updatePlaybackProgress()
+        eventsChannel.trySend(PlayerEvents.SleepTimerPaused(minutes))
     }
 
     /** A video that played, to go back into. */
@@ -778,7 +774,7 @@ constructor(
     private fun onVideoEnded() {
         if (endSeenTo) return
         endSeenTo = true
-        if (sleep.stopsAtEnd && sleepSettings.rewindMs > 0) {
+        if (sleep.stopsAtEnd && rewind.minutes > 0) {
             // It goes back from here, so it doesn't count as finished. Once ExoPlayer is done
             // telling about the end
             sleep.endReached()

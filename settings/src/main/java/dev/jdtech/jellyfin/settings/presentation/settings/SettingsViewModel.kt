@@ -75,6 +75,13 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                 options = R.array.sleep_rewind,
                 optionValues = R.array.sleep_rewind_values,
             ),
+            PreferenceSelect(
+                nameStringResource = R.string.pref_sleep_rewind_length,
+                descriptionStringRes = R.string.pref_sleep_rewind_length_summary,
+                backendPreference = appPreferences.sleepRewindLength,
+                options = R.array.sleep_rewind_length,
+                optionValues = R.array.sleep_rewind_length_values,
+            ),
             PreferenceSwitch(
                 nameStringResource = R.string.pref_sleep_no_questions,
                 descriptionStringRes = R.string.pref_sleep_no_questions_summary,

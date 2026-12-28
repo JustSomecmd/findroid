@@ -186,8 +186,10 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val sleepSkipSponsors = setting("pref_sleep_skip_sponsors", true)
     /** How long the sound takes to go quiet before it stops, in seconds; 0 for not at all. */
     val sleepFade = setting<String?>("pref_sleep_fade", "15")
-    /** How far it goes back once it has stopped, in minutes; 0 for not at all. */
-    val sleepRewind = setting<String?>("pref_sleep_rewind", "0")
+    /** Whether it goes back once it has stopped, one of [Constants.SleepRewind]. */
+    val sleepRewind = setting<String?>("pref_sleep_rewind", Constants.SleepRewind.OFF)
+    /** How far that is: in minutes, or with a % in how much of the time the timer was on. */
+    val sleepRewindLength = setting<String?>("pref_sleep_rewind_length", "5")
     /** Questions wait, or are answered as if nobody did. */
     val sleepNoQuestions = setting("pref_sleep_no_questions", true)
     /** How much darker the video player's picture is, in percent; 0 for not at all. */

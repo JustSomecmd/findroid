@@ -59,7 +59,9 @@
     <string name="pref_sleep_fade">Fade-out</string>
     <string name="pref_sleep_fade_summary">How long the sound takes to go quiet before the sleep timer stops it</string>
     <string name="pref_sleep_rewind">Rewind after sleep</string>
-    <string name="pref_sleep_rewind_summary">Once the sleep timer stops it, goes back this far in what played, into the video before it too. A video it lands in before its end isn\'t watched any more</string>
+    <string name="pref_sleep_rewind_summary">Once the sleep timer stops what plays, it goes back to where you may have fallen asleep. A video it lands in before its end isn\'t watched anymore</string>
+    <string name="pref_sleep_rewind_length">How far to rewind</string>
+    <string name="pref_sleep_rewind_length_summary" formatted="false">A share goes by how long the timer was on: 75% of an hour goes back to where you were 15 minutes in</string>
     <string name="pref_sleep_no_questions">No questions</string>
     <string name="pref_sleep_no_questions_summary">While the sleep timer is on, the question about deleting a download waits until you\'re back, and what follows a JRWI episode plays without asking</string>
     <string name="pref_sleep_dim">Dim the picture</string>
@@ -69,12 +71,17 @@
     <string name="sleep_fade_30">30 seconds</string>
     <string name="sleep_fade_60">1 minute</string>
     <string name="sleep_fade_120">2 minutes</string>
+    <string name="sleep_rewind_on">On</string>
+    <string name="sleep_rewind_ask">Ask every time</string>
     <string name="sleep_rewind_1">1 minute</string>
     <string name="sleep_rewind_2">2 minutes</string>
     <string name="sleep_rewind_5">5 minutes</string>
     <string name="sleep_rewind_10">10 minutes</string>
     <string name="sleep_rewind_15">15 minutes</string>
     <string name="sleep_rewind_30">30 minutes</string>
+    <string name="sleep_rewind_quarter" formatted="false">25% of the timer\'s length</string>
+    <string name="sleep_rewind_half" formatted="false">50% of the timer\'s length</string>
+    <string name="sleep_rewind_three_quarters" formatted="false">75% of the timer\'s length</string>
     <string name="sleep_dim_30">A little</string>
     <string name="sleep_dim_50">By half</string>
     <string name="sleep_dim_70">A lot</string>

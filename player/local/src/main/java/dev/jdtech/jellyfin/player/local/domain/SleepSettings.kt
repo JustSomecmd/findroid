@@ -1,6 +1,15 @@
 package dev.jdtech.jellyfin.player.local.domain
 
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.settings.domain.Constants
+
+/** How far to go back once the sleep timer has stopped what played. */
+sealed interface SleepRewindLength {
+    data class Minutes(val minutes: Int) : SleepRewindLength
+
+    /** To where it was when this much of the time the timer was on was still to come. */
+    data class Share(val percent: Int) : SleepRewindLength
+}
 
 /**
  * What the settings have the sleep timer do besides stopping, for both players. Read as it's
@@ -11,9 +20,17 @@ class SleepSettings(private val preferences: AppPreferences) {
     val fadeMs: Long
         get() = number(preferences.getValue(preferences.sleepFade)) * MILLIS_PER_SECOND
 
-    /** How far it goes back once it has stopped; 0 for not at all. */
-    val rewindMs: Long
-        get() = number(preferences.getValue(preferences.sleepRewind)) * MILLIS_PER_MINUTE
+    /** Whether it goes back once it has stopped, one of [Constants.SleepRewind]. */
+    val rewinds: String?
+        get() = preferences.getValue(preferences.sleepRewind)
+
+    val rewindLength: SleepRewindLength
+        get() {
+            val length = preferences.getValue(preferences.sleepRewindLength).orEmpty()
+            val much = number(length.removeSuffix("%")).toInt()
+            return if (length.endsWith("%")) SleepRewindLength.Share(much.coerceIn(1, 100))
+            else SleepRewindLength.Minutes(much.coerceAtLeast(1))
+        }
 
     /** Whether a SponsorBlock segment is skipped where there'd be a button for it. */
     val skipsSponsors: Boolean
@@ -26,6 +43,5 @@ class SleepSettings(private val preferences: AppPreferences) {
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000L
-        const val MILLIS_PER_MINUTE = 60_000L
     }
 }
