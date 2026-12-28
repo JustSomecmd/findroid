@@ -41,11 +41,12 @@ Most pages have a phone side and a server side. Swipe or tap the switch in the t
 
 **Offline mode**
 - Turned on in Settings, nothing is asked of any server, and the app works with what is on the phone: Home, Channels, playlists and Downloads look the same as online, with the downloaded videos in them.
-- Search looks through the downloads.
+- Search looks through the downloads, and forgives typos too.
 - Each download keeps its description, comments, thumbnail and its channel's banner and picture on the phone. Progress made offline is sent once the app is back online.
 
 **Also**
-- Search across TubeArchivist.
+- Search channels, playlists and videos, forgiving typos. What's on the phone of a channel that's found is listed with it. With a media coordinator, titles are searched that way too.
+- With a media coordinator, the app's settings are backed up to it as a file, without tokens or passwords, and can be put back on this phone or another.
 - Change TubeArchivist's settings from the phone: subscriptions, download format (with a builder for yt-dlp formats), subtitles, comments, SponsorBlock, Return YouTube Dislike and schedules (with a builder for the timing).
 - Watch progress is reported back to TubeArchivist.
 - A notification when YouTube's bot detection stops a download or rescan. TubeArchivist is checked every 15 minutes.
