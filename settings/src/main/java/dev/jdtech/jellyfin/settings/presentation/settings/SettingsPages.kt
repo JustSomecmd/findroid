@@ -455,6 +455,7 @@ internal class SettingsPages(
                     name = R.string.pref_player_media_segments_next_episode_threshold,
                     summary = R.string.pref_player_media_segments_next_episode_threshold_summary,
                     preference = settings.playerMediaSegmentsNextEpisodeThreshold,
+                    suffix = R.string.seconds_from_end,
                 ),
             ),
             group(
@@ -730,12 +731,13 @@ internal class SettingsPages(
         @StringRes name: Int,
         @StringRes summary: Int?,
         preference: PreferenceBackend<Long>,
+        @StringRes suffix: Int = R.string.seconds,
     ) =
         PreferenceLongInput(
             nameStringResource = name,
             descriptionStringRes = summary,
             backendPreference = preference,
-            suffixRes = R.string.seconds,
+            suffixRes = suffix,
             unit = 1_000L,
         )
 }

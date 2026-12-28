@@ -190,6 +190,7 @@
     <string name="show_all_episodes_summary">Newest first, instead of seasons and Next up</string>
     <string name="mb">MB</string>
     <string name="seconds">sec</string>
+    <string name="seconds_from_end">sec from the end</string>
     <string name="app_language">App language</string>
     <string name="subtitles">Subtitles</string>
     <string name="subtitles_summary">Size and style, in Android\'s settings</string>
@@ -209,8 +210,8 @@
     <string name="pref_player_media_segments_auto_skip_summary">Without tapping a button</string>
     <string name="pref_player_media_segments_auto_skip_mode">When</string>
     <string name="pref_player_media_segments_auto_skip_type">What to skip</string>
-    <string name="pref_player_media_segments_next_episode_threshold">Go to the next episode</string>
-    <string name="pref_player_media_segments_next_episode_threshold_summary">When the credits end this close to the end of the episode, skipping them starts the next one</string>
+    <string name="pref_player_media_segments_next_episode_threshold">Start the next episode</string>
+    <string name="pref_player_media_segments_next_episode_threshold_summary">Skipping credits that end this close to the end starts the next episode</string>
     <string name="media_segments_auto_skip_pip">Only in picture-in-picture</string>
     <string name="media_segments_auto_skip_always">Always</string>
     <string name="media_segments_type_unknown">Other</string>
