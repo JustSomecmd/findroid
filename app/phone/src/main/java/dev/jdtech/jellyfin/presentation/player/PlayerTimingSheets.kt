@@ -245,7 +245,7 @@ private fun SetButtons(rewindMinutes: Int, onRewind: () -> Unit, onOff: () -> Un
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
             ) {
                 Icon(
-                    painter = painterResource(CoreR.drawable.ic_rewind),
+                    painter = painterResource(CoreR.drawable.ic_history),
                     contentDescription = null,
                     modifier = Modifier.size(ButtonDefaults.IconSize),
                 )
