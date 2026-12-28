@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.lists.RemovedVideos
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
+import dev.jdtech.jellyfin.tubearchivist.TaUnavailableReason
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -31,14 +33,34 @@ data class TaRemovedState(
     val scanned: Int = 0,
     val scanTotal: Int? = null,
     val error: String? = null,
-)
+    /** Whether YouTube was asked about each video, so there's a reason with it. */
+    val checked: Boolean = false,
+    /** How many more YouTube hasn't been asked about yet. They aren't in [videos]. */
+    val checking: Int = 0,
+    /** The one reason to show the videos of; null for all. */
+    val reason: TaUnavailableReason? = null,
+) {
+    /** How many there are of each reason, those with none left out; empty unless [checked]. */
+    val reasons: Map<TaUnavailableReason, Int> =
+        if (checked) videos.groupingBy { it.why }.eachCount().toSortedMap() else emptyMap()
+
+    /** The videos to show. */
+    val listed: List<TaVideo> =
+        if (reason == null) videos else videos.filter { it.why == reason }
+}
+
+/** Why it can't be watched on YouTube any more; removed when that isn't known. */
+val TaVideo.why: TaUnavailableReason
+    get() = unavailable?.why ?: TaUnavailableReason.REMOVED
 
 /**
- * Every video on the server that's gone from YouTube, as counted under Video types on Home's server
- * side. The media coordinator keeps the list (phase 4), so it comes from there when it can.
- * Otherwise: TubeArchivist's video list can't be filtered by that, but its search can
- * (`active:no`), though it gives 30 at most; when the stats count more, every video is looked
- * through for the rest, a few pages at a time.
+ * Every video on the server that can't be watched on YouTube any more, as counted under Video types
+ * on Home's server side. The media coordinator keeps the list (phase 4), and since its 0.31.0 asks
+ * YouTube itself about each and gives the reason, so it comes from there when it can. Otherwise
+ * it's what TubeArchivist marks removed, which it does after almost any error from YouTube: its
+ * video list can't be filtered by that, but its search can (`active:no`), though it gives 30 at
+ * most; when the stats count more, every video is looked through for the rest, a few pages at a
+ * time.
  */
 @HiltViewModel
 class TaRemovedViewModel
@@ -64,16 +86,36 @@ constructor(
         load()
     }
 
+    /** Shows the videos of one [reason], or all without. */
+    fun show(reason: TaUnavailableReason?) {
+        _state.update { it.copy(reason = reason) }
+    }
+
+    private fun take(removed: RemovedVideos) {
+        _state.update { state ->
+            TaRemovedState(
+                    videos = removed.videos,
+                    expected = removed.videos.size.toLong(),
+                    loading = false,
+                    checked = removed.checked,
+                    checking = removed.checking,
+                )
+                // Unless the last one with it is gone from the list
+                .let { new -> new.copy(reason = state.reason?.takeIf { it in new.reasons }) }
+        }
+    }
+
     fun load() {
         job?.cancel()
         job = viewModelScope.launch {
             _state.value = TaRemovedState()
-            // The coordinator's list, whole
-            lists.removedVideos()?.let { videos ->
-                add(videos)
-                _state.update { it.copy(expected = videos.size.toLong(), loading = false) }
+            // The coordinator's list, whole: as Home's server side just read it, then as it is now
+            lists.lastRemoved?.let(::take)
+            lists.removedVideos()?.let { removed ->
+                take(removed)
                 return@launch
             }
+            _state.value = TaRemovedState()
             try {
                 val expected =
                     try {

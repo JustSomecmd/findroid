@@ -18,10 +18,23 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
+/** The videos that can't be watched on YouTube any more, as the media coordinator has them. */
+data class RemovedVideos(
+    /** Newest published first. */
+    val videos: List<TaVideo>,
+    /**
+     * Whether the coordinator asked YouTube about each, and so knows why
+     * ([TaVideo.unavailable]). An older one gives every video TubeArchivist marks removed.
+     */
+    val checked: Boolean,
+    /** How many more TubeArchivist marks removed that YouTube hasn't been asked about yet. */
+    val checking: Int,
+)
+
 /**
- * The lists the media coordinator keeps (phase 4): the videos removed from YouTube, and Watch Later
- * with its counts. Each answers null when the coordinator isn't set up, doesn't have the list or
- * can't be reached, so the app looks for itself as before.
+ * The lists the media coordinator keeps (phase 4): the videos that can't be watched on YouTube any
+ * more, and Watch Later with its counts. Each answers null when the coordinator isn't set up,
+ * doesn't have the list or can't be reached, so the app looks for itself as before.
  *
  * A video put in or taken out of Watch Later on this phone is told to the coordinator, so its count
  * changes at once rather than at its next read.
@@ -76,24 +89,37 @@ class CoordinatorLists(
         }
     }
 
+    /** The [removedVideos] as last read, so their page opens with what the button to it counted. */
+    @Volatile
+    var lastRemoved: RemovedVideos? = null
+        private set
+
     /**
-     * Every video removed from YouTube, newest published first, or null when the coordinator hasn't
-     * read the list whole yet.
+     * Every video that can't be watched on YouTube any more, newest published first, or null when
+     * the coordinator hasn't read the list whole yet.
      */
-    suspend fun removedVideos(): List<TaVideo>? =
+    suspend fun removedVideos(): RemovedVideos? =
         ask("the removed videos") {
-            if (!coordinatorApi.has(CoordinatorFeature.REMOVED_LIST)) return@ask null
-            val videos = mutableListOf<TaVideo>()
-            var page = 1
-            while (true) {
-                val answer = coordinatorApi.getRemoved(page = page, size = REMOVED_PAGE)
-                if (answer.indexed == null) return@ask null
-                videos += answer.videos
-                if (!answer.more || answer.videos.isEmpty()) break
-                page++
+                if (!coordinatorApi.has(CoordinatorFeature.REMOVED_LIST)) return@ask null
+                val videos = mutableListOf<TaVideo>()
+                var checking = 0
+                var page = 1
+                while (true) {
+                    val answer = coordinatorApi.getRemoved(page = page, size = REMOVED_PAGE)
+                    if (answer.indexed == null) return@ask null
+                    videos += answer.videos
+                    checking = answer.checking
+                    if (!answer.more || answer.videos.isEmpty()) break
+                    page++
+                }
+                RemovedVideos(
+                    // One that came or went between two pages can be on both
+                    videos = videos.distinctBy { it.youtubeId },
+                    checked = coordinatorApi.has(CoordinatorFeature.REMOVED_CHECKED),
+                    checking = checking,
+                )
             }
-            videos
-        }
+            .also { lastRemoved = it }
 
     private suspend fun <T> ask(what: String, block: suspend () -> T?): T? {
         if (!coordinatorApi.isConfigured) return null

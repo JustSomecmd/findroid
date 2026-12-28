@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaServerStats
+import dev.jdtech.jellyfin.film.presentation.tube.TaUnavailableStats
 import dev.jdtech.jellyfin.presentation.components.HeroStat
 import dev.jdtech.jellyfin.presentation.components.StatBar
 import dev.jdtech.jellyfin.presentation.components.StatLine
@@ -107,7 +108,12 @@ fun TaHomeStatsPage(
                         ?.let { watch -> item(key = "watch") { TaWatchCard(watch) } }
                     stats.videos?.let { videos ->
                         item(key = "types") {
-                            TaVideoTypesCard(videos, stats.metricSizes, onRemovedClick)
+                            TaVideoTypesCard(
+                                videos = videos,
+                                unavailable = stats.unavailable,
+                                metricSizes = stats.metricSizes,
+                                onRemovedClick = onRemovedClick,
+                            )
                         }
                     }
                     if (stats.channels != null || stats.playlists != null) {
@@ -198,12 +204,14 @@ private fun TaWatchCard(watch: TaWatchStats) {
 }
 
 /**
- * Regular videos, shorts and streams, and what can't be found on YouTube any more, which opens them
- * all when tapped.
+ * Regular videos, shorts and streams, and what can't be watched on YouTube any more, which opens
+ * them all when tapped: counted by the media coordinator, which asked YouTube itself, or else what
+ * TubeArchivist marks removed.
  */
 @Composable
 private fun TaVideoTypesCard(
     videos: TaVideoStats,
+    unavailable: TaUnavailableStats?,
     metricSizes: Boolean,
     onRemovedClick: () -> Unit,
 ) {
@@ -217,9 +225,10 @@ private fun TaVideoTypesCard(
         types.forEach { (label, totals) ->
             TaTotalsLine(stringResource(label), totals ?: TaVideoTotals(), metricSizes)
         }
-        videos.inactive
-            ?.takeIf { it.count > 0 }
-            ?.let { removed ->
+        val checking = unavailable?.checking ?: 0
+        (unavailable?.totals ?: videos.inactive)
+            ?.takeIf { it.count > 0 || checking > 0 }
+            ?.let { totals ->
                 TaButtonTile(
                     onClick = onRemovedClick,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -227,11 +236,26 @@ private fun TaVideoTypesCard(
                     modifier = Modifier.padding(top = MaterialTheme.spacings.small),
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
-                        TaTotalsLine(
-                            stringResource(CoreR.string.ta_stats_removed),
-                            removed,
-                            metricSizes,
-                        )
+                        if (checking > 0) {
+                            StatLine(
+                                label = stringResource(CoreR.string.ta_unavailable),
+                                detail =
+                                    stringResource(
+                                        CoreR.string.ta_unavailable_checking,
+                                        formatNumber(checking.toLong()),
+                                    ),
+                                value = formatNumber(totals.count),
+                            )
+                        } else {
+                            TaTotalsLine(
+                                stringResource(
+                                    if (unavailable != null) CoreR.string.ta_unavailable
+                                    else CoreR.string.ta_stats_removed
+                                ),
+                                totals,
+                                metricSizes,
+                            )
+                        }
                     }
                 }
             }
@@ -487,7 +511,7 @@ private fun TaStatsCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-private fun videoCount(count: Long): String =
+internal fun videoCount(count: Long): String =
     pluralStringResource(
         CoreR.plurals.ta_video_count,
         count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),

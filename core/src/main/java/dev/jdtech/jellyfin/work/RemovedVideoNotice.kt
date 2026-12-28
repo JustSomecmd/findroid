@@ -8,12 +8,14 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import dev.jdtech.jellyfin.coordinator.CoordinatorRemovedVideo
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.tubearchivist.TaUnavailableReason
 import dev.jdtech.jellyfin.utils.mayNotify
 
 /**
- * The notification that the media coordinator found a TubeArchivist video gone from YouTube
- * (`video_removed`), one per video, grouped when several come together. A tap opens the video's
- * page. The videos told of are kept, as the stream and a push can bring the same one.
+ * The notification that a TubeArchivist video can't be watched on YouTube any more, as the media
+ * coordinator found out (`video_removed`): removed, private or for members only. One per video,
+ * grouped when several come together. A tap opens the video's page. The videos told of are kept, as
+ * the stream and a push can bring the same one.
  */
 object RemovedVideoNotice {
     /** On the app's launch intent: the YouTube ID of the video whose page to open. */
@@ -49,10 +51,17 @@ object RemovedVideoNotice {
             video.channel
                 ?.takeIf { it.isNotBlank() }
                 ?.let { context.getString(CoreR.string.ta_removed_text, title, it) } ?: title
+        val what =
+            when (video.why) {
+                TaUnavailableReason.PRIVATE -> CoreR.string.ta_removed_title_private
+                TaUnavailableReason.MEMBERS_ONLY -> CoreR.string.ta_removed_title_members
+                TaUnavailableReason.REMOVED,
+                TaUnavailableReason.ACCOUNT_TERMINATED -> CoreR.string.ta_removed_title
+            }
         val notification =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(CoreR.drawable.ic_youtube)
-                .setContentTitle(context.getString(CoreR.string.ta_removed_title))
+                .setContentTitle(context.getString(what))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
@@ -64,7 +73,7 @@ object RemovedVideoNotice {
         val summary =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(CoreR.drawable.ic_youtube)
-                .setContentTitle(context.getString(CoreR.string.ta_removed_title))
+                .setContentTitle(context.getString(CoreR.string.ta_unavailable))
                 .setGroup(GROUP)
                 .setGroupSummary(true)
                 .setAutoCancel(true)

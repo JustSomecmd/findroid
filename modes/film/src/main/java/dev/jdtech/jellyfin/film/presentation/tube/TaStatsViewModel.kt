@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
+import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.lists.RemovedVideos
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestChannel
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestOrder
@@ -12,6 +14,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaCountStats
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadDay
 import dev.jdtech.jellyfin.tubearchivist.TaDownloadStats
 import dev.jdtech.jellyfin.tubearchivist.TaVideoStats
+import dev.jdtech.jellyfin.tubearchivist.TaVideoTotals
 import dev.jdtech.jellyfin.tubearchivist.TaWatchStats
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -24,9 +27,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
+/** What can't be watched on YouTube any more, added up from the media coordinator's list. */
+data class TaUnavailableStats(
+    val totals: TaVideoTotals,
+    /** How many more YouTube hasn't been asked about yet. */
+    val checking: Int,
+)
+
 /** The numbers on TubeArchivist's dashboard. Each part is null when it couldn't be loaded. */
 data class TaServerStats(
     val videos: TaVideoStats? = null,
+    /**
+     * With a coordinator that asked YouTube itself. Without one TubeArchivist's own count is left,
+     * [TaVideoStats.inactive], which has every video YouTube once gave an error for.
+     */
+    val unavailable: TaUnavailableStats? = null,
     val watch: TaWatchStats? = null,
     val channels: TaCountStats? = null,
     val playlists: TaCountStats? = null,
@@ -46,7 +61,11 @@ data class TaServerStats(
 @HiltViewModel
 class TaStatsViewModel
 @Inject
-constructor(private val taApi: TaApi, private val coordinatorApi: CoordinatorApi) : ViewModel() {
+constructor(
+    private val taApi: TaApi,
+    private val coordinatorApi: CoordinatorApi,
+    private val lists: CoordinatorLists,
+) : ViewModel() {
     private val _stats = MutableStateFlow(TaServerStats())
     val stats = _stats.asStateFlow()
 
@@ -86,6 +105,13 @@ constructor(private val taApi: TaApi, private val coordinatorApi: CoordinatorApi
                         }
                     }
                 val metric = async { taApi.usesMetricSizes() }
+                val removed = async {
+                    if (coordinatorApi.has(CoordinatorFeature.REMOVED_CHECKED)) {
+                        lists.removedVideos()
+                    } else {
+                        null
+                    }
+                }
 
                 val parts =
                     listOf(videos, watch, channels, playlists, downloads, history).awaitAll()
@@ -93,6 +119,7 @@ constructor(private val taApi: TaApi, private val coordinatorApi: CoordinatorApi
                 _stats.value =
                     TaServerStats(
                         videos = videos.await().getOrNull(),
+                        unavailable = removed.await()?.let(::unavailableStats),
                         watch = watch.await().getOrNull(),
                         channels = channels.await().getOrNull(),
                         playlists = playlists.await().getOrNull(),
@@ -160,6 +187,17 @@ constructor(private val taApi: TaApi, private val coordinatorApi: CoordinatorApi
             Timber.d(e, "Could not read the biggest channels from the coordinator")
             null
         }
+
+    private fun unavailableStats(removed: RemovedVideos) =
+        TaUnavailableStats(
+            totals =
+                TaVideoTotals(
+                    count = removed.videos.size.toLong(),
+                    mediaSize = removed.videos.sumOf { it.mediaSize ?: 0L },
+                    duration = removed.videos.sumOf { it.player?.duration?.toLong() ?: 0L },
+                ),
+            checking = removed.checking,
+        )
 
     private suspend fun <T> part(name: String, load: suspend () -> T): Result<T> =
         try {

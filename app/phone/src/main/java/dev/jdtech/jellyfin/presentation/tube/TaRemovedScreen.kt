@@ -1,19 +1,29 @@
 package dev.jdtech.jellyfin.presentation.tube
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -21,23 +31,30 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaRemovedViewModel
+import dev.jdtech.jellyfin.film.presentation.tube.why
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
+import dev.jdtech.jellyfin.tubearchivist.TaUnavailableReason
 
 /**
- * Every video on the server that's gone from YouTube, newest first, from "Removed from YouTube"
- * under Video types on Home's server side.
+ * Every video on the server that can't be watched on YouTube any more, newest first, from Video
+ * types on Home's server side. With a media coordinator that asked YouTube about each, the reason
+ * is under it, and a menu in the bar shows those with one reason.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,16 +71,24 @@ fun TaRemovedScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(stringResource(CoreR.string.ta_stats_removed))
-                        val count = state.expected ?: state.videos.size.toLong()
+                        Text(
+                            stringResource(
+                                if (state.checked) CoreR.string.ta_unavailable
+                                else CoreR.string.ta_stats_removed
+                            )
+                        )
+                        val reason = state.reason
+                        val count =
+                            if (reason != null) state.listed.size.toLong()
+                            else state.expected ?: state.videos.size.toLong()
                         if (!state.loading || state.expected != null) {
                             Text(
                                 text =
-                                    pluralStringResource(
-                                        CoreR.plurals.ta_video_count,
-                                        count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                                        formatNumber(count),
-                                    ),
+                                    listOfNotNull(
+                                            reason?.let { stringResource(it.title) },
+                                            videoCount(count),
+                                        )
+                                        .joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -71,6 +96,16 @@ fun TaRemovedScreen(
                     }
                 },
                 navigationIcon = { BackButton(onClick = navigateBack) },
+                actions = {
+                    // With one reason there's nothing to filter
+                    if (state.reasons.size > 1) {
+                        ReasonMenu(
+                            reasons = state.reasons,
+                            picked = state.reason,
+                            onPick = viewModel::show,
+                        )
+                    }
+                },
                 windowInsets = TopBarInsets,
             )
         },
@@ -96,9 +131,20 @@ fun TaRemovedScreen(
                             Text(stringResource(CoreR.string.retry))
                         }
                     }
+                state.videos.isEmpty() && state.checking > 0 ->
+                    StillChecking(
+                        count = state.checking,
+                        modifier =
+                            Modifier.align(Alignment.Center)
+                                .padding(MaterialTheme.spacings.default),
+                    )
                 state.videos.isEmpty() ->
                     Text(
-                        text = stringResource(CoreR.string.ta_removed_none),
+                        text =
+                            stringResource(
+                                if (state.checked) CoreR.string.ta_unavailable_none
+                                else CoreR.string.ta_removed_none
+                            ),
                         textAlign = TextAlign.Center,
                         modifier =
                             Modifier.align(Alignment.Center)
@@ -112,6 +158,14 @@ fun TaRemovedScreen(
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
                         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
                     ) {
+                        if (state.checking > 0) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "checking") {
+                                StillChecking(
+                                    count = state.checking,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
+                        }
                         val total = state.scanTotal
                         if (state.loading && total != null) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "scan") {
@@ -149,11 +203,12 @@ fun TaRemovedScreen(
                                 }
                             }
                         }
-                        items(state.videos, key = { it.youtubeId }) { video ->
+                        items(state.listed, key = { it.youtubeId }) { video ->
                             TaVideoCard(
                                 video = video,
                                 onClick = { onVideoClick(video.youtubeId) },
                                 modifier = Modifier.animateItem(),
+                                note = if (state.checked) ({ ReasonLine(video.why) }) else null,
                             )
                         }
                     }
@@ -161,3 +216,122 @@ fun TaRemovedScreen(
         }
     }
 }
+
+/** The funnel in the bar: all of them, or those with one reason, with how many there are. */
+@Composable
+private fun ReasonMenu(
+    reasons: Map<TaUnavailableReason, Int>,
+    picked: TaUnavailableReason?,
+    onPick: (TaUnavailableReason?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_list_filter),
+                contentDescription = stringResource(CoreR.string.ta_unavailable_filter),
+                tint =
+                    if (picked != null) MaterialTheme.colorScheme.primary
+                    else LocalContentColor.current,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val choices = listOf(null to reasons.values.sum()) + reasons.toList()
+            choices.forEach { (reason, count) ->
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(reason?.title ?: CoreR.string.ta_unavailable_all))
+                    },
+                    leadingIcon = {
+                        if (reason == picked) {
+                            Icon(
+                                painter = painterResource(CoreR.drawable.ic_check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (reason != null) {
+                            Icon(painter = painterResource(reason.icon), contentDescription = null)
+                        }
+                    },
+                    trailingIcon = {
+                        Text(
+                            text = formatNumber(count.toLong()),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onPick(reason)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Why the video can't be watched on YouTube any more, under its card's other lines. */
+@Composable
+private fun ReasonLine(reason: TaUnavailableReason) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+        Icon(
+            painter = painterResource(reason.icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(reason.title),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** That YouTube hasn't been asked about [count] more videos yet, which aren't listed until then. */
+@Composable
+private fun StillChecking(count: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    MaterialTheme.shapes.large,
+                )
+                .padding(MaterialTheme.spacings.medium)
+    ) {
+        Text(
+            text =
+                stringResource(
+                    CoreR.string.ta_unavailable_checking_title,
+                    formatNumber(count.toLong()),
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = stringResource(CoreR.string.ta_unavailable_checking_text),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val TaUnavailableReason.title: Int
+    get() =
+        when (this) {
+            TaUnavailableReason.REMOVED -> CoreR.string.ta_unavailable_removed
+            TaUnavailableReason.PRIVATE -> CoreR.string.ta_unavailable_private
+            TaUnavailableReason.MEMBERS_ONLY -> CoreR.string.ta_unavailable_members
+            TaUnavailableReason.ACCOUNT_TERMINATED -> CoreR.string.ta_unavailable_account
+        }
+
+private val TaUnavailableReason.icon: Int
+    get() =
+        when (this) {
+            TaUnavailableReason.REMOVED -> CoreR.drawable.ic_video_off
+            TaUnavailableReason.PRIVATE -> CoreR.drawable.ic_lock
+            TaUnavailableReason.MEMBERS_ONLY -> CoreR.drawable.ic_star
+            TaUnavailableReason.ACCOUNT_TERMINATED -> CoreR.drawable.ic_user_x
+        }

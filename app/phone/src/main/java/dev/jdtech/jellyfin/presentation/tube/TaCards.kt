@@ -54,6 +54,8 @@ fun TaVideoCard(
     modifier: Modifier = Modifier,
     showChannel: Boolean = true,
     unseen: Boolean = false,
+    /** What a page has to say of the video besides, in a line of its own under the others. */
+    note: (@Composable () -> Unit)? = null,
 ) {
     val menu = VideoMenuRequest.of(video)
     Column(modifier = modifier.clip(MaterialTheme.shapes.medium).videoClickable(menu, onClick)) {
@@ -78,6 +80,7 @@ fun TaVideoCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                note?.invoke()
             }
             VideoMenuButton(menu)
         }
