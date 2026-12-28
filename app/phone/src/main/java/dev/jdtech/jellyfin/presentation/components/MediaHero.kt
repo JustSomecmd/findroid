@@ -102,8 +102,7 @@ fun MediaHero(
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text =
-                    stringResource(if (started) CoreR.string.hero_resume else CoreR.string.play),
+                text = stringResource(if (started) CoreR.string.hero_resume else CoreR.string.play),
                 modifier = Modifier.padding(start = MaterialTheme.spacings.small),
             )
         }

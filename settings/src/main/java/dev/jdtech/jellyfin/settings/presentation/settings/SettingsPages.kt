@@ -38,13 +38,15 @@ internal class SettingsPages(
         first().let { it.pageCalled(name) ?: it }
 
     private fun List<PreferenceGroup>.pageCalled(@StringRes name: Int): List<PreferenceGroup>? =
-        flatMap { it.preferences }
-            .filterIsInstance<PreferenceCategory>()
-            .firstNotNullOfOrNull { category ->
-                val groups = category.nestedPreferenceGroups
-                if (category.nameStringResource == name) groups.ifEmpty { null }
-                else groups.pageCalled(name)
-            }
+        flatMap {
+            it.preferences
+        }
+        .filterIsInstance<PreferenceCategory>()
+        .firstNotNullOfOrNull { category ->
+            val groups = category.nestedPreferenceGroups
+            if (category.nameStringResource == name) groups.ifEmpty { null }
+            else groups.pageCalled(name)
+        }
 
     private fun first(): List<PreferenceGroup> {
         val offline = settings.getValue(settings.offlineMode)
@@ -279,8 +281,7 @@ internal class SettingsPages(
                     name = R.string.subtitles,
                     summary = R.string.subtitles_summary,
                     icon = R.drawable.ic_closed_caption,
-                    event =
-                        SettingsEvent.LaunchIntent(Intent(Settings.ACTION_CAPTIONING_SETTINGS)),
+                    event = SettingsEvent.LaunchIntent(Intent(Settings.ACTION_CAPTIONING_SETTINGS)),
                 ),
             ),
         )

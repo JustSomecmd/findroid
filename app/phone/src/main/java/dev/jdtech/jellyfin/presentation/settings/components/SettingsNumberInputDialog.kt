@@ -85,8 +85,7 @@ fun SettingsNumberInputDialog(
 
     val focusRequester = remember { FocusRequester() }
 
-    val pattern =
-        remember(decimals) { Regex(if (decimals) "\\d+([.,]\\d{0,3})?" else "\\d+") }
+    val pattern = remember(decimals) { Regex(if (decimals) "\\d+([.,]\\d{0,3})?" else "\\d+") }
 
     LaunchedEffect(true) { focusRequester.requestFocus() }
 
@@ -124,8 +123,7 @@ fun SettingsNumberInputDialog(
                 suffix = { suffix?.let { Text(text = it) } },
                 keyboardOptions =
                     KeyboardOptions(
-                        keyboardType =
-                            if (decimals) KeyboardType.Decimal else KeyboardType.Number,
+                        keyboardType = if (decimals) KeyboardType.Decimal else KeyboardType.Number,
                         imeAction = ImeAction.Done,
                     ),
                 keyboardActions = KeyboardActions(onDone = { onUpdate(textFieldValue.text) }),

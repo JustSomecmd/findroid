@@ -106,7 +106,8 @@ class Connection(context: Context) {
     /**
      * Whether the server at [url] answers at all, known within [ANSWER_MS]: a request to one that's
      * away waits a lot longer before it gives up. It only connects, so a server that takes its time
-     * over a page still answers. True without an address to try, as the request then says so itself.
+     * over a page still answers. True without an address to try, as the request then says so
+     * itself.
      */
     suspend fun reaches(url: String?): Boolean {
         val address = url?.toHttpUrlOrNull() ?: return true
@@ -120,9 +121,7 @@ class Connection(context: Context) {
                     emptyList()
                 }
             hosts
-                .map { host ->
-                    launch { if (answers(host, address.port)) answer.complete(true) }
-                }
+                .map { host -> launch { if (answers(host, address.port)) answer.complete(true) } }
                 .joinAll()
             answer.complete(false)
         }

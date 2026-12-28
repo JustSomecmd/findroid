@@ -45,8 +45,7 @@ data class TaRemovedState(
         if (checked) videos.groupingBy { it.why }.eachCount().toSortedMap() else emptyMap()
 
     /** The videos to show. */
-    val listed: List<TaVideo> =
-        if (reason == null) videos else videos.filter { it.why == reason }
+    val listed: List<TaVideo> = if (reason == null) videos else videos.filter { it.why == reason }
 }
 
 /** Why it can't be watched on YouTube any more; removed when that isn't known. */

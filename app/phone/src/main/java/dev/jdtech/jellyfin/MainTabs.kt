@@ -240,8 +240,7 @@ fun rememberMainTabs(
     }
     val swipers =
         AppMode.entries.associateWith { mode ->
-            val first =
-                inPager.getValue(mode).indexOf(navigation.topLevelRoute).coerceAtLeast(0)
+            val first = inPager.getValue(mode).indexOf(navigation.topLevelRoute).coerceAtLeast(0)
             rememberPageSwiper(
                 rememberPagerState(initialPage = first) { inPager.getValue(mode).size }
             )

@@ -23,8 +23,8 @@ data class RemovedVideos(
     /** Newest published first. */
     val videos: List<TaVideo>,
     /**
-     * Whether the coordinator asked YouTube about each, and so knows why
-     * ([TaVideo.unavailable]). An older one gives every video TubeArchivist marks removed.
+     * Whether the coordinator asked YouTube about each, and so knows why ([TaVideo.unavailable]).
+     * An older one gives every video TubeArchivist marks removed.
      */
     val checked: Boolean,
     /** How many more TubeArchivist marks removed that YouTube hasn't been asked about yet. */
