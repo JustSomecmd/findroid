@@ -124,24 +124,25 @@ private fun sleepPlaces(sleep: SleepTimerControl, rewind: SleepRewind<*>): Sleep
  * From beside the moon at [from], along its middle, round a corner and down to just over the bar at
  * [to]. Where the two are too close for that, only the way down.
  */
-private fun DrawScope.arrow(from: Float, to: Float): Path = Path().apply {
-    // The moon's middle over the bar's
-    val top = center.y - (TICK_HEIGHT / 2 + GAP + MOON / 2).toPx()
-    val point = center.y - ARROW_OVER_BAR.toPx()
-    val head = ARROW_HEAD.toPx()
-    val corner = ARROW_CORNER.toPx()
-    if (from - to >= ARROW_ROOM.toPx()) {
-        moveTo(from - (MOON / 2 + ARROW_GAP).toPx(), top)
-        lineTo(to + corner, top)
-        arcTo(Rect(to, top, to + 2 * corner, top + 2 * corner), 270f, -90f, false)
-    } else {
-        moveTo(to, top + ARROW_GAP.toPx())
+private fun DrawScope.arrow(from: Float, to: Float): Path =
+    Path().apply {
+        // The moon's middle over the bar's
+        val top = center.y - (TICK_HEIGHT / 2 + GAP + MOON / 2).toPx()
+        val point = center.y - ARROW_OVER_BAR.toPx()
+        val head = ARROW_HEAD.toPx()
+        val corner = ARROW_CORNER.toPx()
+        if (from - to >= ARROW_ROOM.toPx()) {
+            moveTo(from - (MOON / 2 + ARROW_GAP).toPx(), top)
+            lineTo(to + corner, top)
+            arcTo(Rect(to, top, to + 2 * corner, top + 2 * corner), 270f, -90f, false)
+        } else {
+            moveTo(to, top + ARROW_GAP.toPx())
+        }
+        lineTo(to, point)
+        moveTo(to - head, point - head)
+        lineTo(to, point)
+        lineTo(to + head, point - head)
     }
-    lineTo(to, point)
-    moveTo(to - head, point - head)
-    lineTo(to, point)
-    lineTo(to + head, point - head)
-}
 
 private val MOON = 12.dp
 private val GAP = 1.dp

@@ -583,8 +583,7 @@ constructor(
         val sessions = playlistSessions.sessions.value.take(MAX_PLAYLISTS)
         // By the same times as with a connection, so the order stays when offline mode is turned
         // on or off
-        val playedAt =
-            phone.lastPlayed(videos.map { it.youtubeId } + sessions.map { it.videoId })
+        val playedAt = phone.lastPlayed(videos.map { it.youtubeId } + sessions.map { it.videoId })
         val playlists = sessions.mapNotNull { session ->
             playlistOnPhone(session)?.let {
                 it to maxOf(session.updatedAt, playedAt[session.videoId] ?: 0L)

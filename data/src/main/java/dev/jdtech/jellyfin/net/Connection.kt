@@ -43,17 +43,16 @@ class Connection(context: Context) {
 
     /** [isConnected] as it changes, without the gap while it goes from one network to another. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val connected: Flow<Boolean> =
-        flow {
-                emit(isConnected)
-                emitAll(
-                    on.mapLatest { isOn ->
-                        if (!isOn) delay(GAP_MS)
-                        isOn
-                    }
-                )
+    val connected: Flow<Boolean> = flow {
+        emit(isConnected)
+        emitAll(
+            on.mapLatest { isOn ->
+                if (!isOn) delay(GAP_MS)
+                isOn
             }
-            .distinctUntilChanged()
+        )
+    }
+        .distinctUntilChanged()
 
     /**
      * The network it's on, or was on last, by Android's number for it: another one each time it
