@@ -27,3 +27,11 @@ fun JrwiItem.toQueueEntry(episode: FindroidEpisode?, showName: String?): PlayQue
                 ?: episode?.let { it.runtimeTicks / TICKS_PER_SECOND }?.takeIf { it > 0 },
     )
 }
+
+/**
+ * The video's ID for what TubeArchivist and YouTube do with it, such as playlists and sharing. Null
+ * for a JRWI episode, whose side is apart from them, also when it's on YouTube: only an entry made
+ * by [toQueueEntry] here has both a video's ID and a kind, so one that already waited is known too.
+ */
+val PlayQueueEntry.taVideoId: String?
+    get() = videoId.takeIf { kind == null }

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.jrwi.taVideoId
 import dev.jdtech.jellyfin.film.presentation.tube.ChannelActionsViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TopicPick
 import dev.jdtech.jellyfin.film.presentation.tube.TopicPickViewModel
@@ -108,7 +109,7 @@ class VideoMenuRequest(
 ) {
     /** Those that are TubeArchivist's, which its playlists can hold. */
     val videoIds: List<String>
-        get() = entries.mapNotNull { it.videoId }
+        get() = entries.mapNotNull { it.taVideoId }
 
     companion object {
         fun of(
@@ -130,7 +131,7 @@ class VideoMenuRequest(
                 thumbUrl = entry.thumbUrl,
                 entries = listOf(entry),
                 extra = extra,
-                link = entry.videoId?.let(::youtubeLink),
+                link = entry.taVideoId?.let(::youtubeLink),
                 fromQueue = fromQueue,
                 video = video,
                 marks = marks,
@@ -163,7 +164,7 @@ class VideoMenuRequest(
 }
 
 /** A Jellyfin movie or episode to wait in the play queue, or null for anything else. */
-fun FindroidItem.toQueueEntry(videoId: String? = null): PlayQueueEntry? {
+fun FindroidItem.toQueueEntry(): PlayQueueEntry? {
     val kind =
         when (this) {
             is FindroidMovie -> BaseItemKind.MOVIE
@@ -171,7 +172,6 @@ fun FindroidItem.toQueueEntry(videoId: String? = null): PlayQueueEntry? {
             else -> return null
         }
     return PlayQueueEntry(
-        videoId = videoId,
         itemId = id.toString(),
         kind = kind.serialName,
         title = name,
@@ -456,8 +456,7 @@ private fun videoActions(
         }
     }
     val videoIds = request.videoIds
-    // JRWI's side has nothing of TubeArchivist's playlists
-    if (videoIds.isNotEmpty() && request.jrwi == null && viewModel.online) {
+    if (videoIds.isNotEmpty() && viewModel.online) {
         if (videoIds.size == 1) {
             add(CoreR.drawable.ic_clock, CoreR.string.ta_save_watch_later) {
                 viewModel.saveForLater(videoIds)

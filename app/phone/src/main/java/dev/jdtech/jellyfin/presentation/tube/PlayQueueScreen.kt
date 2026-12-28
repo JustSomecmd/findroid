@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.jrwi.taVideoId
 import dev.jdtech.jellyfin.film.presentation.tube.PlayQueueViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.VideoActionsViewModel
 import dev.jdtech.jellyfin.playqueue.PlayQueue
@@ -153,7 +154,7 @@ fun PlayQueueScreen(
                                         viewModel.shuffle()
                                     },
                                 )
-                                if (actions.online && queue.entries.any { it.videoId != null }) {
+                                if (actions.online && queue.entries.any { it.taVideoId != null }) {
                                     DropdownMenuItem(
                                         text = {
                                             Text(stringResource(CoreR.string.play_queue_save))
@@ -259,7 +260,7 @@ fun PlayQueueScreen(
             confirm = stringResource(CoreR.string.ta_create),
             onConfirm = { name ->
                 naming = false
-                actions.create(name, queue.entries.mapNotNull { it.videoId })
+                actions.create(name, queue.entries.mapNotNull { it.taVideoId })
             },
             onDismiss = { naming = false },
         )
