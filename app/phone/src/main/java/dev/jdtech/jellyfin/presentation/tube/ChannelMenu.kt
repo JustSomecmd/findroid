@@ -58,8 +58,8 @@ fun Modifier.channelClickable(request: ChannelMenuRequest, onClick: () -> Unit):
 }
 
 /**
- * What can be done with a whole channel: marking its videos seen, moving it to a topic or straight out
- * of the one it's in, pinning it to the Channels tab, and its subscription.
+ * What can be done with a whole channel: marking its videos seen, moving it to a topic or straight
+ * out of the one it's in, pinning it to the Channels tab, and its subscription.
  */
 @Composable
 internal fun ChannelMenuSheet(

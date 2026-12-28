@@ -322,10 +322,11 @@ class PlayerActivity : BasePlayerActivity() {
                 }
             }
 
-        val shade = View(this).apply {
-            setBackgroundColor(Color.BLACK)
-            alpha = 0f
-        }
+        val shade =
+            View(this).apply {
+                setBackgroundColor(Color.BLACK)
+                alpha = 0f
+            }
         binding.playerView.overlayFrameLayout?.addView(shade)
         lifecycleScope.launch { followDimming(shade) }
 

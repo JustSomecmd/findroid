@@ -1,6 +1,7 @@
 package dev.jdtech.jellyfin.lists
 
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
+import dev.jdtech.jellyfin.coordinator.CoordinatorContinueChange
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
@@ -39,6 +40,10 @@ class CoordinatorLists(
         streams.coordinator
             .mapNotNull { (it as? CoordinatorUpdate.Event)?.event?.watchLater }
             .onEach { watchLaterId = it.playlistId }
+
+    /** What any device takes off Continue watching, or puts back. */
+    val continueChanges: Flow<CoordinatorContinueChange> =
+        streams.coordinator.mapNotNull { (it as? CoordinatorUpdate.Event)?.event?.continueChange }
 
     init {
         scope.launch {

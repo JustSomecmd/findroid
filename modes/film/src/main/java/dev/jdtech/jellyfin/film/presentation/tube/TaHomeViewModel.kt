@@ -73,6 +73,14 @@ constructor(
     /** Videos part way through, and playlists being watched through, most recent first. */
     val continueWatching = _continueWatching.asStateFlow()
 
+    private val _canRemove = MutableStateFlow(false)
+    /** Whether something can be taken off Continue watching, which only the coordinator does. */
+    val canRemove = _canRemove.asStateFlow()
+
+    /** Something was taken off Continue watching, which can be undone. */
+    private val _removed = Channel<TaContinueRemoved>(Channel.BUFFERED)
+    val removed = _removed.receiveAsFlow()
+
     /** Asks the page to start the player, to carry on with a playlist. */
     private val _play = Channel<TaPlayRequest>(Channel.BUFFERED)
     val play = _play.receiveAsFlow()
@@ -121,6 +129,10 @@ constructor(
         }
         // Watch Later's counts as the coordinator sees them change, from any device
         viewModelScope.launch { lists.watchLaterChanges.collect { showWatchLater(it) } }
+        // Taken off Continue watching on another device, or put back
+        viewModelScope.launch {
+            lists.continueChanges.collect { if (lastLoad > 0) loadContinueWatching() }
+        }
         // Videos put in or taken out of Watch Later
         viewModelScope.launch {
             MediaChanges.playlists.collectLatest { playlistId ->
@@ -416,6 +428,9 @@ constructor(
                 // (paged newest published first, so every page is read) is put in Jellyfin's last
                 // played order, with anything Jellyfin doesn't know about after
                 val coordinatorOrder = progressSync.continueOrder()
+                _canRemove.value =
+                    coordinatorOrder != null &&
+                        coordinatorApi.has(CoordinatorFeature.CONTINUE_REMOVE)
                 val videos: List<TaVideo>
                 // When each video was last played, where that's known
                 val playedAt: Map<String, Long>
@@ -484,7 +499,13 @@ constructor(
                     )
                 _continueWatching.value = inOrder
                 // For when there's no connection
-                phone.keepContinueOrder(inOrder.map { it.video.youtubeId })
+                phone.keepContinue(
+                    order = inOrder.map { it.video.youtubeId },
+                    listed =
+                        coordinatorOrder
+                            ?.takeIf { it.size < CoordinatorProgressSync.CONTINUE_MAX }
+                            ?.map { it.videoId },
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -639,6 +660,42 @@ constructor(
             null
         }
 
+    /**
+     * Takes [item] off Continue watching, on every device, until it's played again. Its place stays
+     * as it is; a playlist is no longer being watched through.
+     */
+    fun removeFromContinue(item: TaContinueItem) {
+        // What's being loaded still has it
+        continueJob?.cancel()
+        _continueWatching.update { list -> list.filter { it.key != item.key } }
+        change {
+            val videoId = item.video.youtubeId
+            val changed = coordinatorApi.removeFromContinue(listOf(videoId)) > 0
+            val playlistId = (item as? TaContinueItem.Playlist)?.playlistId
+            val playlist = playlistId?.let(playlistSessions::leave)
+            _removed.send(TaContinueRemoved(videoId.takeIf { changed }, playlist))
+        }
+    }
+
+    /** Puts back what was just taken off Continue watching, in its old spot. */
+    fun putBack(removed: TaContinueRemoved) = change {
+        removed.videoId?.let { coordinatorApi.restoreToContinue(listOf(it)) }
+        removed.playlist?.let(playlistSessions::restore)
+    }
+
+    private fun change(change: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                change()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(e.errorText())
+            }
+            loadContinueWatching()
+        }
+    }
+
     /** Starts the player at the playlist's video, with the rest of the playlist after it. */
     fun resumePlaylist(item: TaContinueItem.Playlist) =
         play(item.video, playlistId = item.playlistId)
@@ -720,6 +777,9 @@ sealed interface TaContinueItem {
             get() = "playlist:$playlistId"
     }
 }
+
+/** What was taken off Continue watching: its video, if that was on it, and its playlist. */
+class TaContinueRemoved(val videoId: String?, val playlist: TaPlaylistSession?)
 
 /** The playlist behind Home's Watch Later button. */
 sealed interface TaWatchLater {

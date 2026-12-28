@@ -54,6 +54,42 @@ class TaPlaylistSessions(context: Context, private val store: TaPlaylistSessionS
     }
 
     /**
+     * Forgets where a playlist was, on every device, though it wasn't watched to the end. Gives its
+     * note, for [restore], or null when there was none.
+     */
+    fun leave(playlistId: String): TaPlaylistSession? {
+        val left =
+            synchronized(this) {
+                val session =
+                    _sessions.value.firstOrNull { it.playlistId == playlistId } ?: return null
+                // Right after its last note, so it's back in its old place once restored, but not
+                // so
+                // old that the note is dropped before every device has it
+                val at = maxOf(session.updatedAt + 1, System.currentTimeMillis() - LEFT_KEPT_MS)
+                replace(session.copy(done = true, updatedAt = at))
+                session
+            }
+        syncSoon()
+        return left
+    }
+
+    /** Puts back a playlist that was just left. */
+    fun restore(session: TaPlaylistSession) {
+        synchronized(this) {
+            val now = all.firstOrNull { it.playlistId == session.playlistId }?.updatedAt ?: 0L
+            replace(session.copy(updatedAt = maxOf(session.updatedAt, now + 1)))
+        }
+        syncSoon()
+    }
+
+    private fun replace(session: TaPlaylistSession) =
+        save(
+            (all.filter { it.playlistId != session.playlistId } + session).sortedByDescending {
+                it.updatedAt
+            }
+        )
+
+    /**
      * Brings the phone's notes and Jellyfin's together, keeping the newest of each playlist. Does
      * nothing when Jellyfin can't be reached.
      */
@@ -91,5 +127,7 @@ class TaPlaylistSessions(context: Context, private val store: TaPlaylistSessionS
         const val PREFS_NAME = "tubearchivist_playlists"
         const val KEY = "sessions"
         const val SYNC_TIMEOUT_MS = 8_000L
+        // Notes of finished playlists go after 30 days
+        const val LEFT_KEPT_MS = 20L * 24 * 60 * 60 * 1000
     }
 }

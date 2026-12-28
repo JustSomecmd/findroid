@@ -97,13 +97,15 @@ fun TaVideoSmallCard(
     modifier: Modifier = Modifier,
     width: Dp = 240.dp,
     titleWeight: FontWeight? = null,
+    /** What its menu has besides what every video's has. */
+    menuExtra: List<VideoMenuAction> = emptyList(),
 ) {
     Column(
         modifier =
             modifier
                 .width(width)
                 .clip(MaterialTheme.shapes.medium)
-                .videoClickable(VideoMenuRequest.of(video), onClick)
+                .videoClickable(VideoMenuRequest.of(video, menuExtra), onClick)
     ) {
         TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
         Box(modifier = Modifier.padding(TaCardTextPadding)) {

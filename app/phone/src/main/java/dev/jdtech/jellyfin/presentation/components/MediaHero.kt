@@ -50,7 +50,7 @@ import dev.jdtech.jellyfin.presentation.utils.isWideLayout
  * watching across the full width, its picture fading into the page, with a small line saying where
  * it came from, the title, the channel or show, how far it got and the time left, and Resume (or
  * Play) and Details. [picture] draws the picture into the modifier it's given, as each server loads
- * its own; a tap anywhere else does [onOpen].
+ * its own; a tap anywhere else does [onOpen], or what [clicks] has it do.
  *
  * With a [fadeColor] the picture fades to that, and only its very edge goes see-through, for a page
  * with a pattern under it. Without one all of the fade is see-through.
@@ -72,8 +72,9 @@ fun MediaHero(
     // The buttons' corners: Material's pills, or the square ones of the JRWI pages
     buttonShape: Shape = ButtonDefaults.shape,
     fadeColor: Color? = null,
+    clicks: Modifier = Modifier.clickable(onClick = onOpen),
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().then(clicks)) {
         // 16:9 across the width, no taller than 420 dp on a wide screen
         val pictureHeight = min(maxWidth * 9f / 16f, 420.dp)
         // Only the small line is over the picture, at its foot, so the rest of it shows. Sideways

@@ -97,9 +97,7 @@ constructor(
 
     /** Those to ask about now: none while whoever set a sleep timer may be asleep. */
     val waiting: StateFlow<List<PlayedDownload>> =
-        combine(_waiting, sleepQuiet.quiet) { offers, quiet ->
-                if (quiet) emptyList() else offers
-            }
+        combine(_waiting, sleepQuiet.quiet) { offers, quiet -> if (quiet) emptyList() else offers }
             .stateIn(scope, SharingStarted.Eagerly, _waiting.value)
 
     private val _deleted = MutableSharedFlow<PlayedDownload>(extraBufferCapacity = 8)

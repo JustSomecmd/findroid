@@ -171,8 +171,7 @@ constructor(
         )
 
     /** The way back from a time tapped in the comments, or from going back after sleep. */
-    val wayBack =
-        WayBack(scope, { exo?.currentPosition }, ::playFrom) { exo?.isPlaying == true }
+    val wayBack = WayBack(scope, { exo?.currentPosition }, ::playFrom) { exo?.isPlaying == true }
 
     /** Goes back in what played, for who fell asleep to it. */
     val rewind: SleepRewind<*> =

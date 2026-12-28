@@ -256,11 +256,12 @@ class CoordinatorProgressSync(private val coordinatorApi: CoordinatorApi) {
         }
     }
 
-    private companion object {
-        const val SEND_AT = 50
-        const val KEPT_MAX = 1000
-        const val FLUSH_AFTER_MS = 60_000L
-        const val ERROR_MAX = 300
+    companion object {
+        private const val SEND_AT = 50
+        private const val KEPT_MAX = 1000
+        private const val FLUSH_AFTER_MS = 60_000L
+        private const val ERROR_MAX = 300
+        /** How many videos the coordinator is asked for at most. */
         const val CONTINUE_MAX = 50
     }
 }

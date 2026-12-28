@@ -239,9 +239,7 @@ constructor(
             val next = later.lastOrNull()?.takeIf { it.queued == null }?.item
             lineup.goBackTo(what.item, what.queued, positionMs, playing, next)
             // Those of the play queue wait in it again, in the order they played in
-            later.forEach { played ->
-                played.queued?.let { playQueue.playNext(listOf(it.entry)) }
-            }
+            later.forEach { played -> played.queued?.let { playQueue.playNext(listOf(it.entry)) } }
         }
 
         override fun wentBack(what: PlayedVideo, playing: Playing?, place: Place) {

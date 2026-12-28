@@ -151,8 +151,8 @@ class TaPhoneLibrary(
      */
     suspend fun continueWatching(): List<Pair<TaVideo, Long>> {
         val order = prefs.getString(KEY_CONTINUE, null)?.split('\n').orEmpty()
-        return all()
-            .filter { it.player?.watched != true && (it.player?.position ?: 0.0) > 0 }
+        val leftOut = prefs.getStringSet(KEY_CONTINUE_LEFT_OUT, null).orEmpty()
+        return partWay()
             .map { video ->
                 val playedAt =
                     offlineStore.pendingProgressTime(video.youtubeId)?.let {
@@ -161,6 +161,7 @@ class TaPhoneLibrary(
                     }
                 video to (playedAt ?: 0L)
             }
+            .filter { (video, playedAt) -> playedAt > 0 || video.youtubeId !in leftOut }
             .sortedWith(
                 compareByDescending<Pair<TaVideo, Long>> { it.second }
                     .thenBy { (video, _) ->
@@ -169,14 +170,26 @@ class TaPhoneLibrary(
             )
     }
 
+    private suspend fun partWay(): List<TaVideo> =
+        all().filter { it.player?.watched != true && (it.player?.position ?: 0.0) > 0 }
+
     /** Whether sizes are in GB rather than GiB, as TubeArchivist had it when it was last asked. */
     var metricSizes: Boolean
         get() = prefs.getBoolean(KEY_METRIC_SIZES, false)
         set(value) = prefs.edit().putBoolean(KEY_METRIC_SIZES, value).apply()
 
-    /** Keeps Continue watching's order as the servers had it, for [continueWatching]. */
-    fun keepContinueOrder(videoIds: List<String>) {
-        prefs.edit().putString(KEY_CONTINUE, videoIds.joinToString("\n")).apply()
+    /**
+     * Keeps Continue watching as the servers had it, for [continueWatching]: its [order], and what
+     * the coordinator left out though it's part way through, such as a video taken off it. [listed]
+     * is all the coordinator has on it, or null when that isn't known.
+     */
+    suspend fun keepContinue(order: List<String>, listed: List<String>?) {
+        val leftOut = listed?.let { on -> partWay().map { it.youtubeId }.toSet() - on.toSet() }
+        prefs
+            .edit()
+            .putString(KEY_CONTINUE, order.joinToString("\n"))
+            .putStringSet(KEY_CONTINUE_LEFT_OUT, leftOut)
+            .apply()
     }
 
     // Search
@@ -224,6 +237,7 @@ class TaPhoneLibrary(
     private companion object {
         const val PREFS_NAME = "tubearchivist_phone_library"
         const val KEY_CONTINUE = "continue_order"
+        const val KEY_CONTINUE_LEFT_OUT = "continue_left_out"
         const val KEY_METRIC_SIZES = "metric_sizes"
     }
 }

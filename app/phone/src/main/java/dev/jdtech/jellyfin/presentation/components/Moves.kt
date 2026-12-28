@@ -42,12 +42,13 @@ class Moves(val index: Int, val count: Int, val to: (index: Int) -> Unit) {
 fun Modifier.moveActions(moves: Moves): Modifier {
     val resources = LocalResources.current
     return semantics {
-        customActions = moves.ways.map { (label, to) ->
-            CustomAccessibilityAction(resources.getString(label)) {
-                moves.to(to)
-                true
+        customActions =
+            moves.ways.map { (label, to) ->
+                CustomAccessibilityAction(resources.getString(label)) {
+                    moves.to(to)
+                    true
+                }
             }
-        }
     }
 }
 

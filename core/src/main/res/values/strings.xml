@@ -116,6 +116,9 @@
     <string name="ta_jellyfin">Jellyfin</string>
     <string name="ta_channels">Channels</string>
     <string name="ta_continue_watching">Continue watching</string>
+    <string name="ta_continue_remove">Remove from Continue watching</string>
+    <string name="ta_continue_removed">Removed from Continue watching</string>
+    <string name="ta_continue_open_playlist">Open the playlist</string>
     <string name="ta_latest_videos">Latest videos</string>
     <string name="ta_no_videos">No videos</string>
     <string name="ta_no_channels">No channels</string>

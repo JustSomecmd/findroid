@@ -124,24 +124,29 @@ class SleepRewind<T : Any>(
     init {
         // Kept until the next time it's set, as it goes back once the timer is done
         scope.launch {
-            timer.map { it != null }.distinctUntilChanged().collectLatest { on ->
-                if (!on) return@collectLatest
-                heard.restart()
-                while (true) {
-                    host.player?.let {
-                        heard.note(SystemClock.elapsedRealtime(), trail.heardMs(it.currentPosition))
+            timer
+                .map { it != null }
+                .distinctUntilChanged()
+                .collectLatest { on ->
+                    if (!on) return@collectLatest
+                    heard.restart()
+                    while (true) {
+                        host.player?.let {
+                            heard.note(
+                                SystemClock.elapsedRealtime(),
+                                trail.heardMs(it.currentPosition),
+                            )
+                        }
+                        delay(HEARD_EVERY_MS)
                     }
-                    delay(HEARD_EVERY_MS)
                 }
-            }
         }
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
         if (!playWhenReady && atEnd) atEnd()
-        pausedByHand =
-            !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+        pausedByHand = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {

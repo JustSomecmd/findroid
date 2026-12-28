@@ -1,9 +1,7 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import android.widget.Toast
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +35,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -53,10 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +98,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,6 +142,37 @@ fun TaHomeScreen(
         Toast.makeText(context, taMessageText(context, message), Toast.LENGTH_LONG).show()
     }
     ObserveAsEvents(viewModel.openPlaylist) { playlistId -> onPlaylistClick(playlistId) }
+    val scope = rememberCoroutineScope()
+    val snackbars = remember { SnackbarHostState() }
+    // Taken off Continue watching, it can be put back for a few seconds
+    ObserveAsEvents(viewModel.removed) { removed ->
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            val result =
+                snackbars.showSnackbar(
+                    message = context.getString(CoreR.string.ta_continue_removed),
+                    actionLabel = context.getString(CoreR.string.undo),
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) viewModel.putBack(removed)
+        }
+    }
+    val canRemove by viewModel.canRemove.collectAsStateWithLifecycle()
+    // What the menu of something on Continue watching has besides a video's own
+    fun continueMenu(item: TaContinueItem): List<VideoMenuAction> = buildList {
+        if (item is TaContinueItem.Playlist) {
+            val label = context.getString(CoreR.string.ta_continue_open_playlist)
+            add(
+                VideoMenuAction(CoreR.drawable.ic_list_video, label) {
+                    onPlaylistClick(item.playlistId)
+                }
+            )
+        }
+        if (canRemove && !servers.offline) {
+            val label = context.getString(CoreR.string.ta_continue_remove)
+            add(VideoMenuAction(CoreR.drawable.ic_x, label) { viewModel.removeFromContinue(item) })
+        }
+    }
     val watchLaterBusy by viewModel.watchLaterBusy.collectAsStateWithLifecycle()
     val watchLaterUnwatched by viewModel.watchLaterUnwatched.collectAsStateWithLifecycle()
     val offerWatchLater by viewModel.offerWatchLater.collectAsStateWithLifecycle()
@@ -211,6 +244,7 @@ fun TaHomeScreen(
                     )
                 }
             },
+            snackbarHost = { SnackbarHost(snackbars) },
             contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             if (!setUp) {
@@ -264,6 +298,7 @@ fun TaHomeScreen(
                                                 else -> onVideoClick(heroVideo.youtubeId)
                                             }
                                         },
+                                        menuExtra = heroContinue?.let(::continueMenu).orEmpty(),
                                         modifier =
                                             Modifier.heroBleed(
                                                 horizontal = MaterialTheme.spacings.medium,
@@ -330,6 +365,7 @@ fun TaHomeScreen(
                                                             video = item.video,
                                                             width = TA_CONTINUE_CARD_WIDTH,
                                                             titleWeight = FontWeight.Medium,
+                                                            menuExtra = continueMenu(item),
                                                             onClick = {
                                                                 onVideoClick(item.video.youtubeId)
                                                             },
@@ -340,9 +376,7 @@ fun TaHomeScreen(
                                                             onClick = {
                                                                 viewModel.resumePlaylist(item)
                                                             },
-                                                            onLongClick = {
-                                                                onPlaylistClick(item.playlistId)
-                                                            },
+                                                            menuExtra = continueMenu(item),
                                                         )
                                                 }
                                             }
@@ -898,27 +932,19 @@ internal fun TaServerCard(
 /**
  * A playlist being watched through, on Continue watching: the video it's at, with the playlist's
  * name and how far into it that is. Tapping it carries on playing the playlist from there, and
- * holding it opens the playlist's page.
+ * holding it opens the video's menu, with the way to the playlist's page in [menuExtra].
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaPlaylistResumeCard(
     item: TaContinueItem.Playlist,
+    menuExtra: List<VideoMenuAction>,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     Column(
         modifier =
             Modifier.width(TA_CONTINUE_CARD_WIDTH)
                 .clip(MaterialTheme.shapes.medium)
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongClick()
-                    },
-                )
+                .videoClickable(VideoMenuRequest.of(item.video, menuExtra), onClick)
     ) {
         Box {
             TaVideoThumbnail(video = item.video, modifier = Modifier.fillMaxWidth())
@@ -983,6 +1009,7 @@ private fun TaHomeHero(
     video: TaVideo,
     playlist: TaContinueItem.Playlist?,
     fromContinue: Boolean,
+    menuExtra: List<VideoMenuAction>,
     onPlay: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1013,6 +1040,7 @@ private fun TaHomeHero(
         onPlay = onPlay,
         onOpen = onOpen,
         modifier = modifier,
+        clicks = Modifier.videoClickable(VideoMenuRequest.of(video, menuExtra), onOpen),
     )
 }
 
