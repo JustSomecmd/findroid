@@ -1,7 +1,6 @@
 package dev.jdtech.jellyfin.presentation.coordinator
 
 import android.content.Context
-import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +39,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.coordinator.ConfigBackupViewModel
 import dev.jdtech.jellyfin.film.presentation.coordinator.KeptConfigsState
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.fullTime
 import dev.jdtech.jellyfin.presentation.tube.rememberNowMillis
 import dev.jdtech.jellyfin.presentation.tube.timeAgo
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
@@ -200,18 +200,8 @@ private fun KeptConfigRow(config: CoordinatorClientConfig, onClick: () -> Unit) 
     }
 }
 
-/** "27 Dec 2026, 18:04", the phone's way. */
-private fun savedText(context: Context, saved: String?): String {
-    val millis =
-        saved?.let {
-            runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
-        } ?: return ""
-    return DateUtils.formatDateTime(
-        context,
-        millis,
-        DateUtils.FORMAT_SHOW_DATE or
-            DateUtils.FORMAT_SHOW_TIME or
-            DateUtils.FORMAT_SHOW_YEAR or
-            DateUtils.FORMAT_ABBREV_MONTH,
-    )
-}
+private fun savedText(context: Context, saved: String?): String =
+    saved
+        ?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+        ?.let { fullTime(context, it) }
+        .orEmpty()

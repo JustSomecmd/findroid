@@ -202,7 +202,9 @@ fun TaVideoScreen(
                                     onDownloaderAction = { downloaderViewModel.onAction(it) },
                                     onVideoClick = onVideoClick,
                                     onChannelClick = onChannelClick,
-                                    onAddTo = { videoMenu?.open(VideoMenuRequest.of(video)) },
+                                    onAddTo = {
+                                        videoMenu?.open(VideoMenuRequest.of(video, marks = false))
+                                    },
                                 )
                             },
                             server = {
@@ -622,7 +624,6 @@ private fun TaVideoServerSide(
     onMarkUnseen: () -> Unit,
 ) {
     val context = LocalContext.current
-    val nowMillis = rememberNowMillis()
     val video0 = video.streams.firstOrNull { it.type != "audio" }
     val audio0 = video.streams.firstOrNull { it.type == "audio" }
     val file = buildList {
@@ -634,9 +635,6 @@ private fun TaVideoServerSide(
             ?.let {
                 add(stringResource(CoreR.string.ta_info_duration) to formatDuration(it.duration))
             }
-        video.dateDownloaded?.let {
-            add(stringResource(CoreR.string.ta_info_downloaded) to timeAgo(it, nowMillis))
-        }
         video.type?.let { add(stringResource(CoreR.string.ta_info_type) to videoTypeName(it)) }
         video0?.let {
             add(stringResource(CoreR.string.ta_info_video) to streamText(it, video = true))
@@ -658,6 +656,10 @@ private fun TaVideoServerSide(
     }
     val details = buildList {
         fullDate(video.published)?.let { add(stringResource(CoreR.string.ta_info_published) to it) }
+        // As TubeArchivist kept it when it downloaded the video; a reindex leaves it
+        video.dateDownloaded?.let {
+            add(stringResource(CoreR.string.ta_info_downloaded) to fullTime(context, it * 1000))
+        }
         formatTaDate(video.lastRefresh)?.let {
             add(stringResource(CoreR.string.ta_info_last_refreshed) to it)
         }

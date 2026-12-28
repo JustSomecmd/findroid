@@ -106,6 +106,17 @@ fun fullDate(iso: String?): String? {
     return date.toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 }
 
+/** "18 Nov 2026, 18:04", the phone's way. */
+fun fullTime(context: Context, millis: Long): String =
+    DateUtils.formatDateTime(
+        context,
+        millis,
+        DateUtils.FORMAT_SHOW_DATE or
+            DateUtils.FORMAT_SHOW_TIME or
+            DateUtils.FORMAT_SHOW_YEAR or
+            DateUtils.FORMAT_ABBREV_MONTH,
+    )
+
 /** A size on the phone, as the phone's own settings and files app have it: 4.3 GB. */
 fun Context.phoneSize(bytes: Long): String = Formatter.formatShortFileSize(this, bytes)
 
