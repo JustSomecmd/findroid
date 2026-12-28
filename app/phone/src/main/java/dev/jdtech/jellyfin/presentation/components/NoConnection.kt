@@ -209,7 +209,10 @@ fun NoConnectionLine(trouble: HomeTrouble?) {
         enter = expandVertically(tween(LINE_MS)),
         exit = shrinkVertically(tween(LINE_MS)),
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =

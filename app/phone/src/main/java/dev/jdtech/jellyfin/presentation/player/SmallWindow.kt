@@ -16,6 +16,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Process
 import android.util.Rational
+import android.util.Size
 import androidx.core.content.ContextCompat
 import androidx.media3.ui.PlayerView
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -48,6 +49,21 @@ internal class SmallWindow(
         ) == AppOpsManager.MODE_ALLOWED
     }
 
+    // The player's view as it is when it fills the screen
+    private var fullSize = Size(0, 0)
+    private var opensItself = false
+    private var isKeptCurrent = false
+
+    init {
+        // Android shrinks the window from where the picture is, and grows it back to there. It's
+        // laid out anew before it grows, and as the screen is turned
+        playerView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            val resized = r - l != oldR - oldL || b - t != oldB - oldT
+            val fillsScreen = !activity.isInPictureInPictureMode && !activity.isFinishing
+            if (resized && isKeptCurrent && fillsScreen) update(opensItself)
+        }
+    }
+
     /** Shrinks the player to the window. False when the phone doesn't let it. */
     fun open(): Boolean =
         try {
@@ -60,6 +76,8 @@ internal class SmallWindow(
 
     /** Keeps its button current, and whether it [opensItself] as the app is left. */
     fun update(opensItself: Boolean) {
+        this.opensItself = opensItself
+        isKeptCurrent = true
         try {
             activity.setPictureInPictureParams(params(opensItself))
         } catch (e: IllegalArgumentException) {
@@ -77,10 +95,14 @@ internal class SmallWindow(
                 video.width.coerceAtMost((video.height * WIDEST).toInt()),
                 video.height.coerceAtMost((video.width * WIDEST).toInt()),
             )
+        // As small as the window, the view says nothing about where the picture is on the screen
+        if (!activity.isInPictureInPictureMode) {
+            fullSize = Size(playerView.width, playerView.height)
+        }
         val builder =
             PictureInPictureParams.Builder()
                 .setAspectRatio(shape)
-                .setSourceRectHint(pictureIn(playerView.width, playerView.height, shape))
+                .setSourceRectHint(pictureIn(fullSize.width, fullSize.height, shape))
         // Buttons of its own replace the default ones, so play and pause is one of them
         if (withButtons) builder.setActions(buttons())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
