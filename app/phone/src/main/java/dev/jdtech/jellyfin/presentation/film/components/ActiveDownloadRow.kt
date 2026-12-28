@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
 fun ActiveDownloadRow(
     download: ActiveDownload,
     onClick: () -> Unit,
-    end: @Composable () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val item = download.item
     val info = download.info
@@ -82,7 +82,7 @@ fun ActiveDownloadRow(
 
     Row(
         modifier =
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
+            modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ItemPoster(
@@ -127,6 +127,5 @@ fun ActiveDownloadRow(
                 )
             }
         }
-        end()
     }
 }

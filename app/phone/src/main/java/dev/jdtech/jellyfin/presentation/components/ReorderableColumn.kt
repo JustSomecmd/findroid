@@ -57,7 +57,7 @@ fun <K : Any> ReorderableColumn(
     spacing: Dp,
     modifier: Modifier = Modifier,
     scrollState: ScrollableState? = null,
-    /** One row, with the ways to move it besides dragging, for a [MoveButton]. */
+    /** One row, with the ways to move it besides dragging, for a [MoveButton] or [moveActions]. */
     row: @Composable (key: K, moves: Moves) -> Unit,
 ) {
     val currentKeys by rememberUpdatedState(keys)
