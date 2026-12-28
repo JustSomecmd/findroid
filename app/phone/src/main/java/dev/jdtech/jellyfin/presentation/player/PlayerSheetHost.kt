@@ -8,6 +8,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -21,7 +22,7 @@ import dev.jdtech.jellyfin.player.local.presentation.TrackChoice
 
 /**
  * The menu behind the cogwheel, with [menuLines], and the lists to choose from, whichever is open
- * over the video ([sheet]).
+ * over the video ([sheet]), in the look [inSheet].
  */
 @Composable
 internal fun PlayerSheetHost(
@@ -33,53 +34,55 @@ internal fun PlayerSheetHost(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    when (sheet) {
-        null -> Unit
-        PlayerSheet.MENU -> PlayerMenuSheet(menuLines(), accent, onDismiss)
-        PlayerSheet.QUALITY ->
-            QualitySheet(playing.currentQuality, viewModel::selectQuality, onDismiss)
-        PlayerSheet.SPEED ->
-            SpeedSheet(
-                speed = playing.speed,
-                onSpeed = viewModel::selectSpeed,
-                onDismiss = onDismiss,
-                fullScreen = true,
-            )
-        PlayerSheet.AUDIO_TRACK ->
-            TrackSheet(
-                title = PlayerR.string.select_audio_track,
-                tracks = playing.audioTracks,
-                onPick = { viewModel.tracks.pick(C.TRACK_TYPE_AUDIO, it) },
-                onDismiss = onDismiss,
-            )
-        PlayerSheet.CAPTIONS ->
-            TrackSheet(
-                title = PlayerR.string.select_subtitle_track,
-                tracks = playing.captions,
-                onPick = { viewModel.tracks.pick(C.TRACK_TYPE_TEXT, it) },
-                onDismiss = onDismiss,
-            )
-        PlayerSheet.CHAPTERS ->
-            PlayerChoiceSheet(
-                title = stringResource(PlayerR.string.chapters),
-                choices = chapterChoices(playing.currentChapters),
-                selected = remember { viewModel.chapters.current },
-                onPick = {
-                    viewModel.chapters.goTo(it)
-                    onDismiss()
-                },
-                onDismiss = onDismiss,
-            )
-        PlayerSheet.SLEEP_TIMER -> SleepTimerSheet(playing, viewModel, onDismiss)
-        PlayerSheet.PLAYBACK_INFO ->
-            PlaybackInfoDialog(
-                info = { playbackInfo(viewModel) },
-                onCopy = {
-                    copyPlaybackInfo(context, playbackInfo(viewModel))
-                    onDismiss()
-                },
-                onDismiss = onDismiss,
-            )
+    if (sheet == null) return
+    CompositionLocalProvider(LocalPlayerLook provides LocalPlayerLook.current.inSheet()) {
+        when (sheet) {
+            PlayerSheet.MENU -> PlayerMenuSheet(menuLines(), accent, onDismiss)
+            PlayerSheet.QUALITY ->
+                QualitySheet(playing.currentQuality, viewModel::selectQuality, onDismiss)
+            PlayerSheet.SPEED ->
+                SpeedSheet(
+                    speed = playing.speed,
+                    onSpeed = viewModel::selectSpeed,
+                    onDismiss = onDismiss,
+                    fullScreen = true,
+                )
+            PlayerSheet.AUDIO_TRACK ->
+                TrackSheet(
+                    title = PlayerR.string.select_audio_track,
+                    tracks = playing.audioTracks,
+                    onPick = { viewModel.tracks.pick(C.TRACK_TYPE_AUDIO, it) },
+                    onDismiss = onDismiss,
+                )
+            PlayerSheet.CAPTIONS ->
+                TrackSheet(
+                    title = PlayerR.string.select_subtitle_track,
+                    tracks = playing.captions,
+                    onPick = { viewModel.tracks.pick(C.TRACK_TYPE_TEXT, it) },
+                    onDismiss = onDismiss,
+                )
+            PlayerSheet.CHAPTERS ->
+                PlayerChoiceSheet(
+                    title = stringResource(PlayerR.string.chapters),
+                    choices = chapterChoices(playing.currentChapters),
+                    selected = remember { viewModel.chapters.current },
+                    onPick = {
+                        viewModel.chapters.goTo(it)
+                        onDismiss()
+                    },
+                    onDismiss = onDismiss,
+                )
+            PlayerSheet.SLEEP_TIMER -> SleepTimerSheet(playing, viewModel, onDismiss)
+            PlayerSheet.PLAYBACK_INFO ->
+                PlaybackInfoDialog(
+                    info = { playbackInfo(viewModel) },
+                    onCopy = {
+                        copyPlaybackInfo(context, playbackInfo(viewModel))
+                        onDismiss()
+                    },
+                    onDismiss = onDismiss,
+                )
+        }
     }
 }
 

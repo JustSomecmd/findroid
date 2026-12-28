@@ -134,13 +134,26 @@ internal fun playerLook(style: PlayerStyle, app: ColorScheme, shows: JrwiShowCol
 // How much of the show's main colour is in the panel
 private const val PANEL_TINT = 0.16f
 
+// How much darker than the sheet its buttons and sliders are
+private const val SHEET_SHADE = 0.35f
+
 /**
  * This look over the video, where the play button has the accent and there's none of the archive's
- * yellow: the buttons in its sheets go by that too, on the sheets' purple.
+ * yellow. Its sheets have [inSheet] of it.
  */
 internal fun PlayerLook.overVideo(): PlayerLook =
     if (!jrwi) this
     else copy(button = accent, onButton = onAccent, tonal = JrwiPurple.Card, onTonal = accent)
+
+/**
+ * This look in the video player's sheets: for a JRWI episode they're in its show's main colour, as
+ * the pills under the bar are, with a darker shade of that for what's set apart in them.
+ */
+internal fun PlayerLook.inSheet(): PlayerLook {
+    if (!jrwi) return this
+    val shade = lerp(pill, Color.Black, SHEET_SHADE)
+    return copy(sheet = pill, muted = JrwiQuietText, tonal = shade, track = shade, turn = shade)
+}
 
 /** Shows [content] in the look for [style], in the theme's colours or the archive's. */
 @Composable

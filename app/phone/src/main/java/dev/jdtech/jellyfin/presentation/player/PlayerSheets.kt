@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +80,7 @@ internal fun PlayerBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = look.sheet,
         contentColor = look.text,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = look.muted) },
     ) {
         if (fullScreen) KeepSystemBarsHidden()
         content()
@@ -238,6 +240,8 @@ internal fun PlaybackInfoDialog(info: () -> String, onCopy: () -> Unit, onDismis
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = look.sheet,
+        titleContentColor = look.text,
+        textContentColor = look.muted,
         title = { Text(stringResource(PlayerR.string.player_playback_info)) },
         text = {
             KeepSystemBarsHidden()
