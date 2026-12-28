@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -154,7 +155,7 @@ fun TaSearchScreen(
                     LazyVerticalGrid(
                         state = grid,
                         columns = GridCells.Adaptive(minSize = TA_CARD_MIN_WIDTH),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().nestedScroll(folds.scrolling),
                         contentPadding = PaddingValues(spacing),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
