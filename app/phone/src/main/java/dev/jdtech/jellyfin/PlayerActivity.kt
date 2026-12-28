@@ -481,6 +481,7 @@ class PlayerActivity : BasePlayerActivity() {
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
         )
+        audioPlayer.takeSleepForVideo()?.let(viewModel.rewind::takeOver)
         hideSystemUI()
     }
 
@@ -576,6 +577,7 @@ class PlayerActivity : BasePlayerActivity() {
             startPositionMs = intent.extras?.getLong("position", 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
         )
+        audioPlayer.takeSleepForVideo()?.let(viewModel.rewind::takeOver)
     }
 
     /**
@@ -621,6 +623,7 @@ class PlayerActivity : BasePlayerActivity() {
                     playlistId = null,
                 )
         }
+        viewModel.rewind.handOver()?.let(audioPlayer.rewind::takeOver)
         audioPlayer.requestOpen()
         finish()
     }
@@ -1202,6 +1205,7 @@ class PlayerActivity : BasePlayerActivity() {
         handedToAudio = true
         audioPlayer.takeOverMediaCard()
         audioPlayer.playJrwi(postId)
+        viewModel.rewind.handOver()?.let(audioPlayer.rewind::takeOver)
         audioPlayer.requestOpen()
         finishPlayback()
     }

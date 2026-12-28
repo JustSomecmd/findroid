@@ -191,7 +191,7 @@ constructor(
 
     /** Goes back in what played, for who fell asleep to it. */
     val rewind: SleepRewind<*> =
-        SleepRewind(viewModelScope, sleepSettings, sleep.timer, places, wayBack, RewindHost())
+        SleepRewind(viewModelScope, sleepSettings, sleep, places, wayBack, RewindHost())
 
     private fun pausedByHand(): Boolean = rewind.pausedByHand
 

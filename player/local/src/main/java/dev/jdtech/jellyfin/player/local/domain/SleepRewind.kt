@@ -35,7 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class SleepRewind<T : Any>(
     private val scope: CoroutineScope,
     private val settings: SleepSettings,
-    private val timer: StateFlow<SleepTimer?>,
+    private val sleep: SleepTimerControl,
     private val places: PlaceSync,
     private val wayBack: WayBack,
     private val host: Host<T>,
@@ -95,6 +95,18 @@ class SleepRewind<T : Any>(
         _wanted.value = goesBack
     }
 
+    /** The timer that runs, for the other player to go on with; this one is without it then. */
+    fun handOver(): RunningSleep? {
+        val timer = sleep.timer.value ?: return null
+        return RunningSleep(timer, sleep.setAtMs, wanted.value).also { sleep.cancel() }
+    }
+
+    /** Goes on with the timer the other player [handed over][handOver]. */
+    fun takeOver(running: RunningSleep) {
+        want(running.goesBack)
+        sleep.takeOver(running)
+    }
+
     val asks: Boolean
         get() = settings.rewinds == Constants.SleepRewind.ASK
 
@@ -113,7 +125,12 @@ class SleepRewind<T : Any>(
             is SleepRewindLength.Share -> {
                 val heardMs = host.player?.let { trail.heardMs(it.currentPosition) } ?: 0
                 heard
-                    .inLast(length.percent, SystemClock.elapsedRealtime(), heardMs)
+                    .inLast(
+                        length.percent,
+                        sleep.setAtMs,
+                        SystemClock.elapsedRealtime(),
+                        heardMs,
+                    )
                     .coerceAtLeast(MILLIS_PER_MINUTE)
             }
         }
@@ -124,7 +141,7 @@ class SleepRewind<T : Any>(
     init {
         // Kept until the next time it's set, as it goes back once the timer is done
         scope.launch {
-            timer
+            sleep.timer
                 .map { it != null }
                 .distinctUntilChanged()
                 .collectLatest { on ->

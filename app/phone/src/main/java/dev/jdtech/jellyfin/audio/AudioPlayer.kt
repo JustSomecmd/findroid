@@ -47,6 +47,7 @@ import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.Playing
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
+import dev.jdtech.jellyfin.player.local.domain.RunningSleep
 import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
 import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
@@ -175,7 +176,7 @@ constructor(
 
     /** Goes back in what played, for who fell asleep to it. */
     val rewind: SleepRewind<*> =
-        SleepRewind(scope, sleepSettings, sleep.timer, places, wayBack, RewindHost())
+        SleepRewind(scope, sleepSettings, sleep, places, wayBack, RewindHost())
 
     private fun pausedByHand(): Boolean = rewind.pausedByHand
 
@@ -1568,9 +1569,21 @@ constructor(
             sleep = sleep.timer.value,
         )
 
+    // The sleep timer of what was closed for the video
+    private var sleepForVideo: RunningSleep? = null
+
+    /** The sleep timer that was on as the video took over a moment ago, to go on in it. */
+    fun takeSleepForVideo(): RunningSleep? {
+        val running = sleepForVideo
+        sleepForVideo = null
+        // Not if the video never opened, and this is another one
+        return running?.takeIf { SystemClock.elapsedRealtime() - it.leftAtMs < FOR_VIDEO_MS }
+    }
+
     /**
      * Pauses and closes the player once its place is saved, also on the video, so the video can go
-     * on from here. Gives where it was, in milliseconds.
+     * on from here, with the sleep timer ([takeSleepForVideo]). Gives where it was, in
+     * milliseconds.
      */
     suspend fun closeForVideo(): Long? {
         val player = exo ?: return null
@@ -1579,6 +1592,7 @@ constructor(
         player.removeListener(listener)
         player.pause()
         save(Save.LEAVE)?.join()
+        sleepForVideo = rewind.handOver()
         stop(keepPlace = false)
         return position
     }
@@ -1785,5 +1799,7 @@ constructor(
         private const val REWIND_MS = 5_000L
         // A saved place further than this from the player's is taken over
         private const val RESYNC_MS = 3_000L
+        // How long the video may take to open after this closed for it
+        private const val FOR_VIDEO_MS = 30_000L
     }
 }

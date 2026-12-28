@@ -24,6 +24,15 @@ sealed interface SleepTimer {
 }
 
 /**
+ * A [timer] on its way from one player to the other, which goes on with what plays: set at
+ * [setAtMs], and whether it [goesBack] this time, where that's asked.
+ */
+class RunningSleep(val timer: SleepTimer, val setAtMs: Long, val goesBack: Boolean) {
+    /** When it left the player it was in. */
+    val leftAtMs = SystemClock.elapsedRealtime()
+}
+
+/**
  * A player's sleep timer, the same in both players: set for a number of minutes or the end of what
  * plays, moved, and turned off. It turns the sound down over the last seconds before it pauses, and
  * then back to how loud it was, for when playing goes on.
@@ -73,9 +82,15 @@ class SleepTimerControl(
 
     private var job: Job? = null
 
+    /** When it was set, by [SystemClock.elapsedRealtime]. Stays once it's done. */
+    var setAtMs = 0L
+        private set
+
     /** Pauses in [minutes]. */
-    fun setMinutes(minutes: Int) =
-        countDownTo(SystemClock.elapsedRealtime() + minutes * MILLIS_PER_MINUTE)
+    fun setMinutes(minutes: Int) {
+        setAtMs = SystemClock.elapsedRealtime()
+        countDownTo(setAtMs + minutes * MILLIS_PER_MINUTE)
+    }
 
     /** Moves the time it pauses at by [minutes], to a minute from now at the earliest. */
     fun addMinutes(minutes: Int) {
@@ -86,6 +101,22 @@ class SleepTimerControl(
 
     /** Stops at the end of what plays. */
     fun setAtEnd() {
+        setAtMs = SystemClock.elapsedRealtime()
+        stopAtEnd()
+    }
+
+    /** Goes on with the other player's timer, as what played there goes on here. */
+    fun takeOver(running: RunningSleep) {
+        setAtMs = running.setAtMs
+        when (val timer = running.timer) {
+            // Not while it's still loading here, or it would play on after that
+            is SleepTimer.At ->
+                countDownTo(maxOf(timer.endsAt, SystemClock.elapsedRealtime() + LOADING_MS))
+            SleepTimer.AtEnd -> stopAtEnd()
+        }
+    }
+
+    private fun stopAtEnd() {
         job?.cancel()
         _timer.value = SleepTimer.AtEnd
         _asleep.value = true
@@ -150,5 +181,6 @@ class SleepTimerControl(
     private companion object {
         const val MILLIS_PER_MINUTE = 60_000L
         const val FADE_STEP_MS = 200L
+        const val LOADING_MS = 15_000L
     }
 }
