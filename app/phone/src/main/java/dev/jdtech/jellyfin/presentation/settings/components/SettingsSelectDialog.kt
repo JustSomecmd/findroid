@@ -62,6 +62,18 @@ fun SettingsSelectDialog(
             state = lazyListState,
             contentPadding = PaddingValues(bottom = MaterialTheme.spacings.default),
         ) {
+            preference.descriptionStringRes?.let {
+                item(key = "description") {
+                    Text(
+                        text = stringResource(it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier =
+                            Modifier.padding(horizontal = MaterialTheme.spacings.default)
+                                .padding(bottom = MaterialTheme.spacings.small),
+                    )
+                }
+            }
             items(items = options, key = { it.first ?: "null" }) { option ->
                 SettingsSelectDialogItem(
                     option = option,
