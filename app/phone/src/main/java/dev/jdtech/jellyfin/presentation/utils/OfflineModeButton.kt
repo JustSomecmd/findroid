@@ -59,21 +59,14 @@ private fun OfflineModeDialog(
     onDismiss: () -> Unit,
     viewModel: OfflineModeViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val switchTo = rememberOfflineModeSwitch(viewModel)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(painterResource(CoreR.drawable.ic_server_off), contentDescription = null) },
         title = { Text(stringResource(CoreR.string.offline_mode)) },
         text = { Text(stringResource(CoreR.string.offline_mode_reminder)) },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    viewModel.goOnline()
-                    try {
-                        (context as Activity).restart()
-                    } catch (_: Exception) {}
-                }
-            ) {
+            TextButton(onClick = { switchTo(false) }) {
                 Text(stringResource(CoreR.string.offline_mode_go_online))
             }
         },
@@ -83,11 +76,25 @@ private fun OfflineModeDialog(
     )
 }
 
+/** Turns offline mode on or off and starts the app again, as the setting does. */
+@Composable
+fun rememberOfflineModeSwitch(
+    viewModel: OfflineModeViewModel = hiltViewModel()
+): (on: Boolean) -> Unit {
+    val context = LocalContext.current
+    return { on ->
+        viewModel.set(on)
+        try {
+            (context as Activity).restart()
+        } catch (_: Exception) {}
+    }
+}
+
 @HiltViewModel
 class OfflineModeViewModel @Inject constructor(private val appPreferences: AppPreferences) :
     ViewModel() {
-    /** Turns offline mode off, as the setting does; the app starts again after. */
-    fun goOnline() {
-        appPreferences.setValue(appPreferences.offlineMode, false)
+    /** Turns offline mode on or off, as the setting does; the app starts again after. */
+    fun set(on: Boolean) {
+        appPreferences.setValue(appPreferences.offlineMode, on)
     }
 }

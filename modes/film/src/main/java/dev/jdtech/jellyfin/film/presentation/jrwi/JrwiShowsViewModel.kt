@@ -5,6 +5,11 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.film.presentation.HomeLoad
+import dev.jdtech.jellyfin.film.presentation.HomeTrouble
+import dev.jdtech.jellyfin.film.presentation.OnPhone
+import dev.jdtech.jellyfin.film.presentation.homeTrouble
+import dev.jdtech.jellyfin.film.presentation.noAnswer
 import dev.jdtech.jellyfin.film.presentation.tube.errorText
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiComment
@@ -20,6 +25,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiProgressChange
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShow
 import dev.jdtech.jellyfin.jrwi.JrwiUpNext
+import dev.jdtech.jellyfin.net.Connection
 import dev.jdtech.jellyfin.repository.MediaChanges
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -29,10 +35,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +71,10 @@ data class JrwiShowsState(
     val version: String? = null,
     val loading: Boolean = false,
     val error: String? = null,
+    /** The [error] is that the archiver couldn't be reached. */
+    val noAnswer: Boolean = false,
+    /** The shows came in since the page was opened. */
+    val loaded: Boolean = false,
     /** Offline mode: only what's on the phone, and nothing asked of the archiver. */
     val offline: Boolean = false,
 )
@@ -94,11 +107,40 @@ constructor(
     private val phone: JrwiPhoneLibrary,
     private val jrwiProgress: JrwiProgressSync,
     private val jrwiDownloads: JrwiDownloads,
+    private val connection: Connection,
 ) : ViewModel() {
     // Read once: switching it starts the app again
     private val offline = !jrwiApi.isOnline
     private val _state = MutableStateFlow(JrwiShowsState(offline = offline))
     val state = _state.asStateFlow()
+
+    /** What keeps Home from loading, or from anything new; null while nothing does. */
+    val trouble: StateFlow<HomeTrouble?> =
+        if (offline) MutableStateFlow(null)
+        else
+            homeTrouble(
+                    load =
+                        _state.map {
+                            when {
+                                it.loaded || it.feed.isNotEmpty() -> HomeLoad.IN
+                                it.error == null -> HomeLoad.ASKING
+                                it.noAnswer -> HomeLoad.NO_ANSWER
+                                else -> HomeLoad.FAILED
+                            }
+                        },
+                    connected = connection.connected,
+                    onPhone = ::onPhone,
+                )
+                .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private suspend fun onPhone(): OnPhone {
+        val (toPlay, toRead) =
+            phone.posts().items.partition { it.video != null || it.audio != null }
+        return OnPhone(toPlay.size, toRead.size)
+    }
+
+    /** For [load] again once the phone is back on a network, or on another one. */
+    val network = connection.lastNetwork
 
     private var job: Job? = null
     private var continueJob: Job? = null
@@ -157,6 +199,8 @@ constructor(
             loadFromPhone()
             return
         }
+        // It's in and the phone is on no network, so it stays as it is
+        if (!connection.isConnected && _state.value.loaded) return
         loadContinue()
         loadUpNext()
         loadFeed(force)
@@ -191,13 +235,16 @@ constructor(
                         version = version,
                         loading = false,
                         error = null,
+                        loaded = true,
                     )
                 }
                 loadShowPictures(shows, latest)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.errorText()) }
+                _state.update {
+                    it.copy(loading = false, error = e.errorText(), noAnswer = e.noAnswer)
+                }
             }
         }
     }

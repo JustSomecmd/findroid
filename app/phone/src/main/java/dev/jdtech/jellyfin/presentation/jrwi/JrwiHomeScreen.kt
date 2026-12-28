@@ -65,6 +65,9 @@ import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProgress
 import dev.jdtech.jellyfin.jrwi.JrwiUpNext
 import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.NoConnectionLine
+import dev.jdtech.jellyfin.presentation.components.NoConnectionPage
+import dev.jdtech.jellyfin.presentation.components.NoConnectionServer
 import dev.jdtech.jellyfin.presentation.components.PictureProgress
 import dev.jdtech.jellyfin.presentation.components.Sides
 import dev.jdtech.jellyfin.presentation.components.ToTopButton
@@ -121,7 +124,10 @@ fun JrwiHomeScreen(
             pdfSource = viewModel::pdfSource,
         )
     }
-    LifecycleResumeEffect(Unit) {
+    val trouble by viewModel.trouble.collectAsStateWithLifecycle()
+    // Again once the phone is back on a network, or on another one
+    val network by viewModel.network.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(network) {
         viewModel.load()
         onPauseOrDispose {}
     }
@@ -177,9 +183,13 @@ fun JrwiHomeScreen(
                             // side switch
                             HomeTitleHeader(
                                 serverName = stringResource(CoreR.string.jrwi_tab),
+                                // The page says what's the matter itself
                                 isLoading =
-                                    state.loading && state.shows.isEmpty() && state.error == null,
-                                isError = state.error != null,
+                                    trouble == null &&
+                                        state.loading &&
+                                        state.shows.isEmpty() &&
+                                        state.error == null,
+                                isError = trouble == null && state.error != null,
                                 onServerClick = { serverSheet = true },
                                 onErrorClick = { serverSheet = true },
                                 onRetryClick = { viewModel.load(force = true) },
@@ -212,7 +222,10 @@ fun JrwiHomeScreen(
                             )
                         }
                     }
-                JrwiSideTheme(sides = sides, content = header)
+                Column {
+                    JrwiSideTheme(sides = sides, content = header)
+                    NoConnectionLine(trouble)
+                }
             },
             contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
@@ -220,6 +233,16 @@ fun JrwiHomeScreen(
                 sides = sides,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {
+                    val inTheWay = trouble?.takeIf { !it.loaded }
+                    if (inTheWay != null) {
+                        NoConnectionPage(
+                            trouble = inTheWay,
+                            server = NoConnectionServer.JRWI,
+                            retrying = state.loading,
+                            onRetry = { viewModel.load(force = true) },
+                        )
+                        return@TaSidePager
+                    }
                     PullToRefreshBox(
                         isRefreshing = state.loading,
                         onRefresh = { viewModel.load(force = true) },

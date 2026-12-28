@@ -76,6 +76,9 @@ import dev.jdtech.jellyfin.film.presentation.tube.TaHomeViewModel
 import dev.jdtech.jellyfin.film.presentation.tube.TaServersInfo
 import dev.jdtech.jellyfin.film.presentation.tube.TaStatsViewModel
 import dev.jdtech.jellyfin.presentation.components.MediaHero
+import dev.jdtech.jellyfin.presentation.components.NoConnectionLine
+import dev.jdtech.jellyfin.presentation.components.NoConnectionPage
+import dev.jdtech.jellyfin.presentation.components.NoConnectionServer
 import dev.jdtech.jellyfin.presentation.components.PictureLabelShade
 import dev.jdtech.jellyfin.presentation.components.Side
 import dev.jdtech.jellyfin.presentation.components.Sides
@@ -184,7 +187,10 @@ fun TaHomeScreen(
     // For how long ago each was downloaded
     val now = rememberNowMillis()
 
-    LifecycleResumeEffect(Unit) {
+    val trouble by viewModel.trouble.collectAsStateWithLifecycle()
+    // Again once the phone is back on a network, or on another one
+    val network by viewModel.network.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(network) {
         viewModel.onShown()
         onPauseOrDispose {}
     }
@@ -209,39 +215,48 @@ fun TaHomeScreen(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                // Its background is always shown: the bar's own color, or the page's on the server
-                // side, as JRWI Home's
-                Surface(color = sideTopBarColor()) {
-                    // The server's name as the title, and the search field holding the side switch
-                    val onServer = sides.onServer
-                    HomeTitleHeader(
-                        serverName =
-                            servers.jellyfinName ?: stringResource(CoreR.string.ta_tubearchivist),
-                        isLoading =
-                            serverSide && servers.taVersion == null && servers.taError == null,
-                        isError = setUp && servers.taError != null,
-                        onServerClick = { showServers = true },
-                        onErrorClick = { showServers = true },
-                        onRetryClick = {
-                            viewModel.loadServers()
-                            viewModel.refresh()
-                        },
-                        barKey = onServer,
-                        actions = {
-                            TaSideSwitch(
-                                sides = sides,
-                                localIcon = CoreR.drawable.ic_home,
-                                localLabel = stringResource(CoreR.string.ta_side_home),
-                                showLabel = false,
-                            )
-                        },
-                        modifier =
-                            Modifier.windowInsetsPadding(TopBarInsets)
-                                .padding(
-                                    horizontal = MaterialTheme.spacings.medium,
-                                    vertical = MaterialTheme.spacings.small,
-                                ),
-                    )
+                Column {
+                    // Its background is always shown: the bar's own color, or the page's on the
+                    // server side, as JRWI Home's
+                    Surface(color = sideTopBarColor()) {
+                        // The server's name as the title, and the search field holding the side
+                        // switch
+                        val onServer = sides.onServer
+                        HomeTitleHeader(
+                            serverName =
+                                servers.jellyfinName
+                                    ?: stringResource(CoreR.string.ta_tubearchivist),
+                            isLoading =
+                                serverSide &&
+                                    trouble == null &&
+                                    servers.taVersion == null &&
+                                    servers.taError == null,
+                            // The page says what's the matter itself
+                            isError = setUp && trouble == null && servers.taError != null,
+                            onServerClick = { showServers = true },
+                            onErrorClick = { showServers = true },
+                            onRetryClick = {
+                                viewModel.loadServers()
+                                viewModel.refresh()
+                            },
+                            barKey = onServer,
+                            actions = {
+                                TaSideSwitch(
+                                    sides = sides,
+                                    localIcon = CoreR.drawable.ic_home,
+                                    localLabel = stringResource(CoreR.string.ta_side_home),
+                                    showLabel = false,
+                                )
+                            },
+                            modifier =
+                                Modifier.windowInsetsPadding(TopBarInsets)
+                                    .padding(
+                                        horizontal = MaterialTheme.spacings.medium,
+                                        vertical = MaterialTheme.spacings.small,
+                                    ),
+                        )
+                    }
+                    NoConnectionLine(trouble)
                 }
             },
             snackbarHost = { SnackbarHost(snackbars) },
@@ -256,6 +271,19 @@ fun TaHomeScreen(
                 keepBothSides = true,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
                 phone = {
+                    val inTheWay = trouble?.takeIf { !it.loaded }
+                    if (inTheWay != null) {
+                        NoConnectionPage(
+                            trouble = inTheWay,
+                            server = NoConnectionServer.TUBEARCHIVIST,
+                            retrying = latest.loading,
+                            onRetry = {
+                                viewModel.loadServers()
+                                viewModel.refresh()
+                            },
+                        )
+                        return@TaSidePager
+                    }
                     PullToRefreshBox(
                         isRefreshing = false,
                         onRefresh = { viewModel.refresh() },

@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.film.presentation.tube
 
+import dev.jdtech.jellyfin.film.presentation.noAnswer
 import dev.jdtech.jellyfin.tubearchivist.TaPage
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -17,6 +18,8 @@ data class TaListState<T>(
     val hasMore: Boolean = true,
     val loading: Boolean = false,
     val error: String? = null,
+    /** The [error] is that the server couldn't be reached. */
+    val noAnswer: Boolean = false,
     /** How many there are in all, once the first page is in. */
     val total: Int? = null,
 ) {
@@ -59,7 +62,7 @@ suspend fun <T> MutableStateFlow<TaListState<T>>.loadNextPage(
         update { it.copy(loading = false) }
         throw e
     } catch (e: Exception) {
-        update { it.copy(loading = false, error = e.errorText()) }
+        update { it.copy(loading = false, error = e.errorText(), noAnswer = e.noAnswer) }
     }
 }
 

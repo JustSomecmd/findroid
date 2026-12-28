@@ -11,6 +11,8 @@
     <!-- Asks about a played download over other apps, once it's allowed in Android's settings -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Says "No connection" on Home, and loads it once there is one -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <uses-feature
         android:name="android.hardware.wifi"

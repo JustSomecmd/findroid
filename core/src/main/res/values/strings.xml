@@ -37,6 +37,26 @@
     <string name="offline_mode_go_online">Go online</string>
     <string name="offline_mode_not_fetched">Offline mode is on, so nothing is fetched from the server.</string>
     <string name="offline_mode_reminder">Only what\'s downloaded to this phone is shown. Going online starts the app again.</string>
+    <string name="offline_mode_name">Offline mode</string>
+    <string name="offline_mode_turn_on">Turn on Offline mode</string>
+    <string name="no_connection">No connection</string>
+    <string name="no_answer_ta">Can\'t reach TubeArchivist</string>
+    <string name="no_answer_jrwi">Can\'t reach the JRWI archive</string>
+    <string name="no_answer_why">It may be off, or only reachable from your home network.</string>
+    <plurals name="no_connection_videos">
+        <item quantity="one">%d video is on this phone. Offline mode shows and plays it.</item>
+        <item quantity="other">%d videos are on this phone. Offline mode shows and plays those.</item>
+    </plurals>
+    <plurals name="no_connection_episodes">
+        <item quantity="one">%d episode is on this phone. Offline mode shows and plays it.</item>
+        <item quantity="other">%d episodes are on this phone. Offline mode shows and plays those.</item>
+    </plurals>
+    <plurals name="no_connection_posts">
+        <item quantity="one">%d post is on this phone. Offline mode shows it.</item>
+        <item quantity="other">%d posts are on this phone. Offline mode shows those.</item>
+    </plurals>
+    <string name="no_connection_nothing_ta">Nothing from TubeArchivist is on this phone, so Offline mode has nothing to show here.</string>
+    <string name="no_connection_nothing_jrwi">Nothing from the JRWI archive is on this phone, so Offline mode has nothing to show here.</string>
     <string name="downloading_error">Error while downloading</string>
     <string name="not_enough_storage">This item requires %1$s of free storage but only %2$s is available</string>
     <string name="select_storage_location">Select storage location</string>

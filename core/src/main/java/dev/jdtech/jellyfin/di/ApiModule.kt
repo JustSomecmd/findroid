@@ -30,6 +30,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.links.ServerLinks
 import dev.jdtech.jellyfin.lists.CoordinatorLists
 import dev.jdtech.jellyfin.lists.CoordinatorPlaylists
+import dev.jdtech.jellyfin.net.Connection
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.progress.DownloadMarks
@@ -472,6 +473,11 @@ object ApiModule {
         coordinatorApi: CoordinatorApi,
         seenVideos: TaSeenVideos,
     ): TaChannelVideos = TaChannelVideos(taApi, library, coordinatorApi, seenVideos)
+
+    @Singleton
+    @Provides
+    fun provideConnection(@ApplicationContext application: Context): Connection =
+        Connection(application)
 
     // Phase 3: saves to the coordinator, who writes progress, and the comparison
     @Singleton

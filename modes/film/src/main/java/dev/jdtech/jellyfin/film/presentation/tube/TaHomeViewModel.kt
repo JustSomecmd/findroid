@@ -9,7 +9,12 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.coordinator.CoordinatorSessionVideo
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
+import dev.jdtech.jellyfin.film.presentation.HomeLoad
+import dev.jdtech.jellyfin.film.presentation.HomeTrouble
+import dev.jdtech.jellyfin.film.presentation.OnPhone
+import dev.jdtech.jellyfin.film.presentation.homeTrouble
 import dev.jdtech.jellyfin.lists.CoordinatorLists
+import dev.jdtech.jellyfin.net.Connection
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.repository.MediaChanges
@@ -36,9 +41,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -60,6 +69,7 @@ constructor(
     private val progressSync: CoordinatorProgressSync,
     private val lists: CoordinatorLists,
     private val coordinatorApi: CoordinatorApi,
+    private val connection: Connection,
     playQueueStore: PlayQueueStore,
 ) : ViewModel() {
     /** What waits to be played, for a way to its page while there's something in it. */
@@ -90,6 +100,32 @@ constructor(
 
     private val _latest = MutableStateFlow(TaListState<TaVideo>())
     val latest = _latest.asStateFlow()
+
+    /** What keeps the page from loading, or from anything new; null while nothing does. */
+    val trouble: StateFlow<HomeTrouble?> =
+        if (library.offline) MutableStateFlow(null)
+        else
+            homeTrouble(
+                    load =
+                        _latest.map {
+                            when {
+                                it.page > 0 -> HomeLoad.IN
+                                it.error == null -> HomeLoad.ASKING
+                                it.noAnswer -> HomeLoad.NO_ANSWER
+                                else -> HomeLoad.FAILED
+                            }
+                        },
+                    connected = connection.connected,
+                    onPhone = { OnPhone(toPlay = phone.downloads().size) },
+                )
+                .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** For [onShown] again once the phone is back on a network, or on another one. */
+    val network = connection.lastNetwork
+
+    /** The page is in and the phone is on no network, so it stays as it is. */
+    private val staysAsItIs: Boolean
+        get() = !library.offline && !connection.isConnected && _latest.value.page > 0
 
     /** Latest videos leaves out those already watched, as switched on Home and remembered. */
     val unwatchedOnly = appPreferences.stateOf(appPreferences.taHomeUnwatchedOnly, viewModelScope)
@@ -164,6 +200,7 @@ constructor(
 
     /** Loads the page the first time, and refreshes it when coming back after a while. */
     fun onShown() {
+        if (staysAsItIs) return
         // Anything that couldn't be sent before. Continue watching may be asked for before the
         // servers have it, so it's asked for again after
         viewModelScope.launch {
@@ -224,6 +261,7 @@ constructor(
     }
 
     fun refresh() {
+        if (staysAsItIs) return
         lastLoad = System.currentTimeMillis()
         latestJob?.cancel()
         _latest.value = TaListState()
