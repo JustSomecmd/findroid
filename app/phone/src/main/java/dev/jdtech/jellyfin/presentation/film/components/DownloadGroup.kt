@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,8 +60,9 @@ import dev.jdtech.jellyfin.presentation.utils.pictureColor
 /**
  * A channel's or show's downloads on the Downloads page, as a card: its banner, its name with how
  * many downloads it has and their size, and the first [atFirst] of them as a list. The line at the
- * foot opens the rest. A tap on the banner or the name does [onOpen], which goes to the channel's
- * or show's page, or without one opens the rest too.
+ * foot opens the rest, and so does the arrow beside the name, which folds a card without a line
+ * ([foldsWhole]) down to its name. A tap on the banner or the name does [onOpen], which goes to the
+ * channel's or show's page, or without one is as the arrow.
  *
  * Without a [cardColor] the card is plain, with the banner as it is over the name (mockup I). With
  * one the banner fades into it behind the name (mockup J), and the text is white.
@@ -84,22 +86,16 @@ fun DownloadGroup(
     bannerFit: Boolean = false,
     rows: @Composable (shown: IntRange) -> Unit,
 ) {
-    val canOpen = canFold(count, atFirst)
     val card =
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(cardColor ?: MaterialTheme.colorScheme.surfaceContainerHigh)
-    val onHeader = onOpen ?: onToggle.takeIf { canOpen }
     val content: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier =
                 Modifier.fillMaxWidth()
-                    .then(
-                        if (onHeader != null)
-                            Modifier.clickable(role = Role.Button, onClick = onHeader)
-                        else Modifier
-                    )
+                    .clickable(role = Role.Button, onClick = onOpen ?: onToggle)
                     .semantics { heading() }
         ) {
             if (banner != null && cardColor == null) {
@@ -112,10 +108,19 @@ fun DownloadGroup(
                         ),
                 )
             }
-            GroupName(name, detail)
+            GroupName(name, detail, fold.open, onToggle)
         }
-        FoldingRows(fold, count, atFirst, onToggle, onColor = cardColor != null, rows = rows)
-        if (!canOpen) Box(Modifier.height(MaterialTheme.spacings.small))
+        if (foldsWhole(count, atFirst)) {
+            val made = minOf(fold.rows, count)
+            if (made > 0) {
+                Column(modifier = Modifier.foldedBy(fold)) {
+                    rows(0 until made)
+                    Box(Modifier.height(MaterialTheme.spacings.small))
+                }
+            }
+        } else {
+            FoldingRows(fold, count, atFirst, onToggle, onColor = cardColor != null, rows = rows)
+        }
     }
     if (cardColor == null) {
         Column(modifier = card, content = content)
@@ -157,8 +162,11 @@ fun DownloadGroup(
     }
 }
 
-// Not "2 of 3, 1 more", which takes the room of the one left out
-private fun canFold(count: Int, atFirst: Int): Boolean = count > atFirst + 1
+/**
+ * Whether all of a group's [count] rows show at first, so there's none under a line: also with one
+ * more than [atFirst], as "1 more" takes the room of the one left out.
+ */
+fun foldsWhole(count: Int, atFirst: Int): Boolean = count <= atFirst + 1
 
 /**
  * The first [atFirst] of [count] rows, and a line that opens and folds the rest, for a column.
@@ -174,7 +182,7 @@ fun FoldingRows(
     onColor: Boolean = false,
     rows: @Composable (shown: IntRange) -> Unit,
 ) {
-    val first = if (canFold(count, atFirst)) atFirst else count
+    val first = if (foldsWhole(count, atFirst)) count else atFirst
     rows(0 until first)
     if (first == count) return
     // Never more than there are, also while more are made each frame
@@ -200,25 +208,52 @@ private fun Banner(banner: Any, fit: Boolean, modifier: Modifier) {
 private fun Modifier.bannerSize(ratio: Float, wideHeight: Dp): Modifier =
     fillMaxWidth().then(if (isWideLayout()) Modifier.height(wideHeight) else aspectRatio(ratio))
 
+/** The strip with the group's name, and the arrow that opens and folds it at its end. */
 @Composable
-private fun GroupName(name: String, detail: String?) {
-    Column(modifier = Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 6.dp)) {
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        detail?.let {
+private fun GroupName(name: String, detail: String?, open: Boolean, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 6.dp)) {
             Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            detail?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // As far from the edge as the rows' three dots, which it's over
+        IconButton(onClick = onToggle, modifier = Modifier.padding(end = 4.dp)) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_chevron_down),
+                contentDescription =
+                    stringResource(
+                        if (open) CoreR.string.section_less else CoreR.string.section_open
+                    ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp).rotate(chevronTurn(open)),
             )
         }
     }
+}
+
+/** How far a group's arrow is turned: down while there's more to open, up once it's open. */
+@Composable
+private fun chevronTurn(open: Boolean): Float {
+    val turn by
+        animateFloatAsState(
+            targetValue = if (open) 180f else 0f,
+            animationSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
+            label = "chevron",
+        )
+    return turn
 }
 
 /** The foot of a group with more downloads than it shows: opens them, or folds them again. */
@@ -232,12 +267,6 @@ private fun MoreLine(
 ) {
     val color =
         if (onColor) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
-    val turn by
-        animateFloatAsState(
-            targetValue = if (open) 180f else 0f,
-            animationSpec = tween(FOLD_MILLIS, easing = FastOutSlowInEasing),
-            label = "chevron",
-        )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -257,7 +286,7 @@ private fun MoreLine(
             painter = painterResource(CoreR.drawable.ic_chevron_down),
             contentDescription = null,
             tint = color,
-            modifier = Modifier.padding(start = 6.dp).size(18.dp).rotate(turn),
+            modifier = Modifier.padding(start = 6.dp).size(18.dp).rotate(chevronTurn(open)),
         )
     }
 }
