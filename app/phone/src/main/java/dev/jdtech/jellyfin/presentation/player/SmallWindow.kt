@@ -49,20 +49,8 @@ internal class SmallWindow(
         ) == AppOpsManager.MODE_ALLOWED
     }
 
-    // The player's view as it is when it fills the screen
+    // The player's view as it was when it last filled the screen
     private var fullSize = Size(0, 0)
-    private var opensItself = false
-    private var isKeptCurrent = false
-
-    init {
-        // Android shrinks the window from where the picture is, and grows it back to there. It's
-        // laid out anew before it grows, and as the screen is turned
-        playerView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
-            val resized = r - l != oldR - oldL || b - t != oldB - oldT
-            val fillsScreen = !activity.isInPictureInPictureMode && !activity.isFinishing
-            if (resized && isKeptCurrent && fillsScreen) update(opensItself)
-        }
-    }
 
     /** Shrinks the player to the window. False when the phone doesn't let it. */
     fun open(): Boolean =
@@ -76,8 +64,6 @@ internal class SmallWindow(
 
     /** Keeps its button current, and whether it [opensItself] as the app is left. */
     fun update(opensItself: Boolean) {
-        this.opensItself = opensItself
-        isKeptCurrent = true
         try {
             activity.setPictureInPictureParams(params(opensItself))
         } catch (e: IllegalArgumentException) {
@@ -95,7 +81,8 @@ internal class SmallWindow(
                 video.width.coerceAtMost((video.height * WIDEST).toInt()),
                 video.height.coerceAtMost((video.width * WIDEST).toInt()),
             )
-        // As small as the window, the view says nothing about where the picture is on the screen
+        // Android opens the window up to where the picture was, which the view doesn't say while
+        // it's as small as the window
         if (!activity.isInPictureInPictureMode) {
             fullSize = Size(playerView.width, playerView.height)
         }
