@@ -44,8 +44,6 @@
     <string name="player_gestures_zoom">Жест за мащабиране</string>
     <string name="settings_connect_timeout">Време за изчакване на свързване</string>
     <string name="picture_in_picture">Картина в картината (PiP)</string>
-    <string name="picture_in_picture_gesture">Жест „Начало“ за Картина в картината</string>
-    <string name="picture_in_picture_gesture_summary">Използвайте бутона „Начало“ или съответния жест, за да влезете в режим „Картина в картината“, докато видеото се възпроизвежда</string>
     <string name="offline_mode">Офлайн режим</string>
     <string name="player_start_maximized">Стартиране на цял екран</string>
     <string name="player_start_maximized_summary">Отваряне в режим на цял екран по подразбиране</string>
@@ -53,16 +51,13 @@
     <string name="pref_player_chapter_markers">Маркери за глави</string>
     <string name="pref_player_chapter_markers_summary">Показване на маркери за глави върху времевата линия</string>
     <string name="player_gestures_chapter_skip">Жест за глави</string>
-    <string name="settings_category_interface">Интерфейс</string>
     <string name="pref_player_trickplay">Миниатюри при превъртане</string>
     <string name="pref_player_trickplay_summary">Показване на миниатюри (преглед) при превъртане на видеото</string>
     <string name="pref_player_gestures_seek_trickplay">Миниатюри при жест за превъртане</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Показване на миниатюри (преглед) при жест за превъртане</string>
-    <string name="trickplay">Миниатюри при превъртане</string>
     <string name="users">Потребители</string>
     <string name="offline_mode_summary">Гледайте филми и сериали без връзка със сървъра</string>
     <string name="mb">MB</string>
-    <string name="ms">мс</string>
     <string name="seconds">с</string>
     <string name="save">Запазване</string>
     <string name="cancel">Отказ</string>

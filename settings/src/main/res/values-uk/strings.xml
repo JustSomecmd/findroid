@@ -45,7 +45,6 @@
     <string name="settings_connect_timeout">Тайм-аут підключення (мс)</string>
     <string name="extra_info_summary">Відображає детальну інформацію про аудіо, відео та субтитри</string>
     <string name="none">Нічого</string>
-    <string name="settings_category_interface">Інтерфейс</string>
     <string name="pref_player_trickplay_summary">Відображення попередніх зображень під час прокручування</string>
     <string name="pref_player_chapter_markers">Маркери розділів</string>
     <string name="pref_player_chapter_markers_summary">Відобразити маркери розділів на часовій шкалі</string>
@@ -57,10 +56,7 @@
     <string name="player_start_maximized_summary">Завжди відкривати відео в режимі повного екрану</string>
     <string name="users">Користувачі</string>
     <string name="picture_in_picture">Картинка в картинці</string>
-    <string name="picture_in_picture_gesture">Жест для картинки в картинці на головній сторінці</string>
-    <string name="picture_in_picture_gesture_summary">Використайте кнопку \"головна\" або жест для того, щоби ввійти в режим картинки в картинці під час перегляду відео</string>
     <string name="offline_mode_summary">Дивіться фільми та шоу без з\'єднання з сервером</string>
-    <string name="ms">мс</string>
     <string name="seconds">с</string>
     <string name="save">Зберегти</string>
     <string name="media_segments">Медіа сегменти</string>
@@ -84,5 +80,4 @@
     <string name="media_segments_type_intro">Вступ</string>
     <string name="pref_player_trickplay">Попередній перегляд</string>
     <string name="pref_player_gestures_seek_trickplay">Попередній перегляд при жесті пропуску</string>
-    <string name="trickplay">Попередній перегляд</string>
 </resources>

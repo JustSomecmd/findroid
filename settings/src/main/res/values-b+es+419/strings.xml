@@ -41,9 +41,6 @@
     <string name="seek_back_increment">Incrementar retroceso</string>
     <string name="extra_info_summary">Mostrar información detallada de audio, video y subtítulos</string>
     <string name="picture_in_picture">Pantalla en pantalla</string>
-    <string name="picture_in_picture_gesture">Gesto de pantalla en pantalla</string>
-    <string name="picture_in_picture_gesture_summary">Use el botón Home o gesto para cambiar a pantalla en pantalla mientras se reproduce el video</string>
-    <string name="trickplay">Trickplay</string>
     <string name="player_start_maximized_summary">Abrir por defecto el vídeo en modo maximizado</string>
     <string name="player_start_maximized">Iniciar maximizado</string>
     <string name="player_gestures_chapter_skip">Gesto para cambiar capítulos</string>

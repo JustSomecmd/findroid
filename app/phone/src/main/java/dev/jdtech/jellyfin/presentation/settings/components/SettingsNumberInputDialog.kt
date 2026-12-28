@@ -59,10 +59,11 @@ fun SettingsLongInputDialog(
 
     SettingsNumberInputDialog(
         preference = preference,
-        initialValue = preference.value.toString(),
-        onUpdate = { value -> value.toLongOrNull()?.let { value -> onUpdate(value) } },
+        initialValue = preference.shown,
+        onUpdate = { value -> preference.parse(value)?.let { value -> onUpdate(value) } },
         onDismissRequest = onDismissRequest,
         suffix = suffix,
+        decimals = preference.unit > 1,
     )
 }
 
@@ -73,6 +74,8 @@ fun SettingsNumberInputDialog(
     onUpdate: (String) -> Unit,
     onDismissRequest: () -> Unit,
     suffix: String? = null,
+    /** Whether there can be something behind the point. */
+    decimals: Boolean = false,
 ) {
     var textFieldValue by remember {
         mutableStateOf(
@@ -82,8 +85,8 @@ fun SettingsNumberInputDialog(
 
     val focusRequester = remember { FocusRequester() }
 
-    // Only digits pattern
-    val pattern = remember { Regex("^\\d+\$") }
+    val pattern =
+        remember(decimals) { Regex(if (decimals) "\\d+([.,]\\d{0,3})?" else "\\d+") }
 
     LaunchedEffect(true) { focusRequester.requestFocus() }
 
@@ -120,7 +123,11 @@ fun SettingsNumberInputDialog(
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 suffix = { suffix?.let { Text(text = it) } },
                 keyboardOptions =
-                    KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    KeyboardOptions(
+                        keyboardType =
+                            if (decimals) KeyboardType.Decimal else KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
                 keyboardActions = KeyboardActions(onDone = { onUpdate(textFieldValue.text) }),
                 singleLine = true,
             )

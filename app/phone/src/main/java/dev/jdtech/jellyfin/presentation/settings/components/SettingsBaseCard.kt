@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,7 +58,13 @@ fun SettingsBaseCard(
                 )
                 text?.let {
                     Spacer(modifier = Modifier.height(MaterialTheme.spacings.extraSmall))
-                    Text(text = it, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color =
+                            if (preference.enabled) MaterialTheme.colorScheme.onSurfaceVariant
+                            else LocalContentColor.current,
+                    )
                 }
             }
             trailing?.let {

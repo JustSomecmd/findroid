@@ -44,7 +44,5 @@
     <string name="extra_info">Hiện thị thêm thông tin</string>
     <string name="extra_info_summary">Hiển thị thêm các thông tin về âm thanh, video và phụ đề</string>
     <string name="picture_in_picture">Hình trong hình</string>
-    <string name="picture_in_picture_gesture_summary">Sử dùng phím hoặc cử chỉ về màn hình chính để vào chế độ Hình trong Hình khi video đang phát</string>
-    <string name="picture_in_picture_gesture">Cử chỉ về màn hình chính khi đang hình trong hình</string>
     <string name="app_language">Ngôn ngữ của ứng dụng</string>
 </resources>

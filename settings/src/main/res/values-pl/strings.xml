@@ -44,9 +44,7 @@
     <string name="extra_info_summary">Wyświetla szczegółowe informacje o audio, wideo i napisach</string>
     <string name="offline_mode">Tryb offline</string>
     <string name="app_language">Język aplikacji</string>
-    <string name="picture_in_picture_gesture">Gest domowy obrazu w obrazie</string>
     <string name="picture_in_picture">Obraz w obrazie</string>
-    <string name="picture_in_picture_gesture_summary">Użyj przycisku strony głównej lub gestu, aby przejść do trybu obrazu w obrazie podczas odtwarzania wideo</string>
     <string name="player_start_maximized">Uruchom w trybie pełnoekranowym</string>
     <string name="player_start_maximized_summary">Domyślnie odtwórz wideo w trybie pełnoekranowym</string>
     <string name="player_gestures_chapter_skip_summary">Długo przytrzymaj z prawej lub lewej strony aby pominąć rozdziały (omija 2x przyspieszenie wideo)</string>
@@ -56,14 +54,11 @@
     <string name="pref_player_trickplay">Trickplay</string>
     <string name="pref_player_trickplay_summary">Wyświetlaj miniaturki podczas przewijania</string>
     <string name="pref_player_gestures_seek_trickplay">Trickplay przy gestach przewijania</string>
-    <string name="trickplay">Trickplay</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Wyświetlaj miniaturki przy gestach przewijania</string>
-    <string name="settings_category_interface">Interfejs</string>
     <string name="cancel">Anuluj</string>
     <string name="users">Użytkownicy</string>
     <string name="offline_mode_summary">Oglądaj filmy i seriale bez połączenia z serwerem</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">Zapisz</string>
     <string name="media_segments">Segmenty mediów</string>

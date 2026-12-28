@@ -53,15 +53,10 @@
     <string name="player_gestures_chapter_skip_summary">Drücke lange auf der linken/rechten Seite um Kapitel zu überspringen (überschreibt die 2x-Geschwindigkeitsgesten)</string>
     <string name="pref_player_trickplay">Pseudovideo</string>
     <string name="pref_player_trickplay_summary">Vorschaubilder beim Spulen anzeigen</string>
-    <string name="picture_in_picture_gesture">Bild-in-Bild bei Home-Aktion</string>
-    <string name="picture_in_picture_gesture_summary">Verwenden von Home-Taste oder Geste, um während der Videowiedergabe in den Bild-in-Bild-Modus zu wechseln</string>
     <string name="pref_player_gestures_seek_trickplay">Pseudovideo bei der Suchgeste</string>
-    <string name="trickplay">Pseudovideo</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Vorschaubilder bei der Suchgeste anzeigen</string>
-    <string name="settings_category_interface">Oberfläche</string>
     <string name="offline_mode_summary">Filme und Serien ohne Verbindung zum Server ansehen</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">Speichern</string>
     <string name="cancel">Abbrechen</string>

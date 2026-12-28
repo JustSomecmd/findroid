@@ -45,8 +45,6 @@
     <string name="offline_mode">Modo off-line</string>
     <string name="app_language">Idioma do aplicativo</string>
     <string name="picture_in_picture">Picture-in-picture - PiP</string>
-    <string name="picture_in_picture_gesture">Gestos do botão iniciar Picture-in-Picture</string>
-    <string name="picture_in_picture_gesture_summary">Use o botão home ou gestos para entrar no modo picture-in-picture enquanto o vídeo está sendo reproduzido</string>
     <string name="player_gestures_chapter_skip">Gesto do capítulo</string>
     <string name="player_gestures_chapter_skip_summary">Pressione longamente no lado esquerdo/direito para pular capítulos (substitui o gesto de velocidade 2x)</string>
     <string name="player_start_maximized">Iniciar maximizado</string>
@@ -57,14 +55,11 @@
     <string name="pref_player_trickplay_summary">Exibir imagens de visualização enquanto navega na barra de progresso</string>
     <string name="cancel">Cancelar</string>
     <string name="none">Nenhum</string>
-    <string name="settings_category_interface">Interface</string>
     <string name="pref_player_gestures_seek_trickplay">Gesto de pré-visualizações de vídeo na barra de progresso</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Mostrar prévias na barra de progresso</string>
-    <string name="trickplay">Pré-visualizações de vídeo</string>
     <string name="users">Usuários</string>
     <string name="offline_mode_summary">Assistir filmes e séries sem conexão ao servidor</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">Salvar</string>
     <string name="media_segments">Segmentos de Mídia</string>

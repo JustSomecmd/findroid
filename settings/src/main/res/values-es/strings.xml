@@ -53,17 +53,12 @@
     <string name="pref_player_trickplay">Trickplay</string>
     <string name="pref_player_trickplay_summary">Muestra previsualizaciones cuando navega por la barra de progreso</string>
     <string name="picture_in_picture">Pantalla en pantalla</string>
-    <string name="picture_in_picture_gesture">Gesto de pantalla en pantalla</string>
     <string name="pref_player_gestures_seek_trickplay">Previsualizaciones al navegar en la barra de progreso</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Muestra previsualizaciones al navegar en la barra de progreso</string>
-    <string name="trickplay">Trickplay</string>
-    <string name="picture_in_picture_gesture_summary">Use el botón Home o gesto para cambiar a pantalla en pantalla mientras se reproduce el video</string>
     <string name="users">Usuarios</string>
-    <string name="settings_category_interface">Interfaz</string>
     <string name="cancel">Cancelar</string>
     <string name="offline_mode_summary">Ver películas y series sin conexión al servidor</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">Guardar</string>
     <string name="media_segments">Segmentos de medios</string>

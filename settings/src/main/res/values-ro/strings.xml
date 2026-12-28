@@ -39,14 +39,11 @@
     <string name="seeking">Se derulează</string>
     <string name="seek_back_increment">Derulează înapoi cu increment (ms)</string>
     <string name="seek_forward_increment">Derulează înainte cu increment (ms)</string>
-    <string name="trickplay">Trickplay</string>
     <string name="users">Utilizatori</string>
     <string name="title_download">Descărcări</string>
     <string name="about">Despre aplicație</string>
     <string name="title_settings">Setări</string>
     <string name="picture_in_picture">Picture-in-picture</string>
-    <string name="picture_in_picture_gesture">Gestură acasă pentru picture-in-picture</string>
-    <string name="picture_in_picture_gesture_summary">Folosiți butonul acasă sau gestura pentru a intra în modul picture-in-picture cât timp se redă videoclipul</string>
     <string name="offline_mode">Mod offline</string>
     <string name="theme">Temă</string>
     <string name="theme_system">Urmărește sistemul</string>

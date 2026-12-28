@@ -49,9 +49,6 @@
     <string name="pref_player_trickplay_summary">Muestra previsualizaciones cuando navega por la barra de progreso</string>
     <string name="picture_in_picture">Imagen en imagen</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Muestra previsualizaciones al navegar en la barra de progreso</string>
-    <string name="trickplay">Trickplay</string>
-    <string name="picture_in_picture_gesture_summary">Use el botón Home o gesto para cambiar a pantalla en pantalla mientras se reproduce el video</string>
-    <string name="picture_in_picture_gesture">Gesto de pantalla en pantalla</string>
     <string name="pref_player_gestures_seek_trickplay">Previsualizaciones en la barra de progreso</string>
     <string name="player_start_maximized">Iniciar maximizado</string>
     <string name="player_start_maximized_summary">Abre por defecto el vídeo en modo maximizado</string>

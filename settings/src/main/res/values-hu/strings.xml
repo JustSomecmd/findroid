@@ -45,8 +45,6 @@
     <string name="offline_mode">Offline mód</string>
     <string name="player_gestures_seek">Gesztus keresése</string>
     <string name="picture_in_picture">Kép a képben</string>
-    <string name="picture_in_picture_gesture">Kép a képben otthoni gesztus</string>
-    <string name="picture_in_picture_gesture_summary">A home gomb vagy a gesztus használatával lépjen be a kép-a-képbe a videó lejátszása közben</string>
     <string name="player_start_maximized_summary">Videó megnyitása alapértelmezés szerint maximalizált módban</string>
     <string name="player_start_maximized">Indítás maximalizálva</string>
     <string name="player_gestures_chapter_skip">Fejezet gesztus</string>
@@ -56,6 +54,5 @@
     <string name="pref_player_trickplay">Előnézet</string>
     <string name="pref_player_trickplay_summary">Előnézeti képek megjelenítése görgetés közben</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Előnézeti képek megjelenítése keresési gesztusra</string>
-    <string name="trickplay">Előnézet</string>
     <string name="pref_player_gestures_seek_trickplay">Előnézet a keresési gesztuson</string>
 </resources>

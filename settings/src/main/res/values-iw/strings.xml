@@ -45,5 +45,4 @@
     <string name="offline_mode">מצב לא מקוון</string>
     <string name="app_language">שפת היישומון</string>
     <string name="picture_in_picture">תמונה-בתוך-תמונה</string>
-    <string name="picture_in_picture_gesture_summary">השתמש בכפתור הבית או במחווה כדי להכנס למצב תמונה-בתוך-תמונה כאשר הוידאו פועל</string>
 </resources>

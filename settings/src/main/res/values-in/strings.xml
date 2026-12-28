@@ -43,8 +43,6 @@
     <string name="about">Tentang</string>
     <string name="title_settings">Setelan</string>
     <string name="picture_in_picture">Gambar-dalam-gambar</string>
-    <string name="picture_in_picture_gesture">Gestur beranda untuk gambar-dalam-gambar</string>
-    <string name="picture_in_picture_gesture_summary">Gunakan tombol beranda atau gestur untuk masuk ke mode gambar-dalam-gambar saat video diputar</string>
     <string name="offline_mode">Mode Luring</string>
     <string name="offline_mode_summary">Tonton film dan serial tanpa koneksi ke server</string>
     <string name="theme">Tema</string>
@@ -56,7 +54,6 @@
     <string name="extra_info">Tampilkan Info Tambahan</string>
     <string name="extra_info_summary">Menampilkan informasi detail tentang Audio, Video, dan Subtitle</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="app_language">Bahasa aplikasi</string>
     <string name="subtitles">Subtitle</string>
@@ -66,8 +63,6 @@
     <string name="pref_player_media_segments_skip_button">Tampilkan tombol \"Lewati\"</string>
     <string name="none">Tidak ada</string>
     <string name="settings_category_appearance">Tampilan</string>
-    <string name="settings_category_interface">Antarmuka</string>
-    <string name="trickplay">Trickplay</string>
     <string name="pref_player_trickplay">Trickplay</string>
     <string name="pref_player_media_segments_skip_button_summary">Sediakan tombol untuk melewati bagian dengan mudah</string>
     <string name="pref_player_media_segments_skip_button_type">Jenis segmen untuk menampilkan tombol \"Lewati\"</string>

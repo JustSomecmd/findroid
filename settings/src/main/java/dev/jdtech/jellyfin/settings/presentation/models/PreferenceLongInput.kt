@@ -16,7 +16,18 @@ data class PreferenceLongInput(
     @param:StringRes val prefixRes: Int? = null,
     @param:StringRes val suffixRes: Int? = null,
     val value: Long = -1L,
+    /** How many of what's saved make one of what's shown: 1000 for seconds of milliseconds. */
+    val unit: Long = 1L,
 ) : Preference {
+    /** The value as it's shown and filled in, such as 1.5 for 1500 milliseconds. */
+    val shown: String
+        get() =
+            value.toBigDecimal().divide(unit.toBigDecimal()).stripTrailingZeros().toPlainString()
+
+    /** What to save for [text] that was filled in, or null when it isn't a number. */
+    fun parse(text: String): Long? =
+        text.replace(',', '.').toBigDecimalOrNull()?.multiply(unit.toBigDecimal())?.toLong()
+
     override fun read(appPreferences: AppPreferences) =
         copy(
             enabled = usable(appPreferences),

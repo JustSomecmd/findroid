@@ -27,7 +27,6 @@
     <string name="settings_cache_size">Önbellek boyutu</string>
     <string name="player_gestures">Oynatıcı hareketleri</string>
     <string name="player_gestures_vb">Ses ve parlaklık hareketleri</string>
-    <string name="settings_category_interface">Arayüz</string>
     <string name="settings_use_cache_summary">Yükleme sürelerini hızlandırmak için resimleri diske önbelleğe alın. Uygulama yeniden başlatıldıktan sonra etkili olacaktır.</string>
     <string name="settings_cache_size_message">Uygulama, Jellyfin sunucusundan gelen görüntüleri depolamak için disk alanınızın bu miktarını MB kullanacaktır. Daha büyük değerler, daha yavaş ağlarda faydalı olabilir.</string>
     <string name="settings_request_timeout">Talep zamanaşımı</string>
@@ -52,18 +51,14 @@
     <string name="seeking">İleri/geri sarmak</string>
     <string name="seek_back_increment">Geriye atlama süresi</string>
     <string name="seek_forward_increment">İleriye atlama süresi</string>
-    <string name="trickplay">Trickplay</string>
     <string name="users">Kullanıcılar</string>
     <string name="picture_in_picture">Resim içinde Resim</string>
-    <string name="picture_in_picture_gesture">Resim içinde Resim ana ekran hareketi</string>
-    <string name="picture_in_picture_gesture_summary">Video oynamaya devam ederken Resim İçinde Resim modune girmek için ana ekrana kaydırma hareketini kullan</string>
     <string name="offline_mode">Çevrimdışı modu</string>
     <string name="offline_mode_summary">Sunucuya bağlantı olmadan film ve dizileri izle</string>
     <string name="dynamic_colors_summary">Varsayılan olarak Material You Dinamik renkleri kullan (sadece android 12+ cihazlarda kullanılabilir)</string>
     <string name="extra_info">Ek bilgileri göster</string>
     <string name="extra_info_summary">Ses, Video ve Altyazılar hakkında detaylı bilgileri göster</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">sn</string>
     <string name="save">Kaydet</string>
     <string name="media_segments">Medya Segmentleri</string>

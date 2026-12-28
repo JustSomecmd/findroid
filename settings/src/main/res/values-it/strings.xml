@@ -45,8 +45,6 @@
     <string name="offline_mode">Modalità Offline</string>
     <string name="app_language">Lingua applicazione</string>
     <string name="picture_in_picture">Immagine nell\'immagine</string>
-    <string name="picture_in_picture_gesture">Gesto/pulsante home</string>
-    <string name="picture_in_picture_gesture_summary">Usa il gesto/pulsante Home durante la riproduzione del video per attivare la modalità immagine nell\'immagine</string>
     <string name="pref_player_gestures_seek_trickplay">Anteprima in gesto posizionamento</string>
     <string name="pref_player_gestures_seek_trickplay_summary">Visualizza le immagini di anteprima quando si usa il gesto di posizionamento</string>
     <string name="player_gestures_chapter_skip">Gesto per le scene</string>
@@ -57,14 +55,11 @@
     <string name="player_gestures_chapter_skip_summary">Premere a lungo sul lato sinistro/destro per saltare le scene (disattiva il gesto di velocità 2x)</string>
     <string name="player_start_maximized">Adatta video al display</string>
     <string name="player_start_maximized_summary">Avvia di default il video adattato al display</string>
-    <string name="trickplay">Anteprima (Trickplay)</string>
     <string name="cancel">Annulla</string>
     <string name="none">Nessuno</string>
-    <string name="settings_category_interface">Interfaccia</string>
     <string name="users">Utenti</string>
     <string name="offline_mode_summary">Guarda film e serie senza connessione al server</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">Salva</string>
     <string name="media_segments">Media Segments</string>

@@ -50,11 +50,8 @@
     <string name="player_start_maximized">Spustit maximalizované</string>
     <string name="player_start_maximized_summary">Otevřít video automaticky v maximalizovaném režimu</string>
     <string name="users">Uživatelé</string>
-    <string name="picture_in_picture_gesture">Obraz v obraze pomocí gesta domovské obrazovky</string>
-    <string name="picture_in_picture_gesture_summary">Pomocí tlačítka Domů nebo gesta přejde během přehrávání videa do režimu obraz v obraze</string>
     <string name="offline_mode_summary">Sledujte filmy a seriály bez připojení k serveru</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">Uložit</string>
     <string name="cancel">Zrušit</string>

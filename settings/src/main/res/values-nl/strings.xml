@@ -45,8 +45,6 @@
     <string name="app_language">App taal</string>
     <string name="player_gestures_seek">Zoek gebaar</string>
     <string name="picture_in_picture">Scherm-in-scherm</string>
-    <string name="picture_in_picture_gesture_summary">Gebruik de startknop of een gebaar om beeld-in-beeld te openen terwijl de video wordt afgespeeld</string>
-    <string name="picture_in_picture_gesture">Scherm-in-scherm huisgebaar</string>
     <string name="player_gestures_chapter_skip">Hoofdstuk gebaar</string>
     <string name="player_gestures_chapter_skip_summary">Druk lang op de linker-/rechterkant om hoofdstukken over te slaan (overschrijft 2x snelheidsgebaar)</string>
     <string name="player_start_maximized">Gemaximaliseerd starten</string>

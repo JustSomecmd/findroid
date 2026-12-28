@@ -6,7 +6,6 @@
     <string name="settings_category_servers">الخوادم</string>
     <string name="settings_category_player">المشغل</string>
     <string name="settings_category_appearance">المظهر</string>
-    <string name="settings_category_interface">الواجهة</string>
     <string name="settings_category_cache">التخزين المؤقت</string>
     <string name="settings_use_cache_title">التخزين المؤقت للصور</string>
     <string name="settings_use_cache_summary">التخزين المؤقت للصور على القرص لتسريع وقت التحميل. يتم التطبيق بعد إعادة التشغيل.</string>
@@ -40,14 +39,11 @@
     <string name="seeking">التنقل</string>
     <string name="seek_back_increment">التنقل للخلف</string>
     <string name="seek_forward_increment">التنقل للأمام</string>
-    <string name="trickplay">تشغيل الصور المصغرة</string>
     <string name="users">المستخدمون</string>
     <string name="title_download">التنزيلات</string>
     <string name="about">حول</string>
     <string name="title_settings">الإعدادات</string>
     <string name="picture_in_picture">نافذة صورة منبثقة</string>
-    <string name="picture_in_picture_gesture">إيماءة النافذة المنبثقة</string>
-    <string name="picture_in_picture_gesture_summary">استخدم زر النافذة الرئيسية أو الإيماءة لعرض الصورة داخل نافذة منبثقة أثناء عرض الفيديو</string>
     <string name="offline_mode">­وضع عدم الاتصال</string>
     <string name="offline_mode_summary">مشاهدة الأفلام والمسلسلات بدون اتصال بالخادم</string>
     <string name="theme">الثمة</string>
@@ -59,7 +55,6 @@
     <string name="extra_info">عرض معلومات إضافية</string>
     <string name="extra_info_summary">يعرض معلومات مفصلة حول الصوت والفيديو والترجمة</string>
     <string name="mb">ميغابايت</string>
-    <string name="ms">ميلي ثانية</string>
     <string name="seconds">ثانية</string>
     <string name="app_language">لغة التطبيق</string>
     <string name="subtitles">الترجمات</string>

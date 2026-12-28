@@ -45,8 +45,6 @@
     <string name="app_language">应用界面语言</string>
     <string name="offline_mode">离线模式</string>
     <string name="picture_in_picture">画中画</string>
-    <string name="picture_in_picture_gesture_summary">在视频播放时使用主页按钮或手势进入画中画模式</string>
-    <string name="picture_in_picture_gesture">画中画返回手势</string>
     <string name="player_start_maximized">最大化启动</string>
     <string name="player_start_maximized_summary">默认以最大化模式打开视频</string>
     <string name="player_gestures_chapter_skip">章节手势</string>
@@ -56,14 +54,11 @@
     <string name="pref_player_trickplay">进度条预览图</string>
     <string name="pref_player_gestures_seek_trickplay">使用进度调节手势时显示进度条预览图</string>
     <string name="pref_player_trickplay_summary">拖动进度条时显示预览图</string>
-    <string name="trickplay">进度条预览图</string>
     <string name="pref_player_gestures_seek_trickplay_summary">使用进度调节手势时显示进度条预览图</string>
-    <string name="settings_category_interface">界面</string>
     <string name="cancel">取消</string>
     <string name="users">用户</string>
     <string name="offline_mode_summary">在没有连接服务器的情况下观看电影和剧集</string>
     <string name="mb">MB</string>
-    <string name="ms">毫秒</string>
     <string name="seconds">秒</string>
     <string name="save">保存</string>
     <string name="media_segments">媒体分段</string>

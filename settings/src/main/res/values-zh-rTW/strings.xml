@@ -45,8 +45,6 @@
     <string name="offline_mode">離線模式</string>
     <string name="player_gestures_seek">搜尋手勢</string>
     <string name="picture_in_picture">畫中畫</string>
-    <string name="picture_in_picture_gesture">畫中畫首頁手勢</string>
-    <string name="picture_in_picture_gesture_summary">影片播放時使用主頁按鈕或手勢進入畫中畫</string>
     <string name="player_start_maximized">開始最大化</string>
     <string name="player_start_maximized_summary">預設以最大化模式開啟影片</string>
     <string name="player_gestures_chapter_skip">章節手勢</string>
@@ -57,13 +55,10 @@
     <string name="pref_player_gestures_seek_trickplay">滑動快轉時啟用特技播放</string>
     <string name="pref_player_gestures_seek_trickplay_summary">手勢尋找時顯示預覽畫面</string>
     <string name="users">使用者</string>
-    <string name="settings_category_interface">介面</string>
     <string name="pref_player_trickplay">快轉縮圖</string>
     <string name="cancel">取消</string>
-    <string name="trickplay">快轉縮圖</string>
     <string name="none">無</string>
     <string name="mb">MB</string>
-    <string name="ms">ms</string>
     <string name="seconds">s</string>
     <string name="save">保存</string>
     <string name="media_segments">媒體片段</string>
