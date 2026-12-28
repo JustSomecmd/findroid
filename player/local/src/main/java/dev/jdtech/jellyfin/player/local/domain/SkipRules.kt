@@ -23,6 +23,7 @@ enum class SkipAction {
  */
 class SkipRules(preferences: AppPreferences) {
     private val sponsorBlock = preferences.getValue(preferences.tubeArchivistSponsorBlock)
+    private val skipsSponsorsAsleep = SleepSettings(preferences).skipsSponsors
 
     private val offeredTypes =
         preferences
@@ -46,13 +47,16 @@ class SkipRules(preferences: AppPreferences) {
     /** The same for Jellyfin's media segments. */
     val usesMediaSegments: Boolean = offeredTypes.isNotEmpty() || skippedTypes.isNotEmpty()
 
-    /** What to do at [segment], [inPip] while the player is the small window. */
-    fun actionAt(segment: FindroidSegment, inPip: Boolean): SkipAction {
+    /**
+     * What to do at [segment], [inPip] while the player is the small window, and [asleep] while a
+     * sleep timer is on.
+     */
+    fun actionAt(segment: FindroidSegment, inPip: Boolean, asleep: Boolean): SkipAction {
         if (segment.sponsorBlockCategory != null) {
             return when (sponsorBlock) {
                 Constants.SponsorBlock.OFF -> SkipAction.NOTHING
                 Constants.SponsorBlock.AUTO -> SkipAction.SKIP
-                else -> SkipAction.OFFER
+                else -> if (asleep && skipsSponsorsAsleep) SkipAction.SKIP else SkipAction.OFFER
             }
         }
         val type = segment.type.toString()

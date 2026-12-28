@@ -158,6 +158,11 @@ private fun SleepTimerSheet(
             onDismiss()
         },
         onAdd = viewModel.sleep::addMinutes,
+        rewindMinutes = viewModel.sleepRewindMinutes,
+        onRewind = {
+            viewModel.rewindAsleep()
+            onDismiss()
+        },
         onOff = {
             viewModel.sleep.cancel()
             context.toast(context.getString(PlayerR.string.player_sleep_cancelled))

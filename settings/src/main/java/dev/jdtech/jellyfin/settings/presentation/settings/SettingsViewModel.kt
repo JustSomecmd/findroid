@@ -54,6 +54,41 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                 )
         )
 
+    private val sleepPreferences =
+        listOf(
+            PreferenceSwitch(
+                nameStringResource = R.string.pref_sleep_skip_sponsors,
+                descriptionStringRes = R.string.pref_sleep_skip_sponsors_summary,
+                backendPreference = appPreferences.sleepSkipSponsors,
+            ),
+            PreferenceSelect(
+                nameStringResource = R.string.pref_sleep_fade,
+                descriptionStringRes = R.string.pref_sleep_fade_summary,
+                backendPreference = appPreferences.sleepFade,
+                options = R.array.sleep_fade,
+                optionValues = R.array.sleep_fade_values,
+            ),
+            PreferenceSelect(
+                nameStringResource = R.string.pref_sleep_rewind,
+                descriptionStringRes = R.string.pref_sleep_rewind_summary,
+                backendPreference = appPreferences.sleepRewind,
+                options = R.array.sleep_rewind,
+                optionValues = R.array.sleep_rewind_values,
+            ),
+            PreferenceSwitch(
+                nameStringResource = R.string.pref_sleep_no_questions,
+                descriptionStringRes = R.string.pref_sleep_no_questions_summary,
+                backendPreference = appPreferences.sleepNoQuestions,
+            ),
+            PreferenceSelect(
+                nameStringResource = R.string.pref_sleep_dim,
+                descriptionStringRes = R.string.pref_sleep_dim_summary,
+                backendPreference = appPreferences.sleepDim,
+                options = R.array.sleep_dim,
+                optionValues = R.array.sleep_dim_values,
+            ),
+        )
+
     // What was watched each day, which the coordinator keeps
     private val watchHistoryGroup =
         PreferenceGroup(
@@ -433,6 +468,10 @@ class SettingsViewModel @Inject constructor(private val appPreferences: AppPrefe
                                                         appPreferences.playerSyncGuard,
                                                 ),
                                             )
+                                    ),
+                                    PreferenceGroup(
+                                        nameStringResource = R.string.sleep_timer,
+                                        preferences = sleepPreferences,
                                     ),
                                     PreferenceGroup(
                                         nameStringResource = R.string.gestures,

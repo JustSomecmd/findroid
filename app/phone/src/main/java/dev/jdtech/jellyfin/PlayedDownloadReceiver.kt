@@ -15,7 +15,7 @@ class PlayedDownloadReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
-        val offer = playedDownloads.waiting.value.firstOrNull { it.key == key }
+        val offer = playedDownloads.find(key)
         when {
             offer == null -> Unit
             intent.action == ACTION_DELETE -> playedDownloads.delete(offer)

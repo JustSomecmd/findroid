@@ -642,6 +642,11 @@ fun AudioPlayerScreen(
                     sleepOpen = false
                 },
                 onAdd = player.sleep::addMinutes,
+                rewindMinutes = player.sleepRewindMinutes,
+                onRewind = {
+                    player.rewindAsleep()
+                    sleepOpen = false
+                },
                 onOff = {
                     player.sleep.cancel()
                     sleepOpen = false

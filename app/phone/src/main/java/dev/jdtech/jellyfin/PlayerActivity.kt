@@ -135,6 +135,7 @@ import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -321,6 +322,13 @@ class PlayerActivity : BasePlayerActivity() {
                 }
             }
 
+        val shade = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            alpha = 0f
+        }
+        binding.playerView.overlayFrameLayout?.addView(shade)
+        lifecycleScope.launch { followDimming(shade) }
+
         addButtons()
         addSheets()
         binding.playerView.popPlayPauseWhenPressed()
@@ -481,7 +489,7 @@ class PlayerActivity : BasePlayerActivity() {
             is PlayerEvents.ContinueInAudio -> continueInAudio(event.postId)
             is PlayerEvents.SleepTimerPaused ->
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                    toast(PlayerR.string.player_sleep_paused, Toast.LENGTH_LONG)
+                    sayPausedAsleep(event.rewoundMinutes)
                 }
             is PlayerEvents.CaughtUp ->
                 Toast.makeText(
@@ -747,6 +755,36 @@ class PlayerActivity : BasePlayerActivity() {
 
     private fun toast(@StringRes text: Int, length: Int = Toast.LENGTH_SHORT) =
         Toast.makeText(this, text, length).show()
+
+    /** The sleep timer stopped the video, and went back [rewoundMinutes], 0 for not at all. */
+    private fun sayPausedAsleep(rewoundMinutes: Int) {
+        if (rewoundMinutes == 0) return toast(PlayerR.string.player_sleep_paused, Toast.LENGTH_LONG)
+        val length =
+            resources.getQuantityString(
+                PlayerR.plurals.player_sleep_minutes,
+                rewoundMinutes,
+                rewoundMinutes,
+            )
+        val text = getString(PlayerR.string.player_sleep_paused_rewound, length)
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * Has [shade], between the picture and the controls, darken the picture as the settings say
+     * while a sleep timer is on, and once it has stopped the video until that plays again. Not in
+     * the small window, over whatever else is being done.
+     */
+    private suspend fun followDimming(shade: View) {
+        combine(
+                viewModel.sleep.asleep,
+                appPreferences.observe(appPreferences.sleepDim),
+                snapshotFlow { inPip },
+            ) { asleep, percent, small ->
+                if (asleep && !small) (percent?.toIntOrNull() ?: 0) / 100f else 0f
+            }
+            .distinctUntilChanged()
+            .collect { alpha -> shade.animate().alpha(alpha).setDuration(DIM_MS) }
+    }
 
     /**
      * Locks the screen's controls away, all but the button that unlocks them, or brings them back.
@@ -1078,6 +1116,7 @@ class PlayerActivity : BasePlayerActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.sleep.wake()
         if (backgroundPlayer?.get() === this) backgroundPlayer = null
     }
 
@@ -1252,6 +1291,9 @@ class PlayerActivity : BasePlayerActivity() {
 }
 
 private const val EXTRA_REOPEN_IN_PIP = "reopenInPip"
+
+// How long the picture takes to darken for the sleep timer, and to lighten again
+private const val DIM_MS = 500L
 
 /** Shows the picture even when Settings stream only the sound, as asked from the audio player. */
 const val EXTRA_SHOW_VIDEO = "showVideo"

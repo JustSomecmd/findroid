@@ -53,9 +53,13 @@ internal class VideoLineup(
      */
     private var queuedAfter: String? = null
 
-    /** What the queued video playing is, a Jellyfin `BaseItemKind` name; null for another. */
-    var queuedKind: String? = null
+    /** The video of the play queue that's playing; null while another is. */
+    var queuedPlaying: QueuedItem? = null
         private set
+
+    /** What it is, a Jellyfin `BaseItemKind` name. */
+    val queuedKind: String?
+        get() = queuedPlaying?.kind?.serialName
 
     /** Where videos the player goes on to start, in milliseconds, by their media ID. */
     private val startAt = mutableMapOf<String, Long>()
@@ -90,14 +94,44 @@ internal class VideoLineup(
         setQueuedNext(queuedNext)
     }
 
-    /** Has the player play [item] alone, from [positionMs]; what's around it follows. */
-    fun play(item: PlayerItem, positionMs: Long) {
+    /**
+     * Has the player play [item] alone, from [positionMs], or wait there when it isn't [playing];
+     * what's around it follows.
+     */
+    fun play(item: PlayerItem, positionMs: Long, playing: Boolean = true) {
         // Not a queued video loaded again, when it happens to be the one that's playing
         queuedAfter = null
         items = listOf(item)
         player.setMediaItems(listOf(toMediaItem(item)), 0, positionMs)
         player.prepare()
-        player.play()
+        player.playWhenReady = playing
+    }
+
+    /**
+     * Goes back into [item], which has played, at [positionMs]: [queued] when it was a video of the
+     * play queue, with [next] after the queue then rather than what follows the one playing now.
+     */
+    suspend fun goBackTo(
+        item: PlayerItem,
+        queued: QueuedItem?,
+        positionMs: Long,
+        playing: Boolean,
+        next: PlayerItem?,
+    ) {
+        // Watched before, so its mark comes off with the first save here
+        val again = reloadedOrSame(item).copy(played = true)
+        if (queued == null) {
+            play(again, positionMs, playing)
+            return
+        }
+        queuedJob?.cancel()
+        queuedNext = QueuedItem(queued.entry, queued.kind, again)
+        startAt[again.itemId.toString()] = positionMs
+        setFollowing(again)
+        player.seekToNextMediaItem()
+        player.playWhenReady = playing
+        if (next != null) sourceNext = next
+        applyNext()
     }
 
     /** Goes on to [next], picked in place of what would have played, from [startMs] on. */
@@ -228,11 +262,11 @@ internal class VideoLineup(
             }
         }
         if (queued != null) queuedNext = null
-        queuedKind =
+        queuedPlaying =
             when {
                 queuedAfter == null -> null
-                queued != null -> queued.kind.serialName
-                else -> queuedKind
+                queued != null -> queued
+                else -> queuedPlaying
             }
         return queued
     }

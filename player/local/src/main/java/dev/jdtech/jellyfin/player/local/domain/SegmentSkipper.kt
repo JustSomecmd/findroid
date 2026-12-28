@@ -14,6 +14,8 @@ import dev.jdtech.jellyfin.settings.domain.AppPreferences
  */
 class SegmentSkipper(
     private val preferences: AppPreferences,
+    /** Whether a sleep timer is on. */
+    private val asleep: () -> Boolean,
     /** Null while there's none. */
     private val player: () -> Player?,
 ) {
@@ -47,7 +49,7 @@ class SegmentSkipper(
         val segment = (ofJellyfin + ofTubeArchivist).at(positionMs)
         if (segment != skipped) skipped = null
         if (segment == null) return null
-        return when (rules.actionAt(segment, inPip)) {
+        return when (rules.actionAt(segment, inPip, asleep())) {
             SkipAction.SKIP -> {
                 if (skipped == null) skip(segment)
                 skipped = segment

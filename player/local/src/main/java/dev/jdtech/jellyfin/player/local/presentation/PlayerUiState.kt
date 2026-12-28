@@ -97,8 +97,8 @@ sealed interface PlayerEvents {
 
     data class IsPlayingChanged(val isPlaying: Boolean) : PlayerEvents
 
-    /** The sleep timer ran out and paused playback. */
-    data object SleepTimerPaused : PlayerEvents
+    /** The sleep timer stopped playback, and went back [rewoundMinutes], 0 for not at all. */
+    data class SleepTimerPaused(val rewoundMinutes: Int) : PlayerEvents
 
     /** Back in the app, the video went to [positionMs], where another device left it. */
     data class CaughtUp(val positionMs: Long) : PlayerEvents

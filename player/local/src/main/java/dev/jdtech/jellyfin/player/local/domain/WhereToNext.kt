@@ -69,6 +69,8 @@ class WhereToNext(
     private val showNext: JrwiShowNext,
     /** Without a connection, what follows is looked for in the downloaded videos, or the audio. */
     private val video: Boolean,
+    /** Whether nobody is asked, as they may be asleep: the setting's pick then plays at once. */
+    private val unasked: () -> Boolean,
 ) {
     private val _question = MutableStateFlow<NextQuestion?>(null)
 
@@ -100,7 +102,8 @@ class WhereToNext(
 
     /**
      * Asks whether to watch [rolled] or go on to [episode]. With [timed], the setting's pick is
-     * handed to [goOn] when nothing was picked within a few seconds; without, it waits.
+     * handed to [goOn] when nothing was picked within a few seconds, or at once while nobody is
+     * asked; without, it waits.
      */
     fun ask(
         rolled: NextOption?,
@@ -113,6 +116,11 @@ class WhereToNext(
         close()
         if (rolled == null && episode == null) return
         val rolledFirst = rolled != null && (episode == null || showNext.prefersRolled(nextRolled))
+        val first = if (rolledFirst) NextPick.ROLLED else NextPick.EPISODE
+        if (timed && unasked()) {
+            goOn(first)
+            return
+        }
         val question =
             NextQuestion(
                 rolled = rolled,
@@ -130,7 +138,7 @@ class WhereToNext(
                 delay(1_000)
             }
             close()
-            goOn(if (rolledFirst) NextPick.ROLLED else NextPick.EPISODE)
+            goOn(first)
         }
     }
 

@@ -32,11 +32,21 @@ class SleepTimerControl(
     private val scope: CoroutineScope,
     /** The player to pause, or null while there's none. */
     private val player: () -> Player?,
+    /** How long the sound takes to go quiet before it pauses, asked as the timer is set. */
+    private val fadeMs: () -> Long,
     /** Called once the time ran out and the player was paused. */
     private val onPaused: () -> Unit = {},
 ) {
     private val _timer = MutableStateFlow<SleepTimer?>(null)
     val timer: StateFlow<SleepTimer?> = _timer.asStateFlow()
+
+    private val _asleep = MutableStateFlow(false)
+
+    /**
+     * Whether whoever set it may be asleep: while it's on, and once it has stopped what played,
+     * until that plays again or somebody is back ([wake]).
+     */
+    val asleep: StateFlow<Boolean> = _asleep.asStateFlow()
 
     /** Whether to stop at the end of what plays. */
     val stopsAtEnd: Boolean
@@ -76,41 +86,58 @@ class SleepTimerControl(
     fun setAtEnd() {
         job?.cancel()
         _timer.value = SleepTimer.AtEnd
+        _asleep.value = true
     }
 
+    /** Turned off. */
     fun cancel() {
         job?.cancel()
         _timer.value = null
+        _asleep.value = false
+    }
+
+    /** What played ended, and it was set to stop there. */
+    fun endReached() {
+        _timer.value = null
+    }
+
+    /** It plays again, or the player is back on screen. */
+    fun wake() {
+        if (_timer.value == null) _asleep.value = false
     }
 
     private fun countDownTo(endsAt: Long) {
         job?.cancel()
         _timer.value = SleepTimer.At(endsAt)
+        _asleep.value = true
+        // From as loud as it is, also when it stops sooner than the sound would take to go
+        val fade = fadeMs().coerceAtMost(endsAt - SystemClock.elapsedRealtime())
         job = scope.launch {
-            delay(endsAt - FADE_MS - SystemClock.elapsedRealtime())
+            delay(endsAt - fade - SystemClock.elapsedRealtime())
             val player = player()
             // Only a player that lets its volume be set fades out
-            val fades = player?.isCommandAvailable(Player.COMMAND_SET_VOLUME) == true
+            val fading = player?.takeIf {
+                fade > 0 && it.isCommandAvailable(Player.COMMAND_SET_VOLUME)
+            }
             val volume = player?.volume ?: 1f
             try {
                 while (true) {
                     val left = endsAt - SystemClock.elapsedRealtime()
                     if (left <= 0) break
-                    if (fades) player.volume = volume * (left.toFloat() / FADE_MS).coerceAtMost(1f)
+                    fading?.volume = volume * (left.toFloat() / fade).coerceAtMost(1f)
                     delay(FADE_STEP_MS)
                 }
                 player?.pause()
                 _timer.value = null
                 onPaused()
             } finally {
-                if (fades) player.volume = volume
+                fading?.volume = volume
             }
         }
     }
 
     private companion object {
         const val MILLIS_PER_MINUTE = 60_000L
-        const val FADE_MS = 15_000L
         const val FADE_STEP_MS = 200L
     }
 }

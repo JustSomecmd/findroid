@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -132,7 +135,8 @@ internal fun SpeedSheet(
 
 /**
  * The sleep timer: a few lengths to pick or the end of the episode, or once it's set, the time left
- * on it, moving it by a few minutes, and turning it off.
+ * on it, moving it by a few minutes, going back [rewindMinutes] in what played, for who dozed off
+ * already, and turning it off. 0 minutes is without that button.
  */
 @Composable
 internal fun SleepSheet(
@@ -140,6 +144,8 @@ internal fun SleepSheet(
     onMinutes: (Int) -> Unit,
     onAtEnd: () -> Unit,
     onAdd: (Int) -> Unit,
+    rewindMinutes: Int,
+    onRewind: () -> Unit,
     onOff: () -> Unit,
     onDismiss: () -> Unit,
     fullScreen: Boolean = false,
@@ -181,14 +187,14 @@ internal fun SleepSheet(
                             }
                         }
                     }
-                    OffButton(onOff)
+                    SetButtons(rewindMinutes, onRewind, onOff)
                 }
                 SleepTimer.AtEnd -> {
                     Text(
                         text = stringResource(PlayerR.string.player_sleep_set_end),
                         color = look.text,
                     )
-                    OffButton(onOff)
+                    SetButtons(rewindMinutes, onRewind, onOff)
                 }
                 null -> {
                     FlowRow(
@@ -216,6 +222,43 @@ internal fun SleepSheet(
                 }
             }
         }
+    }
+}
+
+/** What can be done once the sleep timer is set, one under the other when they don't fit. */
+@Composable
+private fun SetButtons(rewindMinutes: Int, onRewind: () -> Unit, onOff: () -> Unit) {
+    val look = LocalPlayerLook.current
+    FlowRow(
+        horizontalArrangement =
+            Arrangement.spacedBy(MaterialTheme.spacings.small, Alignment.CenterHorizontally)
+    ) {
+        if (rewindMinutes > 0) {
+            Button(
+                onClick = onRewind,
+                shape = look.buttonShape,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = look.tonal,
+                        contentColor = look.onTonal,
+                    ),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_rewind),
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                )
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(
+                    stringResource(
+                        PlayerR.string.player_sleep_rewind,
+                        stringResource(CoreR.string.jrwi_player_minutes, rewindMinutes),
+                    )
+                )
+            }
+        }
+        OffButton(onOff)
     }
 }
 

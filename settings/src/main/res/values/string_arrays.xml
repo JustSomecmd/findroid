@@ -157,4 +157,48 @@
         <item>rolled</item>
         <item>next</item>
     </string-array>
+    <string-array name="sleep_fade">
+        <item>@string/sleep_off</item>
+        <item>@string/sleep_fade_15</item>
+        <item>@string/sleep_fade_30</item>
+        <item>@string/sleep_fade_60</item>
+        <item>@string/sleep_fade_120</item>
+    </string-array>
+    <string-array name="sleep_fade_values">
+        <item>0</item>
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+    </string-array>
+    <string-array name="sleep_rewind">
+        <item>@string/sleep_off</item>
+        <item>@string/sleep_rewind_1</item>
+        <item>@string/sleep_rewind_2</item>
+        <item>@string/sleep_rewind_5</item>
+        <item>@string/sleep_rewind_10</item>
+        <item>@string/sleep_rewind_15</item>
+        <item>@string/sleep_rewind_30</item>
+    </string-array>
+    <string-array name="sleep_rewind_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>5</item>
+        <item>10</item>
+        <item>15</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="sleep_dim">
+        <item>@string/sleep_off</item>
+        <item>@string/sleep_dim_30</item>
+        <item>@string/sleep_dim_50</item>
+        <item>@string/sleep_dim_70</item>
+    </string-array>
+    <string-array name="sleep_dim_values">
+        <item>0</item>
+        <item>30</item>
+        <item>50</item>
+        <item>70</item>
+    </string-array>
 </resources>

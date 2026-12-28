@@ -20,9 +20,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +86,7 @@ constructor(
     private val taOfflineStore: TaOfflineStore,
     private val database: ServerDatabaseDao,
     private val appPreferences: AppPreferences,
+    sleepQuiet: SleepQuiet,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -91,7 +94,13 @@ constructor(
     private val listSerializer = ListSerializer(PlayedDownload.serializer())
 
     private val _waiting = MutableStateFlow(read())
-    val waiting: StateFlow<List<PlayedDownload>> = _waiting.asStateFlow()
+
+    /** Those to ask about now: none while whoever set a sleep timer may be asleep. */
+    val waiting: StateFlow<List<PlayedDownload>> =
+        combine(_waiting, sleepQuiet.quiet) { offers, quiet ->
+                if (quiet) emptyList() else offers
+            }
+            .stateIn(scope, SharingStarted.Eagerly, _waiting.value)
 
     private val _deleted = MutableSharedFlow<PlayedDownload>(extraBufferCapacity = 8)
 
@@ -260,6 +269,20 @@ constructor(
             }
         prefs.edit().putString(KEY_ASKED, json.encodeToString(askedSerializer, asked)).apply()
         set(listOf(offer) + _waiting.value.filter { it.key != offer.key })
+    }
+
+    /** The one with [key] that wasn't answered yet, asked about now or not. */
+    fun find(key: String): PlayedDownload? = _waiting.value.firstOrNull { it.key == key }
+
+    /**
+     * The Jellyfin video [videoItemId], or the audio of the JRWI episode [jrwiAudioItemId], hasn't
+     * played after all: nothing is asked about it until it has.
+     */
+    fun notPlayed(videoItemId: UUID? = null, jrwiAudioItemId: Long? = null) {
+        val key = videoItemId?.toString() ?: jrwiAudioItemId?.let(::audioKey) ?: return
+        keep(find(key) ?: return)
+        asked = asked - key
+        prefs.edit().putString(KEY_ASKED, json.encodeToString(askedSerializer, asked)).apply()
     }
 
     /** Keeps the download, and stops asking about it. */

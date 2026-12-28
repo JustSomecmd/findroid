@@ -49,11 +49,15 @@ import dev.jdtech.jellyfin.player.local.domain.Playing
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
 import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
+import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
+import dev.jdtech.jellyfin.player.local.domain.SleepRewind
+import dev.jdtech.jellyfin.player.local.domain.SleepSettings
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.player.local.domain.WayBack
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
 import dev.jdtech.jellyfin.player.local.domain.upNextSeconds
+import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
 import dev.jdtech.jellyfin.progress.PlayedRule
@@ -142,6 +146,7 @@ constructor(
     private val lastPlayed: LastPlayed,
     private val playedDownloads: PlayedDownloads,
     private val keptPictures: KeptPictures,
+    sleepQuiet: SleepQuiet,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -153,11 +158,160 @@ constructor(
 
     private var exo: ExoPlayer? = null
 
-    /** The sleep timer, which [AudioState.sleep] follows. */
-    val sleep = SleepTimerControl(scope, player = { exo })
+    private val sleepSettings = SleepSettings(appPreferences)
 
-    /** The way back from a time tapped in the comments. */
-    val wayBack = WayBack(scope, { exo?.currentPosition }, ::playFrom)
+    /** The sleep timer, which [AudioState.sleep] follows. */
+    val sleep =
+        SleepTimerControl(
+            scope = scope,
+            player = { exo },
+            fadeMs = { sleepSettings.fadeMs },
+            onPaused = ::stoppedAsleep,
+        )
+
+    /** The way back from a time tapped in the comments, or from going back after sleep. */
+    val wayBack =
+        WayBack(scope, { exo?.currentPosition }, ::playFrom) { exo?.isPlaying == true }
+
+    /** Goes back in what played, for who fell asleep to it. */
+    private val rewind = SleepRewind(scope, sleepSettings, places, wayBack, RewindHost())
+
+    /** How far [rewindAsleep] goes back, in minutes; 0 while the setting is off. */
+    val sleepRewindMinutes: Int
+        get() = rewind.minutes
+
+    /** Goes back as the sleep timer would once it stopped the player, and plays on from there. */
+    fun rewindAsleep() = rewind.back(playOn = true)
+
+    /** The sleep timer stopped the player. */
+    private fun stoppedAsleep() {
+        rewind.back(playOn = false)
+    }
+
+    /** Something that played, to go back into, with what it came from. */
+    private class PlayedAudio(
+        val episode: AudioEpisode,
+        val style: PlayerStyle,
+        val fromPhone: Boolean,
+        val source: Source?,
+        val sourceAt: UUID?,
+        val queued: PlayQueueEntry?,
+        /** A video's own, to load it again. */
+        val item: PlayerItem?,
+        val playlist: TaPlaylist?,
+    )
+
+    private inner class RewindHost : SleepRewind.Host<PlayedAudio> {
+        override val player: Player?
+            get() = exo
+
+        override fun current(): PlayedAudio? {
+            val state = _state.value
+            return PlayedAudio(
+                episode = state.episode ?: return null,
+                style = state.style,
+                fromPhone = state.fromPhone,
+                source = source,
+                sourceAt = sourceAt,
+                queued = queuedEntry,
+                item = loadedItem,
+                playlist = loadedPlaylist,
+            )
+        }
+
+        override fun nowPlaying(): Playing? = this@AudioPlayer.nowPlaying()
+
+        override fun savePlace() {
+            save(Save.PAUSE)
+        }
+
+        override suspend fun play(
+            what: PlayedAudio,
+            positionMs: Long,
+            playing: Boolean,
+            later: List<PlayedAudio>,
+        ) {
+            loadJob?.cancel()
+            when (val episode = what.episode) {
+                is AudioEpisode.Jrwi ->
+                    episode.item.audio?.let { audio ->
+                        loadJrwi(
+                            audio.postId,
+                            fromStart = false,
+                            startAt = positionMs,
+                            play = playing,
+                        )
+                    }
+                is AudioEpisode.Video -> playVideoAgain(what, episode, positionMs, playing)
+            }
+            // Those of the play queue wait in it again, in the order they played in
+            later.forEach { played -> played.queued?.let { playQueue.playNext(listOf(it)) } }
+        }
+
+        override fun wentBack(what: PlayedAudio, playing: Playing?, place: Place) {
+            val jrwi = playing?.episode != null
+            if (playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi)) return
+            val videoItemId = (what.episode as? AudioEpisode.Video)?.itemId
+            val jrwiItemId = (what.episode as? AudioEpisode.Jrwi)?.item?.id
+            loadedDownload
+                ?.takeIf { it.videoItemId == videoItemId && it.jrwiItemId == jrwiItemId }
+                ?.offered = false
+            playedDownloads.notPlayed(videoItemId, jrwiItemId)
+            rememberLastPlayed()
+        }
+
+        override fun finished(what: PlayedAudio, playing: Playing?) {
+            what.queued?.let { playQueue.remove(it.key) }
+            if (!what.fromPhone) return
+            when (val episode = what.episode) {
+                is AudioEpisode.Jrwi ->
+                    playedDownloads.playedJrwiAudio(episode.item.id, episode.title)
+                is AudioEpisode.Video ->
+                    playedDownloads.playedVideo(
+                        episode.itemId,
+                        episode.title,
+                        jrwiItemId = playing?.episode?.id,
+                    )
+            }
+        }
+    }
+
+    /** Plays the sound of a video that played before, going on from there as it did then. */
+    private suspend fun playVideoAgain(
+        what: PlayedAudio,
+        episode: AudioEpisode.Video,
+        positionMs: Long,
+        play: Boolean,
+    ) {
+        val before = what.item ?: return
+        val manager =
+            (what.source as? Source.Videos)?.manager
+                ?: playlistManagers.get().apply { quality = StreamQuality.AUDIO_ONLY }
+        val item =
+            if (before.isLocal) before
+            else
+                try {
+                    manager.reloadPlayerItem(before)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Could not load ${before.itemId} again")
+                    before
+                }
+        source = what.source
+        queuedEntry = what.queued
+        what.sourceAt?.let(manager::moveTo)
+        startVideo(
+            item = item,
+            kind = episode.kind,
+            knownVideoId = episode.videoId,
+            startMs = positionMs,
+            playlist = what.playlist,
+            style = what.style,
+            play = play,
+            watched = true,
+        )
+    }
 
     private val mediaSession =
         AudioSession(
@@ -248,7 +402,10 @@ constructor(
     private var nextJob: Job? = null
 
     /** The question at the end of a JRWI episode a Rolled is about, or of a Rolled. */
-    val whereToNext = WhereToNext(scope, showNext, video = false)
+    val whereToNext =
+        WhereToNext(scope, showNext, video = false) {
+            sleep.timer.value != null && sleepSettings.noQuestions
+        }
 
     /** The JRWI episode whose Up next was cancelled, so it stops at its end. */
     private var upNextCancelledFor: Long? = null
@@ -259,6 +416,7 @@ constructor(
 
     init {
         scope.launch { sleep.timer.collect { timer -> _state.update { it.copy(sleep = timer) } } }
+        scope.launch { sleepQuiet.follow(sleep) }
         scope.launch {
             playQueue.queue.collect {
                 updateHasNext()
@@ -274,6 +432,7 @@ constructor(
                 .addObserver(
                     object : DefaultLifecycleObserver {
                         override fun onStart(owner: LifecycleOwner) {
+                            sleep.wake()
                             followJob = scope.launch {
                                 places.follow(
                                     current = { nowPlaying().takeIf { exo?.isPlaying == false } },
@@ -377,8 +536,16 @@ constructor(
 
     private var source: Source? = null
 
-    /** Whether a video of the play queue plays now, rather than the source's own. */
-    private var fromQueue = false
+    /** The play queue's entry that plays now, rather than a video of the source's own. */
+    private var queuedEntry: PlayQueueEntry? = null
+
+    private val fromQueue: Boolean
+        get() = queuedEntry != null
+
+    /** The last video of the source's own that played, and what's loaded, for going back to it. */
+    private var sourceAt: UUID? = null
+    private var loadedItem: PlayerItem? = null
+    private var loadedPlaylist: TaPlaylist? = null
 
     /** Whether the source has something after its own video or episode. */
     private var sourceHasNext = false
@@ -392,7 +559,8 @@ constructor(
     private var jellyfinStarted = false
     private var linkedJrwi: JrwiItem? = null
 
-    private val segments = SegmentSkipper(appPreferences) { exo }
+    private val segments =
+        SegmentSkipper(appPreferences, asleep = { sleep.timer.value != null }) { exo }
 
     private val listener =
         object : Player.Listener {
@@ -400,6 +568,7 @@ constructor(
                 val player = exo ?: return
                 if (isPlaying) {
                     pausedAtMs = null
+                    sleep.wake()
                     places.playsOn()
                     // Played again rather than waiting at its end
                     whereToNext.close()
@@ -420,7 +589,13 @@ constructor(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
+                val ended = playbackState == Player.STATE_ENDED
+                if (ended && sleep.stopsAtEnd && sleepSettings.rewindMs > 0) {
+                    // It goes back from here, so it doesn't count as finished. Once ExoPlayer is
+                    // done telling about the end
+                    sleep.endReached()
+                    scope.launch(Dispatchers.Main) { stoppedAsleep() }
+                } else if (ended) {
                     save(Save.END)
                     offerPlayedDownload(ended = true)
                     // Played to its end: Android's media controls stop offering to carry on with it
@@ -452,7 +627,7 @@ constructor(
     /** What follows once something has played to its end. */
     private fun goOnAfterEnd() {
         if (sleep.stopsAtEnd) {
-            sleep.cancel()
+            sleep.endReached()
             return
         }
         val playing = _state.value.episode ?: return
@@ -481,7 +656,7 @@ constructor(
             val queued = manager.queued(entry) ?: continue
             if (_state.value.episode != playing) return true
             playQueue.remove(entry.key)
-            fromQueue = true
+            queuedEntry = entry
             startVideo(
                 item = queued.item,
                 kind = queued.kind,
@@ -600,7 +775,12 @@ constructor(
         loadJob = scope.launch { loadJrwi(postId, fromStart, startMs) }
     }
 
-    private suspend fun loadJrwi(postId: Long, fromStart: Boolean, startAt: Long?) {
+    private suspend fun loadJrwi(
+        postId: Long,
+        fromStart: Boolean,
+        startAt: Long?,
+        play: Boolean = true,
+    ) {
         startLoading(PlayerStyle.Jrwi(show = null))
         val loaded =
             try {
@@ -635,7 +815,7 @@ constructor(
             )
         }
         lookUpNextJrwi(item)
-        start(loaded.mediaItem, loaded.startMs)
+        start(loaded.mediaItem, loaded.startMs, play = play)
     }
 
     /**
@@ -1010,6 +1190,8 @@ constructor(
         startMs: Long,
         playlist: TaPlaylist?,
         style: PlayerStyle,
+        play: Boolean = true,
+        watched: Boolean = false,
     ) {
         val details =
             try {
@@ -1029,6 +1211,9 @@ constructor(
         val subtitle = item.subtitle ?: (details as? FindroidEpisode)?.seriesName
         jellyfinStarted = false
         linkedJrwi = null
+        loadedItem = item
+        loadedPlaylist = playlist
+        if (!fromQueue) sourceAt = item.itemId
         segments.start()
         val mediaItem =
             MediaItem.Builder()
@@ -1065,7 +1250,7 @@ constructor(
         if (!fromQueue) {
             sourceHasNext = (source as? Source.Videos)?.manager?.nextTaVideoId != null
         }
-        start(mediaItem, startMs, watched = details?.played == true)
+        start(mediaItem, startMs, watched = watched || details?.played == true, play = play)
         // Where the playlist is, for carrying on with it from Home
         if (playlist != null && videoId != null) {
             taPlaylistSessions.update(playlist.id, playlist.name, videoId)
@@ -1188,7 +1373,7 @@ constructor(
                 } ?: return@launch
             if (_state.value.episode != playing) return@launch
             source.manager.moveTo(next.itemId)
-            fromQueue = false
+            queuedEntry = null
             startVideo(
                 next,
                 source.kind,
@@ -1202,7 +1387,10 @@ constructor(
 
     private fun forgetVideo() {
         source = null
-        fromQueue = false
+        queuedEntry = null
+        sourceAt = null
+        loadedItem = null
+        loadedPlaylist = null
         sourceHasNext = false
         linkedJrwi = null
         segments.start()
@@ -1245,8 +1433,16 @@ constructor(
         }
     }
 
-    /** Plays what's been set as the state's episode, [watched] before or not. */
-    private fun start(mediaItem: MediaItem, startMs: Long, watched: Boolean = false) {
+    /**
+     * Plays what's been set as the state's episode, [watched] before or not, or without [play] has
+     * it wait where it starts.
+     */
+    private fun start(
+        mediaItem: MediaItem,
+        startMs: Long,
+        watched: Boolean = false,
+        play: Boolean = true,
+    ) {
         val player = ensurePlayer()
         whereToNext.close()
         wayBack.close()
@@ -1277,8 +1473,8 @@ constructor(
         if (!mediaSession.resumeWith(mediaItem, startMs)) {
             player.setMediaItem(mediaItem, startMs)
             player.prepare()
-            player.play()
-            mediaSession.startService()
+            player.playWhenReady = play
+            if (play) mediaSession.startService()
         }
         updateHasNext()
         publish()
@@ -1426,6 +1622,8 @@ constructor(
     private fun ensurePlayer(): ExoPlayer =
         exo
             ?: audioExoPlayer(context, appPreferences).also {
+                // First, as this one can start something else at the end of a video
+                it.addListener(rewind)
                 it.addListener(listener)
                 exo = it
                 places.renew()
@@ -1433,6 +1631,7 @@ constructor(
             }
 
     private fun releasePlayer() {
+        exo?.removeListener(rewind)
         exo?.removeListener(listener)
         exo?.release()
         exo = null
@@ -1527,6 +1726,8 @@ constructor(
      * watched is the coordinator's rule for TubeArchivist videos while there is one ([PlayedRule]).
      */
     private fun save(kind: Save): Job? {
+        // What it's leaving to go back into something before is put back itself
+        if (rewind.going) return null
         val player = exo ?: return null
         val playing = nowPlaying() ?: return null
         val place =

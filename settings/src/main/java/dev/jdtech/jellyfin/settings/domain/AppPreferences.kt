@@ -181,6 +181,18 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     /** Shows how long until the video ends instead of how far it is; switched by tapping it. */
     val playerTimeLeft = setting("pref_player_time_left", false)
 
+    // Player - the sleep timer, for as long as one is set
+    /** Skips SponsorBlock's segments by itself where there'd be a button to do it. */
+    val sleepSkipSponsors = setting("pref_sleep_skip_sponsors", true)
+    /** How long the sound takes to go quiet before it stops, in seconds; 0 for not at all. */
+    val sleepFade = setting<String?>("pref_sleep_fade", "15")
+    /** How far it goes back once it has stopped, in minutes; 0 for not at all. */
+    val sleepRewind = setting<String?>("pref_sleep_rewind", "0")
+    /** Questions wait, or are answered as if nobody did. */
+    val sleepNoQuestions = setting("pref_sleep_no_questions", true)
+    /** How much darker the video player's picture is, in percent; 0 for not at all. */
+    val sleepDim = setting<String?>("pref_sleep_dim", "0")
+
     // Player - trickplay
     val playerTrickplay = setting("pref_player_trickplay", true)
 

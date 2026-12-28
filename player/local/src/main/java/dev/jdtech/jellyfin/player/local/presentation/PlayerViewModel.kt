@@ -26,13 +26,18 @@ import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.NextOption
 import dev.jdtech.jellyfin.player.local.domain.NextPick
+import dev.jdtech.jellyfin.player.local.domain.Place
 import dev.jdtech.jellyfin.player.local.domain.PlaceSync
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.Playing
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
+import dev.jdtech.jellyfin.player.local.domain.QueuedItem
 import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
 import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
+import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
+import dev.jdtech.jellyfin.player.local.domain.SleepRewind
+import dev.jdtech.jellyfin.player.local.domain.SleepSettings
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.player.local.domain.WayBack
@@ -95,6 +100,7 @@ constructor(
     private val places: PlaceSync,
     private val segmentLoader: SegmentLoader,
     private val lastPlayed: LastPlayed,
+    sleepQuiet: SleepQuiet,
 ) : ViewModel(), Player.Listener {
     /** What decodes the video, with its picture and sound in step. */
     val engine = VideoEngine(application, viewModelScope, appPreferences)
@@ -139,7 +145,8 @@ constructor(
     private val playlist =
         VideoPlaylist(viewModelScope, playlistManager, taPlaylists, taPlaylistSessions)
 
-    private val segments = SegmentSkipper(appPreferences) { player }
+    private val segments =
+        SegmentSkipper(appPreferences, asleep = { sleep.timer.value != null }) { player }
 
     /** Which video plays, as TubeArchivist and the JRWI archive know it. */
     private val lookup =
@@ -164,17 +171,104 @@ constructor(
             _uiState.update { it.copy(currentTrickplay = pictures) }
         }
 
+    private val sleepSettings = SleepSettings(appPreferences)
+
     /** The sleep timer, which [PlayerUiState.sleepTimer] follows. */
     val sleep =
-        SleepTimerControl(viewModelScope, player = ::currentPlayer) {
-            updatePlaybackProgress()
-            eventsChannel.trySend(PlayerEvents.SleepTimerPaused)
-        }
+        SleepTimerControl(
+            scope = viewModelScope,
+            player = ::currentPlayer,
+            fadeMs = { sleepSettings.fadeMs },
+            onPaused = ::stoppedAsleep,
+        )
 
     private fun currentPlayer(): Player = player
 
-    /** The way back from a time tapped in the comments. */
-    val wayBack = WayBack(viewModelScope, { player.currentPosition }, ::playFrom)
+    /** The way back from a time tapped in the comments, or from going back after sleep. */
+    val wayBack =
+        WayBack(viewModelScope, { player.currentPosition }, ::playFrom) { player.isPlaying }
+
+    /** Goes back in what played, for who fell asleep to it. */
+    private val rewind =
+        SleepRewind(viewModelScope, sleepSettings, places, wayBack, RewindHost())
+
+    /** How far [rewindAsleep] goes back, in minutes; 0 while the setting is off. */
+    val sleepRewindMinutes: Int
+        get() = rewind.minutes
+
+    /** Goes back as the sleep timer would once it stopped the video, and plays on from there. */
+    fun rewindAsleep() = rewind.back(playOn = true)
+
+    /** The sleep timer stopped the video. */
+    private fun stoppedAsleep() {
+        if (rewind.minutes > 0) rewind.back(playOn = false) else updatePlaybackProgress()
+        eventsChannel.trySend(PlayerEvents.SleepTimerPaused(rewind.minutes))
+    }
+
+    /** A video that played, to go back into. */
+    private class PlayedVideo(
+        val item: PlayerItem,
+        val queued: QueuedItem?,
+        /** The JRWI episode it's the YouTube upload of. */
+        val uploadOf: Long?,
+    )
+
+    private inner class RewindHost : SleepRewind.Host<PlayedVideo> {
+        override val player: Player
+            get() = this@PlayerViewModel.player
+
+        override fun current(): PlayedVideo? {
+            val item = lineup.current ?: return null
+            val uploadOf = video.takeIf { it.mediaId == item.itemId.toString() }?.uploadOf
+            return PlayedVideo(item, lineup.queuedPlaying, uploadOf)
+        }
+
+        override fun nowPlaying(): Playing? = this@PlayerViewModel.nowPlaying()
+
+        override fun savePlace() {
+            // Also where it had ended, after which nothing more was to be saved
+            progress.start()
+            updatePlaybackProgress()
+        }
+
+        override suspend fun play(
+            what: PlayedVideo,
+            positionMs: Long,
+            playing: Boolean,
+            later: List<PlayedVideo>,
+        ) {
+            whereToNext.close()
+            _uiState.update { it.copy(upNext = null) }
+            val next = later.lastOrNull()?.takeIf { it.queued == null }?.item
+            lineup.goBackTo(what.item, what.queued, positionMs, playing, next)
+            // Those of the play queue wait in it again, in the order they played in
+            later.forEach { played ->
+                played.queued?.let { playQueue.playNext(listOf(it.entry)) }
+            }
+        }
+
+        override fun wentBack(what: PlayedVideo, playing: Playing?, place: Place) {
+            val jrwi = playing?.episode != null || what.uploadOf != null
+            if (playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi)) return
+            val itemId = what.item.itemId
+            if (offeredDownloadFor == itemId.toString()) offeredDownloadFor = null
+            playedDownloads.notPlayed(videoItemId = itemId)
+            if (lineup.current?.itemId == itemId) rememberLastPlayed(video)
+            what.uploadOf?.let { if (uploadsMarked.remove(it)) markUpload(it, watched = false) }
+        }
+
+        override fun finished(what: PlayedVideo, playing: Playing?) {
+            what.queued?.let { playQueue.remove(it.entry.key) }
+            what.uploadOf?.let { if (uploadsMarked.add(it)) markUpload(it, watched = true) }
+            if (what.item.isLocal) {
+                playedDownloads.playedVideo(
+                    what.item.itemId,
+                    what.item.name,
+                    jrwiItemId = playing?.episode?.id,
+                )
+            }
+        }
+    }
 
     /** Plays on from [positionMs], as a tap on a line of the transcript does. */
     fun playFrom(positionMs: Long) {
@@ -195,7 +289,10 @@ constructor(
     private val followingLookup = VideoFollowingLookup(showNext, jrwiProgress, playlistManager)
 
     /** The question at the end of a JRWI episode. */
-    val whereToNext = WhereToNext(viewModelScope, showNext, video = true)
+    val whereToNext =
+        WhereToNext(viewModelScope, showNext, video = true) {
+            sleep.timer.value != null && sleepSettings.noQuestions
+        }
 
     // Switching to sound only while the player is in the background
     private var backgroundAudioOnlyJob: Job? = null
@@ -230,6 +327,7 @@ constructor(
                 offer.jellyfinItemId?.toUuid()?.let { launch { lineup.downloadDeleted(it) } }
             }
         }
+        viewModelScope.launch { sleepQuiet.follow(sleep) }
         // Who writes progress, asked afresh as the player opens (phase 3)
         viewModelScope.launch { progressSync.appWrites(fresh = true) }
         viewModelScope.launch { followAutoplay() }
@@ -266,6 +364,8 @@ constructor(
         startPositionMs: Long? = null,
         taPlaylistId: String? = null,
     ) {
+        // First, as this one can start something else at the end of a video
+        player.addListener(rewind)
         player.addListener(this)
         startKind = itemKind.ifBlank { "Episode" }
         whereToNext.close()
@@ -478,18 +578,21 @@ constructor(
             .show()
     }
 
-    private var uploadMarkedFor: Long? = null
+    private val uploadsMarked = mutableSetOf<Long>()
 
     /**
      * Played most of the way through a JRWI episode's YouTube upload, the episode is marked
      * watched: both versions on the archive, and its archived video. Once, and finished even when
      * the player closes meanwhile.
      */
-    @OptIn(DelicateCoroutinesApi::class)
     private fun markUploadWatched() {
-        val itemId = video.uploadOf?.takeIf { it != uploadMarkedFor } ?: return
-        uploadMarkedFor = itemId
-        GlobalScope.launch { jrwiProgress.setWatchedById(itemId, true) }
+        val itemId = video.uploadOf ?: return
+        if (uploadsMarked.add(itemId)) markUpload(itemId, watched = true)
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun markUpload(itemId: Long, watched: Boolean) {
+        GlobalScope.launch { jrwiProgress.setWatchedById(itemId, watched) }
     }
 
     private fun releasePlayer() {
@@ -533,6 +636,8 @@ constructor(
     /** Saves how far the video is; asked every few seconds, and as the player is left. */
     fun updatePlaybackProgress() {
         viewModelScope.launch(Dispatchers.Main) {
+            // The video it's leaving to go back into one before is put back itself
+            if (rewind.going) return@launch
             savedStateHandle["position"] = player.currentPosition
             progress.save()
         }
@@ -672,6 +777,13 @@ constructor(
     private fun onVideoEnded() {
         if (endSeenTo) return
         endSeenTo = true
+        if (sleep.stopsAtEnd && sleepSettings.rewindMs > 0) {
+            // It goes back from here, so it doesn't count as finished. Once ExoPlayer is done
+            // telling about the end
+            sleep.endReached()
+            viewModelScope.launch(Dispatchers.Main) { stoppedAsleep() }
+            return
+        }
         val mediaId = player.currentMediaItem?.mediaId
         markUploadWatched()
         mediaId?.toUuid()?.let { lastPlayed.finished(itemId = it) }
@@ -693,7 +805,7 @@ constructor(
         val stops = sleep.stopsAtEnd || upNextCancelledFor == mediaId
         val startOver = loopsAfter(mediaId)
         val following = followingOf(mediaId)
-        if (sleep.stopsAtEnd) sleep.cancel()
+        if (sleep.stopsAtEnd) sleep.endReached()
         _uiState.update { it.copy(upNext = null) }
         when {
             // A JRWI episode asks where to next: its Rolled, the next episode, or that in its
@@ -1070,6 +1182,7 @@ constructor(
         if (isPlaying) {
             places.playsOn()
             awayFromEnd()
+            sleep.wake()
         }
     }
 

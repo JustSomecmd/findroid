@@ -152,31 +152,51 @@ constructor(
         everywhere: Boolean = true,
         toJellyfin: Boolean = true,
     ) {
-        coroutineScope {
-            val left = leftElsewhere(playing)?.takeIf { place.standing }
-            if (left == null) {
-                if (everywhere) launch { toArchive(playing, place) }
-                // Watched before, it's being watched again: the marks come off before the saves
-                // that give it a place to carry on from
-                playing.itemId?.let { itemId ->
-                    playing.videoId?.let { watchedAgain.taVideo(itemId, it) }
-                    watchedAgain.beforeSave(repository, itemId, place.positionMs, place.durationMs)
-                }
-                if (everywhere) {
-                    launch { toCoordinator(playing, place) }
-                    launch { toTubeArchivist(playing, place) }
-                }
-                if (toJellyfin) launch { toJellyfin(playing, place, place.positionMs) }
-            } else if (place.leaving) {
-                // Another player moved it on while this one stood still: the older place here isn't
-                // saved over it, and the play session ends where the newer save is
-                val end = place.durationMs.takeIf { left.finished } ?: left.positionMs
-                toJellyfin(playing, place, end)
-            }
+        val left = leftElsewhere(playing)?.takeIf { place.standing }
+        if (left == null) {
+            send(playing, place, watchedAgain, everywhere, toJellyfin)
+        } else if (place.leaving) {
+            // Another player moved it on while this one stood still: the older place here isn't
+            // saved over it, and the play session ends where the newer save is
+            val end = place.durationMs.takeIf { left.finished } ?: left.positionMs
+            toJellyfin(playing, place, end)
         }
         // Pages showing the video update when it's paused or left, not every few seconds; for
         // Jellyfin, saving it tells them
         if (everywhere && place.settled) playing.videoId?.let { MediaChanges.watched(videoId = it) }
+    }
+
+    /**
+     * Saves [place] for something that played before, wherever it was saved since: finished or not
+     * after all. Short of its end, the watched marks come off.
+     */
+    suspend fun putBack(playing: Playing, place: Place) {
+        val again = WatchedAgain(taApi, progressSync, player = { playerId })
+        playing.itemId?.let { again.start(it, played = true) }
+        send(playing, place, again, everywhere = true, toJellyfin = true)
+        playing.videoId?.let { MediaChanges.watched(videoId = it) }
+    }
+
+    private suspend fun send(
+        playing: Playing,
+        place: Place,
+        again: WatchedAgain,
+        everywhere: Boolean,
+        toJellyfin: Boolean,
+    ) = coroutineScope {
+        if (everywhere) launch { toArchive(playing, place) }
+        // Watched before, it's being watched again: the marks come off before the saves that give
+        // it a place to carry on from
+        playing.itemId?.let { itemId ->
+            playing.videoId?.let { again.taVideo(itemId, it) }
+            again.beforeSave(repository, itemId, place.positionMs, place.durationMs)
+        }
+        if (everywhere) {
+            launch { toCoordinator(playing, place) }
+            launch { toTubeArchivist(playing, place) }
+        }
+        if (toJellyfin) launch { toJellyfin(playing, place, place.positionMs) }
+        Unit
     }
 
     /** Jellyfin follows a play session: how far it is, and where it ended once it's left. */
