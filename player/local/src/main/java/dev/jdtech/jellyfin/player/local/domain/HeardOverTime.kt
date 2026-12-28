@@ -16,16 +16,13 @@ class HeardOverTime {
     fun note(atMs: Long, heardMs: Long) = marks.addLast(Mark(atMs, heardMs))
 
     /**
-     * How much was heard in the last [percent] of the time since the timer was set, at [setAtMs],
-     * with [heardMs] now. Where it jumped back since to before where it was then, or something else
-     * was picked, that's how much was heard since that.
+     * How much was heard since [atMs] on the clock, with [heardMs] by now. Where it jumped back
+     * since to before where it was then, or something else was picked, that's how much was heard
+     * since that. All that was heard here, when it was still in the other player at that moment.
      */
-    fun inLast(percent: Int, setAtMs: Long, nowMs: Long, heardMs: Long): Long {
-        if (marks.isEmpty()) return 0
-        val fromMs = nowMs - (nowMs - setAtMs) * percent / 100
-        // It may have been set in the other player: then all that was heard here
-        val start = marks.indexOfLast { it.atMs <= fromMs }.coerceAtLeast(0)
-        val least = marks.asSequence().drop(start).minOf { it.heardMs }
+    fun since(atMs: Long, heardMs: Long): Long {
+        val start = marks.indexOfLast { it.atMs <= atMs }.coerceAtLeast(0)
+        val least = marks.asSequence().drop(start).minOfOrNull { it.heardMs } ?: return 0
         return (heardMs - least).coerceAtLeast(0)
     }
 }

@@ -64,20 +64,26 @@ class SleepTimerControl(
         get() = _timer.value == SleepTimer.AtEnd
 
     /**
-     * How far along what plays it will stop, from 0 to 1, when it plays on as it does now. Null
+     * Where in what plays it will stop, in milliseconds, when it plays on as it does now. Null
      * without a timer, and when what plays ends before that.
      */
-    fun stopsAtFraction(): Float? {
+    fun stopsAtMs(): Long? {
         val player = player() ?: return null
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return null
         return when (val timer = _timer.value) {
             null -> null
-            SleepTimer.AtEnd -> 1f
+            SleepTimer.AtEnd -> duration
             is SleepTimer.At -> {
                 val left = timer.millisLeft() * player.playbackParameters.speed
-                ((player.currentPosition + left) / duration).takeIf { it <= 1f }
+                (player.currentPosition + left.toLong()).takeIf { it <= duration }
             }
         }
+    }
+
+    /** How far along that is, from 0 to 1. */
+    fun stopsAtFraction(): Float? {
+        val stopsAtMs = stopsAtMs() ?: return null
+        return player()?.let { stopsAtMs.toFloat() / it.duration }
     }
 
     private var job: Job? = null

@@ -106,6 +106,20 @@ class PlayedTrail<T> {
         }
     }
 
+    /** Where [back] would go in what plays, without going; null when it's in what played before. */
+    fun placeBack(nowMs: Long, byMs: Long): Long? {
+        left(nowMs)
+        val playing = stretches.lastOrNull()?.key ?: return null
+        var toGo = byMs
+        for (stretch in stretches.asReversed()) {
+            if (stretch.key != playing) return null
+            val length = stretch.toMs - stretch.fromMs
+            if (length >= toGo) return stretch.toMs - toGo
+            toGo -= length
+        }
+        return (stretches.first().fromMs - toGo).coerceAtLeast(0)
+    }
+
     private fun add(stretch: Stretch<T>) {
         stretches.addLast(stretch)
         if (stretches.size > KEPT) {

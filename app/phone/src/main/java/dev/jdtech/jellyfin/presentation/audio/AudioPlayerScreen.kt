@@ -326,6 +326,7 @@ fun AudioPlayerScreen(
                 SeekBar(
                     state = state,
                     sleep = player.sleep,
+                    rewind = player.rewind,
                     showLength = showLength,
                     onToggleEnd = { showLength = !showLength },
                     onSeek = player::seekTo,

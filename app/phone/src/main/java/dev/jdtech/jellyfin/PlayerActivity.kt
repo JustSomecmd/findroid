@@ -442,6 +442,7 @@ class PlayerActivity : BasePlayerActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 SleepMark(
                     viewModel.sleep,
+                    viewModel.rewind,
                     inset = TIME_BAR_INSET,
                     modifier = Modifier.fillMaxSize(),
                 )

@@ -117,23 +117,49 @@ class SleepRewind<T : Any>(
     val minutes: Int
         get() = (byMs() / MILLIS_PER_MINUTE.toFloat()).roundToInt()
 
-    private fun byMs(): Long {
+    /**
+     * How far it goes back, 0 while that's off: from where it is, or from where the timer stops it,
+     * with [toComeMs] of what plays still to come before that.
+     */
+    private fun byMs(toComeMs: Long = 0): Long {
         val on = settings.rewinds == Constants.SleepRewind.ON || (asks && wanted.value)
         if (!on) return 0
         return when (val length = length) {
             is SleepRewindLength.Minutes -> length.minutes * MILLIS_PER_MINUTE
-            is SleepRewindLength.Share -> {
-                val heardMs = host.player?.let { trail.heardMs(it.currentPosition) } ?: 0
-                heard
-                    .inLast(
-                        length.percent,
-                        sleep.setAtMs,
-                        SystemClock.elapsedRealtime(),
-                        heardMs,
-                    )
-                    .coerceAtLeast(MILLIS_PER_MINUTE)
-            }
+            is SleepRewindLength.Share ->
+                heardInLast(length.percent, toComeMs).coerceAtLeast(MILLIS_PER_MINUTE)
         }
+    }
+
+    /** How much is heard in the last [percent] of the time from when the timer was set. */
+    private fun heardInLast(percent: Int, toComeMs: Long): Long {
+        val player = host.player ?: return 0
+        val speed = player.playbackParameters.speed
+        val clockMs = SystemClock.elapsedRealtime()
+        val endMs = clockMs + (toComeMs / speed).toLong()
+        val fromMs = endMs - (endMs - sleep.setAtMs) * percent / 100
+        // That moment may still be to come
+        if (fromMs >= clockMs) return ((endMs - fromMs) * speed).toLong()
+        return toComeMs + heard.since(fromMs, trail.heardMs(player.currentPosition))
+    }
+
+    /**
+     * How far along what plays it lands once the timer has stopped it, from 0 to 1, when it plays
+     * on as it does now. Null while that's off, and when that's in what played before.
+     */
+    fun landsAtFraction(): Float? {
+        val player = host.player ?: return null
+        val stopsAtMs = sleep.stopsAtMs() ?: return null
+        val nowMs = player.currentPosition
+        val toComeMs = (stopsAtMs - nowMs).coerceAtLeast(0)
+        val byMs = byMs(toComeMs)
+        val landsAtMs =
+            when {
+                byMs == 0L -> null
+                byMs <= toComeMs -> stopsAtMs - byMs
+                else -> trail.placeBack(nowMs, byMs - toComeMs)
+            }
+        return landsAtMs?.let { it.toFloat() / player.duration }
     }
 
     private val heard = HeardOverTime()
