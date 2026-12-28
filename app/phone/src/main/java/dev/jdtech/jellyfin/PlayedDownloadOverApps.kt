@@ -75,6 +75,8 @@ constructor(
 
     // The app's screens in view, the player's small window among them
     private val started = mutableSetOf<Activity>()
+    // Those in use, which the player's small window isn't
+    private val resumed = mutableSetOf<Activity>()
     private var smallWindow = false
     private var smallWindowEndedAt = Long.MIN_VALUE
 
@@ -111,6 +113,14 @@ constructor(
     fun inSmallWindow(shown: Boolean) {
         if (smallWindow && !shown) smallWindowEndedAt = SystemClock.elapsedRealtime()
         smallWindow = shown
+        if (!shown) leaveToApp()
+    }
+
+    /** With the app itself in use again, its own popup asks, so it isn't asked twice. */
+    private fun leaveToApp() {
+        if (resumed.none(::fillsScreen)) return
+        hidePopup()
+        notified.toList().forEach(::answered)
     }
 
     /** The question about [key] was answered, so its notification goes. */
@@ -126,9 +136,10 @@ constructor(
                 SystemClock.elapsedRealtime() - smallWindowEndedAt < LATELY_MS
 
     /** Whether the app itself is on screen, where its own popup asks. */
-    private fun inFront(): Boolean = started.any {
-        !it.isFinishing && !(it is PlayerActivity && it.isInPictureInPictureMode)
-    }
+    private fun inFront(): Boolean = started.any(::fillsScreen)
+
+    private fun fillsScreen(screen: Activity): Boolean =
+        !screen.isFinishing && !(screen is PlayerActivity && screen.isInPictureInPictureMode)
 
     private fun ask(offers: List<PlayedDownload>) {
         if (Settings.canDrawOverlays(context) && showPopup(offers)) return
@@ -310,11 +321,6 @@ constructor(
         object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 started += activity
-                // The app's own popup asks from here
-                if (activity is MainActivity) {
-                    hidePopup()
-                    notified.toList().forEach(::answered)
-                }
             }
 
             override fun onActivityStopped(activity: Activity) {
@@ -323,14 +329,20 @@ constructor(
 
             override fun onActivityDestroyed(activity: Activity) {
                 started -= activity
+                resumed -= activity
                 if (activity is PlayerActivity) inSmallWindow(false)
             }
 
             override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
 
-            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                resumed += activity
+                leaveToApp()
+            }
 
-            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) {
+                resumed -= activity
+            }
 
             override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
         }
