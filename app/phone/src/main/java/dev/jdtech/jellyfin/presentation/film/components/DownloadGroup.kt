@@ -59,10 +59,10 @@ import dev.jdtech.jellyfin.presentation.utils.pictureColor
 
 /**
  * A channel's or show's downloads on the Downloads page, as a card: its banner, its name with how
- * many downloads it has and their size, and the first [atFirst] of them as a list. The line at the
- * foot opens the rest, and so does the arrow beside the name, which folds a card without a line
- * ([foldsWhole]) down to its name. A tap on the banner or the name does [onOpen], which goes to the
- * channel's or show's page, or without one is as the arrow.
+ * many downloads it has and their size, and the first [atFirst] of them as a list. When it has
+ * more, a line at the foot and an arrow beside the name open and fold the rest. A tap on the banner
+ * or the name does [onOpen], which goes to the channel's or show's page, or without one is as the
+ * arrow.
  *
  * Without a [cardColor] the card is plain, with the banner as it is over the name (mockup I). With
  * one the banner fades into it behind the name (mockup J), and the text is white.
@@ -86,16 +86,22 @@ fun DownloadGroup(
     bannerFit: Boolean = false,
     rows: @Composable (shown: IntRange) -> Unit,
 ) {
+    val canOpen = canFold(count, atFirst)
     val card =
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(cardColor ?: MaterialTheme.colorScheme.surfaceContainerHigh)
+    val onHeader = onOpen ?: onToggle.takeIf { canOpen }
     val content: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier =
                 Modifier.fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onOpen ?: onToggle)
+                    .then(
+                        if (onHeader != null)
+                            Modifier.clickable(role = Role.Button, onClick = onHeader)
+                        else Modifier
+                    )
                     .semantics { heading() }
         ) {
             if (banner != null && cardColor == null) {
@@ -108,19 +114,10 @@ fun DownloadGroup(
                         ),
                 )
             }
-            GroupName(name, detail, fold.open, onToggle)
+            GroupName(name, detail, fold.open, onToggle.takeIf { canOpen })
         }
-        if (foldsWhole(count, atFirst)) {
-            val made = minOf(fold.rows, count)
-            if (made > 0) {
-                Column(modifier = Modifier.foldedBy(fold)) {
-                    rows(0 until made)
-                    Box(Modifier.height(MaterialTheme.spacings.small))
-                }
-            }
-        } else {
-            FoldingRows(fold, count, atFirst, onToggle, onColor = cardColor != null, rows = rows)
-        }
+        FoldingRows(fold, count, atFirst, onToggle, onColor = cardColor != null, rows = rows)
+        if (!canOpen) Box(Modifier.height(MaterialTheme.spacings.small))
     }
     if (cardColor == null) {
         Column(modifier = card, content = content)
@@ -162,11 +159,8 @@ fun DownloadGroup(
     }
 }
 
-/**
- * Whether all of a group's [count] rows show at first, so there's none under a line: also with one
- * more than [atFirst], as "1 more" takes the room of the one left out.
- */
-fun foldsWhole(count: Int, atFirst: Int): Boolean = count <= atFirst + 1
+// Not "2 of 3, 1 more", which takes the room of the one left out
+private fun canFold(count: Int, atFirst: Int): Boolean = count > atFirst + 1
 
 /**
  * The first [atFirst] of [count] rows, and a line that opens and folds the rest, for a column.
@@ -182,7 +176,7 @@ fun FoldingRows(
     onColor: Boolean = false,
     rows: @Composable (shown: IntRange) -> Unit,
 ) {
-    val first = if (foldsWhole(count, atFirst)) count else atFirst
+    val first = if (canFold(count, atFirst)) atFirst else count
     rows(0 until first)
     if (first == count) return
     // Never more than there are, also while more are made each frame
@@ -208,11 +202,23 @@ private fun Banner(banner: Any, fit: Boolean, modifier: Modifier) {
 private fun Modifier.bannerSize(ratio: Float, wideHeight: Dp): Modifier =
     fillMaxWidth().then(if (isWideLayout()) Modifier.height(wideHeight) else aspectRatio(ratio))
 
-/** The strip with the group's name, and the arrow that opens and folds it at its end. */
+/**
+ * The strip with the group's name, and at its end the arrow that opens and folds it, for one with
+ * more than it shows; without [onToggle] there's none.
+ */
 @Composable
-private fun GroupName(name: String, detail: String?, open: Boolean, onToggle: () -> Unit) {
+private fun GroupName(name: String, detail: String?, open: Boolean, onToggle: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 6.dp)) {
+        Column(
+            modifier =
+                Modifier.weight(1f)
+                    .padding(
+                        start = 12.dp,
+                        top = 10.dp,
+                        end = if (onToggle == null) 12.dp else 0.dp,
+                        bottom = 6.dp,
+                    )
+        ) {
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
@@ -229,6 +235,7 @@ private fun GroupName(name: String, detail: String?, open: Boolean, onToggle: ()
                 )
             }
         }
+        if (onToggle == null) return@Row
         // As far from the edge as the rows' three dots, which it's over
         IconButton(onClick = onToggle, modifier = Modifier.padding(end = 4.dp)) {
             Icon(

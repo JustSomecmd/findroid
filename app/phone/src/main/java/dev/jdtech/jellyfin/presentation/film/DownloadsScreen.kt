@@ -62,7 +62,6 @@ import dev.jdtech.jellyfin.presentation.film.components.FOLD_MILLIS
 import dev.jdtech.jellyfin.presentation.film.components.GroupFold
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ReorderableDownloadQueue
-import dev.jdtech.jellyfin.presentation.film.components.foldsWhole
 import dev.jdtech.jellyfin.presentation.film.components.rememberBannerColor
 import dev.jdtech.jellyfin.presentation.film.components.rememberGroupFolds
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiDownloadRow
@@ -217,14 +216,10 @@ fun DownloadsScreen(
                 contentType = { "download_group" },
             ) { section ->
                 val key = "section:" + section.key
-                val count = section.items.size
-                val whole = foldsWhole(count, atFirst)
                 ChannelDownloads(
                     section = section,
-                    fold = folds[key, whole],
-                    onToggle = {
-                        folds.toggle(key, if (whole) count else count - atFirst, fitting, whole)
-                    },
+                    fold = folds[key],
+                    onToggle = { folds.toggle(key, section.items.size - atFirst, fitting) },
                     onOpen =
                         section.channelId?.let { { onChannelClick(it) } }
                             ?: section.showId?.let { { onShowClick(it) } },
@@ -240,15 +235,11 @@ fun DownloadsScreen(
                 contentType = { "download_group" },
             ) { show ->
                 val key = "jrwi:" + show.name
-                val count = show.cards.size
-                val whole = foldsWhole(count, atFirst)
                 ShowDownloads(
                     show = show,
                     kept = show.showId?.let { jrwiKeptShows[it] },
-                    fold = folds[key, whole],
-                    onToggle = {
-                        folds.toggle(key, if (whole) count else count - atFirst, fitting, whole)
-                    },
+                    fold = folds[key],
+                    onToggle = { folds.toggle(key, show.cards.size - atFirst, fitting) },
                     onOpen = show.showId?.let { { onJrwiShowClick(it) } },
                     rowSize = rowSize,
                     onVideoClick = onVideoClick,

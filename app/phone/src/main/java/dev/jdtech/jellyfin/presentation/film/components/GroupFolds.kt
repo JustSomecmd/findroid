@@ -67,32 +67,27 @@ class GroupFolds(
     /** Where the group with this key starts on the screen; null for one that isn't there. */
     private val offsetOf: (key: String) -> Int?,
     private val scope: CoroutineScope,
-    changed: List<String>,
+    opened: List<String>,
 ) {
-    private val folds = changed.associateWith { GroupFold(open = !it.isWhole()) }.toMutableMap()
+    private val folds = opened.associateWith { GroupFold(open = true) }.toMutableMap()
     private var movingCount by mutableIntStateOf(0)
 
     /** A group is opening or folding, so what's under it moves with it, not after it. */
     val moving: Boolean
         get() = movingCount > 0
 
-    /** The groups that aren't as they start, to have them so again after the page was away. */
-    val changed: List<String>
-        get() = folds.filter { (key, fold) -> fold.open == !key.isWhole() }.keys.toList()
+    /** The keys of the open groups, to have them open again after the page was away. */
+    val opened: List<String>
+        get() = folds.filterValues { it.open }.keys.toList()
+
+    operator fun get(key: String): GroupFold = folds.getOrPut(key) { GroupFold(open = false) }
 
     /**
-     * The group [key]. One that's folded [whole], down to its name, starts open; of others the rows
-     * past the first ones are folded, and start so.
+     * Opens or folds the group [key], which has [more] rows past its first ones; [fitting] of them
+     * fill the screen.
      */
-    operator fun get(key: String, whole: Boolean = false): GroupFold =
-        folds.getOrPut(if (whole) WHOLE + key else key) { GroupFold(open = whole) }
-
-    /**
-     * Opens or folds the group [key], which has [more] rows past its first ones, or [whole] all of
-     * them; [fitting] of them fill the screen.
-     */
-    fun toggle(key: String, more: Int, fitting: Int, whole: Boolean = false) {
-        val fold = this[key, whole]
+    fun toggle(key: String, more: Int, fitting: Int) {
+        val fold = this[key]
         fold.job?.cancel()
         fold.open = !fold.open
         fold.job = scope.launch {
@@ -150,12 +145,7 @@ class GroupFolds(
         animate(share, target, animationSpec = foldSpec) { value, _ -> share = value }
     }
 
-    private fun String.isWhole() = startsWith(WHOLE)
-
     private companion object {
-        // Before the key of a group that's folded whole
-        const val WHOLE = "whole:"
-
         val foldSpec = tween<Float>(FOLD_MILLIS, easing = FastOutSlowInEasing)
 
         // How many more rows are made each frame once a group is open
@@ -185,11 +175,11 @@ private fun rememberGroupFolds(
         list,
         saver =
             listSaver(
-                save = { it.changed },
-                restore = { changed -> GroupFolds(list, offsetOf, scope, changed) },
+                save = { it.opened },
+                restore = { opened -> GroupFolds(list, offsetOf, scope, opened) },
             ),
     ) {
-        GroupFolds(list, offsetOf, scope, changed = emptyList())
+        GroupFolds(list, offsetOf, scope, opened = emptyList())
     }
 }
 
