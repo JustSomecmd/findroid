@@ -25,6 +25,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.PlaybackService
 import dev.jdtech.jellyfin.PlayerActivity
+import dev.jdtech.jellyfin.audio.AudioProgress.Save
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
@@ -86,7 +87,6 @@ import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,7 +96,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
@@ -165,6 +164,18 @@ constructor(
     /** Asks whether to delete what played, once for each time it's loaded. */
     private val playedOffer =
         PlayedDownloadOffer(scope, playedDownloads) { PlayedRule.read(progressSync, jrwiApi) }
+
+    /** Saves how far it is. */
+    private val progress =
+        AudioProgress(
+            scope = scope,
+            places = places,
+            jrwiProgress = jrwiProgress,
+            player = { exo },
+            nowPlaying = ::nowPlaying,
+            shown = { _state.subscriptionCount.value > 0 },
+            watched = { playedOffer.watched(it.positionMs, it.durationMs ?: 0L, jrwi = true) },
+        )
 
     private val sleepSettings = SleepSettings(appPreferences)
 
@@ -491,10 +502,6 @@ constructor(
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
 
-    // Whether what plays is a file on the phone, and when a save last went out
-    private var fromPhone = false
-    private var lastSentMs = 0L
-    private var lastSaveMs = 0L
     private var pausedAtMs: Long? = null
 
     /**
@@ -1422,8 +1429,7 @@ constructor(
         val onPhone =
             uri != null && uri.scheme.let { it == null || it == "file" || it == "content" }
         player.setWakeMode(if (onPhone) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK)
-        fromPhone = onPhone
-        lastSaveMs = SystemClock.elapsedRealtime()
+        progress.start(fromPhone = onPhone)
         pausedAtMs = null
         rememberLastPlayed()
         player.setPlaybackSpeed(_state.value.speed)
@@ -1637,12 +1643,13 @@ constructor(
                 val player = exo ?: break
                 if (!player.isPlaying) break
                 checkSegment()
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastSaveMs >= SAVE_EVERY_MS) save(Save.TICK)
+                if (progress.due) save(Save.TICK)
                 if (!segments.isEmpty || _state.subscriptionCount.value > 0) {
                     delay(TICK_MS)
                 } else {
-                    withTimeoutOrNull(SAVE_EVERY_MS) { _state.subscriptionCount.first { it > 0 } }
+                    withTimeoutOrNull(AudioProgress.SAVE_EVERY_MS) {
+                        _state.subscriptionCount.first { it > 0 }
+                    }
                 }
             }
         }
@@ -1681,62 +1688,8 @@ constructor(
         }
     }
 
-    /** Why the place is saved: a regular save, a pause, the episode left, or its end. */
-    private enum class Save {
-        TICK,
-        PAUSE,
-        LEAVE,
-        END,
-    }
-
-    /**
-     * Saves where it is, as the other players do. A JRWI episode's goes to the archiver every time,
-     * and when it's paused or left also to its video. A video's goes to Jellyfin, to TubeArchivist
-     * for one of its videos, and to the archive for a JRWI episode's video. Where it counts as
-     * watched is the coordinator's rule for TubeArchivist videos while there is one ([PlayedRule]).
-     */
-    private fun save(kind: Save): Job? {
-        // What it's leaving to go back into something before is put back itself
-        if (rewind.going) return null
-        val player = exo ?: return null
-        val playing = nowPlaying() ?: return null
-        val place =
-            Place(
-                positionMs = player.currentPosition,
-                durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 },
-                standing = !player.isPlaying,
-                leaving = kind == Save.LEAVE || kind == Save.END,
-                // Before its end the servers decide from the place whether it's watched
-                finished = kind == Save.END,
-            )
-        val now = SystemClock.elapsedRealtime()
-        lastSaveMs = now
-        // A JRWI episode on the phone with nothing showing it: the regular saves are kept on the
-        // phone, and one goes to the archiver every couple of minutes, so the radio can rest
-        val item = playing.episode
-        if (
-            item != null &&
-                playing.audio &&
-                kind == Save.TICK &&
-                fromPhone &&
-                _state.subscriptionCount.value == 0 &&
-                now - lastSentMs < SEND_EVERY_MS &&
-                !playedOffer.watched(place.positionMs, place.durationMs ?: 0L, jrwi = true)
-        ) {
-            jrwiProgress.audioKept(
-                item,
-                place.positionMs / 1000.0,
-                place.durationMs?.div(1000.0),
-                places.playerId,
-            )
-            return null
-        }
-        lastSentMs = now
-        return scope.launch {
-            // Saved even when the player is closed meanwhile
-            withContext(NonCancellable) { places.save(playing, place) }
-        }
-    }
+    /** Saves where it is. What it's leaving to go back into something before is put back itself. */
+    private fun save(kind: Save): Job? = if (rewind.going) null else progress.save(kind)
 
     private fun savedSpeed(): Float = prefs.getFloat(SPEED, 1f)
 
@@ -1751,9 +1704,6 @@ constructor(
         private const val PREFS = "jrwi_audio"
         private const val SPEED = "speed"
 
-        private const val SAVE_EVERY_MS = 15_000L
-        // How often a save goes to the archiver while an episode on the phone plays unseen
-        private const val SEND_EVERY_MS = 120_000L
         private const val TICK_MS = 250L
         private const val REWIND_AFTER_PAUSE_MS = 60_000L
         private const val REWIND_MS = 5_000L
