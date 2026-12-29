@@ -79,9 +79,10 @@ saved = place("hw_boat0002")
 result(abs((saved.get("position") or 0) - s["position"]) < 5 and not saved.get("finished"), "saved there", saved)
 place_back = find("Go back to")
 if place_back:
+    stopped = s["position"] + 300
     tap_at(*place_back, pause=3)
     s = session()
-    result(s["position"] > expected + 280 and playing(), "and it plays on from where it stopped", s)
+    result(-5 < s["position"] - stopped < 25 and playing(), "and it plays on from where it stopped", s)
 pause()
 crashed()
 
