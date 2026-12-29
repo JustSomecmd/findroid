@@ -59,7 +59,7 @@ constructor(
     private val _state = MutableStateFlow(TaPlaylistState())
     val state = _state.asStateFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private val _play = Channel<TaPlayRequest>(Channel.BUFFERED)
@@ -217,7 +217,7 @@ constructor(
                 )
                 return@launch
             }
-            _messages.send(TaMessages.NOTHING_PLAYABLE)
+            _messages.send(TaNotice.NOTHING_PLAYABLE)
         }
     }
 
@@ -262,12 +262,12 @@ constructor(
     fun removeWatched() {
         val watched = ownOrder.filter { it.player?.watched == true }
         if (watched.isEmpty()) {
-            _messages.trySend(TaMessages.NONE_WATCHED)
+            _messages.trySend(TaNotice.NONE_WATCHED)
             return
         }
         edit(ownOrder - watched.toSet()) { id ->
             playlists.remove(id, watched.map { it.youtubeId })
-            _messages.send(TaMessages.WATCHED_REMOVED + watched.size)
+            _messages.send(TaMessage.WatchedRemoved(watched.size))
         }
     }
 
@@ -284,7 +284,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             } finally {
                 changesUnderway--
                 reload()
@@ -296,13 +296,13 @@ constructor(
         if (name.isBlank() || name.trim() == _state.value.playlist?.name) return
         busy { id ->
             leave(playlists.rename(id, name.trim()).id)
-            _messages.send(TaMessages.PLAYLIST_RENAMED)
+            _messages.send(TaNotice.PLAYLIST_RENAMED)
         }
     }
 
     fun delete() = busy { id ->
         playlists.delete(id)
-        _messages.send(TaMessages.PLAYLIST_DELETED)
+        _messages.send(TaNotice.PLAYLIST_DELETED)
         leave(null)
     }
 
@@ -312,7 +312,7 @@ constructor(
         val videoIds = _state.value.videos.map { it.youtubeId }
         busy {
             playlists.create(name.trim(), videoIds)
-            _messages.send(TaMessages.PLAYLIST_COPIED)
+            _messages.send(TaNotice.PLAYLIST_COPIED)
         }
     }
 
@@ -328,7 +328,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             } finally {
                 changesUnderway--
                 _state.update { it.copy(busy = false) }
@@ -379,11 +379,11 @@ constructor(
         viewModelScope.launch {
             try {
                 taApi.refresh("playlist", playlistId, withVideos)
-                _messages.send(TaMessages.REFRESH_STARTED)
+                _messages.send(TaNotice.REFRESH_STARTED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -400,7 +400,7 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(playlist = before) }
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }

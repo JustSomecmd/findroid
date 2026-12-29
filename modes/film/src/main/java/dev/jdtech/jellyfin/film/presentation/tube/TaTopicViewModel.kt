@@ -82,7 +82,7 @@ constructor(
             .map { pickedOrder() }
             .stateIn(viewModelScope, SharingStarted.Eagerly, pickedOrder())
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private val _gone = Channel<Unit>(Channel.CONFLATED)
@@ -199,7 +199,7 @@ constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _messages.send(e.topicErrorText())
+                    _messages.send(e.asTopicMessage())
                     emptyList()
                 }
         }
@@ -211,7 +211,7 @@ constructor(
         change {
             topics.place(null, channelIds = listOf(channel.channelId))
             _channels.update { all -> all?.filter { it.channelId != channel.channelId } }
-            _messages.send(TaMessages.TAKEN_OUT_OF_TOPIC + topic.name.orEmpty())
+            _messages.send(TaMessage.TakenOutOfTopic(topic.name.orEmpty()))
         }
     }
 
@@ -227,7 +227,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.topicErrorText())
+                _messages.send(e.asTopicMessage())
             }
         }
     }

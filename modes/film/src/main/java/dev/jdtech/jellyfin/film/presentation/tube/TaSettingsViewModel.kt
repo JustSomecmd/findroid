@@ -49,7 +49,7 @@ constructor(private val appPreferences: AppPreferences, private val taApi: TaApi
     val sponsorBlock =
         appPreferences.stateOf(appPreferences.tubeArchivistSponsorBlock, viewModelScope)
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     init {
@@ -77,7 +77,7 @@ constructor(private val appPreferences: AppPreferences, private val taApi: TaApi
                 appPreferences.setValue(appPreferences.tubeArchivistUrl, url)
                 appPreferences.setValue(appPreferences.tubeArchivistToken, token)
                 _state.update { it.copy(checking = false, connected = true, version = version) }
-                _messages.send(TaMessages.SAVED)
+                _messages.send(TaNotice.SAVED)
                 loadServerSettings()
             } catch (e: CancellationException) {
                 throw e
@@ -144,7 +144,7 @@ constructor(private val appPreferences: AppPreferences, private val taApi: TaApi
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(config = before) }
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -156,11 +156,11 @@ constructor(private val appPreferences: AppPreferences, private val taApi: TaApi
                 if (schedule.isBlank()) taApi.deleteSchedule(taskName)
                 else taApi.setSchedule(taskName, schedule.trim())
                 _state.update { it.copy(schedules = taApi.getSchedules()) }
-                _messages.send(TaMessages.SAVED)
+                _messages.send(TaNotice.SAVED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }

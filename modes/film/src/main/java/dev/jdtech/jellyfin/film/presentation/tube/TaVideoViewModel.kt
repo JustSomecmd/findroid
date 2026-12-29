@@ -75,7 +75,7 @@ constructor(
     private val _state = MutableStateFlow(TaVideoState())
     val state = _state.asStateFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private var videoId: String? = null
@@ -163,7 +163,7 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(video = video) }
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
                 return@launch
             }
             // With the mark on its copy in Jellyfin
@@ -178,8 +178,8 @@ constructor(
         viewModelScope.launch {
             // The coordinator's counts win while it gives them, so say if it can't take it back
             _messages.send(
-                if (seenVideos.unseenStaysHere()) TaMessages.MARKED_UNSEEN_HERE
-                else TaMessages.MARKED_UNSEEN
+                if (seenVideos.unseenStaysHere()) TaNotice.MARKED_UNSEEN_HERE
+                else TaNotice.MARKED_UNSEEN
             )
         }
     }
@@ -201,7 +201,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -218,7 +218,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }

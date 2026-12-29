@@ -90,7 +90,7 @@ constructor(
     // Everything the server reported last time, the downloads included
     private var lastNotifications: List<TaNotification> = emptyList()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private val _opened = Channel<String>(Channel.CONFLATED)
@@ -129,9 +129,9 @@ constructor(
             } catch (e: Exception) {
                 _messages.send(
                     when {
-                        (e as? TaApiException)?.code != NOT_FOUND -> e.errorText()
-                        ignored -> TaMessages.NOT_DOWNLOADED_IGNORED
-                        else -> TaMessages.NOT_DOWNLOADED
+                        (e as? TaApiException)?.code != NOT_FOUND -> e.asMessage()
+                        ignored -> TaNotice.NOT_DOWNLOADED_IGNORED
+                        else -> TaNotice.NOT_DOWNLOADED
                     }
                 )
             }
@@ -330,7 +330,7 @@ constructor(
     ) {
         val urls = input.split(Regex("""[\s,]+""")).map { it.trim() }.filter { it.isNotEmpty() }
         if (urls.isEmpty()) return
-        runAction(TaMessages.ADDED_TO_QUEUE) {
+        runAction(TaNotice.ADDED_TO_QUEUE) {
             taApi.addToQueue(urls, autostart = downloadNow, flat = fastAdd, force = redownload)
             if (topicId != null) placeLinks(urls, topicId)
         }
@@ -346,11 +346,11 @@ constructor(
             if (videoIds.isNotEmpty() || channelIds.isNotEmpty()) {
                 topics.place(topicId, videoIds, channelIds)
             }
-            if (null in places) _messages.send(TaMessages.ADDED_WITHOUT_TOPIC)
+            if (null in places) _messages.send(TaNotice.ADDED_WITHOUT_TOPIC)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _messages.send(e.topicErrorText())
+            _messages.send(e.asTopicMessage())
         }
     }
 
@@ -367,7 +367,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -386,10 +386,10 @@ constructor(
     }
 
     fun startDownloading() =
-        runAction(TaMessages.TASK_STARTED) { taApi.startTask("download_pending") }
+        runAction(TaNotice.TASK_STARTED) { taApi.startTask("download_pending") }
 
     fun rescanSubscriptions() =
-        runAction(TaMessages.TASK_STARTED) { taApi.startTask("update_subscribed") }
+        runAction(TaNotice.TASK_STARTED) { taApi.startTask("update_subscribed") }
 
     /** Downloads this one before everything else. */
     fun downloadNow(item: TaDownloadItem) =
@@ -420,13 +420,13 @@ constructor(
         viewModelScope.launch {
             try {
                 taApi.clearQueueErrors(_filter.value.apiValue)
-                _messages.send(TaMessages.ERRORS_CLEARED)
+                _messages.send(TaNotice.ERRORS_CLEARED)
                 refresh()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _items.value = previous
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -441,7 +441,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -462,7 +462,7 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 _items.value = previous
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -480,13 +480,13 @@ constructor(
                 _vpn.update { state ->
                     state.copy(asking = false, vpn = state.vpn?.copy(switching = true))
                 }
-                _messages.send(if (started) TaMessages.VPN_SWITCHING else TaMessages.VPN_BUSY)
+                _messages.send(if (started) TaNotice.VPN_SWITCHING else TaNotice.VPN_BUSY)
                 followSwitch()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _vpn.update { it.copy(asking = false) }
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -507,8 +507,8 @@ constructor(
             val to = last.to?.publicIp
             _messages.send(
                 when {
-                    last.sameAddress || to == null -> TaMessages.VPN_SAME
-                    else -> TaMessages.VPN_NOW + to
+                    last.sameAddress || to == null -> TaNotice.VPN_SAME
+                    else -> TaMessage.VpnNow(to)
                 }
             )
         }
@@ -539,7 +539,7 @@ constructor(
         _vpn.update { it.copy(offered = true, vpn = vpn ?: it.vpn) }
     }
 
-    private fun runAction(successMessage: String, action: suspend () -> Unit) {
+    private fun runAction(successMessage: TaMessage, action: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 action()
@@ -550,7 +550,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }

@@ -54,14 +54,14 @@ constructor(
     private val offlineStore: TaOfflineStore,
     videoRemover: TaVideoRemover,
 ) : ViewModel() {
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     init {
         // Known a while after a video was deleted, by when its page is closed
         viewModelScope.launch {
             videoRemover.ignored.collect {
-                _messages.send(if (it.missing > 0) TaMessages.NOT_IGNORED else TaMessages.IGNORED)
+                _messages.send(if (it.missing > 0) TaNotice.NOT_IGNORED else TaNotice.IGNORED)
             }
         }
     }
@@ -79,17 +79,17 @@ constructor(
 
     fun playNext(entries: List<PlayQueueEntry>) {
         playQueue.playNext(entries)
-        _messages.trySend(TaMessages.PLAYS_NEXT)
+        _messages.trySend(TaNotice.PLAYS_NEXT)
     }
 
     fun addToQueue(entries: List<PlayQueueEntry>) {
         playQueue.addLast(entries)
-        _messages.trySend(TaMessages.QUEUED)
+        _messages.trySend(TaNotice.QUEUED)
     }
 
     fun removeFromQueue(entries: List<PlayQueueEntry>) {
         entries.forEach { playQueue.remove(it.key) }
-        _messages.trySend(TaMessages.UNQUEUED)
+        _messages.trySend(TaNotice.UNQUEUED)
     }
 
     /**
@@ -144,7 +144,7 @@ constructor(
     fun setWatched(video: TaVideo, watched: Boolean) = change {
         watchedMarks.set(video, watched)
         _messages.send(
-            (if (watched) TaMessages.MARKED_WATCHED else TaMessages.MARKED_UNWATCHED) + 1
+            if (watched) TaMessage.MarkedWatched(1) else TaMessage.MarkedUnwatched(1)
         )
     }
 
@@ -153,16 +153,16 @@ constructor(
         else seenVideos.markUnseen(listOf(video))
         _messages.send(
             when {
-                seen -> TaMessages.VIDEOS_SEEN + 1
-                seenVideos.unseenStaysHere() -> TaMessages.MARKED_UNSEEN_HERE
-                else -> TaMessages.VIDEOS_UNSEEN + 1
+                seen -> TaMessage.MarkedSeen(1)
+                seenVideos.unseenStaysHere() -> TaNotice.MARKED_UNSEEN_HERE
+                else -> TaMessage.MarkedUnseen(1)
             }
         )
     }
 
     fun saveForLater(videoIds: List<String>) = change {
         playlists.saveForLater(videoIds)
-        _messages.send(TaMessages.SAVED_FOR_LATER)
+        _messages.send(TaNotice.SAVED_FOR_LATER)
     }
 
     fun loadOwn() {
@@ -174,7 +174,7 @@ constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _messages.send(e.errorText())
+                    _messages.send(e.asMessage())
                     emptyList()
                 }
         }
@@ -194,7 +194,7 @@ constructor(
         change {
             val made = playlists.create(name.trim(), videoIds)
             _own.update { listOf(made) + it.orEmpty() }
-            _messages.send(TaMessages.SAVED_TO_PLAYLIST + made.name)
+            _messages.send(TaMessage.SavedToPlaylist(made.name))
         }
     }
 
@@ -205,7 +205,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }

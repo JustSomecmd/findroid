@@ -135,7 +135,7 @@ constructor(
     private val _place = MutableStateFlow<CoordinatorChannelTopic?>(null)
     val place = _place.asStateFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private var channelId: String? = null
@@ -210,12 +210,12 @@ constructor(
             try {
                 _place.value = topics.pin(channelId, pinned)
                 _messages.send(
-                    if (pinned) TaMessages.CHANNEL_PINNED else TaMessages.CHANNEL_UNPINNED
+                    if (pinned) TaNotice.CHANNEL_PINNED else TaNotice.CHANNEL_UNPINNED
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.topicErrorText())
+                _messages.send(e.asTopicMessage())
             }
         }
     }
@@ -257,11 +257,11 @@ constructor(
         viewModelScope.launch {
             try {
                 taApi.refresh("channel", channelId, withVideos)
-                _messages.send(TaMessages.REFRESH_STARTED)
+                _messages.send(TaNotice.REFRESH_STARTED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -293,7 +293,7 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(channel = channel) }
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -333,7 +333,7 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(channel = channel) }
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -378,7 +378,7 @@ constructor(
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "Could not list the channel's videos")
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             } finally {
                 _selectingAll.value = false
             }
@@ -405,7 +405,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             } finally {
                 _working.value = false
                 if (action == TaVideoAction.DELETE) {
@@ -444,13 +444,13 @@ constructor(
                 }
                 _selected.value = emptySet()
                 _messages.send(
-                    (if (watched) TaMessages.MARKED_WATCHED else TaMessages.MARKED_UNWATCHED) +
-                        ids.size
+                    if (watched) TaMessage.MarkedWatched(ids.size)
+                    else TaMessage.MarkedUnwatched(ids.size)
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             } finally {
                 _marking.value = null
                 _working.value = false
@@ -474,9 +474,9 @@ constructor(
         viewModelScope.launch {
             _messages.send(
                 when {
-                    seen -> TaMessages.VIDEOS_SEEN + ids.size
-                    seenVideos.unseenStaysHere() -> TaMessages.MARKED_UNSEEN_HERE
-                    else -> TaMessages.VIDEOS_UNSEEN + ids.size
+                    seen -> TaMessage.MarkedSeen(ids.size)
+                    seenVideos.unseenStaysHere() -> TaNotice.MARKED_UNSEEN_HERE
+                    else -> TaMessage.MarkedUnseen(ids.size)
                 }
             )
         }
@@ -488,11 +488,11 @@ constructor(
         viewModelScope.launch {
             try {
                 taApi.addToQueue(listOf(channel.id), autostart = false)
-                _messages.send(TaMessages.ADDED_TO_QUEUE)
+                _messages.send(TaNotice.ADDED_TO_QUEUE)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }

@@ -18,7 +18,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
-import dev.jdtech.jellyfin.tubearchivist.TaTopicNameTaken
 import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -206,7 +205,7 @@ constructor(
     private val activityLoading = mutableSetOf<String>()
     private val activityLimit = Semaphore(ACTIVITY_AT_ONCE)
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     /**
@@ -235,11 +234,11 @@ constructor(
         viewModelScope.launch {
             try {
                 taPlaylists.create(name)
-                _messages.send(TaMessages.PLAYLIST_CREATED)
+                _messages.send(TaNotice.PLAYLIST_CREATED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -465,15 +464,15 @@ constructor(
             try {
                 if (playlists) {
                     taApi.subscribeToPlaylists(urls)
-                    _messages.send(TaMessages.PLAYLIST_SUBSCRIBE_STARTED)
+                    _messages.send(TaNotice.PLAYLIST_SUBSCRIBE_STARTED)
                 } else {
                     taApi.subscribeToChannels(urls)
-                    _messages.send(TaMessages.SUBSCRIBE_STARTED)
+                    _messages.send(TaNotice.SUBSCRIBE_STARTED)
                     taTopics.subscriptionsChanged(byLink = true)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
@@ -487,73 +486,10 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.topicErrorText())
+                _messages.send(e.asTopicMessage())
             }
         }
     }
-}
-
-/** What to say when a change to the topics failed. */
-internal fun Exception.topicErrorText(): String =
-    if (this is TaTopicNameTaken) TaMessages.TOPIC_NAME_TAKEN else errorText()
-
-/** Fixed messages the screens turn into text. Anything else is shown as it is. */
-object TaMessages {
-    const val MARKED_UNSEEN = "ta:marked_unseen"
-    const val MARKED_UNSEEN_HERE = "ta:marked_unseen_here"
-    const val SUBSCRIBE_STARTED = "ta:subscribe_started"
-    const val PLAYLIST_SUBSCRIBE_STARTED = "ta:playlist_subscribe_started"
-    const val ADDED_TO_QUEUE = "ta:added_to_queue"
-    const val TASK_STARTED = "ta:task_started"
-    const val SAVED = "ta:saved"
-    const val REFRESH_STARTED = "ta:refresh_started"
-    const val REDOWNLOAD_STARTED = "ta:redownload_started"
-    const val DELETED = "ta:deleted"
-    const val IGNORED = "ta:ignored"
-    const val NOT_IGNORED = "ta:not_ignored"
-    const val NOT_IN_JELLYFIN = "ta:not_in_jellyfin"
-    const val PLAYLIST_CREATED = "ta:playlist_created"
-    const val PLAYLIST_RENAMED = "ta:playlist_renamed"
-    const val PLAYLIST_DELETED = "ta:playlist_deleted"
-    const val PLAYLIST_COPIED = "ta:playlist_copied"
-    const val NONE_WATCHED = "ta:none_watched"
-    /** Followed by how many */
-    const val WATCHED_REMOVED = "ta:watched_removed:"
-    /** Followed by how many */
-    const val MARKED_WATCHED = "ta:marked_watched:"
-    /** Followed by how many */
-    const val MARKED_UNWATCHED = "ta:marked_unwatched:"
-    /** Followed by how many */
-    const val VIDEOS_SEEN = "ta:videos_seen:"
-    /** Followed by how many */
-    const val VIDEOS_UNSEEN = "ta:videos_unseen:"
-    const val ALL_SEEN = "ta:all_seen"
-    const val SUBSCRIBED = "ta:subscribed"
-    const val UNSUBSCRIBED = "ta:unsubscribed"
-    const val NOT_DOWNLOADED = "ta:not_downloaded"
-    const val NOT_DOWNLOADED_IGNORED = "ta:not_downloaded_ignored"
-    /** Followed by the playlist's name */
-    const val SAVED_TO_PLAYLIST = "ta:saved_playlist:"
-    const val SAVED_FOR_LATER = "ta:saved_for_later"
-    const val PLAYS_NEXT = "ta:plays_next"
-    const val QUEUED = "ta:queued"
-    const val UNQUEUED = "ta:unqueued"
-    const val NOTHING_PLAYABLE = "ta:nothing_playable"
-    const val ERRORS_CLEARED = "ta:errors_cleared"
-    const val TOPIC_NAME_TAKEN = "ta:topic_name_taken"
-    /** Followed by the topic's name */
-    const val MOVED_TO_TOPIC = "ta:moved_to_topic:"
-    /** Followed by the topic's name */
-    const val TAKEN_OUT_OF_TOPIC = "ta:taken_out_of_topic:"
-    const val CHANNEL_PINNED = "ta:channel_pinned"
-    const val CHANNEL_UNPINNED = "ta:channel_unpinned"
-    /** Links were added, but which of the topic's they'd be couldn't be told */
-    const val ADDED_WITHOUT_TOPIC = "ta:added_without_topic"
-    const val VPN_SWITCHING = "ta:vpn_switching"
-    const val VPN_BUSY = "ta:vpn_busy"
-    const val VPN_SAME = "ta:vpn_same"
-    /** Followed by the new address */
-    const val VPN_NOW = "ta:vpn_now:"
 }
 
 // How long the Playlists tab waits for more changes, as a playlist gets its videos one by one

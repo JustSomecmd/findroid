@@ -40,7 +40,7 @@ class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : Vie
     private val _places = MutableStateFlow(TopicPlaces())
     val places = _places.asStateFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private var looking: Job? = null
@@ -64,7 +64,7 @@ class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : Vie
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.topicErrorText())
+                _messages.send(e.asTopicMessage())
             }
         }
     }
@@ -73,7 +73,7 @@ class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : Vie
     fun place(pick: TopicPick, wholeChannel: Boolean, topic: CoordinatorTopic) {
         change {
             put(pick, wholeChannel, topic.id)
-            _messages.send(TaMessages.MOVED_TO_TOPIC + topic.name.orEmpty())
+            _messages.send(TaMessage.MovedToTopic(topic.name.orEmpty()))
         }
     }
 
@@ -83,7 +83,7 @@ class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : Vie
         change {
             val topic = topics.make(name)
             put(pick, wholeChannel, topic.id)
-            _messages.send(TaMessages.MOVED_TO_TOPIC + topic.name.orEmpty())
+            _messages.send(TaMessage.MovedToTopic(topic.name.orEmpty()))
         }
     }
 
@@ -91,7 +91,7 @@ class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : Vie
     fun takeOut(pick: TopicPick, wholeChannel: Boolean, topic: CoordinatorTopic) {
         change {
             put(pick, wholeChannel, null)
-            _messages.send(TaMessages.TAKEN_OUT_OF_TOPIC + topic.name.orEmpty())
+            _messages.send(TaMessage.TakenOutOfTopic(topic.name.orEmpty()))
         }
     }
 
@@ -107,7 +107,7 @@ class TopicPickViewModel @Inject constructor(private val topics: TaTopics) : Vie
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.topicErrorText())
+                _messages.send(e.asTopicMessage())
             }
         }
     }

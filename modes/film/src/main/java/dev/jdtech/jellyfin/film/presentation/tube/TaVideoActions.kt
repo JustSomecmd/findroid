@@ -24,7 +24,7 @@ suspend fun TaApi.runVideoAction(
     videoIds: Collection<String>,
     remover: TaVideoRemover,
     ignore: Boolean = false,
-): String {
+): TaMessage {
     val ids = videoIds.toList()
     when (action) {
         TaVideoAction.REINDEX -> refresh("video", ids)
@@ -32,8 +32,8 @@ suspend fun TaApi.runVideoAction(
         TaVideoAction.DELETE -> remover.delete(ids, ignore)
     }
     return when (action) {
-        TaVideoAction.REINDEX -> TaMessages.REFRESH_STARTED
-        TaVideoAction.REDOWNLOAD -> TaMessages.REDOWNLOAD_STARTED
-        TaVideoAction.DELETE -> TaMessages.DELETED
+        TaVideoAction.REINDEX -> TaNotice.REFRESH_STARTED
+        TaVideoAction.REDOWNLOAD -> TaNotice.REDOWNLOAD_STARTED
+        TaVideoAction.DELETE -> TaNotice.DELETED
     }
 }

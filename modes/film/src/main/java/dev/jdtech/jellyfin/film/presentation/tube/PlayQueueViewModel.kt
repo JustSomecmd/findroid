@@ -25,7 +25,7 @@ constructor(private val store: PlayQueueStore, private val taEpisodes: TaEpisode
     /** Asks the page to start the player with one of the videos. */
     val play = _play.receiveAsFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     /** Plays [entry], leaving the others in the queue, or the first that Jellyfin has for null. */
@@ -42,7 +42,7 @@ constructor(private val store: PlayQueueStore, private val taEpisodes: TaEpisode
                 }
             }
             _messages.send(
-                if (entry != null) TaMessages.NOT_IN_JELLYFIN else TaMessages.NOTHING_PLAYABLE
+                if (entry != null) TaNotice.NOT_IN_JELLYFIN else TaNotice.NOTHING_PLAYABLE
             )
         }
     }

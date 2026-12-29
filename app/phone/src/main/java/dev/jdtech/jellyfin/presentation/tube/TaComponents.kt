@@ -1,6 +1,8 @@
 package dev.jdtech.jellyfin.presentation.tube
 
 import android.content.Context
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +50,8 @@ import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.PHONE_PICTURES
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
-import dev.jdtech.jellyfin.film.presentation.tube.TaMessages
+import dev.jdtech.jellyfin.film.presentation.tube.TaMessage
+import dev.jdtech.jellyfin.film.presentation.tube.TaNotice
 import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.components.openInApp
 import dev.jdtech.jellyfin.presentation.components.withTimeLinks
@@ -191,107 +194,68 @@ fun rememberLinkedText(text: String, times: TimeLinks? = null): AnnotatedString 
 private val urlPattern = Regex("""https?://[^\s<>"\p{Cf}]+""")
 
 /** Turns a message from a TubeArchivist screen into text. */
-fun taMessageText(context: Context, message: String): String =
-    when (message) {
-        TaMessages.SUBSCRIBE_STARTED -> context.getString(CoreR.string.ta_subscribe_started)
-        TaMessages.PLAYLIST_SUBSCRIBE_STARTED ->
-            context.getString(CoreR.string.ta_playlist_subscribe_started)
-        TaMessages.ADDED_TO_QUEUE -> context.getString(CoreR.string.ta_added_to_queue)
-        TaMessages.REDOWNLOAD_STARTED -> context.getString(CoreR.string.ta_redownload_started)
-        TaMessages.DELETED -> context.getString(CoreR.string.ta_deleted)
-        TaMessages.IGNORED -> context.getString(CoreR.string.ta_ignored_done)
-        TaMessages.NOT_IGNORED -> context.getString(CoreR.string.ta_ignored_failed)
-        TaMessages.NOT_IN_JELLYFIN -> context.getString(CoreR.string.ta_not_in_jellyfin)
-        TaMessages.PLAYLIST_CREATED -> context.getString(CoreR.string.ta_playlist_created)
-        TaMessages.PLAYLIST_RENAMED -> context.getString(CoreR.string.ta_playlist_renamed)
-        TaMessages.PLAYLIST_DELETED -> context.getString(CoreR.string.ta_playlist_deleted)
-        TaMessages.PLAYLIST_COPIED -> context.getString(CoreR.string.ta_playlist_copied)
-        TaMessages.NOT_DOWNLOADED -> context.getString(CoreR.string.ta_not_downloaded)
-        TaMessages.NOT_DOWNLOADED_IGNORED ->
-            context.getString(CoreR.string.ta_not_downloaded_ignored)
-        TaMessages.NONE_WATCHED -> context.getString(CoreR.string.ta_playlist_no_watched)
-        TaMessages.SAVED_FOR_LATER -> context.getString(CoreR.string.ta_saved_watch_later)
-        TaMessages.PLAYS_NEXT -> context.getString(CoreR.string.play_queue_added_next)
-        TaMessages.QUEUED -> context.getString(CoreR.string.play_queue_added)
-        TaMessages.UNQUEUED -> context.getString(CoreR.string.play_queue_removed)
-        TaMessages.NOTHING_PLAYABLE -> context.getString(CoreR.string.play_queue_nothing_playable)
-        TaMessages.TASK_STARTED -> context.getString(CoreR.string.ta_task_started)
-        TaMessages.SAVED -> context.getString(CoreR.string.ta_saved)
-        TaMessages.REFRESH_STARTED -> context.getString(CoreR.string.ta_refresh_started)
-        TaMessages.ERRORS_CLEARED -> context.getString(CoreR.string.ta_errors_cleared)
-        TaMessages.MARKED_UNSEEN -> context.getString(CoreR.string.ta_marked_unseen)
-        TaMessages.MARKED_UNSEEN_HERE -> context.getString(CoreR.string.ta_marked_unseen_here)
-        TaMessages.VPN_SWITCHING -> context.getString(CoreR.string.ta_vpn_switching)
-        TaMessages.VPN_BUSY -> context.getString(CoreR.string.ta_vpn_busy)
-        TaMessages.VPN_SAME -> context.getString(CoreR.string.ta_vpn_same)
-        TaMessages.TOPIC_NAME_TAKEN -> context.getString(CoreR.string.ta_topic_name_taken)
-        TaMessages.ALL_SEEN -> context.getString(CoreR.string.channel_all_seen)
-        TaMessages.SUBSCRIBED -> context.getString(CoreR.string.ta_subscribed)
-        TaMessages.UNSUBSCRIBED -> context.getString(CoreR.string.ta_unsubscribed)
-        TaMessages.CHANNEL_PINNED -> context.getString(CoreR.string.ta_channel_pinned)
-        TaMessages.CHANNEL_UNPINNED -> context.getString(CoreR.string.ta_channel_unpinned)
-        TaMessages.ADDED_WITHOUT_TOPIC -> context.getString(CoreR.string.ta_added_without_topic)
-        else ->
-            when {
-                message.startsWith(TaMessages.VPN_NOW) ->
-                    context.getString(
-                        CoreR.string.ta_vpn_now,
-                        message.removePrefix(TaMessages.VPN_NOW),
-                    )
-                message.startsWith(TaMessages.MOVED_TO_TOPIC) ->
-                    context.getString(
-                        CoreR.string.ta_topic_moved,
-                        message.removePrefix(TaMessages.MOVED_TO_TOPIC),
-                    )
-                message.startsWith(TaMessages.TAKEN_OUT_OF_TOPIC) ->
-                    context.getString(
-                        CoreR.string.ta_topic_taken_out,
-                        message.removePrefix(TaMessages.TAKEN_OUT_OF_TOPIC),
-                    )
-                message.startsWith(TaMessages.SAVED_TO_PLAYLIST) ->
-                    context.getString(
-                        CoreR.string.ta_saved_playlist,
-                        message.removePrefix(TaMessages.SAVED_TO_PLAYLIST),
-                    )
-                message.startsWith(TaMessages.MARKED_WATCHED) -> {
-                    val count = message.removePrefix(TaMessages.MARKED_WATCHED).toInt()
-                    context.resources.getQuantityString(
-                        CoreR.plurals.ta_marked_watched,
-                        count,
-                        count,
-                    )
-                }
-                message.startsWith(TaMessages.MARKED_UNWATCHED) -> {
-                    val count = message.removePrefix(TaMessages.MARKED_UNWATCHED).toInt()
-                    context.resources.getQuantityString(
-                        CoreR.plurals.ta_marked_unwatched,
-                        count,
-                        count,
-                    )
-                }
-                message.startsWith(TaMessages.VIDEOS_SEEN) -> {
-                    val count = message.removePrefix(TaMessages.VIDEOS_SEEN).toInt()
-                    context.resources.getQuantityString(CoreR.plurals.ta_marked_seen, count, count)
-                }
-                message.startsWith(TaMessages.VIDEOS_UNSEEN) -> {
-                    val count = message.removePrefix(TaMessages.VIDEOS_UNSEEN).toInt()
-                    context.resources.getQuantityString(
-                        CoreR.plurals.ta_marked_unseen,
-                        count,
-                        count,
-                    )
-                }
-                message.startsWith(TaMessages.WATCHED_REMOVED) -> {
-                    val count = message.removePrefix(TaMessages.WATCHED_REMOVED).toInt()
-                    context.resources.getQuantityString(
-                        CoreR.plurals.ta_playlist_watched_removed,
-                        count,
-                        count,
-                    )
-                }
-                else -> message
-            }
+fun taMessageText(context: Context, message: TaMessage): String {
+    fun counted(@PluralsRes text: Int, count: Int) =
+        context.resources.getQuantityString(text, count, count)
+    return when (message) {
+        is TaNotice -> context.getString(message.text)
+        is TaMessage.WatchedRemoved ->
+            counted(CoreR.plurals.ta_playlist_watched_removed, message.count)
+        is TaMessage.MarkedWatched -> counted(CoreR.plurals.ta_marked_watched, message.count)
+        is TaMessage.MarkedUnwatched -> counted(CoreR.plurals.ta_marked_unwatched, message.count)
+        is TaMessage.MarkedSeen -> counted(CoreR.plurals.ta_marked_seen, message.count)
+        is TaMessage.MarkedUnseen -> counted(CoreR.plurals.ta_marked_unseen, message.count)
+        is TaMessage.SavedToPlaylist ->
+            context.getString(CoreR.string.ta_saved_playlist, message.playlist)
+        is TaMessage.MovedToTopic -> context.getString(CoreR.string.ta_topic_moved, message.topic)
+        is TaMessage.TakenOutOfTopic ->
+            context.getString(CoreR.string.ta_topic_taken_out, message.topic)
+        is TaMessage.VpnNow -> context.getString(CoreR.string.ta_vpn_now, message.address)
+        is TaMessage.Error -> message.text
     }
+}
+
+@get:StringRes
+private val TaNotice.text: Int
+    get() =
+        when (this) {
+            TaNotice.MARKED_UNSEEN -> CoreR.string.ta_marked_unseen
+            TaNotice.MARKED_UNSEEN_HERE -> CoreR.string.ta_marked_unseen_here
+            TaNotice.SUBSCRIBE_STARTED -> CoreR.string.ta_subscribe_started
+            TaNotice.PLAYLIST_SUBSCRIBE_STARTED -> CoreR.string.ta_playlist_subscribe_started
+            TaNotice.ADDED_TO_QUEUE -> CoreR.string.ta_added_to_queue
+            TaNotice.TASK_STARTED -> CoreR.string.ta_task_started
+            TaNotice.SAVED -> CoreR.string.ta_saved
+            TaNotice.REFRESH_STARTED -> CoreR.string.ta_refresh_started
+            TaNotice.REDOWNLOAD_STARTED -> CoreR.string.ta_redownload_started
+            TaNotice.DELETED -> CoreR.string.ta_deleted
+            TaNotice.IGNORED -> CoreR.string.ta_ignored_done
+            TaNotice.NOT_IGNORED -> CoreR.string.ta_ignored_failed
+            TaNotice.NOT_IN_JELLYFIN -> CoreR.string.ta_not_in_jellyfin
+            TaNotice.PLAYLIST_CREATED -> CoreR.string.ta_playlist_created
+            TaNotice.PLAYLIST_RENAMED -> CoreR.string.ta_playlist_renamed
+            TaNotice.PLAYLIST_DELETED -> CoreR.string.ta_playlist_deleted
+            TaNotice.PLAYLIST_COPIED -> CoreR.string.ta_playlist_copied
+            TaNotice.NONE_WATCHED -> CoreR.string.ta_playlist_no_watched
+            TaNotice.ALL_SEEN -> CoreR.string.channel_all_seen
+            TaNotice.SUBSCRIBED -> CoreR.string.ta_subscribed
+            TaNotice.UNSUBSCRIBED -> CoreR.string.ta_unsubscribed
+            TaNotice.NOT_DOWNLOADED -> CoreR.string.ta_not_downloaded
+            TaNotice.NOT_DOWNLOADED_IGNORED -> CoreR.string.ta_not_downloaded_ignored
+            TaNotice.SAVED_FOR_LATER -> CoreR.string.ta_saved_watch_later
+            TaNotice.PLAYS_NEXT -> CoreR.string.play_queue_added_next
+            TaNotice.QUEUED -> CoreR.string.play_queue_added
+            TaNotice.UNQUEUED -> CoreR.string.play_queue_removed
+            TaNotice.NOTHING_PLAYABLE -> CoreR.string.play_queue_nothing_playable
+            TaNotice.ERRORS_CLEARED -> CoreR.string.ta_errors_cleared
+            TaNotice.TOPIC_NAME_TAKEN -> CoreR.string.ta_topic_name_taken
+            TaNotice.CHANNEL_PINNED -> CoreR.string.ta_channel_pinned
+            TaNotice.CHANNEL_UNPINNED -> CoreR.string.ta_channel_unpinned
+            TaNotice.ADDED_WITHOUT_TOPIC -> CoreR.string.ta_added_without_topic
+            TaNotice.VPN_SWITCHING -> CoreR.string.ta_vpn_switching
+            TaNotice.VPN_BUSY -> CoreR.string.ta_vpn_busy
+            TaNotice.VPN_SAME -> CoreR.string.ta_vpn_same
+        }
 
 /** A top bar button that opens a page of the TubeArchivist web app, such as /video/<id>. */
 @Composable

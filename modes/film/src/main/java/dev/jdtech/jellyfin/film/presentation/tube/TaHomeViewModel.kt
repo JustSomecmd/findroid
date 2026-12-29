@@ -98,7 +98,7 @@ constructor(
     private val _play = Channel<TaPlayRequest>(Channel.BUFFERED)
     val play = _play.receiveAsFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private val _latest = MutableStateFlow(TaListState<TaVideo>())
@@ -413,7 +413,7 @@ constructor(
                     _watchLater.value = saved
                     _openPlaylist.send(saved.playlistId)
                 } else {
-                    _messages.send(e.errorText())
+                    _messages.send(e.asMessage())
                 }
             } finally {
                 _watchLaterBusy.value = false
@@ -438,7 +438,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             } finally {
                 _watchLaterBusy.value = false
             }
@@ -752,7 +752,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
             loadContinueWatching()
         }
@@ -770,7 +770,7 @@ constructor(
             try {
                 val episodeId = taEpisodes.find(video)
                 if (episodeId == null) {
-                    _messages.send(TaMessages.NOT_IN_JELLYFIN)
+                    _messages.send(TaNotice.NOT_IN_JELLYFIN)
                     return@launch
                 }
                 _play.send(
@@ -784,7 +784,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asMessage())
             }
         }
     }
