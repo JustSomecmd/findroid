@@ -36,6 +36,7 @@ import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.CatchUp
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.JrwiFollowing
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
@@ -398,7 +399,15 @@ constructor(
     /** The JRWI episode whose Up next was cancelled, so it stops at its end. */
     private var upNextCancelledFor: Long? = null
 
-    private var catchUpJob: Job? = null
+    private val catchUp =
+        CatchUp(
+            scope = scope,
+            places = places,
+            player = { exo },
+            nowPlaying = ::nowPlaying,
+            onFinished = ::closeFinishedElsewhere,
+            onMoved = ::sayCaughtUp,
+        )
     private var followJob: Job? = null
     private var wentToBackground = false
 
@@ -470,35 +479,16 @@ constructor(
         Toast.makeText(context, PlayerR.string.player_finished_elsewhere, Toast.LENGTH_LONG).show()
     }
 
-    /**
-     * Back in the app: when another device saved a newer place for the episode since this player
-     * last saved its own, goes there, and says so, as the video player does. Nothing changes while
-     * it plays, as this player is then the one saving.
-     */
-    fun catchUpWithServer() {
-        val player = exo ?: return
-        val playing = nowPlaying() ?: return
-        if (player.isPlaying || _state.value.loading) return
-        catchUpJob?.cancel()
-        catchUpJob = scope.launch {
-            val left = places.lookElsewhere(playing, player.currentPosition) ?: return@launch
-            if (exo !== player || player.isPlaying || nowPlaying()?.key != playing.key)
-                return@launch
-            if (left.finished) {
-                closeFinishedElsewhere()
-                return@launch
-            }
-            player.seekTo(left.positionMs)
-            Toast.makeText(
-                    context,
-                    context.getString(
-                        PlayerR.string.player_caught_up,
-                        DateUtils.formatElapsedTime(left.positionMs / 1000),
-                    ),
-                    Toast.LENGTH_LONG,
-                )
-                .show()
-        }
+    /** Back in the app: goes to where another device left it meanwhile, if it did. */
+    private fun catchUpWithServer() {
+        if (!_state.value.loading) catchUp.start()
+    }
+
+    /** It went to another device's place, [positionMs]. */
+    private fun sayCaughtUp(positionMs: Long) {
+        val place = DateUtils.formatElapsedTime(positionMs / 1000)
+        val text = context.getString(PlayerR.string.player_caught_up, place)
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
 
     // Whether what plays is a file on the phone, and when a save last went out

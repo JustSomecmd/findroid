@@ -22,6 +22,7 @@ import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R
+import dev.jdtech.jellyfin.player.local.domain.CatchUp
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.NextOption
@@ -276,7 +277,15 @@ constructor(
     private val autoplay: Boolean
         get() = appPreferences.getValue(appPreferences.autoplayFor(jrwi = video.episode != null))
 
-    private var catchUpJob: Job? = null
+    private val catchUp =
+        CatchUp(
+            scope = viewModelScope,
+            places = places,
+            player = ::currentPlayer,
+            nowPlaying = ::nowPlaying,
+            onFinished = ::closeFinishedElsewhere,
+            onMoved = { eventsChannel.trySend(PlayerEvents.CaughtUp(it)) },
+        )
     private var upNextCancelledFor: String? = null
 
     /** What follows the JRWI episode playing, which its show decides. */
@@ -879,34 +888,14 @@ constructor(
         get() = jrwiApi.baseUrl
 
     /**
-     * Back from the background: when another device saved a newer place for the video since this
-     * player last saved its own, goes there, and says so. Nothing changes while the video plays, as
-     * this player is then the one saving. With [resume], playback starts again once that's settled,
-     * as it was before the app was left; null leaves it as it is.
+     * Back from the background: goes to where another device left the video meanwhile, if it did.
+     * With [resume], playback starts again once that's settled, as it was before the app was left;
+     * null leaves it as it is.
      */
     fun catchUpWithServer(resume: Boolean?) {
-        catchUpJob?.cancel()
-        val playing = nowPlaying()
-        if (player.isPlaying || playing == null) {
-            resume?.let { player.playWhenReady = it }
-            return
-        }
-        catchUpJob = viewModelScope.launch {
-            try {
-                val left = places.lookElsewhere(playing, player.currentPosition) ?: return@launch
-                if (player.isPlaying || player.currentMediaItem?.mediaId != playing.key) {
-                    return@launch
-                }
-                if (left.finished) {
-                    closeFinishedElsewhere()
-                } else {
-                    player.seekTo(left.positionMs)
-                    eventsChannel.trySend(PlayerEvents.CaughtUp(left.positionMs))
-                }
-            } finally {
-                // Closing as it was finished elsewhere: not started again on the way out
-                if (!finishedElsewhere) resume?.let { player.playWhenReady = it }
-            }
+        catchUp.start {
+            // Closing as it was finished elsewhere: not started again on the way out
+            if (!finishedElsewhere) resume?.let { player.playWhenReady = it }
         }
     }
 

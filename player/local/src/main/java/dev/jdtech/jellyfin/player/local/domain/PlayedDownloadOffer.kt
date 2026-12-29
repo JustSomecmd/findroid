@@ -60,8 +60,8 @@ class PlayedDownloadOffer(
     }
 
     /**
-     * It went back in [key], its [download] if it is one, to where it doesn't count as watched any more: the question goes, and
-     * comes again once it has played after all.
+     * It went back in [key] to where it doesn't count as watched any more: the question about its
+     * [download] goes, and comes again once it has played after all.
      */
     fun takeBack(key: String?, download: PlayingDownload) {
         if (askedAbout == key) askedAbout = null
