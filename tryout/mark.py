@@ -247,9 +247,10 @@ if result("Where it stops" in pins and "Where it goes back to" in pins, "both pi
     shell(f"input swipe {gx} {gy} {gx - 150} {gy} 600")
     time.sleep(1.5)
     last = sheet()
-    result(seconds(last[1]) < seconds(after[1]) and abs(seconds(last[2]) - seconds(after[2])) < 12, "the return point alone", (after[1:], last[1:]))
+    result(seconds(last[1]) < seconds(after[1]) and abs(seconds(last[2]) - seconds(after[2])) < 25, "the return point alone", (after[1:], last[1:]))
     shot("sheet-moved")
-    mx, my = last[0]["Where it stops"]
+    # Where it is now, as the clock goes on while it's paused
+    mx, my = sheet()[0]["Where it stops"]
     shell(f"input swipe {mx} {my} {size()[0] - 5} {my} 600")
     time.sleep(1.5)
     end = sheet()

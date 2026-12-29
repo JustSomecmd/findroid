@@ -42,6 +42,15 @@ class ZoomRoomTest {
     }
 
     @Test
+    fun `at the side it stays under the fingers however many steps they take`() {
+        // While it's hardly larger the picture is held in the middle, and can't go along yet
+        var place = ZoomPlace()
+        repeat(20) { place = sideways.pinched(place, 1.04f, -480f, 0f, -480f, 0f) }
+        val scale = place.scale
+        assertPlace(scale, sideways.zoomed(scale, atX = -480f).x, 0f, sideways.keptIn(place))
+    }
+
+    @Test
     fun `no edge of the picture comes away from the screen's`() {
         // Twice as large it's 3840 by 2160, so 720 and 540 hang over at each side
         assertPlace(2f, 720f, -540f, sideways.moved(sideways.zoomed(2f), 5000f, -5000f))
@@ -56,7 +65,8 @@ class ZoomRoomTest {
     @Test
     fun `it goes from whole to eight times as large`() {
         assertEquals(8f, sideways.zoomed(20f).scale)
-        assertPlace(1f, 0f, 0f, sideways.pinched(sideways.zoomed(3f, 400f), 0.1f, 0f, 0f, 0f, 0f))
+        val back = sideways.pinched(sideways.zoomed(3f, 400f), 0.1f, 0f, 0f, 0f, 0f)
+        assertPlace(1f, 0f, 0f, sideways.keptIn(back))
     }
 
     @Test

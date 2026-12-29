@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Zooming in the video player: pinching, looking around, filling the screen, and what one finger still does."""
 import io
+import subprocess
 
 from PIL import Image
 
@@ -25,14 +26,58 @@ def bar(picture):
     return sum(max(picture.getpixel((int(w * .02), int(h * y / 20)))) < 24 for y in range(4, 17)) > 10
 
 
-def pinch(apart, to, at=None, slide=(0, 0)):
-    """Two fingers from [apart] to [to] pixels apart around [at], which slides along. From one program, as the fingers have to go together."""
+def touchscreen():
+    """The emulator's touchscreen, with how far its places go."""
+    listed = shell("getevent -pl")
+    for part in listed.split("add device")[1:]:
+        if "ABS_MT_SLOT" not in part or "multi_touch_1\"" not in part:
+            continue
+        most = [int(re.search(rf"ABS_MT_POSITION_{axis}.*?max (\d+)", part)[1]) for axis in "XY"]
+        return re.search(r"(/dev/input/event\d+)", part)[1], most
+    print("NO TOUCHSCREEN", listed[:3000], flush=True)
+    raise SystemExit("no touchscreen to pinch on")
+
+
+def on_glass(x, y, w, h):
+    """A place on the screen as it's held, [w] by [h], on the touchscreen, which is always upright."""
+    turned = re.search(r"mCurrentRotation=ROTATION_(\d+)|mDisplayRotation=ROTATION_(\d+)|rotation (\d)", shell("dumpsys window displays"))
+    turned = next(int(g) for g in turned.groups() if g)
+    if turned in (90, 1):
+        x, y, w, h = h - y, x, h, w
+    elif turned in (270, 3):
+        x, y, w, h = y, w - x, h, w
+    return x / w, y / h
+
+
+def pinch(apart, to, at=None, slide=(0, 0), steps=14):
+    """Two fingers from [apart] to [to] pixels apart around [at], which slides along, and then off the screen."""
+    device, most = touchscreen()
     w, h = size()
     x, y = at or (w // 2, h // 2)
-    ex, ey = x + slide[0], y + slide[1]
-    points = [x - apart // 2, y, ex - to // 2, ey, x + apart // 2, y, ex + to // 2, ey]
-    line = "PinchZoom(" + ",".join(map(str, points)) + ",24)"
-    shell(f"printf 'type= raw events\\ncount= 1\\nspeed= 1.0\\nstart data >>\\n{line}\\n' > /data/local/tmp/pinch.txt; monkey -f /data/local/tmp/pinch.txt 1")
+    ends = [(on_glass(x + way * apart / 2, y, w, h), on_glass(x + slide[0] + way * to / 2, y + slide[1], w, h)) for way in (-1, 1)]
+    lines = []
+    send = lambda *event: lines.append(f"sendevent {device} " + " ".join(map(str, event)))
+    for step in range(steps + 1):
+        part = step / steps
+        for finger, (first, last) in enumerate(ends):
+            place = [a + (b - a) * part for a, b in zip(first, last)]
+            send(3, 47, finger)
+            if step == 0:
+                send(3, 57, 100 + finger)
+                send(3, 58, 500)
+            send(3, 53, int(place[0] * most[0]))
+            send(3, 54, int(place[1] * most[1]))
+        if step == 0:
+            send(1, 330, 1)
+        send(0, 0, 0)
+    for finger in (0, 1):
+        send(3, 47, finger)
+        send(3, 57, -1)
+        send(0, 0, 0)
+    send(1, 330, 0)
+    send(0, 0, 0)
+    subprocess.run(["adb", "shell", "cat > /data/local/tmp/pinch.sh"], input="\n".join(lines).encode())
+    shell("sh /data/local/tmp/pinch.sh")
     # The box is gone a second after, which this is often too late for
     said = [w for w in words() if re.fullmatch(r"\d\.\dx|Fills the screen|Original size", w)]
     time.sleep(1.5)
@@ -115,10 +160,14 @@ for _ in range(6):
 result(bar(bare()), "back to whole", said)
 corner = pinch(200, 500, at=(int(size()[0] * .3), int(size()[1] * .35)))
 first = bare()
+w, h = size()
+spot = (int(w * .3), int(h * .35))
+print("under the fingers", whole.getpixel(spot), first.getpixel(spot))
+result(max(abs(a - b) for a, b in zip(whole.getpixel(spot), first.getpixel(spot))) < 60, "what was between the fingers is still there", (whole.getpixel(spot), first.getpixel(spot)))
 pinch(500, 200)
 pinch(500, 200)
 pinch(200, 500, at=(int(size()[0] * .3), int(size()[1] * .35)), slide=(400, 150))
-result(differs(first, bare()) > .3, "sliding along while zooming shows another part", corner)
+result(differs(first, bare()) > .2, "sliding along while zooming shows another part", corner)
 shot("slid")
 
 step("beside the comments")

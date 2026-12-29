@@ -43,7 +43,9 @@ internal data class ZoomRoom(
 
     /**
      * The picture [by] times as large as at [place], with what was under the fingers' middle at
-     * [fromX] and [fromY] still under it now it's at [toX] and [toY].
+     * [fromX] and [fromY] still under it now it's at [toX] and [toY]. That can be past the room's
+     * edges, which only what's shown is [kept in][keptIn]: a picture that's still small can't go
+     * along with fingers at its side yet, and would be off from them once it's large.
      */
     fun pinched(
         place: ZoomPlace,
@@ -55,12 +57,10 @@ internal data class ZoomRoom(
     ): ZoomPlace {
         val scale = (place.scale * by).coerceIn(1f, MOST)
         val grown = scale / place.scale
-        return keptIn(
-            ZoomPlace(
-                scale = scale,
-                x = toX - (fromX - place.x) * grown,
-                y = toY - (fromY - place.y) * grown,
-            )
+        return ZoomPlace(
+            scale = scale,
+            x = toX - (fromX - place.x) * grown,
+            y = toY - (fromY - place.y) * grown,
         )
     }
 
@@ -93,9 +93,11 @@ internal data class ZoomRoom(
         return if (fromWhole > enough) ZoomLevel.FILLED else ZoomLevel.WHOLE
     }
 
-    // No edge comes away from the room's, and a side that's shorter than the room's is in its
-    // middle
-    private fun keptIn(place: ZoomPlace): ZoomPlace {
+    /**
+     * [place] with no edge away from the room's, and a side that's shorter than the room's in its
+     * middle.
+     */
+    fun keptIn(place: ZoomPlace): ZoomPlace {
         val alongX = max(0f, (width * place.scale - roomWidth) / 2f)
         val alongY = max(0f, (height * place.scale - roomHeight) / 2f)
         return place.copy(

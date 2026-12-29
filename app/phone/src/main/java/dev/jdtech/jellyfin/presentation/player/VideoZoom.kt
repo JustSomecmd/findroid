@@ -36,6 +36,9 @@ internal class VideoZoom(private val playerView: PlayerView, startsFilled: Boole
     // Where it was when a pinch began, which decides what a small one does
     private var before = level
 
+    // Where the fingers of a pinch have it, which can be past the edges it's kept in
+    private var pinched: ZoomPlace? = null
+
     // What it was before it had to be shown whole for a while
     private var kept: Kept? = null
     private var videoId: String? = null
@@ -67,6 +70,7 @@ internal class VideoZoom(private val playerView: PlayerView, startsFilled: Boole
     fun startPinch() {
         animator?.cancel()
         before = level
+        pinched = null
     }
 
     /**
@@ -77,19 +81,21 @@ internal class VideoZoom(private val playerView: PlayerView, startsFilled: Boole
         val room = room ?: return
         val middleX = room.roomWidth / 2f
         val middleY = room.roomHeight / 2f
-        show(
+        val to =
             room.pinched(
-                place = place,
+                place = pinched ?: place,
                 by = by,
                 fromX = fromX - middleX,
                 fromY = fromY - middleY,
                 toX = toX - middleX,
                 toY = toY - middleY,
             )
-        )
+        pinched = to
+        show(room.keptIn(to))
     }
 
     fun move(byX: Float, byY: Float) {
+        pinched = null
         room?.let { show(it.moved(place, byX, byY)) }
     }
 
