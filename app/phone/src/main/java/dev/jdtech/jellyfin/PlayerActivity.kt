@@ -281,6 +281,8 @@ class PlayerActivity : BasePlayerActivity() {
 
         configureInsets(playerControls)
         configureInsets(lockedControls)
+        val offers = binding.playerView.findViewById<View>(R.id.offers)
+        liftWithControls(offers)
 
         if (appPreferences.getValue(appPreferences.playerGestures)) {
             playerGestureHelper =
@@ -447,7 +449,6 @@ class PlayerActivity : BasePlayerActivity() {
         // The controls stay while one of the sleep timer's marks is held, and what's offered over
         // the video makes room for it, as for what shows over the bar while that's dragged
         val hideAfterMs = binding.playerView.controllerShowTimeoutMs
-        val offers = binding.playerView.findViewById<View>(R.id.offers)
         progressArea.onHolding = { holding ->
             binding.playerView.controllerShowTimeoutMs = if (holding) 0 else hideAfterMs
             offers.isInvisible = holding

@@ -30,7 +30,10 @@ def time_of(x):
 def look():
     """Where the bar is now, which turning the phone changes."""
     global BAR
-    BAR = bar()
+    # The same twice: a slow emulator may still be sliding the player in
+    BAR = None
+    while BAR is None or BAR != bar():
+        BAR = bar()
     return (BAR[1] + BAR[3]) // 2
 
 

@@ -175,4 +175,15 @@ abstract class BasePlayerActivity : AppCompatActivity() {
             return@setOnApplyWindowInsetsListener windowInsets
         }
     }
+
+    /** Lifts [view], which lies over the foot of the controls, along with them, as upright. */
+    protected fun liftWithControls(view: View) {
+        view.setOnApplyWindowInsetsListener { _, windowInsets ->
+            val cutout = windowInsets.displayCutout
+            view.updatePadding(
+                bottom = maxOf(cutout?.safeInsetTop ?: 0, cutout?.safeInsetBottom ?: 0)
+            )
+            return@setOnApplyWindowInsetsListener windowInsets
+        }
+    }
 }

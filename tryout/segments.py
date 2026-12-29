@@ -32,7 +32,8 @@ def on_card(name):
     return listed[at + 1].get("text") if at is not None else None
 
 
-setup(pref_player_autoplay=True, pref_player_picture_in_picture_gesture=False, pref_ta_sponsorblock="auto")
+setup(pref_player_autoplay=True, pref_player_picture_in_picture_gesture=False, pref_ta_sponsorblock="auto",
+      pref_coordinator_url="http://10.0.2.2:8095", pref_coordinator_token="t")
 start("Watch Later", 60)
 
 step("without a coordinator that keeps them")
@@ -131,6 +132,8 @@ place(300)
 press("Mark a segment")
 place(340)
 shot("upright-pill")
+pill, line = find("Ends here", True), bar()
+result(pill and line and pill[1] + 50 < line[1], "the pill is over the bar, not on it", (pill, line))
 press("Ends here")
 shot("upright-card")
 tap("Close", exact=True)
