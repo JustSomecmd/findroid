@@ -17,8 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,18 +31,13 @@ fun ServerItem(
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
 ) {
-    val haptics = LocalHapticFeedback.current
-
     OutlinedCard(
         modifier =
             modifier
                 .clip(CardDefaults.outlinedShape)
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongClick()
-                    },
+                    onLongClick = onLongClick,
                 )
     ) {
         Row(modifier = Modifier.padding(start = 24.dp, top = 16.dp, end = 16.dp, bottom = 16.dp)) {

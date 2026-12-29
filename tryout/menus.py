@@ -51,6 +51,12 @@ def hold_video(title):
     result(False, f"{title} on Home")
 
 
+def vibrations():
+    """When the phone vibrated for the app, as far as Android remembers."""
+    listed = [l for l in (shell("dumpsys vibrator_manager") or "").splitlines() if APP in l]
+    return {m.group(0) for l in listed for m in [re.search(r"\d\d:\d\d:\d\d\.\d{3}", l)] if m}
+
+
 def topics():
     return [t["name"] for t in ask_server("/api/topics")["topics"]]
 
@@ -144,6 +150,20 @@ result("Save to Watch Later" in listed and "Watch Later" not in listed[listed.in
 back()
 shell("settings put system font_scale 1.0")
 time.sleep(3)
+
+step("a hold vibrates once")
+stop()
+start("Watch Later", 60)
+time.sleep(4)
+before = vibrations()
+hold_video(STATIC)
+time.sleep(1)
+felt = sorted(vibrations() - before)
+if before or felt:
+    result(len(felt) == 1, "once for a video", felt)
+else:
+    print("this Android doesn't say when it vibrated", (shell("dumpsys vibrator_manager") or "")[-1500:])
+back()
 
 step("a channel's menu")
 IN = "Take out of Radio"

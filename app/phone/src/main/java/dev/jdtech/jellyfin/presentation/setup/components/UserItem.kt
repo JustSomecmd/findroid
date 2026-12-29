@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -30,8 +28,6 @@ fun UserItem(
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
 ) {
-    val haptics = LocalHapticFeedback.current
-
     Row(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
         verticalAlignment = Alignment.CenterVertically,
@@ -40,10 +36,7 @@ fun UserItem(
                 .clip(CardDefaults.outlinedShape)
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongClick()
-                    },
+                    onLongClick = onLongClick,
                 ),
     ) {
         Surface(

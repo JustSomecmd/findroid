@@ -83,7 +83,11 @@ fun moveAction(
         onClick = onClick,
     )
 
-/** Where a tap does [onClick], and holding it [onHold], which opens the menu that's [menu]. */
+/**
+ * Where a tap does [onClick], and holding it [onHold], which opens the menu that's [menu]. It
+ * vibrates once, before [onHold]. Compose would by itself only after it, which is felt as a second
+ * time where there's something to look up first, as for a video.
+ */
 @Composable
 internal fun Modifier.menuClickable(
     @StringRes menu: Int,
@@ -98,6 +102,7 @@ internal fun Modifier.menuClickable(
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onHold()
         },
+        hapticFeedbackEnabled = false,
     )
 }
 
