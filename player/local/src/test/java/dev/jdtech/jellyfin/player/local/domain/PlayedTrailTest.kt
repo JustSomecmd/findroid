@@ -61,6 +61,38 @@ class PlayedTrailTest {
         assertEquals(10.ms, trail.heardMs(60.ms))
     }
 
+    /** What was heard since [place] is [seconds], and going back by that is at [lands]. */
+    private fun assertSince(now: Int, place: Int, seconds: Int, lands: Int = place) {
+        assertEquals(seconds.ms, trail.heardSince(now.ms, place.ms))
+        assertEquals(lands.ms, trail.placeBack(now.ms, seconds.ms))
+    }
+
+    @Test
+    fun `back to a place that was picked`() {
+        starts("a", atSeconds = 100)
+        assertSince(now = 160, place = 140, seconds = 20)
+        // Before where it started, as far as the video goes
+        assertSince(now = 160, place = 30, seconds = 130)
+    }
+
+    @Test
+    fun `a picked place that was jumped over is where it went on`() {
+        starts("a")
+        jumps(from = 60, to = 300)
+        assertSince(now = 330, place = 310, seconds = 20)
+        assertSince(now = 330, place = 200, seconds = 30, lands = 300)
+        assertSince(now = 330, place = 50, seconds = 40)
+    }
+
+    @Test
+    fun `a picked place isn't in the video before`() {
+        starts("a")
+        trail.left(200.ms)
+        starts("b", atSeconds = 10, follows = true)
+        assertSince(now = 50, place = 20, seconds = 30)
+        assertSince(now = 50, place = 0, seconds = 40, lands = 10)
+    }
+
     @Test
     fun `settling on a place isn't a jump`() {
         starts("a")

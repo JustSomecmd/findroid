@@ -65,6 +65,8 @@ import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
 import dev.jdtech.jellyfin.presentation.player.PlayerIcon
 import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SleepMark
+import dev.jdtech.jellyfin.presentation.player.SleepPins
+import dev.jdtech.jellyfin.presentation.player.holdsSleepPins
 import dev.jdtech.jellyfin.presentation.player.icon
 import dev.jdtech.jellyfin.presentation.player.rememberTicker
 import dev.jdtech.jellyfin.presentation.player.speedLabel
@@ -90,8 +92,9 @@ internal fun SeekBar(
     // Where the finger has it while it's held, so the bar doesn't jump back meanwhile
     var held by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs
+    val pins = remember(sleep, rewind) { SleepPins(sleep, rewind) }
     Column(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().holdsSleepPins(pins, SLIDER_THUMB_INSET)) {
             // Thin, with a small thumb, as Spotify's: in the text's colour, and the accent while
             // it's held
             val active = if (held != null) look.accent else look.text
@@ -137,8 +140,7 @@ internal fun SeekBar(
                 modifier = Modifier.height(SLIDER_HEIGHT),
             )
             SleepMark(
-                sleep,
-                rewind,
+                pins,
                 inset = SLIDER_THUMB_INSET,
                 modifier = Modifier.matchParentSize(),
             )

@@ -5,7 +5,8 @@
     android:id="@+id/player_controls"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/player_background">
+    android:background="@color/player_background"
+    android:clipChildren="false">
 
     <!-- Title and buttons side by side; in portrait the player stacks them in two rows -->
     <LinearLayout
@@ -200,26 +201,30 @@
             tools:visibility="visible" />
 
         <!-- The bar, with where the sleep timer stops marked on it, a little over its top. As tall
-             as the bar is by itself, as the mark would take all the room there is -->
-        <FrameLayout
+             as the bar is by itself, as the mark would take all the room there is, and up over what's
+             above it for a finger that holds the mark -->
+        <dev.jdtech.jellyfin.presentation.player.SleepBarLayout
             android:id="@+id/progress_area"
             android:layout_width="match_parent"
-            android:layout_height="26dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="-18dp"
             android:clipChildren="false">
 
             <androidx.media3.ui.DefaultTimeBar
                 android:id="@+id/exo_progress"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="26dp"
+                android:layout_gravity="bottom"
                 android:contentDescription="@string/player_controls_progress"
                 app:played_color="?attr/colorPrimary" />
 
             <androidx.compose.ui.platform.ComposeView
                 android:id="@+id/sleep_mark"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="26dp"
+                android:layout_gravity="bottom" />
 
-        </FrameLayout>
+        </dev.jdtech.jellyfin.presentation.player.SleepBarLayout>
 
         <!-- Under the bar, the time in one pill and the buttons in another -->
         <LinearLayout

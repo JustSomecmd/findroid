@@ -403,6 +403,7 @@ private fun <T : Any> BoxScope.SlidingCard(what: T?, card: @Composable (T) -> Un
 private fun PlayerSleepSheet(state: AudioState, player: AudioPlayer, onDismiss: () -> Unit) {
     SleepSheet(
         timer = state.sleep,
+        sleep = player.sleep,
         onMinutes = {
             player.sleep.setMinutes(it)
             onDismiss()

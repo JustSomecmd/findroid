@@ -98,33 +98,58 @@ class SleepRewind<T : Any>(
     /** The timer that runs, for the other player to go on with; this one is without it then. */
     fun handOver(): RunningSleep? {
         val timer = sleep.timer.value ?: return null
-        return RunningSleep(timer, sleep.setAtMs, wanted.value).also { sleep.cancel() }
+        return RunningSleep(timer, sleep.setAtMs, wanted.value, pickedMs).also { sleep.cancel() }
     }
 
     /** Goes on with the timer the other player [handed over][handOver]. */
     fun takeOver(running: RunningSleep) {
         want(running.goesBack)
+        picked = running.goesBackByMs?.let { Picked(running.setAtMs, it) }
         sleep.takeOver(running)
     }
 
     val asks: Boolean
         get() = settings.rewinds == Constants.SleepRewind.ASK
 
+    /** How far to go back [by][byMs], picked by hand for the timer that was set at [setAtMs]. */
+    private class Picked(val setAtMs: Long, val byMs: Long)
+
+    private var picked: Picked? = null
+
+    // Only for that timer: the next one goes by the settings again
+    private val pickedMs: Long?
+        get() = picked?.takeIf { it.setAtMs == sleep.setAtMs }?.byMs
+
+    /** Goes back by [backMs] of what was heard this time, whatever the settings say. */
+    fun goBackBy(backMs: Long) {
+        picked = Picked(sleep.setAtMs, backMs)
+    }
+
+    /** Whether it goes back once the timer is done. */
+    val isOn: Boolean
+        get() = settings.rewinds == Constants.SleepRewind.ON || (asks && wanted.value)
+
+    /** How far that is: what the settings say, or what was picked for this timer. */
     val length: SleepRewindLength
-        get() = settings.rewindLength
+        get() =
+            pickedMs?.let { SleepRewindLength.Minutes(inMinutes(it)) } ?: settings.rewindLength
 
     /** How far it would go back now, in minutes; 0 while that's off. */
     val minutes: Int
-        get() = (byMs() / MILLIS_PER_MINUTE.toFloat()).roundToInt()
+        get() = inMinutes(byMs())
+
+    private fun inMinutes(ms: Long) = (ms / MILLIS_PER_MINUTE.toFloat()).roundToInt()
 
     /**
      * How far it goes back, 0 while that's off: from where it is, or from where the timer stops it,
      * with [toComeMs] of what plays still to come before that.
      */
     private fun byMs(toComeMs: Long = 0): Long {
-        val on = settings.rewinds == Constants.SleepRewind.ON || (asks && wanted.value)
-        if (!on) return 0
-        return when (val length = length) {
+        if (!isOn) return 0
+        pickedMs?.let {
+            return it
+        }
+        return when (val length = settings.rewindLength) {
             is SleepRewindLength.Minutes -> length.minutes * MILLIS_PER_MINUTE
             is SleepRewindLength.Share ->
                 heardInLast(length.percent, toComeMs).coerceAtLeast(MILLIS_PER_MINUTE)
@@ -144,22 +169,30 @@ class SleepRewind<T : Any>(
     }
 
     /**
-     * How far along what plays it lands once the timer has stopped it, from 0 to 1, when it plays
-     * on as it does now. Null while that's off, and when that's in what played before.
+     * Where in what plays it lands once the timer has stopped it at [stopsAtMs], when it plays on
+     * as it does now, or when it goes back by [backMs]. Null while that's off, and when that's in
+     * what played before.
      */
-    fun landsAtFraction(): Float? {
-        val player = host.player ?: return null
-        val stopsAtMs = sleep.stopsAtMs() ?: return null
-        val nowMs = player.currentPosition
+    fun landsAtMs(stopsAtMs: Long, backMs: Long? = null): Long? {
+        val nowMs = host.player?.currentPosition ?: return null
+        if (!isOn) return null
         val toComeMs = (stopsAtMs - nowMs).coerceAtLeast(0)
-        val byMs = byMs(toComeMs)
-        val landsAtMs =
-            when {
-                byMs == 0L -> null
-                byMs <= toComeMs -> stopsAtMs - byMs
-                else -> trail.placeBack(nowMs, byMs - toComeMs)
-            }
-        return landsAtMs?.let { it.toFloat() / player.duration }
+        val goesBackMs = backMs ?: byMs(toComeMs)
+        return if (goesBackMs <= toComeMs) stopsAtMs - goesBackMs
+        else trail.placeBack(nowMs, goesBackMs - toComeMs)
+    }
+
+    /**
+     * How far back it is to [placeMs] from where the timer stops what plays, at [stopsAtMs]: by
+     * what was heard, as [goBackBy] takes it, and a minute at least.
+     */
+    fun backMsTo(placeMs: Long, stopsAtMs: Long): Long? {
+        val nowMs = host.player?.currentPosition ?: return null
+        val toComeMs = (stopsAtMs - nowMs).coerceAtLeast(0)
+        val backMs =
+            if (placeMs >= nowMs) stopsAtMs - placeMs
+            else toComeMs + trail.heardSince(nowMs, placeMs)
+        return backMs.coerceAtLeast(MILLIS_PER_MINUTE)
     }
 
     private val heard = HeardOverTime()

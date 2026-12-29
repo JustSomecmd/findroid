@@ -25,9 +25,15 @@ sealed interface SleepTimer {
 
 /**
  * A [timer] on its way from one player to the other, which goes on with what plays: set at
- * [setAtMs], and whether it [goesBack] this time, where that's asked.
+ * [setAtMs], and whether it [goesBack] this time, where that's asked, and how far where that was
+ * moved by hand.
  */
-class RunningSleep(val timer: SleepTimer, val setAtMs: Long, val goesBack: Boolean) {
+class RunningSleep(
+    val timer: SleepTimer,
+    val setAtMs: Long,
+    val goesBack: Boolean,
+    val goesBackByMs: Long?,
+) {
     /** When it left the player it was in. */
     val leftAtMs = SystemClock.elapsedRealtime()
 }
@@ -63,14 +69,22 @@ class SleepTimerControl(
     val stopsAtEnd: Boolean
         get() = _timer.value == SleepTimer.AtEnd
 
+    /** How long what plays is, in milliseconds, once that's known. */
+    val durationMs: Long?
+        get() = player()?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }
+
+    /** How far along it what plays is, from 0 to 1. */
+    val playedTo: Float
+        get() = durationMs?.let { (player()?.currentPosition ?: 0).toFloat() / it } ?: 0f
+
     /**
-     * Where in what plays it will stop, in milliseconds, when it plays on as it does now. Null
-     * without a timer, and when what plays ends before that.
+     * Where in what plays [timer] will stop it, in milliseconds, when it plays on as it does now.
+     * Null without a timer, and when what plays ends before that.
      */
-    fun stopsAtMs(): Long? {
+    fun stopsAtMs(timer: SleepTimer? = _timer.value): Long? {
         val player = player() ?: return null
-        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return null
-        return when (val timer = _timer.value) {
+        val duration = durationMs ?: return null
+        return when (timer) {
             null -> null
             SleepTimer.AtEnd -> duration
             is SleepTimer.At -> {
@@ -80,10 +94,19 @@ class SleepTimerControl(
         }
     }
 
-    /** How far along that is, from 0 to 1. */
-    fun stopsAtFraction(): Float? {
-        val stopsAtMs = stopsAtMs() ?: return null
-        return player()?.let { stopsAtMs.toFloat() / it.duration }
+    /**
+     * The timer that stops what plays at [positionMs], when it plays on as it does now: a minute
+     * from now at the earliest, and the one for its end where that's as good as there.
+     */
+    fun timerFor(positionMs: Long): SleepTimer? {
+        val player = player() ?: return null
+        val duration = durationMs ?: return null
+        val speed = player.playbackParameters.speed
+        val soonestMs = player.currentPosition + (MILLIS_PER_MINUTE * speed).toLong()
+        val stopsAtMs = maxOf(positionMs, soonestMs)
+        if (stopsAtMs >= duration - duration / END_PART) return SleepTimer.AtEnd
+        val left = (stopsAtMs - player.currentPosition) / speed
+        return SleepTimer.At(SystemClock.elapsedRealtime() + left.toLong())
     }
 
     private var job: Job? = null
@@ -103,6 +126,16 @@ class SleepTimerControl(
         val timer = _timer.value as? SleepTimer.At ?: return
         val soonest = SystemClock.elapsedRealtime() + MILLIS_PER_MINUTE
         countDownTo(maxOf(soonest, timer.endsAt + minutes * MILLIS_PER_MINUTE))
+    }
+
+    /** Moves it to where what plays is at [positionMs], as [timerFor] has it. */
+    fun moveTo(positionMs: Long) {
+        if (_timer.value == null) return
+        when (val timer = timerFor(positionMs)) {
+            is SleepTimer.At -> countDownTo(timer.endsAt)
+            SleepTimer.AtEnd -> stopAtEnd()
+            null -> Unit
+        }
     }
 
     /** Stops at the end of what plays. */
@@ -188,5 +221,8 @@ class SleepTimerControl(
         const val MILLIS_PER_MINUTE = 60_000L
         const val FADE_STEP_MS = 200L
         const val LOADING_MS = 15_000L
+
+        // The last hundredth of what plays is its end, for a finger that moves the timer there
+        const val END_PART = 100
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,11 +54,13 @@ import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.SleepRewind
 import dev.jdtech.jellyfin.player.local.domain.SleepRewindLength
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
+import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiGhostBorder
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiShape
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiGhostButtonColors
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
+import dev.jdtech.jellyfin.presentation.utils.isWideLayout
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -147,13 +150,15 @@ internal fun SpeedSheet(
 
 /**
  * The sleep timer: a few lengths to pick or the end of the episode, or once it's set, the time left
- * on it, moving it by a few minutes, going back in what played ([rewind]), for who dozed off
- * already, and turning it off. Where the setting is to ask about going back once it stops, there's
- * a switch for that too, which is off each time the timer is set.
+ * on it, moving it by a few minutes or along a bar, with where it goes back to, going back in what
+ * played now ([rewind]), for who dozed off already, and turning it off. Where the setting is to ask
+ * about going back once it stops, there's a switch for that too, which is off each time the timer
+ * is set.
  */
 @Composable
 internal fun SleepSheet(
     timer: SleepTimer?,
+    sleep: SleepTimerControl,
     onMinutes: (Int) -> Unit,
     onAtEnd: () -> Unit,
     onAdd: (Int) -> Unit,
@@ -166,8 +171,10 @@ internal fun SleepSheet(
     val look = LocalPlayerLook.current
     val now by rememberTicker(running = timer != null)
     val wanted by rewind.wanted.collectAsStateWithLifecycle()
+    val pins = remember(sleep, rewind) { SleepPins(sleep, rewind, waitsAtEnd = true) }
+    val places = rememberSleepPlaces(pins)
     // How far back is further on each time, with a share of the time the timer was on
-    val rewindMinutes = remember(now, wanted) { rewind.minutes }
+    val rewindMinutes = remember(now, wanted, places) { rewind.minutes }
     var chosen by remember { mutableStateOf(false) }
     PlayerBottomSheet(onDismiss = onDismiss, fullScreen = fullScreen) {
         Column(
@@ -184,37 +191,17 @@ internal fun SleepSheet(
                 color = look.text,
             )
             when (timer) {
-                is SleepTimer.At -> {
-                    Text(
-                        text = formatDuration(timer.millisLeft(now) / 1000.0),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = look.text,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)
-                    ) {
-                        SLEEP_STEPS.forEach { minutes ->
-                            TextButton(onClick = { onAdd(minutes) }) {
-                                Text(
-                                    text =
-                                        (if (minutes > 0) "+" else "−") +
-                                            stringResource(
-                                                CoreR.string.jrwi_player_minutes,
-                                                abs(minutes),
-                                            ),
-                                    color = look.button,
-                                )
-                            }
-                        }
-                    }
-                    if (rewind.asks) RewindSwitch(rewind.length, wanted, rewind::want)
-                    SetButtons(rewindMinutes, onRewind, onOff)
-                }
+                is SleepTimer.At,
                 SleepTimer.AtEnd -> {
-                    Text(
-                        text = stringResource(PlayerR.string.player_sleep_set_end),
-                        color = look.text,
-                    )
+                    TimeLeft(places?.timer ?: timer, places?.leftMs, now, onAdd)
+                    places?.let {
+                        SleepBar(
+                            pins = pins,
+                            places = it,
+                            playedTo = sleep.playedTo,
+                            rewind = rewind,
+                        )
+                    }
                     if (rewind.asks) RewindSwitch(rewind.length, wanted, rewind::want)
                     SetButtons(rewindMinutes, onRewind, onOff)
                 }
@@ -251,6 +238,67 @@ internal fun SleepSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * How long [timer] still has, [leftMs] if that's known already, and a few minutes less or more, all
+ * in one row where there's little height. Nothing in it changes size as the timer is dragged.
+ */
+@Composable
+private fun TimeLeft(timer: SleepTimer, leftMs: Long?, now: Long, onAdd: (Int) -> Unit) {
+    val time =
+        @Composable {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.height(TIME_LEFT_HEIGHT)) {
+                val look = LocalPlayerLook.current
+                if (timer is SleepTimer.At) {
+                    Text(
+                        text = formatDuration((leftMs ?: timer.millisLeft(now)) / 1000.0),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = look.text,
+                        maxLines = 1,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(PlayerR.string.player_sleep_set_end),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = look.text,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    val steps =
+        @Composable {
+            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small)) {
+                SLEEP_STEPS.forEach { minutes ->
+                    val on = timer is SleepTimer.At
+                    TextButton(
+                        onClick = { onAdd(minutes) },
+                        enabled = on,
+                        modifier = Modifier.alpha(if (on) 1f else DISABLED_ALPHA),
+                    ) {
+                        Text(
+                            text =
+                                (if (minutes > 0) "+" else "−") +
+                                    stringResource(CoreR.string.jrwi_player_minutes, abs(minutes)),
+                            color = LocalPlayerLook.current.button,
+                        )
+                    }
+                }
+            }
+        }
+    if (isWideLayout()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.default),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            time()
+            steps()
+        }
+    } else {
+        time()
+        steps()
     }
 }
 
@@ -430,5 +478,7 @@ private val SPEED_PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 private val SLEEP_PRESETS = listOf(5, 10, 15, 30, 45, 60, 90)
 private val SLEEP_STEPS = listOf(-5, 5, 15)
 private val STEP_BUTTON = 48.dp
+// As the large time is, whichever stands there
+private val TIME_LEFT_HEIGHT = 44.dp
 private const val DISABLED_ALPHA = 0.38f
 private const val TICK_MILLIS = 1000L

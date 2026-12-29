@@ -65,6 +65,14 @@
     <string name="player_sleep_cancelled">Sleep timer off</string>
     <string name="player_sleep_paused">Paused by the sleep timer</string>
     <string name="player_sleep_paused_rewound">Paused by the sleep timer, and went back %1$s</string>
+    <string name="player_sleep_stops">Stops</string>
+    <string name="player_sleep_stops_at">Stops at %1$s · %2$s left</string>
+    <string name="player_sleep_stops_later">After this one</string>
+    <string name="player_sleep_goes_back">Goes back</string>
+    <string name="player_sleep_goes_back_to">Goes back to</string>
+    <string name="player_sleep_lands_at">Goes back to %1$s</string>
+    <string name="player_sleep_pin_stop">Where it stops</string>
+    <string name="player_sleep_pin_land">Where it goes back to</string>
     <string name="player_sleep_rewind">Rewind %1$s</string>
     <string name="player_sleep_rewind_after">Rewind after sleep</string>
     <string name="player_sleep_rewind_minutes">Goes back %1$s once it stops</string>

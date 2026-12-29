@@ -155,6 +155,148 @@ tap("Switch to JRWI", pause=3)
 open_page("lighthouse", "Tide Tables 1: The Lighthouse")
 play()
 arrow_at("arrow-jrwi", .2)
+
+
+def seconds(text):
+    m = re.search(r"(\d+):(\d\d)", text or "")
+    return int(m[1]) * 60 + int(m[2]) if m else None
+
+
+def held(name, x, to, y):
+    """Holds a mark and moves it, with a picture while it's held."""
+    shell(f"input motionevent DOWN {x} {y}")
+    time.sleep(0.9)
+    for part in (.2, .5, .8, 1):
+        shell(f"input motionevent MOVE {int(x + (to - x) * part)} {y}")
+    time.sleep(0.8)
+    shot(name)
+    said = [w for w in words() if "Stops at" in w or "Goes back to" in w or "when this ends" in w]
+    shell(f"input motionevent UP {to} {y}")
+    time.sleep(1)
+    print("HELD", name, said, session(), flush=True)
+    return said
+
+
+def sheet():
+    """The times under the sheet's bar, and where its two pins are."""
+    listed = nodes()
+    pins = {n.get("content-desc"): middle(n) for n in listed if n.get("content-desc", "").startswith("Where it ")}
+    said = [n.get("text") for n in listed if n.get("text")]
+    after = lambda word: next((said[i + 1] for i, w in enumerate(said[:-1]) if w == word), None)
+    print("SHEET", pins, after("Goes back to"), after("Stops"), said, flush=True)
+    return pins, after("Goes back to"), after("Stops")
+
+
+def drags(name, jrwi=False):
+    """Moves both marks on the player's bar and in the timer's sheet. It stands at a fifth of ten minutes, on five."""
+    l, t, r, b = bar()
+    length = r - l
+    x = lambda part: int(l + length * part)
+    where = session()["position"]
+    step(f"{name}: holding the moon on the bar")
+    said = held(f"{name}-moon", x(.7), x(.85), (t + b) // 2 - 12)
+    result(said and "Stops at" in said[0], "it says where it stops", said)
+    result(said and abs(seconds(said[0]) - 510) < 25, "that's where the finger is", said)
+    result(abs(session()["position"] - where) < 2, "and what plays stays where it is", session())
+    controls()
+    step(f"{name}: the arrow")
+    said = held(f"{name}-arrow", x(.35), x(.5), (t + b) // 2)
+    result(said and "Goes back to" in said[0] and abs(seconds(said[0]) - 300) < 25, "where it goes back to moves", said)
+    result(abs(session()["position"] - where) < 2, "and still not what plays", session())
+    controls()
+    step(f"{name}: a tap beside the moon seeks")
+    tap_at(x(.85), (t + b) // 2, pause=2)
+    result(session()["position"] > 480, "a short tap on it seeks as ever", session())
+    seek(.2, controls())
+    time.sleep(1)
+
+
+step("moving the marks")
+restart(pref_sleep_rewind="on", pref_sleep_rewind_length="3")
+start("Watch Later", 60)
+if find("Switch to TubeArchivist"):
+    tap("Switch to TubeArchivist", pause=3)
+open_page("dinghy", "Rebuilding a wooden dinghy, part 2")
+play()
+seek(.2, controls())
+sleep_at("5 min")
+drags("video")
+step("in the sheet")
+press("Sleep timer on")
+pins, lands, stops = sheet()
+shot("sheet")
+if result("Where it stops" in pins and "Where it goes back to" in pins, "both pins are in the sheet", pins):
+    (mx, my), (gx, gy) = pins["Where it stops"], pins["Where it goes back to"]
+    shell(f"input swipe {mx} {my} {mx - 200} {my} 600")
+    time.sleep(1.5)
+    after = sheet()
+    result(seconds(after[2]) < seconds(stops), "the moon moves", (stops, after[2]))
+    result(seconds(after[1]) < seconds(lands), "and the return point goes along", (lands, after[1]))
+    gx, gy = after[0]["Where it goes back to"]
+    shell(f"input swipe {gx} {gy} {gx - 150} {gy} 600")
+    time.sleep(1.5)
+    last = sheet()
+    result(seconds(last[1]) < seconds(after[1]) and abs(seconds(last[2]) - seconds(after[2])) < 3, "the return point alone", (after[1:], last[1:]))
+    shot("sheet-moved")
+    mx, my = last[0]["Where it stops"]
+    shell(f"input swipe {mx} {my} {size()[0] - 5} {my} 600")
+    time.sleep(1.5)
+    end = sheet()
+    result(end[2] == "When this ends", "all the way right is the end", end)
+    shot("sheet-end")
+    mx, my = end[0]["Where it stops"]
+    shell(f"input swipe {mx} {my} {mx - 250} {my} 600")
+    time.sleep(1.5)
+    result(seconds(sheet()[2]), "and back from there")
+    result(bool(find("+5 min", True)), "with the minutes")
+back()
+press("Switch between portrait and landscape", pause=3)
+press("Sleep timer on")
+sheet()
+shot("sheet-upright")
+back()
+step("the setting's own length the next time")
+sleep_at("5 min")
+press("Sleep timer on")
+pins, lands, stops = sheet()
+result(lands and abs(seconds(stops) - seconds(lands) - 180) < 5, "three minutes again", (lands, stops))
+back()
+step("longer than the video")
+sleep_at("15 min")
+press("Sleep timer on")
+pins, lands, stops = sheet()
+result(stops == "After this one", "the moon waits at the end", (pins, lands, stops))
+shot("sheet-later")
+back()
+step("in the audio player")
+sleep_at("5 min")
+press("Sound only", pause=6)
+pause()
+l, t, r, b = bar() or (0, 0, 0, 0)
+moon = session()["position"] / 600 + .5
+said = held("audio-moon", int(l + (r - l) * moon), int(l + (r - l) * (moon + .15)), (t + b) // 2 - 12)
+result(said and "Stops at" in said[0], "holding the moon there too", said)
+tap("Sleep timer", exact=True, pause=1.5)
+sheet()
+shot("audio-sheet")
+back()
+crashed()
+step("squarish for JRWI")
+stop()
+start("Watch Later", 60)
+tap("Switch to JRWI", pause=3)
+open_page("lighthouse", "Tide Tables 1: The Lighthouse")
+play()
+seek(.2, controls())
+sleep_at("5 min")
+l, t, r, b = bar()
+moon = session()["position"] / 600 + .5
+held("jrwi-moon", int(l + (r - l) * moon), int(l + (r - l) * (moon + .1)), (t + b) // 2 - 12)
+controls()
+press("Sleep timer on")
+print("JRWI", sheet())
+shot("jrwi-sheet")
+back()
 crashed()
 app_log()
 print("problems:", problems)

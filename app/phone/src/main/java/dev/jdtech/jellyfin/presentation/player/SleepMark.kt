@@ -2,15 +2,19 @@ package dev.jdtech.jellyfin.presentation.player
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -20,51 +24,39 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.player.local.domain.SleepRewind
-import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
+import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 /**
- * Where [sleep] will stop what plays, on the bar to seek along of either player: a tick across it
- * with a small moon over it, in the accent. While [rewind] goes back after that, an arrow runs from
- * the moon to where it lands. Nothing without a timer, or when what plays ends before that, and no
- * arrow when it lands in what played before. Laid over the bar, which runs along its middle and
- * starts and ends [inset] from its sides.
+ * Where the sleep timer will stop what plays, on the bar to seek along of either player: a tick
+ * across it with a small moon over it, in the accent. While it goes back after that, an arrow runs
+ * from the moon to where it lands. Nothing without a timer, or when what plays ends before that,
+ * and no arrow when it lands in what played before. The one a finger holds is lifted over it, with
+ * the time it's at. Laid over the bar, which runs along its middle and starts and ends [inset] from
+ * its sides.
  */
 @Composable
-internal fun SleepMark(
-    sleep: SleepTimerControl,
-    rewind: SleepRewind<*>,
-    inset: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val timer by sleep.timer.collectAsStateWithLifecycle()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // Asked for again and again, as it moves along with a skip, the speed, and time spent paused
-    val places by
-        produceState(sleepPlaces(sleep, rewind), timer, lifecycle) {
-            value = sleepPlaces(sleep, rewind)
-            if (timer == null) return@produceState
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    value = sleepPlaces(sleep, rewind)
-                    delay(REFRESH_MS)
-                }
-            }
-        }
-    val (stopsAt, landsAt) = places ?: return
+internal fun SleepMark(pins: SleepPins, inset: Dp, modifier: Modifier = Modifier) {
+    val places = rememberSleepPlaces(pins) ?: return
+    val stopsAt = places.stopsAt ?: return
+    val landsAt = places.landsAt
     val accent = LocalPlayerLook.current.accent
     Box(modifier = modifier) {
         if (landsAt != null) {
@@ -88,37 +80,178 @@ internal fun SleepMark(
                 }
             }
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(GAP),
-            modifier =
-                Modifier.layout { measurable, constraints ->
-                    val mark = measurable.measure(Constraints())
-                    val along = constraints.maxWidth - 2 * inset.toPx()
-                    val x = inset.toPx() + along * stopsAt - mark.width / 2f
-                    // The tick's middle on the bar's
-                    val y = constraints.maxHeight / 2f + TICK_HEIGHT.toPx() / 2f - mark.height
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        mark.placeRelative(x.roundToInt(), y.roundToInt())
-                    }
-                },
-        ) {
-            Icon(
-                painter = painterResource(CoreR.drawable.ic_moon_filled),
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(MOON),
-            )
-            Box(modifier = Modifier.size(TICK_WIDTH, TICK_HEIGHT).background(accent, CircleShape))
+        if (pins.moving != SleepPin.STOP) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(GAP),
+                modifier =
+                    Modifier.layout { measurable, constraints ->
+                        val mark = measurable.measure(Constraints())
+                        val along = constraints.maxWidth - 2 * inset.toPx()
+                        val x = inset.toPx() + along * stopsAt - mark.width / 2f
+                        // The tick's middle on the bar's
+                        val y = constraints.maxHeight / 2f + TICK_HEIGHT.toPx() / 2f - mark.height
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            mark.placeRelative(x.roundToInt(), y.roundToInt())
+                        }
+                    },
+            ) {
+                Icon(
+                    painter = painterResource(CoreR.drawable.ic_moon_filled),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(MOON),
+                )
+                Box(Modifier.size(TICK_WIDTH, TICK_HEIGHT).background(accent, CircleShape))
+            }
+        }
+        when (pins.moving) {
+            SleepPin.STOP -> LiftedPin(SleepPin.STOP, stopsAt, stopsText(places), inset)
+            SleepPin.LAND ->
+                if (landsAt != null) {
+                    val place = formatDuration((places.landsAtMs ?: 0) / 1000.0)
+                    LiftedPin(
+                        SleepPin.LAND,
+                        landsAt,
+                        stringResource(PlayerR.string.player_sleep_lands_at, place),
+                        inset,
+                    )
+                }
+            null -> Unit
         }
     }
 }
 
-/** How far along what plays the sleep timer stops it, and lands after going back if it does. */
-private data class SleepPlaces(val stopsAt: Float, val landsAt: Float?)
+@Composable
+private fun stopsText(places: SleepPlaces): String {
+    val leftMs = places.leftMs ?: return stringResource(PlayerR.string.player_sleep_set_end)
+    return stringResource(
+        PlayerR.string.player_sleep_stops_at,
+        formatDuration((places.stopsAtMs ?: 0) / 1000.0),
+        formatDuration(leftMs / 1000.0),
+    )
+}
 
-private fun sleepPlaces(sleep: SleepTimerControl, rewind: SleepRewind<*>): SleepPlaces? =
-    sleep.stopsAtFraction()?.let { SleepPlaces(it, rewind.landsAtFraction()) }
+/** [pin], held [at] this far along the bar: on a stem over the finger, under a [note]. */
+@Composable
+private fun LiftedPin(pin: SleepPin, at: Float, note: String, inset: Dp) {
+    val look = LocalPlayerLook.current
+    Layout(
+        content = {
+            Box(
+                Modifier.size(TICK_WIDTH, LIFT + TICK_HEIGHT / 2)
+                    .background(if (pin == SleepPin.STOP) look.accent else look.onTonal)
+            )
+            SleepPinHead(pin, PIN_HELD)
+            Surface(
+                shape = look.buttonShape,
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            ) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val (stem, head, text) = measurables.map { it.measure(Constraints()) }
+        val width = constraints.maxWidth
+        val x = inset.toPx() + (width - 2 * inset.toPx()) * at
+        val bar = constraints.maxHeight / 2f
+        val headTop = bar - LIFT.toPx() - head.height
+        layout(width, constraints.maxHeight) {
+            stem.placeRelative(
+                (x - stem.width / 2f).roundToInt(),
+                (bar - LIFT.toPx()).roundToInt(),
+            )
+            head.placeRelative((x - head.width / 2f).roundToInt(), headTop.roundToInt())
+            // Kept beside the edges, where the pin itself goes on
+            val textX = (x - text.width / 2f).roundToInt()
+            text.placeRelative(
+                textX.coerceIn(0, maxOf(0, width - text.width)),
+                (headTop - NOTE_GAP.toPx() - text.height).roundToInt(),
+            )
+        }
+    }
+}
+
+/** What a finger holds to move [pin]: round, or square on the archive's side. */
+@Composable
+internal fun SleepPinHead(pin: SleepPin, size: Dp, modifier: Modifier = Modifier) {
+    val look = LocalPlayerLook.current
+    val stop = pin == SleepPin.STOP
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .size(size)
+                .background(if (stop) look.accent else look.tonal, look.buttonShape),
+    ) {
+        Icon(
+            painter =
+                painterResource(
+                    if (stop) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_history
+                ),
+            contentDescription = null,
+            tint = if (stop) look.onAccent else look.onTonal,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * Lets a finger that holds one of the sleep timer's marks on the audio player's bar move it, as
+ * [SleepBarLayout] does in the video player. The bar starts and ends [inset] from the sides.
+ */
+@Composable
+internal fun Modifier.holdsSleepPins(pins: SleepPins, inset: Dp): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val toLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return pointerInput(pins, inset, toLeft) {
+        val length = { (size.width - 2 * inset.toPx()).coerceAtLeast(1f) }
+        val along = { x: Float ->
+            val at = (x - inset.toPx()) / length()
+            if (toLeft) 1f - at else at
+        }
+        awaitEachGesture {
+            // Before the bar sees any of it
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val reach = SleepBarLayout.REACH_DP.dp.toPx() / length()
+            val pin = pins.near(along(down.position.x), reach) ?: return@awaitEachGesture
+            if (!staysDown(down)) return@awaitEachGesture
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            pins.take(pin, along(down.position.x))
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val finger = event.changes.firstOrNull { it.id == down.id } ?: break
+                    event.changes.forEach { it.consume() }
+                    if (!finger.pressed) {
+                        pins.letGo()
+                        break
+                    }
+                    pins.move(along(finger.position.x))
+                }
+            } finally {
+                pins.drop()
+            }
+        }
+    }
+}
+
+/** Whether the finger that came [down] is held where it is, alone. */
+private suspend fun AwaitPointerEventScope.staysDown(down: PointerInputChange): Boolean =
+    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val finger = event.changes.singleOrNull()?.takeIf { it.id == down.id && it.pressed }
+            val moved = finger?.let { (it.position - down.position).getDistance() }
+            if (moved == null || moved > viewConfiguration.touchSlop) break
+        }
+    } == null
 
 /**
  * From beside the moon at [from], along its middle, round a corner and down to just over the bar at
@@ -155,4 +288,7 @@ private val ARROW_GAP = 2.dp
 // How far over the bar's middle it ends, and how much room it takes to be more than its point
 private val ARROW_OVER_BAR = 4.dp
 private val ARROW_ROOM = 14.dp
-private const val REFRESH_MS = 250L
+// The one a finger holds: how large, how far over the bar, and how far under its note
+private val PIN_HELD = 36.dp
+private val LIFT = 42.dp
+private val NOTE_GAP = 10.dp

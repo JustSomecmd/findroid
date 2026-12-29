@@ -120,6 +120,23 @@ class PlayedTrail<T> {
         return (stretches.first().fromMs - toGo).coerceAtLeast(0)
     }
 
+    /**
+     * How much of what plays was heard since it was at [placeMs], so [placeBack] by that is there
+     * again. A place that was skipped is where it went on after that, and one before where it
+     * started, when something else played before it, is where it started.
+     */
+    fun heardSince(nowMs: Long, placeMs: Long): Long {
+        left(nowMs)
+        val playing = stretches.lastOrNull()?.key ?: return 0
+        var heardMs = 0L
+        for (stretch in stretches.asReversed()) {
+            if (stretch.key != playing || placeMs >= stretch.toMs) return heardMs
+            if (placeMs >= stretch.fromMs) return heardMs + stretch.toMs - placeMs
+            heardMs += stretch.toMs - stretch.fromMs
+        }
+        return heardMs + stretches.first().fromMs - placeMs
+    }
+
     private fun add(stretch: Stretch<T>) {
         stretches.addLast(stretch)
         if (stretches.size > KEPT) {

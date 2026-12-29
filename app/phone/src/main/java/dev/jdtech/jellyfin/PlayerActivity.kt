@@ -106,7 +106,9 @@ import dev.jdtech.jellyfin.presentation.player.PlayerUpNextPanel
 import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SidePanelRoom
+import dev.jdtech.jellyfin.presentation.player.SleepBarLayout
 import dev.jdtech.jellyfin.presentation.player.SleepMark
+import dev.jdtech.jellyfin.presentation.player.SleepPins
 import dev.jdtech.jellyfin.presentation.player.SmallWindow
 import dev.jdtech.jellyfin.presentation.player.WayBackOffer
 import dev.jdtech.jellyfin.presentation.player.applyLook
@@ -433,14 +435,21 @@ class PlayerActivity : BasePlayerActivity() {
         val timeBar = binding.playerView.findViewById<DefaultTimeBar>(R.id.exo_progress)
         timeBar.setAdMarkerColor(Color.WHITE)
         // As wide as the bar, and beside what shows over it while it's dragged
-        val progressArea = binding.playerView.findViewById<View>(R.id.progress_area)
+        val progressArea = binding.playerView.findViewById<SleepBarLayout>(R.id.progress_area)
+        val sleepPins = SleepPins(viewModel.sleep, viewModel.rewind)
+        progressArea.pins = sleepPins
+        progressArea.inset = TIME_BAR_INSET.value * resources.displayMetrics.density
+        // The controls stay while one of the sleep timer's marks is held
+        val hideAfterMs = binding.playerView.controllerShowTimeoutMs
+        progressArea.onHolding = { holding ->
+            binding.playerView.controllerShowTimeoutMs = if (holding) 0 else hideAfterMs
+        }
 
         binding.playerView.findViewById<ComposeView>(R.id.sleep_mark).setPlayerContent {
             // As the bar has it, whichever way the language reads
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 SleepMark(
-                    viewModel.sleep,
-                    viewModel.rewind,
+                    sleepPins,
                     inset = TIME_BAR_INSET,
                     modifier = Modifier.fillMaxSize(),
                 )

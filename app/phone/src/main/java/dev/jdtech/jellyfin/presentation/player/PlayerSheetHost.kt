@@ -144,6 +144,7 @@ private fun SleepTimerSheet(
     val context = LocalContext.current
     SleepSheet(
         timer = playing.sleepTimer,
+        sleep = viewModel.sleep,
         onMinutes = { minutes ->
             viewModel.sleep.setMinutes(minutes)
             val length =
