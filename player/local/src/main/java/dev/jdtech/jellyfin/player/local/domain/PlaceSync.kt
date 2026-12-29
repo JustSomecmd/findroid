@@ -1,21 +1,9 @@
 package dev.jdtech.jellyfin.player.local.domain
 
-import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
-import dev.jdtech.jellyfin.coordinator.CoordinatorWriteTarget
 import dev.jdtech.jellyfin.jrwi.JRWI_DEVICE_NAME
 import dev.jdtech.jellyfin.jrwi.JrwiItem
-import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
-import dev.jdtech.jellyfin.jrwi.JrwiUpdate
-import dev.jdtech.jellyfin.links.jellyfinId
 import dev.jdtech.jellyfin.links.jellyfinUuid
-import dev.jdtech.jellyfin.models.TICKS_PER_MS
-import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
-import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.MediaChanges
-import dev.jdtech.jellyfin.repository.WatchedAgain
-import dev.jdtech.jellyfin.streams.ServerStreams
-import dev.jdtech.jellyfin.tubearchivist.TaApi
-import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -64,6 +52,12 @@ data class Place(
     /** It stays there for now: a JRWI episode's other version is moved along, pages update. */
     val settled: Boolean
         get() = standing || leaving
+
+    val seconds: Double
+        get() = positionMs / 1000.0
+
+    val durationSeconds: Double?
+        get() = durationMs?.div(1000.0)
 }
 
 /** Where another player left what plays here, after this one last saved it. */
@@ -82,14 +76,7 @@ data class Elsewhere(val positionMs: Long, val finished: Boolean)
  */
 class PlaceSync
 @Inject
-constructor(
-    private val jrwiProgress: JrwiProgressSync,
-    private val progressSync: CoordinatorProgressSync,
-    private val taApi: TaApi,
-    private val taOfflineStore: TaOfflineStore,
-    private val repository: JellyfinRepository,
-    private val streams: ServerStreams,
-) {
+constructor(private val servers: PlaceServers) {
     /** This player, as its saves name it (the archive's v0.33). */
     var playerId: String = UUID.randomUUID().toString()
         private set
@@ -111,7 +98,7 @@ constructor(
     private var elsewhere: Pair<String, Elsewhere>? = null
 
     /** Takes the watched mark off what's watched again. */
-    private val watchedAgain = WatchedAgain(taApi, progressSync, player = { playerId })
+    private val watchedAgain = servers.watchedMarks { playerId }
 
     private fun toldOf(playing: Playing): Told? = told?.takeIf { it.key == playing.key }
 
@@ -171,7 +158,7 @@ constructor(
      * after all. Short of its end, the watched marks come off.
      */
     suspend fun putBack(playing: Playing, place: Place) {
-        val again = WatchedAgain(taApi, progressSync, player = { playerId })
+        val again = servers.watchedMarks { playerId }
         playing.itemId?.let { again.start(it, played = true) }
         send(playing, place, again, everywhere = true, toJellyfin = true)
         playing.videoId?.let { MediaChanges.watched(videoId = it) }
@@ -180,7 +167,7 @@ constructor(
     private suspend fun send(
         playing: Playing,
         place: Place,
-        again: WatchedAgain,
+        again: WatchedMarks,
         everywhere: Boolean,
         toJellyfin: Boolean,
     ) = coroutineScope {
@@ -189,7 +176,7 @@ constructor(
         // it a place to carry on from
         playing.itemId?.let { itemId ->
             playing.videoId?.let { again.taVideo(itemId, it) }
-            again.beforeSave(repository, itemId, place.positionMs, place.durationMs)
+            again.beforeSave(itemId, place.positionMs, place.durationMs)
         }
         if (everywhere) {
             launch { toCoordinator(playing, place) }
@@ -202,33 +189,10 @@ constructor(
     /** Jellyfin follows a play session: how far it is, and where it ended once it's left. */
     private suspend fun toJellyfin(playing: Playing, place: Place, positionMs: Long) {
         val itemId = playing.itemId ?: return
-        val length = place.durationMs
         // Left before it loaded
-        if (place.leaving && length == null) return
-        val ticks = positionMs * TICKS_PER_MS
-        val report: suspend () -> Unit = {
-            if (place.leaving && length != null) {
-                repository.postPlaybackStop(itemId, ticks, (positionMs * 100 / length).toInt())
-            } else {
-                repository.postPlaybackProgress(itemId, ticks, isPaused = place.standing)
-            }
-        }
-        val played = playing.videoId ?: playing.episode?.video?.postId?.toString()
+        if (place.leaving && place.durationMs == null) return
         attempt("the progress in Jellyfin") {
-            if (played == null) {
-                report()
-            } else {
-                // Noted for the coordinator's comparison, as it writes this place too
-                progressSync.wrote(
-                    CoordinatorWriteTarget.JELLYFIN,
-                    jellyfinId(itemId),
-                    positionMs / 1000.0,
-                    watched = null,
-                    player = playerId,
-                    played = played,
-                    write = report,
-                )
-            }
+            servers.saveInJellyfin(playing, itemId, place, positionMs, playerId)
             toldOf(playing)?.jellyfinMs = positionMs
         }
     }
@@ -239,21 +203,8 @@ constructor(
         val last = toldOf(playing)?.archive
         val same = last != null && last.positionMs == place.positionMs && last.settled
         if (place.standing && same && (last.finished || !place.finished)) return
-        val seconds = place.positionMs / 1000.0
-        val length = place.durationMs?.div(1000.0)
         attempt("the JRWI progress of ${item.id}") {
-            if (playing.audio) {
-                jrwiProgress.audioPlayed(
-                    item,
-                    seconds,
-                    place.finished,
-                    handOff = place.settled,
-                    length,
-                    playerId,
-                )
-            } else {
-                jrwiProgress.videoPlayed(item, seconds, place.finished, length, playerId)
-            }
+            servers.saveInArchive(item, playing.audio, place, playerId)
             toldOf(playing)?.archive = place
             savedHere(playing)
         }
@@ -270,45 +221,25 @@ constructor(
         if (place.standing && last?.coordinatorMs == place.positionMs) return
         last?.toCoordinator = true
         val videoId = playing.videoId
-        val seconds = place.positionMs / 1000.0
-        val kept =
-            progressSync.save(
-                youtubeId = videoId,
-                jellyfinItem = playing.itemId.takeIf { videoId == null },
-                positionSeconds = seconds,
-                durationSeconds = place.durationMs?.div(1000.0),
-                player = playerId,
-            )
-        if (kept != null) {
+        if (servers.saveWithCoordinator(playing, place, playerId)) {
             toldOf(playing)?.coordinatorMs = place.positionMs
             savedHere(playing)
-        } else if (videoId != null && !progressSync.appWrites()) {
-            taOfflineStore.addPendingProgress(videoId, seconds)
+        } else if (videoId != null && !servers.appWrites()) {
+            servers.sendLater(videoId, place)
         }
     }
 
     /** TubeArchivist, unless the coordinator writes there; kept to send later when it's away. */
     private suspend fun toTubeArchivist(playing: Playing, place: Place) {
         val videoId = playing.videoId ?: return
-        if (!taApi.isConfigured || !progressSync.appWrites()) return
+        if (!servers.hasTubeArchivist || !servers.appWrites()) return
         if (place.standing && toldOf(playing)?.tubeArchivistMs == place.positionMs) return
-        val seconds = place.positionMs / 1000.0
         val saved =
             attempt("the progress in TubeArchivist") {
-                progressSync.wrote(
-                    CoordinatorWriteTarget.TUBEARCHIVIST,
-                    videoId,
-                    seconds,
-                    watched = null,
-                    player = playerId,
-                    played = playing.episode?.video?.postId?.toString(),
-                ) {
-                    taApi.postProgress(videoId, seconds)
-                }
-                taOfflineStore.clearPendingProgress(videoId)
+                servers.saveInTubeArchivist(playing, videoId, place, playerId)
                 toldOf(playing)?.tubeArchivistMs = place.positionMs
             }
-        if (!saved) taOfflineStore.addPendingProgress(videoId, seconds)
+        if (!saved) servers.sendLater(videoId, place)
     }
 
     private suspend fun attempt(what: String, save: suspend () -> Unit): Boolean =
@@ -345,8 +276,7 @@ constructor(
             if (left.finished) onFinished()
         }
         launch {
-            streams.coordinator.collect { update ->
-                val save = (update as? CoordinatorUpdate.Progress)?.progress ?: return@collect
+            servers.coordinatorSaves.collect { save ->
                 val id =
                     save.youtubeId
                         ?: save.jellyfinId?.let { jellyfinUuid(it) }?.toString()
@@ -356,8 +286,7 @@ constructor(
             }
         }
         launch {
-            streams.archiver.collect { update ->
-                val save = (update as? JrwiUpdate.Progress)?.saved ?: return@collect
+            servers.archiveSaves.collect { save ->
                 if (markedHere(save.device, save.player)) return@collect
                 val playing = current() ?: return@collect
                 val item = playing.episode?.takeIf { it.id == save.itemId } ?: return@collect
@@ -398,7 +327,7 @@ constructor(
 
     private suspend fun askArchive(playing: Playing, item: JrwiItem): Elsewhere? {
         val last = toldOf(playing)?.archive?.takeIf { !it.finished } ?: return null
-        val now = jrwiProgress.progress(item, playing.audio) ?: return null
+        val now = servers.inArchive(item, playing.audio) ?: return null
         if (now.player == playerId || markedHere(now.device, now.player)) return null
         if (now.finished) return Elsewhere(now.position.toMillis(), finished = true)
         elsewhere = null
@@ -416,11 +345,7 @@ constructor(
             return movedFrom(positionMs, left.positionMs / 1000.0)
         }
         // The coordinator knows which player saved last
-        val kept =
-            progressSync.kept(
-                youtubeId = videoId,
-                jellyfinItem = itemId.takeIf { videoId == null },
-            )
+        val kept = servers.withCoordinator(playing)
         if (kept != null && (kept.finished || kept.position != null)) {
             val seconds = kept.position ?: 0.0
             return when {
@@ -435,13 +360,12 @@ constructor(
             }
         }
         val last = toldOf(playing) ?: return null
-        if (videoId != null && taApi.isConfigured) {
+        if (videoId != null && servers.hasTubeArchivist) {
             val lastMs = last.tubeArchivistMs ?: last.coordinatorMs ?: return null
-            return taApi.getVideo(videoId).player?.position?.let { movedFrom(lastMs, it) }
+            return servers.inTubeArchivist(videoId)?.let { movedFrom(lastMs, it) }
         }
         val lastMs = last.jellyfinMs ?: return null
-        val item = repository.getItem(itemId) ?: return null
-        return movedFrom(lastMs, item.playbackPositionTicks / TICKS_PER_MS / 1000.0)
+        return servers.inJellyfin(itemId)?.let { movedFrom(lastMs, it) }
     }
 
     /**
@@ -467,7 +391,6 @@ constructor(
         // How long coming back to a player waits for the servers
         const val LOOK_TIMEOUT_MS = 4_000L
         const val TOLERANCE_MS = 10_000L
-        // Jellyfin counts time in ticks of 100 nanoseconds
     }
 }
 
