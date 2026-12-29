@@ -18,7 +18,7 @@ def service(name):
     return m[1] if m else None
 
 
-def play_out():
+def play_out(at=.85):
     stop()
     start("Watch Later", 60)
     tap("Switch to JRWI")
@@ -27,7 +27,7 @@ def play_out():
     listed = nodes()
     tap_at(*(find("Play", True, among=listed) or find("left", among=listed)), pause=7)
     pause()
-    seek(.85, controls())
+    seek(at, controls())
     resume()
     time.sleep(2)
     shell("input keyevent HOME")
@@ -57,6 +57,12 @@ time.sleep(40)
 print("services", service("PlaybackService"), service("AudioService"))
 result("Low Water" in title() and playing(), "the next episode plays", session())
 result(service("PlaybackService") == "true", "its service is in the foreground", str(service("PlaybackService")))
+
+step("the picture is dropped while where to next counts down")
+restart(pref_player_jrwi_next_version="audio")
+play_out(.9)
+time.sleep(45)
+result("Low Water" in title() and playing(), "what follows still plays", session())
 
 step("finished elsewhere while away")
 restart(pref_player_jrwi_next_version="video")

@@ -292,32 +292,37 @@ internal class VideoLineup(
     }
 
     /**
-     * Loads the videos again in the quality picked now, and carries on from the same spot. Gives
-     * the one playing, as it was loaded.
+     * Loads the videos again in the quality picked now, and carries on from the same spot. False
+     * when the one playing [ended] while they loaded: they stay as they are then, as putting it in
+     * again would start it over for what follows its end.
      */
-    suspend fun reload(): PlayerItem? {
-        val index = player.currentMediaItemIndex
-        val position = player.currentPosition
-        val playWhenReady = player.playWhenReady
+    suspend fun reload(ended: () -> Boolean): Boolean {
         // All at once: the server is asked for each video's stream, and the one playing waits for
         // them all
         val reloaded = coroutineScope {
             items.map { item -> async { reloadedOrSame(item) } }.awaitAll()
         }
-        // It played on while the streams were asked for, so it carries on from where it got to
-        val resumeAt =
-            if (player.currentMediaItemIndex == index) player.currentPosition else position
-        items = reloaded
         // What waits behind the play queue isn't in the player yet
         val byId = reloaded.associateBy { it.itemId }
-        sourceNext = sourceNext?.let { byId[it.itemId] ?: reloadedOrSame(it) }
-        queuedNext = queuedNext?.let {
+        val next = sourceNext?.let { byId[it.itemId] ?: reloadedOrSame(it) }
+        val queued = queuedNext?.let {
             QueuedItem(it.entry, it.kind, byId[it.item.itemId] ?: reloadedOrSame(it.item))
         }
-        player.setMediaItems(items.map(toMediaItem), index, resumeAt)
+        if (ended()) return false
+        // It played on while the streams were asked for, maybe into the next one, so it carries on
+        // from where it got to
+        val playing = player.currentMediaItem?.mediaId
+        val index = reloaded.indexOfFirst { it.itemId.toString() == playing }
+        if (index < 0) return true
+        val position = player.currentPosition
+        val playWhenReady = player.playWhenReady
+        items = reloaded
+        sourceNext = next
+        queuedNext = queued
+        player.setMediaItems(items.map(toMediaItem), index, position)
         player.prepare()
         player.playWhenReady = playWhenReady
-        return reloaded.getOrNull(index)
+        return true
     }
 
     /** [item] with its stream in the quality picked, or as it was when that can't be loaded. */

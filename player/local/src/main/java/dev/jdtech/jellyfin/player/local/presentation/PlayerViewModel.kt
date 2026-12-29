@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -313,6 +314,10 @@ constructor(
     private var started = false
 
     private var isPlayingNow = false
+
+    // Whether what follows the end of the video was seen to, until it plays again. ExoPlayer tells
+    // the end of the last video in the player twice: as its end, and as that of all it has
+    private val endSeenTo = MutableStateFlow(false)
 
     /** Whether the player needs to check for skippable segments while playing. */
     val checksSegments: Boolean
@@ -777,14 +782,10 @@ constructor(
         if (!playWhenReady && atEnd) onVideoEnded()
     }
 
-    // Whether what follows the end of the video was seen to, until it plays again. ExoPlayer tells
-    // the end of the last video in the player twice: as its end, and as that of all it has
-    private var endSeenTo = false
-
     /** The video played to its end: saves that, and goes on to what follows it. */
     private fun onVideoEnded() {
-        if (endSeenTo) return
-        endSeenTo = true
+        if (endSeenTo.value) return
+        endSeenTo.value = true
         if (sleep.stopsAtEnd && rewind.minutes > 0) {
             // It goes back from here, so it doesn't count as finished. Once ExoPlayer is done
             // telling about the end
@@ -803,7 +804,7 @@ constructor(
             // A video just added to the play queue may still be looked up
             lineup.awaitQueue(QUEUED_WAIT_MS)
             // Something else was picked meanwhile, or it plays again from earlier on
-            if (player.currentMediaItem?.mediaId != mediaId || !endSeenTo) return@launch
+            if (player.currentMediaItem?.mediaId != mediaId || !endSeenTo.value) return@launch
             goOnAfter(mediaId)
         }
     }
@@ -1062,7 +1063,7 @@ constructor(
 
     /** It plays again, or something else does, rather than waiting at the end. */
     private fun awayFromEnd() {
-        endSeenTo = false
+        endSeenTo.value = false
         whereToNext.close()
     }
 
@@ -1102,8 +1103,12 @@ constructor(
         _uiState.update { it.copy(currentQuality = quality) }
 
         viewModelScope.launch {
-            val current = lineup.reload() ?: return@launch
-            if (showErrors && quality != StreamQuality.ORIGINAL && !current.isTranscoded) {
+            // At its end what follows is being seen to, so it waits for what plays next
+            do {
+                endSeenTo.first { ended -> !ended }
+            } while (!lineup.reload { endSeenTo.value })
+            val converted = lineup.current?.isTranscoded == true
+            if (showErrors && quality != StreamQuality.ORIGINAL && !converted) {
                 Toast.makeText(application, R.string.quality_failed, Toast.LENGTH_LONG).show()
             }
         }
