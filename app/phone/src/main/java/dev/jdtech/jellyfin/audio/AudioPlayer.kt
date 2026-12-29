@@ -33,7 +33,6 @@ import dev.jdtech.jellyfin.jrwi.JrwiNextVersion
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShowNext
 import dev.jdtech.jellyfin.models.FindroidEpisode
-import dev.jdtech.jellyfin.models.FindroidSourceType
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerItem
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
@@ -76,7 +75,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlayablePlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
-import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
@@ -134,15 +132,15 @@ constructor(
     private val jrwiDownloads: JrwiDownloads,
     private val appPreferences: AppPreferences,
     private val taApi: TaApi,
-    private val taJellyfinLookup: TaJellyfinLookup,
-    private val taOfflineStore: TaOfflineStore,
+    taJellyfinLookup: TaJellyfinLookup,
+    taOfflineStore: TaOfflineStore,
     private val taPlaylists: TaPlaylistRepository,
     private val playQueue: PlayQueueStore,
     private val taPlaylistSessions: TaPlaylistSessions,
     private val showNext: JrwiShowNext,
-    private val progressSync: CoordinatorProgressSync,
+    progressSync: CoordinatorProgressSync,
     private val places: PlaceSync,
-    private val segmentLoader: SegmentLoader,
+    segmentLoader: SegmentLoader,
     // Online or offline as it is at the time, so asked for each time
     private val repositories: Provider<JellyfinRepository>,
     private val playlistManagers: Provider<PlaylistManager>,
@@ -158,6 +156,17 @@ constructor(
     val state: StateFlow<AudioState> = _state.asStateFlow()
 
     private val jrwiAudio = JrwiAudioLoader(scope, jrwiApi, jrwiProgress, jrwiDownloads)
+
+    private val lookup =
+        AudioLookup(
+            taOfflineStore = taOfflineStore,
+            taJellyfinLookup = taJellyfinLookup,
+            jrwiApi = jrwiApi,
+            jrwiProgress = jrwiProgress,
+            jrwiDownloads = jrwiDownloads,
+            segmentLoader = segmentLoader,
+            repositories = repositories,
+        )
 
     private var exo: ExoPlayer? = null
 
@@ -1029,7 +1038,7 @@ constructor(
             }
         val audio = item?.audio
         val audioOnPhone = audio != null && jrwiDownloads.forAudio(audio.postId) != null
-        if (item == null || audio == null || (!audioOnPhone && videoOnPhone(episodeId))) {
+        if (item == null || audio == null || (!audioOnPhone && lookup.isOnPhone(episodeId))) {
             loadVideo(
                 itemId = episodeId,
                 kind = BaseItemKind.EPISODE,
@@ -1050,23 +1059,6 @@ constructor(
             loadJrwi(audio.postId, fromStart = false, startAt = audioMs)
         }
     }
-
-    /**
-     * Whether the Jellyfin episode [episodeId] is downloaded to the phone, its file still there.
-     */
-    private suspend fun videoOnPhone(episodeId: UUID): Boolean =
-        try {
-            repositories.get().getEpisode(episodeId).sources.any {
-                it.type == FindroidSourceType.LOCAL &&
-                    !it.path.endsWith(".download") &&
-                    File(it.path).isFile
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.d(e, "Could not look up the episode $episodeId")
-            false
-        }
 
     /**
      * Plays the sound of the Jellyfin video [itemId], a movie or an episode ([kind]): from
@@ -1189,7 +1181,7 @@ constructor(
                 Timber.w(e, "Could not load ${item.itemId}")
                 null
             }
-        val videoId = knownVideoId ?: findVideoId(item.itemId)
+        val videoId = knownVideoId ?: lookup.videoId(item.itemId)
         // Opened from its page while it waited in the play queue
         playQueue.started(itemId = item.itemId, videoId = videoId)
         val picture = details?.images?.let { it.primary ?: it.backdrop }?.toString()
@@ -1242,75 +1234,29 @@ constructor(
         }
         val itemId = item.itemId
         scope.launch { findEpisode(itemId, videoId) }
-        scope.launch { loadSegments(itemId, videoId) }
+        scope.launch {
+            lookup.segments(itemId, videoId, segments, { isCurrent(itemId) }, ::restartTicking)
+        }
     }
-
-    /** The video's TubeArchivist ID: kept with its download, or looked up in Jellyfin. */
-    private suspend fun findVideoId(itemId: UUID): String? =
-        taOfflineStore.videoIdForItem(itemId)
-            ?: try {
-                taJellyfinLookup.videoIdForItem(itemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Could not find the TubeArchivist video of $itemId")
-                null
-            }
 
     private fun isCurrent(itemId: UUID): Boolean = _state.value.video?.itemId == itemId
 
-    /** The segments of a video to skip, as far as the video player's settings ask for them. */
-    private suspend fun loadSegments(itemId: UUID, videoId: String?) {
-        if (segments.rules.usesMediaSegments) {
-            val found = segmentLoader.ofJellyfin(itemId)
-            if (!isCurrent(itemId)) return
-            segments.ofJellyfin = found
-            if (!segments.isEmpty) restartTicking()
-        }
-        if (videoId == null || !segments.rules.usesSponsorBlock) return
-        segmentLoader.ofTubeArchivist(videoId).collect {
-            if (!isCurrent(itemId)) return@collect
-            segments.ofTubeArchivist = it
-            if (!segments.isEmpty) restartTicking()
-        }
-    }
-
-    /** The archiver's item when the video is a JRWI episode's, as the video player looks it up. */
+    /** Shows the video as the JRWI episode it is, once the archive has said whether it's one. */
     private suspend fun findEpisode(itemId: UUID, videoId: String?) {
-        try {
-            val item =
-                jrwiProgress.itemForEpisode(itemId)
-                    // Before the copy kept with a download, which can be from before the episode
-                    // had a transcript; that copy is for when the archive can't be reached
-                    ?: videoId?.let { jrwiProgress.itemForYoutube(it) }
-                    ?: jrwiDownloads.savedVideoForEpisode(itemId.toString())?.item?.takeIf {
-                        jrwiApi.isConfigured
-                    }
-            // The YouTube upload of an episode whose members-only video is archived too: only its
-            // lines, as its progress stays with that video
-            val transcriptPost =
-                item?.transcriptPost(audio = false)
-                    ?: if (item == null) videoId?.let { jrwiProgress.transcriptPostForYoutube(it) }
-                    else null
-            if (isCurrent(itemId)) {
-                linkedJrwi = item
-                _state.update {
-                    it.copy(
-                        linkedJrwiId = item?.id,
-                        style =
-                            item?.let { jrwi -> PlayerStyle.Jrwi(jrwi.show) } ?: PlayerStyle.App,
-                        // The video's own sound, so the lines timed for the video
-                        transcriptPostId = transcriptPost,
-                        commentSource =
-                            item?.let { jrwi -> CommentSource.Jrwi.of(jrwi, audio = false) }
-                                ?: it.commentSource,
-                    )
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not look $itemId up in the JRWI archive")
+        val found = lookup.episode(itemId, videoId) ?: return
+        if (!isCurrent(itemId)) return
+        val item = found.item
+        linkedJrwi = item
+        _state.update {
+            it.copy(
+                linkedJrwiId = item?.id,
+                style = item?.let { jrwi -> PlayerStyle.Jrwi(jrwi.show) } ?: PlayerStyle.App,
+                // The video's own sound, so the lines timed for the video
+                transcriptPostId = found.transcriptPostId,
+                commentSource =
+                    item?.let { jrwi -> CommentSource.Jrwi.of(jrwi, audio = false) }
+                        ?: it.commentSource,
+            )
         }
     }
 
