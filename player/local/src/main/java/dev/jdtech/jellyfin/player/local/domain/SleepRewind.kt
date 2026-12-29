@@ -131,8 +131,7 @@ class SleepRewind<T : Any>(
 
     /** How far that is: what the settings say, or what was picked for this timer. */
     val length: SleepRewindLength
-        get() =
-            pickedMs?.let { SleepRewindLength.Minutes(inMinutes(it)) } ?: settings.rewindLength
+        get() = pickedMs?.let { SleepRewindLength.Minutes(inMinutes(it)) } ?: settings.rewindLength
 
     /** How far it would go back now, in minutes; 0 while that's off. */
     val minutes: Int

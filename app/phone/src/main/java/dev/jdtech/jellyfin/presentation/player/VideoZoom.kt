@@ -12,8 +12,8 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * How far the video is zoomed in and which part of it shows. It's the picture alone that grows:
- * the subtitles, the controls and all else over it stay as they are.
+ * How far the video is zoomed in and which part of it shows. It's the picture alone that grows: the
+ * subtitles, the controls and all else over it stay as they are.
  */
 internal class VideoZoom(private val playerView: PlayerView, startsFilled: Boolean) {
     private val frame = playerView.findViewById<ViewGroup>(Media3R.id.exo_content_frame)

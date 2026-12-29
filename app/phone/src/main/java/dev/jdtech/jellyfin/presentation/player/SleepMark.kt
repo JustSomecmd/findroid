@@ -186,9 +186,7 @@ internal fun SleepPinHead(pin: SleepPin, size: Dp, modifier: Modifier = Modifier
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            modifier
-                .size(size)
-                .background(if (stop) look.accent else look.tonal, look.buttonShape),
+            modifier.size(size).background(if (stop) look.accent else look.tonal, look.buttonShape),
     ) {
         Icon(
             painter =
