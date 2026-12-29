@@ -2,8 +2,10 @@ package dev.jdtech.jellyfin.presentation.audio
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -47,19 +51,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.SleepRewind
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
+import dev.jdtech.jellyfin.player.local.domain.skipLabel
 import dev.jdtech.jellyfin.presentation.player.LitIcon
 import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
 import dev.jdtech.jellyfin.presentation.player.PlayerIcon
+import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SleepMark
 import dev.jdtech.jellyfin.presentation.player.icon
 import dev.jdtech.jellyfin.presentation.player.rememberTicker
 import dev.jdtech.jellyfin.presentation.player.speedLabel
+import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import dev.jdtech.jellyfin.utils.chapterName
@@ -425,3 +434,238 @@ private val TRACK_HEIGHT = 4.dp
 private val THUMB = 12.dp
 private val THUMB_HELD = 16.dp
 private val SLIDER_HEIGHT = 28.dp
+
+/**
+ * Everything under the picture, as Spotify lays it out: the title on the left with the video's
+ * button beside it, a thin bar, the buttons across the whole width, and a quieter row under them.
+ * Closer together, or [compact], next to the transcript.
+ */
+@Composable
+internal fun PlayerControls(
+    state: AudioState,
+    player: AudioPlayer,
+    compact: Boolean,
+    accentControls: Boolean,
+    showLength: Boolean,
+    onToggleEnd: () -> Unit,
+    /** Null when there's no video to watch. */
+    onWatchVideo: (() -> Unit)?,
+    onOpenSpeed: () -> Unit,
+    onOpenSleep: () -> Unit,
+    panel: SidePanel?,
+    onTogglePanel: (SidePanel) -> Unit,
+    onOpenQueue: () -> Unit,
+) {
+    TitleRow(state, compact, onWatchVideo)
+    if (state.error != null) {
+        Text(
+            text =
+                state.error?.takeIf { it.isNotBlank() }
+                    ?: stringResource(CoreR.string.jrwi_player_error),
+            color = MaterialTheme.colorScheme.error,
+            modifier =
+                Modifier.widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .padding(top = MaterialTheme.spacings.small),
+        )
+    }
+    Spacer(
+        Modifier.height(
+            if (compact) MaterialTheme.spacings.small else MaterialTheme.spacings.medium
+        )
+    )
+    SeekBar(
+        state = state,
+        sleep = player.sleep,
+        rewind = player.rewind,
+        showLength = showLength,
+        onToggleEnd = onToggleEnd,
+        onSeek = player::seekTo,
+    )
+    // A segment, when the video player's settings ask for a button rather than skipping
+    state.segment?.let { SkipSegmentButton(it, onClick = player::skipSegment) }
+    Spacer(Modifier.height(if (compact) 4.dp else MaterialTheme.spacings.small))
+    MainButtons(
+        state = state,
+        backSeconds = (player.backMs / 1000).toInt(),
+        forwardSeconds = (player.forwardMs / 1000).toInt(),
+        accentControls = accentControls,
+        playSize = if (compact) 60.dp else 72.dp,
+        onSpeed = onOpenSpeed,
+        onBack = player::skipBack,
+        onPlayPause = player::toggle,
+        onForward = player::skipForward,
+        onSleep = onOpenSleep,
+    )
+    Spacer(Modifier.height(if (compact) 0.dp else MaterialTheme.spacings.small))
+    QuietRow(
+        panels =
+            listOfNotNull(
+                SidePanel.TRANSCRIPT.takeIf { state.transcriptPostId != null },
+                SidePanel.COMMENTS.takeIf { state.commentSource != null },
+            ),
+        open = panel,
+        onTogglePanel = onTogglePanel,
+        onOpenQueue = onOpenQueue,
+        onNext = if (state.hasNext) player::skipToNext else null,
+    )
+}
+
+/** The title and what it's from, with the button to its video at the end. */
+@Composable
+private fun TitleRow(state: AudioState, compact: Boolean, onWatchVideo: (() -> Unit)?) {
+    val look = LocalPlayerLook.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = state.episode?.title.orEmpty(),
+                style =
+                    if (compact) MaterialTheme.typography.titleMedium
+                    else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = look.text,
+                maxLines = 1,
+                // A long title scrolls by, as Spotify's do
+                modifier = Modifier.basicMarquee(),
+            )
+            val subtitle =
+                listOfNotNull(
+                        state.subtitle,
+                        if (state.fromPhone)
+                            stringResource(CoreR.string.jrwi_player_from_phone)
+                        else null,
+                    )
+                    .joinToString(" · ")
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = look.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onWatchVideo != null) {
+            Spacer(Modifier.width(MaterialTheme.spacings.medium))
+            OutlinedIconButton(
+                icon = CoreR.drawable.ic_film,
+                contentDescription = stringResource(CoreR.string.jrwi_player_watch_video),
+                onClick = onWatchVideo,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkipSegmentButton(segment: FindroidSegment, onClick: () -> Unit) {
+    val look = LocalPlayerLook.current
+    Button(
+        onClick = onClick,
+        shape = look.buttonShape,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = look.button,
+                contentColor = look.onButton,
+            ),
+        modifier = Modifier.padding(top = MaterialTheme.spacings.small),
+    ) {
+        Text(stringResource(segment.skipLabel))
+    }
+}
+
+/**
+ * Play in the middle of the whole width, the speed and the sleep timer at the ends, where Spotify
+ * has shuffle and repeat, lit up while they're set.
+ */
+@Composable
+private fun MainButtons(
+    state: AudioState,
+    backSeconds: Int,
+    forwardSeconds: Int,
+    accentControls: Boolean,
+    playSize: Dp,
+    onSpeed: () -> Unit,
+    onBack: () -> Unit,
+    onPlayPause: () -> Unit,
+    onForward: () -> Unit,
+    onSleep: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+    ) {
+        SpeedToggle(speed = state.speed, onClick = onSpeed)
+        IconButton(onClick = onBack, modifier = Modifier.size(56.dp)) {
+            SeekIcon(seconds = backSeconds, forward = false, size = 36.dp)
+        }
+        PlayPauseButton(
+            state = state,
+            accented = accentControls,
+            onClick = onPlayPause,
+            size = playSize,
+        )
+        IconButton(onClick = onForward, modifier = Modifier.size(56.dp)) {
+            SeekIcon(seconds = forwardSeconds, forward = true, size = 36.dp)
+        }
+        SleepToggle(state = state, onClick = onSleep)
+    }
+}
+
+/**
+ * The quieter row under those, as Spotify's devices, share and queue: the transcript and the
+ * comments on the left, of what has them ([panels]), the play queue and what's next on the right.
+ */
+@Composable
+private fun QuietRow(
+    panels: List<SidePanel>,
+    open: SidePanel?,
+    onTogglePanel: (SidePanel) -> Unit,
+    onOpenQueue: () -> Unit,
+    onNext: (() -> Unit)?,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+    ) {
+        panels.forEach { panel ->
+            val on = panel == open
+            QuietButton(
+                icon =
+                    when (panel) {
+                        SidePanel.TRANSCRIPT -> PlayerButton.TRANSCRIPT.icon
+                        SidePanel.COMMENTS -> PlayerButton.COMMENTS.icon
+                    },
+                contentDescription =
+                    stringResource(
+                        when (panel) {
+                            SidePanel.TRANSCRIPT ->
+                                if (on) CoreR.string.jrwi_transcript_hide
+                                else CoreR.string.jrwi_transcript_show
+                            SidePanel.COMMENTS ->
+                                if (on) CoreR.string.comments_hide else CoreR.string.comments_show
+                        }
+                    ),
+                on = on,
+                onClick = { onTogglePanel(panel) },
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        QuietButton(
+            icon = PlayerIcon(CoreR.drawable.ic_list_end),
+            contentDescription = stringResource(CoreR.string.play_queue),
+            onClick = onOpenQueue,
+        )
+        if (onNext != null) {
+            QuietButton(
+                icon = PlayerIcon(CoreR.drawable.ic_skip_forward),
+                contentDescription = stringResource(CoreR.string.audio_player_next),
+                onClick = onNext,
+            )
+        }
+    }
+}

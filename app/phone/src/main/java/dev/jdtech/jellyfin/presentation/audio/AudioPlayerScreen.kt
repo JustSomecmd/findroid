@@ -4,49 +4,35 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,26 +53,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import dev.jdtech.jellyfin.audio.AudioEpisode
+import dev.jdtech.jellyfin.audio.AudioPlayer
+import dev.jdtech.jellyfin.audio.AudioState
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.player.local.domain.skipLabel
 import dev.jdtech.jellyfin.presentation.components.TimeLinks
 import dev.jdtech.jellyfin.presentation.jrwi.JRWI_BAR_HEIGHT
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiColors
@@ -95,18 +75,14 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiScaffold
 import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.jrwiUrl
 import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
-import dev.jdtech.jellyfin.presentation.player.PlayerIcon
 import dev.jdtech.jellyfin.presentation.player.PlayerLookTheme
 import dev.jdtech.jellyfin.presentation.player.PlayingCommentList
 import dev.jdtech.jellyfin.presentation.player.SidePanel
 import dev.jdtech.jellyfin.presentation.player.SleepSheet
 import dev.jdtech.jellyfin.presentation.player.SpeedSheet
-import dev.jdtech.jellyfin.presentation.player.WayBackOffer
-import dev.jdtech.jellyfin.presentation.player.icon
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.presentation.utils.pictureColor
-import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import kotlin.math.max
 import kotlinx.coroutines.launch
 
@@ -118,7 +94,6 @@ import kotlinx.coroutines.launch
  * sits in the middle of the page below the top bar. JRWI audio is in the archiver's look, a video's
  * sound in the app's.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioPlayerScreen(
     onWatchVideo: (episode: AudioEpisode, positionMs: Long?) -> Unit,
@@ -146,286 +121,29 @@ fun AudioPlayerScreen(
     var showLength by rememberSaveable { mutableStateOf(false) }
     // The transcript or the comments in the picture's place, for what has them; one at a time
     var openPanel by rememberSaveable { mutableStateOf<SidePanel?>(null) }
-    val transcriptPost = state.transcriptPostId
-    val commentSource = state.commentSource
-    val panel = openPanel?.takeIf {
-        when (it) {
-            SidePanel.TRANSCRIPT -> transcriptPost != null
-            SidePanel.COMMENTS -> commentSource != null
-        }
-    }
-    fun toggle(which: SidePanel) {
-        openPanel = if (panel == which) null else which
-    }
+    val panel = openPanel?.takeIf(state::has)
     // Out here, so closing the comments doesn't lose the place in them
-    val commentsState = remember(commentSource) { LazyListState() }
+    val commentsState = remember(state.commentSource) { LazyListState() }
     val episode = state.episode
 
     PlayerLookTheme(state.style) {
-        val look = LocalPlayerLook.current
         // The episode's picture tints the top of the page, as Spotify's player does
         val artwork = rememberArtworkColor(state.picture)
         PlayerScaffold(
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        // Where it plays from, as Spotify's "Playing from Playlist"
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = stringResource(CoreR.string.audio_player_playing_from),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = look.text,
-                                maxLines = 1,
-                            )
-                            Text(
-                                text =
-                                    stringResource(
-                                        when {
-                                            episode is AudioEpisode.Jrwi ->
-                                                CoreR.string.audio_player_from_archive
-                                            episode is AudioEpisode.Video &&
-                                                episode.videoId != null ->
-                                                CoreR.string.audio_player_from_tubearchivist
-                                            else -> CoreR.string.audio_player_from_jellyfin
-                                        }
-                                    ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = look.text,
-                                maxLines = 1,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = navigateBack) {
-                            Icon(
-                                painterResource(CoreR.drawable.ic_chevron_down),
-                                contentDescription = stringResource(CoreR.string.close),
-                            )
-                        }
-                    },
-                    actions = {
-                        if (episode != null) {
-                            IconButton(onClick = { onOpenEpisode(episode) }) {
-                                Icon(
-                                    painterResource(CoreR.drawable.ic_info),
-                                    contentDescription =
-                                        stringResource(
-                                            if (episode is AudioEpisode.Video)
-                                                CoreR.string.audio_player_video_page
-                                            else CoreR.string.jrwi_player_episode
-                                        ),
-                                )
-                            }
-                        }
-                    },
-                    expandedHeight = JRWI_BAR_HEIGHT,
-                    windowInsets = TopBarInsets,
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            navigationIconContentColor = look.text,
-                            actionIconContentColor = look.text,
-                        ),
-                )
-            },
+            topBar = { PlayerTopBar(episode, onOpenEpisode, navigateBack) },
             background = artwork,
         ) { innerPadding ->
             if (!state.active) {
-                Box(
-                    modifier = Modifier.padding(innerPadding).fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(CoreR.string.jrwi_player_nothing),
-                        color = look.muted,
-                    )
-                }
+                NothingPlaying(Modifier.padding(innerPadding))
                 return@PlayerScaffold
             }
-            val hasVideo =
-                when (episode) {
-                    is AudioEpisode.Jrwi -> episode.item.video != null
-                    is AudioEpisode.Video -> true
-                    null -> false
-                }
-            val watchVideo: () -> Unit = {
+            val watchVideo = {
                 if (episode != null) {
                     leaving = true
-                    scope.launch {
-                        val position = player.closeForVideo()
-                        onWatchVideo(episode, position)
-                    }
+                    scope.launch { onWatchVideo(episode, player.closeForVideo()) }
                 }
             }
-            // Everything under the picture, as Spotify lays it out: the title on the left with
-            // the video's button beside it, a thin bar, the buttons across the whole width, and a
-            // quieter row under them. Closer together next to the transcript.
-            val controls: @Composable ColumnScope.(compact: Boolean) -> Unit = { compact ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = episode?.title.orEmpty(),
-                            style =
-                                if (compact) MaterialTheme.typography.titleMedium
-                                else MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = look.text,
-                            maxLines = 1,
-                            // A long title scrolls by, as Spotify's do
-                            modifier = Modifier.basicMarquee(),
-                        )
-                        val subtitle =
-                            listOfNotNull(
-                                    state.subtitle,
-                                    if (state.fromPhone)
-                                        stringResource(CoreR.string.jrwi_player_from_phone)
-                                    else null,
-                                )
-                                .joinToString(" · ")
-                        if (subtitle.isNotEmpty()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = look.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (episode != null && hasVideo) {
-                        Spacer(Modifier.width(MaterialTheme.spacings.medium))
-                        OutlinedIconButton(
-                            icon = CoreR.drawable.ic_film,
-                            contentDescription =
-                                stringResource(CoreR.string.jrwi_player_watch_video),
-                            onClick = watchVideo,
-                        )
-                    }
-                }
-                if (state.error != null) {
-                    Text(
-                        text =
-                            state.error?.takeIf { it.isNotBlank() }
-                                ?: stringResource(CoreR.string.jrwi_player_error),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier =
-                            Modifier.widthIn(max = 560.dp)
-                                .fillMaxWidth()
-                                .padding(top = MaterialTheme.spacings.small),
-                    )
-                }
-                Spacer(
-                    Modifier.height(
-                        if (compact) MaterialTheme.spacings.small else MaterialTheme.spacings.medium
-                    )
-                )
-                SeekBar(
-                    state = state,
-                    sleep = player.sleep,
-                    rewind = player.rewind,
-                    showLength = showLength,
-                    onToggleEnd = { showLength = !showLength },
-                    onSeek = player::seekTo,
-                )
-                // A segment, when the video player's settings ask for a button rather than
-                // skipping
-                state.segment?.let { segment ->
-                    Button(
-                        onClick = player::skipSegment,
-                        shape = look.buttonShape,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = look.button,
-                                contentColor = look.onButton,
-                            ),
-                        modifier = Modifier.padding(top = MaterialTheme.spacings.small),
-                    ) {
-                        Text(stringResource(segment.skipLabel))
-                    }
-                }
-                Spacer(Modifier.height(if (compact) 4.dp else MaterialTheme.spacings.small))
-                // Across the whole width: the speed and the sleep timer at the ends, where
-                // Spotify has shuffle and repeat, lit up while they're set
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                ) {
-                    SpeedToggle(speed = state.speed, onClick = { speedOpen = true })
-                    IconButton(onClick = player::skipBack, modifier = Modifier.size(56.dp)) {
-                        SeekIcon(
-                            seconds = (player.backMs / 1000).toInt(),
-                            forward = false,
-                            size = 36.dp,
-                        )
-                    }
-                    PlayPauseButton(
-                        state = state,
-                        accented = accentControls,
-                        onClick = player::toggle,
-                        size = if (compact) 60.dp else 72.dp,
-                    )
-                    IconButton(onClick = player::skipForward, modifier = Modifier.size(56.dp)) {
-                        SeekIcon(
-                            seconds = (player.forwardMs / 1000).toInt(),
-                            forward = true,
-                            size = 36.dp,
-                        )
-                    }
-                    SleepToggle(state = state, onClick = { sleepOpen = true })
-                }
-                Spacer(Modifier.height(if (compact) 0.dp else MaterialTheme.spacings.small))
-                // The quieter row under them, as Spotify's devices, share and queue: the
-                // transcript on the left, the next episode on the right
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                ) {
-                    if (transcriptPost != null) {
-                        QuietButton(
-                            icon = PlayerButton.TRANSCRIPT.icon,
-                            contentDescription =
-                                stringResource(
-                                    if (panel == SidePanel.TRANSCRIPT)
-                                        CoreR.string.jrwi_transcript_hide
-                                    else CoreR.string.jrwi_transcript_show
-                                ),
-                            on = panel == SidePanel.TRANSCRIPT,
-                            onClick = { toggle(SidePanel.TRANSCRIPT) },
-                        )
-                    }
-                    if (commentSource != null) {
-                        QuietButton(
-                            icon = PlayerButton.COMMENTS.icon,
-                            contentDescription =
-                                stringResource(
-                                    if (panel == SidePanel.COMMENTS) CoreR.string.comments_hide
-                                    else CoreR.string.comments_show
-                                ),
-                            on = panel == SidePanel.COMMENTS,
-                            onClick = { toggle(SidePanel.COMMENTS) },
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    QuietButton(
-                        icon = PlayerIcon(CoreR.drawable.ic_list_end),
-                        contentDescription = stringResource(CoreR.string.play_queue),
-                        onClick = onOpenQueue,
-                    )
-                    if (state.hasNext) {
-                        QuietButton(
-                            icon = PlayerIcon(CoreR.drawable.ic_skip_forward),
-                            contentDescription = stringResource(CoreR.string.audio_player_next),
-                            onClick = player::skipToNext,
-                        )
-                    }
-                }
-            }
-            BoxWithConstraints(
+            Box(
                 modifier =
                     Modifier.padding(innerPadding)
                         .fillMaxSize()
@@ -433,195 +151,37 @@ fun AudioPlayerScreen(
                             WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                         )
             ) {
-                val transcriptBox: @Composable (Modifier) -> Unit = { boxModifier ->
-                    if (transcriptPost != null) {
-                        JrwiTranscriptLines(
-                            postId = transcriptPost,
-                            transcripts = viewModel.transcripts,
-                            positionMs = { player.positionNowMs },
-                            onPlayFrom = player::playFrom,
-                            modifier =
-                                boxModifier
-                                    .clip(look.pictureShape)
-                                    .border(1.dp, JrwiColors.Line, look.pictureShape)
-                                    .background(TranscriptBackground),
-                        )
-                    }
-                }
-                val commentsBox: @Composable (Modifier) -> Unit = { boxModifier ->
-                    if (commentSource != null) {
-                        PlayingCommentList(
-                            source = commentSource,
-                            comments = viewModel.comments,
-                            listState = commentsState,
-                            times =
-                                remember(state.durationMs) {
-                                    TimeLinks(state.durationMs, player.wayBack::jumpTo)
-                                },
-                            modifier =
-                                boxModifier
-                                    .clip(look.pictureShape)
-                                    .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                        look.pictureShape,
-                                    )
-                                    .background(TranscriptBackground),
-                        )
-                    }
-                }
-                // The picture, or the transcript or comments in its place, fills the space the
-                // buttons leave;
-                // the buttons stay as they are whichever shows, so nothing under it moves
-                val picture: @Composable (Modifier) -> Unit = { areaModifier ->
-                    AnimatedContent(
-                        targetState = panel,
-                        transitionSpec = {
-                            if (targetState != null) {
-                                // The transcript rises out of where its button is, under the
-                                // picture, as the picture steps back
-                                (fadeIn(tween(TRANSCRIPT_IN_MS, delayMillis = 60)) +
-                                        scaleIn(
-                                            tween(TRANSCRIPT_IN_MS, delayMillis = 60),
-                                            initialScale = 0.9f,
-                                            transformOrigin = TransformOrigin(0f, 1f),
-                                        ) +
-                                        slideInVertically(tween(TRANSCRIPT_IN_MS)) { it / 8 })
-                                    .togetherWith(
-                                        fadeOut(tween(TRANSCRIPT_OUT_MS)) +
-                                            scaleOut(
-                                                tween(TRANSCRIPT_OUT_MS),
-                                                targetScale = 0.94f,
-                                            )
-                                    )
-                            } else {
-                                (fadeIn(tween(TRANSCRIPT_IN_MS)) +
-                                        scaleIn(tween(TRANSCRIPT_IN_MS), initialScale = 0.94f))
-                                    .togetherWith(
-                                        fadeOut(tween(TRANSCRIPT_OUT_MS)) +
-                                            scaleOut(
-                                                tween(TRANSCRIPT_OUT_MS),
-                                                targetScale = 0.9f,
-                                                transformOrigin = TransformOrigin(0f, 1f),
-                                            ) +
-                                            slideOutVertically(tween(TRANSCRIPT_OUT_MS)) { it / 8 }
-                                    )
-                            }
-                        },
-                        contentAlignment = Alignment.Center,
-                        label = "transcript",
-                        modifier = areaModifier,
-                    ) { shown ->
-                        when (shown) {
-                            SidePanel.TRANSCRIPT -> transcriptBox(Modifier.fillMaxSize())
-                            SidePanel.COMMENTS -> commentsBox(Modifier.fillMaxSize())
-                            null ->
-                                FittedArtwork(
-                                    path = state.picture,
-                                    loading = state.loading,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                        }
-                    }
-                }
-                val media: @Composable (Modifier) -> Unit = { areaModifier ->
-                    Box(modifier = areaModifier) {
-                        picture(Modifier.fillMaxSize())
-                        // Over its foot, so nothing moves as this comes and goes
-                        WayBackOffer(
+                PlayerLayout(
+                    media = { modifier ->
+                        PlayerMedia(
+                            state = state,
+                            panel = panel,
                             wayBack = player.wayBack,
-                            shape = look.buttonShape,
-                            modifier =
-                                Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                            transcript = { TranscriptInPicture(state, player, viewModel, it) },
+                            comments = {
+                                CommentsInPicture(state, player, viewModel, commentsState, it)
+                            },
+                            modifier = modifier,
                         )
-                    }
-                }
-                if (maxWidth > maxHeight && maxHeight < SIDE_BY_SIDE_HEIGHT) {
-                    // Beside the buttons on a screen held sideways, where there's room for them
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        modifier =
-                            Modifier.fillMaxSize()
-                                .padding(
-                                    horizontal = 24.dp,
-                                    vertical = MaterialTheme.spacings.medium,
-                                ),
-                    ) {
-                        media(Modifier.weight(1.2f).fillMaxHeight())
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier =
-                                Modifier.weight(1f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState()),
-                        ) {
-                            controls(true)
-                        }
-                    }
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier =
-                            Modifier.fillMaxSize()
-                                .padding(
-                                    horizontal = 24.dp,
-                                    vertical = MaterialTheme.spacings.medium,
-                                ),
-                    ) {
-                        media(
-                            Modifier.weight(1f)
-                                .widthIn(max = 560.dp)
-                                .fillMaxWidth()
-                                .padding(vertical = MaterialTheme.spacings.medium)
+                    },
+                    controls = { compact ->
+                        PlayerControls(
+                            state = state,
+                            player = player,
+                            compact = compact,
+                            accentControls = accentControls,
+                            showLength = showLength,
+                            onToggleEnd = { showLength = !showLength },
+                            onWatchVideo = watchVideo.takeIf { episode?.hasVideo == true },
+                            onOpenSpeed = { speedOpen = true },
+                            onOpenSleep = { sleepOpen = true },
+                            panel = panel,
+                            onTogglePanel = { openPanel = if (panel == it) null else it },
+                            onOpenQueue = onOpenQueue,
                         )
-                        controls(false)
-                    }
-                }
-                // Over the bottom of the page, as the video player's card is over the video's
-                AnimatedVisibility(
-                    visible = state.upNext != null,
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 },
-                    modifier =
-                        Modifier.align(Alignment.BottomCenter)
-                            .padding(MaterialTheme.spacings.medium)
-                            .widthIn(max = 560.dp)
-                            .fillMaxWidth(),
-                ) {
-                    // Kept while it slides away
-                    var shown by remember { mutableStateOf(state.upNext) }
-                    state.upNext?.let { shown = it }
-                    shown?.let { next ->
-                        UpNextCard(
-                            upNext = next,
-                            onPlay = player::skipToNext,
-                            onCancel = player::cancelUpNext,
-                        )
-                    }
-                }
-                // Once an episode a Rolled is about has ended: where to go next
-                val question by player.whereToNext.question.collectAsStateWithLifecycle()
-                AnimatedVisibility(
-                    visible = question != null,
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 },
-                    modifier =
-                        Modifier.align(Alignment.BottomCenter)
-                            .padding(MaterialTheme.spacings.medium)
-                            .widthIn(max = 560.dp)
-                            .fillMaxWidth(),
-                ) {
-                    var shown by remember { mutableStateOf(question) }
-                    question?.let { shown = it }
-                    shown?.let { asked ->
-                        WhereToNextCard(
-                            question = asked,
-                            onPick = player::goOn,
-                            onCancel = player.whereToNext::close,
-                        )
-                    }
-                }
+                    },
+                )
+                WhatFollows(state, player)
             }
         }
         if (speedOpen) {
@@ -631,68 +191,240 @@ fun AudioPlayerScreen(
                 onDismiss = { speedOpen = false },
             )
         }
-        if (sleepOpen) {
-            SleepSheet(
-                timer = state.sleep,
-                onMinutes = {
-                    player.sleep.setMinutes(it)
-                    sleepOpen = false
-                },
-                onAtEnd = {
-                    player.sleep.setAtEnd()
-                    sleepOpen = false
-                },
-                onAdd = player.sleep::addMinutes,
-                rewind = player.rewind,
-                onRewind = {
-                    player.rewind.back(playOn = true)
-                    sleepOpen = false
-                },
-                onOff = {
-                    player.sleep.cancel()
-                    sleepOpen = false
-                },
-                onDismiss = { sleepOpen = false },
-            )
-        }
+        if (sleepOpen) PlayerSleepSheet(state, player, onDismiss = { sleepOpen = false })
+    }
+}
+
+/** Whether what plays has [panel]. */
+private fun AudioState.has(panel: SidePanel): Boolean =
+    when (panel) {
+        SidePanel.TRANSCRIPT -> transcriptPostId != null
+        SidePanel.COMMENTS -> commentSource != null
+    }
+
+private val AudioEpisode.hasVideo: Boolean
+    get() = this is AudioEpisode.Video || (this as? AudioEpisode.Jrwi)?.item?.video != null
+
+/** Where it plays from, as Spotify's "Playing from Playlist", and what plays' own page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerTopBar(
+    episode: AudioEpisode?,
+    onOpenEpisode: (AudioEpisode) -> Unit,
+    navigateBack: () -> Unit,
+) {
+    val look = LocalPlayerLook.current
+    CenterAlignedTopAppBar(
+        title = {
+            // Where it plays from, as Spotify's "Playing from Playlist"
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = stringResource(CoreR.string.audio_player_playing_from),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = look.text,
+                    maxLines = 1,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            when {
+                                episode is AudioEpisode.Jrwi ->
+                                    CoreR.string.audio_player_from_archive
+                                episode is AudioEpisode.Video &&
+                                    episode.videoId != null ->
+                                    CoreR.string.audio_player_from_tubearchivist
+                                else -> CoreR.string.audio_player_from_jellyfin
+                            }
+                        ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = look.text,
+                    maxLines = 1,
+                )
+            }
+        },
+        navigationIcon = {
+            IconButton(onClick = navigateBack) {
+                Icon(
+                    painterResource(CoreR.drawable.ic_chevron_down),
+                    contentDescription = stringResource(CoreR.string.close),
+                )
+            }
+        },
+        actions = {
+            if (episode != null) {
+                IconButton(onClick = { onOpenEpisode(episode) }) {
+                    Icon(
+                        painterResource(CoreR.drawable.ic_info),
+                        contentDescription =
+                            stringResource(
+                                if (episode is AudioEpisode.Video)
+                                    CoreR.string.audio_player_video_page
+                                else CoreR.string.jrwi_player_episode
+                            ),
+                    )
+                }
+            }
+        },
+        expandedHeight = JRWI_BAR_HEIGHT,
+        windowInsets = TopBarInsets,
+        colors =
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                navigationIconContentColor = look.text,
+                actionIconContentColor = look.text,
+            ),
+    )
+}
+
+@Composable
+private fun NothingPlaying(modifier: Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = stringResource(CoreR.string.jrwi_player_nothing),
+            color = LocalPlayerLook.current.muted,
+        )
     }
 }
 
 /**
- * The episode's picture whole, at its own shape: as large as [modifier]'s space allows, centred,
- * with the player's corners and shadow around the picture itself rather than the space. Until it
- * loads, a 16:9 placeholder.
+ * [media] over [controls], or beside them on a screen held sideways where there's room for that,
+ * with the controls closer together (compact).
  */
 @Composable
-private fun FittedArtwork(path: String?, loading: Boolean, modifier: Modifier = Modifier) {
-    val look = LocalPlayerLook.current
-    var ratio by remember(path) { mutableFloatStateOf(16f / 9f) }
-    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-        val space = if (maxHeight > 0.dp) maxWidth / maxHeight else ratio
-        Box(
-            modifier =
-                Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < space)
-                    .shadow(16.dp, look.pictureShape)
-                    .clip(look.pictureShape)
-                    .background(look.picture),
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(
-                model = jrwiUrl(path),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                onSuccess = { success ->
-                    val size = success.painter.intrinsicSize
-                    if (size.width > 0f && size.height > 0f) {
-                        // Kept within reason, so a strip or a sliver still shows as a picture
-                        ratio = (size.width / size.height).coerceIn(0.5f, 2.4f)
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (loading) CircularProgressIndicator(color = look.accent)
+private fun PlayerLayout(
+    media: @Composable (Modifier) -> Unit,
+    controls: @Composable (compact: Boolean) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val padding =
+            Modifier.fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = MaterialTheme.spacings.medium)
+        if (maxWidth > maxHeight && maxHeight < SIDE_BY_SIDE_HEIGHT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = padding) {
+                media(Modifier.weight(1.2f).fillMaxHeight())
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier =
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                ) {
+                    controls(true)
+                }
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = padding) {
+                media(
+                    Modifier.weight(1f)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .padding(vertical = MaterialTheme.spacings.medium)
+                )
+                controls(false)
+            }
         }
     }
+}
+
+@Composable
+private fun TranscriptInPicture(
+    state: AudioState,
+    player: AudioPlayer,
+    viewModel: AudioViewModel,
+    modifier: Modifier,
+) {
+    val postId = state.transcriptPostId ?: return
+    JrwiTranscriptLines(
+        postId = postId,
+        transcripts = viewModel.transcripts,
+        positionMs = { player.positionNowMs },
+        onPlayFrom = player::playFrom,
+        modifier = modifier.panelInPicture(line = JrwiColors.Line),
+    )
+}
+
+@Composable
+private fun CommentsInPicture(
+    state: AudioState,
+    player: AudioPlayer,
+    viewModel: AudioViewModel,
+    listState: LazyListState,
+    modifier: Modifier,
+) {
+    val source = state.commentSource ?: return
+    PlayingCommentList(
+        source = source,
+        comments = viewModel.comments,
+        listState = listState,
+        times =
+            remember(state.durationMs) { TimeLinks(state.durationMs, player.wayBack::jumpTo) },
+        modifier = modifier.panelInPicture(line = MaterialTheme.colorScheme.outlineVariant),
+    )
+}
+
+/**
+ * Over the bottom of the page, as the video player's cards are over the video's: what's up next,
+ * and once an episode a Rolled is about has ended, the question where to go next.
+ */
+@Composable
+private fun BoxScope.WhatFollows(state: AudioState, player: AudioPlayer) {
+    SlidingCard(state.upNext) { next ->
+        UpNextCard(upNext = next, onPlay = player::skipToNext, onCancel = player::cancelUpNext)
+    }
+    val question by player.whereToNext.question.collectAsStateWithLifecycle()
+    SlidingCard(question) { asked ->
+        WhereToNextCard(
+            question = asked,
+            onPick = player::goOn,
+            onCancel = player.whereToNext::close,
+        )
+    }
+}
+
+/** A card about [what] that slides in at the bottom while there is one. */
+@Composable
+private fun <T : Any> BoxScope.SlidingCard(what: T?, card: @Composable (T) -> Unit) {
+    AnimatedVisibility(
+        visible = what != null,
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier =
+            Modifier.align(Alignment.BottomCenter)
+                .padding(MaterialTheme.spacings.medium)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+    ) {
+        // Kept while it slides away
+        var shown by remember { mutableStateOf(what) }
+        what?.let { shown = it }
+        shown?.let { card(it) }
+    }
+}
+
+@Composable
+private fun PlayerSleepSheet(state: AudioState, player: AudioPlayer, onDismiss: () -> Unit) {
+    SleepSheet(
+        timer = state.sleep,
+        onMinutes = {
+            player.sleep.setMinutes(it)
+            onDismiss()
+        },
+        onAtEnd = {
+            player.sleep.setAtEnd()
+            onDismiss()
+        },
+        onAdd = player.sleep::addMinutes,
+        rewind = player.rewind,
+        onRewind = {
+            player.rewind.back(playOn = true)
+            onDismiss()
+        },
+        onOff = {
+            player.sleep.cancel()
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 /**
@@ -743,13 +475,6 @@ private fun PlayerScaffold(
 
 // Lower than this, a screen held sideways has the transcript beside the buttons
 private val SIDE_BY_SIDE_HEIGHT = 560.dp
-
-// How long the transcript takes to come in, and the picture to go
-private const val TRANSCRIPT_IN_MS = 320
-private const val TRANSCRIPT_OUT_MS = 200
-
-// Behind the transcript's lines, as the web app's .transcript
-private val TranscriptBackground = Color.Black.copy(alpha = 0.18f)
 
 /** Holds the screen upright while the audio player is open, as it was before once it closes. */
 @Composable
