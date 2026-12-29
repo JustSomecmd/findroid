@@ -62,13 +62,19 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorHolder
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderAction
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderEvent
+import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
 import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderViewModel
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiItemEvent
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiItemState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiItemViewModel
 import dev.jdtech.jellyfin.film.presentation.jrwi.toQueueEntry
+import dev.jdtech.jellyfin.film.presentation.tube.TaListState
+import dev.jdtech.jellyfin.jrwi.JrwiComment
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiPostFile
 import dev.jdtech.jellyfin.jrwi.JrwiShow
@@ -85,13 +91,11 @@ import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.presentation.utils.openUrl
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 /**
  * One post: its video and audio behind one switch and one Play button, then its text, pictures,
  * files, links and comments.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JrwiItemScreen(
     postId: Long,
@@ -138,8 +142,7 @@ fun JrwiItemScreen(
             onPauseOrDispose {}
         }
         val scope = rememberCoroutineScope()
-        val audioPlayer = audioViewModel.player
-        val audioState = audioPlayer.state.collectAsStateWithLifecycle()
+        val audioState = audioViewModel.player.state.collectAsStateWithLifecycle()
         ObserveAsEvents(viewModel.events) { event ->
             when (event) {
                 is JrwiItemEvent.PlayVideo ->
@@ -161,6 +164,7 @@ fun JrwiItemScreen(
             }
         }
         val item = state.item
+        val playsAudio = state.playsAudio
         // Where the audio player is in this episode, to the second, while it has it
         val livePosition by
             remember(item?.id) {
@@ -170,17 +174,17 @@ fun JrwiItemScreen(
                         ?.let { (it.positionMs / 1000).toDouble() }
                 }
             }
-        // The video, after the audio player hands this episode over to it, when it has it
-        fun playVideo(fromStart: Boolean = false) {
-            if (item != null && audioState.value.jrwiItem?.id == item.id) {
-                scope.launch {
-                    audioPlayer.closeForVideo()
-                    viewModel.playVideo(fromStart, freshPosition = true)
-                }
-            } else {
-                viewModel.playVideo(fromStart)
-            }
+        // Asked for where it's shown, so only that is drawn again each second
+        val position = {
+            if (playsAudio) livePosition ?: state.audioPosition else state.videoPosition
         }
+        // From where the audio player was, when it lets go of this episode for its video
+        fun playVideo(fromStart: Boolean = false) =
+            audioViewModel.handOver(item?.id) { handedOver ->
+                viewModel.playVideo(fromStart, freshPosition = handedOver)
+            }
+        fun openElsewhere(file: JrwiPostFile) =
+            openJrwiFileElsewhere(context, scope, file, viewModel::fileOnPhone)
         // A post's pictures, full screen, after one is tapped
         var pictures by remember { mutableStateOf<JrwiPictures?>(null) }
         // A file shown in the file inspector, after it's tapped
@@ -202,12 +206,9 @@ fun JrwiItemScreen(
                 fileUrl = viewModel::fileUrl,
                 pdfSource = viewModel::pdfSource,
                 // Through a copy in the app, so the other app gets no token
-                onOpenElsewhere = { file ->
-                    openJrwiFileElsewhere(context, scope, file, viewModel::fileOnPhone)
-                },
+                onOpenElsewhere = ::openElsewhere,
             )
         }
-        val playsAudio = state.playsAudio
         // The picked version's own post, or the whole item when there's one version
         val post = state.content.post
         // Its pictures, then its picture files and PDFs, in one viewer (decision 19)
@@ -219,69 +220,21 @@ fun JrwiItemScreen(
 
         JrwiScaffold(
             topBar = {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = { BackButton(onClick = navigateBack) },
-                    actions = {
-                        // An episode on YouTube plays from here; its TubeArchivist page is a
-                        // button of its own
-                        item
-                            ?.video
-                            ?.takeIf { it.isYoutube }
-                            ?.youtubeId
-                            ?.let { youtubeId ->
-                                IconButton(onClick = { onOpenYoutube(youtubeId) }) {
-                                    Icon(
-                                        painterResource(CoreR.drawable.ic_ta_ring_icon),
-                                        contentDescription =
-                                            stringResource(CoreR.string.jrwi_open_ta_page),
-                                    )
-                                }
-                            }
-                        // A post with nothing to play has its download here, to read it without a
-                        // connection
-                        if (
-                            item != null &&
-                                item.video == null &&
-                                item.audio == null &&
-                                (!state.offline || download != null)
-                        ) {
-                            JrwiPostDownloadButton(
-                                entry = download,
-                                onDownload = { viewModel.startDownload() },
-                                onRemove = viewModel::removeDownload,
-                            )
-                        }
-                        // The shown version's post in the archiver's web app, as a TubeArchivist
-                        // video's page opens it in TubeArchivist
-                        if (item != null) {
-                            val archiveUrl = jrwiUrl("/items/${post?.id ?: item.id}")
-                            if (archiveUrl != null) {
-                                IconButton(onClick = { openUrl(context, archiveUrl) }) {
-                                    Icon(
-                                        painterResource(CoreR.drawable.ic_external_link),
-                                        contentDescription =
-                                            stringResource(CoreR.string.jrwi_open_in_archiver),
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    windowInsets = TopBarInsets,
-                    colors = jrwiTopBarColors(),
+                JrwiItemTopBar(
+                    item = item,
+                    postId = post?.id ?: item?.id,
+                    offline = state.offline,
+                    download = download,
+                    onOpenYoutube = onOpenYoutube,
+                    onDownload = { viewModel.startDownload() },
+                    onRemoveDownload = viewModel::removeDownload,
+                    navigateBack = navigateBack,
                 )
             },
             contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             if (item == null) {
-                Box(
-                    Modifier.padding(innerPadding).fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val error = state.error
-                    if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-                    else CircularProgressIndicator()
-                }
+                JrwiItemLoading(state.error, Modifier.padding(innerPadding))
                 return@JrwiScaffold
             }
             val comments = state.content.comments
@@ -294,9 +247,7 @@ fun JrwiItemScreen(
                 item(key = "header") {
                     JrwiItemHeader(
                         item = item,
-                        position =
-                            if (playsAudio) livePosition ?: state.audioPosition
-                            else state.videoPosition,
+                        position = position(),
                         finished = state.finished,
                         playsAudio = playsAudio,
                         onChoose = viewModel::choose,
@@ -304,228 +255,348 @@ fun JrwiItemScreen(
                         onShowClick = { state.show?.let { onShowClick(it.id) } },
                     )
                 }
+                val underHeader =
+                    Modifier.padding(horizontal = MaterialTheme.spacings.medium)
+                        .padding(bottom = MaterialTheme.spacings.medium)
                 if (item.video != null || item.audio != null) {
                     item(key = "buttons") {
-                        // Its video can wait in the play queue
-                        val menu = LocalVideoMenu.current
-                        val queue = menu?.queue?.collectAsStateWithLifecycle()?.value
-                        val entry =
-                            remember(item, state.jellyfinEpisode, state.show) {
-                                item.toQueueEntry(state.jellyfinEpisode, state.show?.name)
-                            }
-                        JrwiItemButtons(
+                        JrwiPlayButtons(
                             item = item,
-                            playsAudio = playsAudio,
-                            position =
-                                if (playsAudio) livePosition ?: state.audioPosition
-                                else state.videoPosition,
-                            finished = state.finished,
-                            lookingUp = state.lookingUp,
+                            state = state,
+                            position = position(),
                             onPlay = { fromStart ->
                                 if (playsAudio) viewModel.playAudio(fromStart)
                                 else playVideo(fromStart)
                             },
                             onToggleWatched = { viewModel.setWatched(!state.finished) },
-                            queued = queue != null && entry != null && entry.key in queue,
-                            onQueue =
-                                menu
-                                    ?.takeIf { item.video != null }
-                                    ?.let {
-                                        {
-                                            // Looked up in the menu while Jellyfin's copy isn't in
-                                            it.openJrwi(
-                                                item,
-                                                state.show?.name,
-                                                entry.takeIf { state.jellyfinEpisode != null },
-                                            )
-                                        }
-                                    },
                             audioDownload = download,
                             onDownloadAudio = viewModel::startDownload,
                             onRemoveAudio = viewModel::removeDownload,
-                            episode = state.jellyfinEpisode,
-                            // Only then is there a choice to make about the post's files
-                            hasFiles =
-                                item.images.isNotEmpty() ||
-                                    item.attachments.isNotEmpty() ||
-                                    item.documents.isNotEmpty(),
                             videoDownload = videoDownload,
-                            onDownloadVideo = { storageIndex, withFiles ->
-                                state.jellyfinEpisode?.let { episode ->
-                                    viewModel.keepVideo(withFiles)
-                                    downloaderViewModel.onAction(
-                                        DownloaderAction.Download(episode, storageIndex)
-                                    )
-                                }
-                            },
-                            onVideoAction = { action ->
-                                when (action) {
-                                    is DownloaderAction.Download -> viewModel.keepVideo()
-                                    is DownloaderAction.DeleteDownload,
-                                    is DownloaderAction.CancelDownload -> viewModel.forgetVideo()
-                                    else -> {}
-                                }
+                            onVideoAction = { action, withFiles ->
+                                viewModel.onVideoDownload(action, withFiles)
                                 downloaderViewModel.onAction(action)
                             },
-                            modifier =
-                                Modifier.padding(
-                                    start = MaterialTheme.spacings.medium,
-                                    end = MaterialTheme.spacings.medium,
-                                    bottom = MaterialTheme.spacings.medium,
-                                ),
+                            modifier = underHeader,
                         )
                     }
                 } else if (download?.download?.done == false) {
-                    item(key = "download") {
-                        JrwiDownloadProgress(
-                            entry = download,
-                            modifier =
-                                Modifier.padding(
-                                    start = MaterialTheme.spacings.medium,
-                                    end = MaterialTheme.spacings.medium,
-                                    bottom = MaterialTheme.spacings.medium,
-                                ),
-                        )
-                    }
+                    item(key = "download") { JrwiDownloadProgress(download, underHeader) }
                 }
                 // In offline mode every page is a copy, so it goes without saying
-                if (state.offline && !offlineMode) {
-                    item(key = "offline") {
-                        Text(
-                            text = stringResource(CoreR.string.jrwi_offline_copy),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier =
-                                Modifier.padding(
-                                    horizontal = MaterialTheme.spacings.medium,
-                                    vertical = MaterialTheme.spacings.small,
-                                ),
-                        )
-                    }
-                }
-                if (state.heldElsewhere.isNotEmpty()) {
-                    item(key = "held_elsewhere") {
-                        AlsoDownloadedOn(
-                            state.heldElsewhere,
-                            modifier =
-                                Modifier.padding(
-                                    horizontal = MaterialTheme.spacings.medium,
-                                    vertical = MaterialTheme.spacings.small,
-                                ),
-                        )
-                    }
-                }
-                val error = state.content.error
-                when {
-                    post == null && error != null ->
-                        item(key = "post_error") {
-                            Text(
-                                text = jrwiMessageText(context, error),
-                                color = MaterialTheme.colorScheme.error,
-                                modifier =
-                                    Modifier.padding(horizontal = MaterialTheme.spacings.medium),
-                            )
-                        }
-                    post == null ->
-                        item(key = "post_loading") {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    else ->
-                        jrwiPostContent(
-                            post = post,
-                            files = state.content.files,
-                            onOpen = { openUrl(context, it) },
-                            // The post's pictures come first among what the viewer goes through
-                            onPicture = { picked ->
-                                pictures =
-                                    JrwiPictures(viewerItems.ifEmpty { picked.items }, picked.start)
-                            },
-                            onFile = { file ->
-                                val shownAt = viewerItems.indexOfFile(file)
-                                when {
-                                    shownAt >= 0 && (file.type == "image" || file.type == "pdf") ->
-                                        pictures = JrwiPictures(viewerItems, shownAt)
-                                    file.type == "youtube" -> file.youtubeId?.let(onOpenYoutube)
-                                    file.type == "link" -> openUrl(context, file.source)
-                                    // The episode's own video and audio play as Play does
-                                    file.role == "video" -> playVideo()
-                                    file.role == "audio" -> viewModel.playAudio()
-                                    file.type == "image" ->
-                                        viewModel.showFrom(file)?.let {
-                                            pictures = jrwiPictures(listOf(it), 0)
-                                        }
-                                    // Other sound and video open in another app, which gets
-                                    // the file itself and not the archiver's token
-                                    file.type == "audio" || file.type == "video" ->
-                                        openJrwiFileElsewhere(
-                                            context,
-                                            scope,
-                                            file,
-                                            viewModel::fileOnPhone,
-                                        )
-                                    else -> inspected = file
-                                }
-                            },
-                            onOpenFile = { file ->
-                                openJrwiFileElsewhere(context, scope, file, viewModel::fileOnPhone)
-                            },
-                        )
-                }
-                item(key = "comments_title") {
-                    // The archive's comment_count counts replies too, as the feed's cards do;
-                    // the list's total counts only the comments that aren't replies
-                    val count =
-                        (if (item.hasBoth) state.content.post else item)?.commentCount
-                            ?: comments.total
-                    JrwiSectionTitle(
-                        stringResource(CoreR.string.jrwi_comments) + (count?.let { " ($it)" } ?: "")
-                    )
-                }
-                items(
-                    flatComments,
-                    key = { "comment:" + it.comment.id },
-                    contentType = { "comment" },
-                ) { flat ->
-                    JrwiCommentRow(
-                        comment = flat.comment,
-                        depth = flat.depth,
+                jrwiNotices(
+                    offlineCopy = state.offline && !offlineMode,
+                    heldElsewhere = state.heldElsewhere,
+                )
+                if (post == null) {
+                    jrwiPostMissing(state.content.error)
+                } else {
+                    jrwiPostContent(
+                        post = post,
+                        files = shownFiles,
                         onOpen = { openUrl(context, it) },
+                        // The post's pictures come first among what the viewer goes through
+                        onPicture = { picked ->
+                            pictures =
+                                JrwiPictures(viewerItems.ifEmpty { picked.items }, picked.start)
+                        },
+                        onFile = { file ->
+                            when (val tap = tapOn(file, viewerItems, viewModel::showFrom)) {
+                                is FileTap.Show -> pictures = tap.pictures
+                                is FileTap.Youtube -> onOpenYoutube(tap.videoId)
+                                FileTap.Link -> openUrl(context, file.source)
+                                FileTap.PlayVideo -> playVideo()
+                                FileTap.PlayAudio -> viewModel.playAudio()
+                                FileTap.Elsewhere -> openElsewhere(file)
+                                FileTap.Inspect -> inspected = file
+                                FileTap.None -> Unit
+                            }
+                        },
+                        onOpenFile = ::openElsewhere,
                     )
                 }
-                when {
-                    comments.error != null ->
-                        item(key = "comments_error") {
-                            Text(
-                                text = jrwiMessageText(context, comments.error.orEmpty()),
-                                color = MaterialTheme.colorScheme.error,
-                                modifier =
-                                    Modifier.padding(horizontal = MaterialTheme.spacings.medium),
-                            )
-                        }
-                    comments.hasMore && comments.page > 0 ->
-                        item(key = "more_comments") {
-                            TextButton(
-                                onClick = viewModel::loadMoreComments,
-                                modifier =
-                                    Modifier.padding(horizontal = MaterialTheme.spacings.small),
-                            ) {
-                                Text(stringResource(CoreR.string.jrwi_more_comments))
-                            }
-                        }
-                    comments.items.isEmpty() && !comments.loading ->
-                        item(key = "no_comments") {
-                            Text(
-                                text = stringResource(CoreR.string.jrwi_no_comments),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier =
-                                    Modifier.padding(horizontal = MaterialTheme.spacings.medium),
-                            )
-                        }
-                }
+                jrwiComments(
+                    comments = comments,
+                    shown = flatComments,
+                    // The archive's comment_count counts replies too, as the feed's cards do; the
+                    // list's total counts only the comments that aren't replies
+                    count = (if (item.hasBoth) post else item)?.commentCount ?: comments.total,
+                    onOpen = { openUrl(context, it) },
+                    onMore = viewModel::loadMoreComments,
+                )
             }
         }
+    }
+}
+
+/** What a tap on one of a post's files does. */
+private sealed interface FileTap {
+    /** In the viewer. */
+    class Show(val pictures: JrwiPictures) : FileTap
+
+    class Youtube(val videoId: String) : FileTap
+
+    data object Link : FileTap
+
+    data object PlayVideo : FileTap
+
+    data object PlayAudio : FileTap
+
+    /** In another app, which gets the file itself and not the archiver's token. */
+    data object Elsewhere : FileTap
+
+    /** In the file inspector. */
+    data object Inspect : FileTap
+
+    data object None : FileTap
+}
+
+/** What a tap on [file] does, with [viewerItems] what the viewer goes through. */
+private fun tapOn(
+    file: JrwiPostFile,
+    viewerItems: List<JrwiShown>,
+    showFrom: (JrwiPostFile) -> String?,
+): FileTap {
+    val shownAt = viewerItems.indexOfFile(file)
+    return when {
+        shownAt >= 0 && (file.type == "image" || file.type == "pdf") ->
+            FileTap.Show(JrwiPictures(viewerItems, shownAt))
+        file.type == "youtube" -> file.youtubeId?.let { FileTap.Youtube(it) } ?: FileTap.None
+        file.type == "link" -> FileTap.Link
+        // The episode's own video and audio play as Play does
+        file.role == "video" -> FileTap.PlayVideo
+        file.role == "audio" -> FileTap.PlayAudio
+        file.type == "image" ->
+            showFrom(file)?.let { FileTap.Show(jrwiPictures(listOf(it), 0)) } ?: FileTap.None
+        file.type == "audio" || file.type == "video" -> FileTap.Elsewhere
+        else -> FileTap.Inspect
+    }
+}
+
+/** What can be done with the whole [item]; [postId] is the shown version's own post. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JrwiItemTopBar(
+    item: JrwiItem?,
+    postId: Long?,
+    offline: Boolean,
+    download: JrwiDownloadEntry?,
+    onOpenYoutube: (String) -> Unit,
+    onDownload: () -> Unit,
+    onRemoveDownload: () -> Unit,
+    navigateBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    TopAppBar(
+        title = {},
+        navigationIcon = { BackButton(onClick = navigateBack) },
+        actions = {
+            // An episode on YouTube plays from here; its TubeArchivist page is a
+            // button of its own
+            item
+                ?.video
+                ?.takeIf { it.isYoutube }
+                ?.youtubeId
+                ?.let { youtubeId ->
+                    IconButton(onClick = { onOpenYoutube(youtubeId) }) {
+                        Icon(
+                            painterResource(CoreR.drawable.ic_ta_ring_icon),
+                            contentDescription =
+                                stringResource(CoreR.string.jrwi_open_ta_page),
+                        )
+                    }
+                }
+            // A post with nothing to play has its download here, to read it without a
+            // connection
+            if (
+                item != null &&
+                    item.video == null &&
+                    item.audio == null &&
+                    (!offline || download != null)
+            ) {
+                JrwiPostDownloadButton(
+                    entry = download,
+                    onDownload = onDownload,
+                    onRemove = onRemoveDownload,
+                )
+            }
+            // The shown version's post in the archiver's web app, as a TubeArchivist
+            // video's page opens it in TubeArchivist
+            if (item != null) {
+                val archiveUrl = jrwiUrl("/items/$postId")
+                if (archiveUrl != null) {
+                    IconButton(onClick = { openUrl(context, archiveUrl) }) {
+                        Icon(
+                            painterResource(CoreR.drawable.ic_external_link),
+                            contentDescription =
+                                stringResource(CoreR.string.jrwi_open_in_archiver),
+                        )
+                    }
+                }
+            }
+        },
+        windowInsets = TopBarInsets,
+        colors = jrwiTopBarColors(),
+    )
+}
+
+@Composable
+private fun JrwiItemLoading(error: String?, modifier: Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+        else CircularProgressIndicator()
+    }
+}
+
+/**
+ * Play and what's beside it, for the version picked. [onVideoAction] also says whether the post's
+ * files go with a video's download, or null where that isn't asked.
+ */
+@Composable
+private fun JrwiPlayButtons(
+    item: JrwiItem,
+    state: JrwiItemState,
+    position: Double,
+    onPlay: (fromStart: Boolean) -> Unit,
+    onToggleWatched: () -> Unit,
+    audioDownload: JrwiDownloadEntry?,
+    onDownloadAudio: (withFiles: Boolean) -> Unit,
+    onRemoveAudio: () -> Unit,
+    videoDownload: DownloaderState,
+    onVideoAction: (DownloaderAction, withFiles: Boolean?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Its video can wait in the play queue
+    val menu = LocalVideoMenu.current
+    val queue = menu?.queue?.collectAsStateWithLifecycle()?.value
+    val episode = state.jellyfinEpisode
+    val entry =
+        remember(item, episode, state.show) { item.toQueueEntry(episode, state.show?.name) }
+    JrwiItemButtons(
+        item = item,
+        playsAudio = state.playsAudio,
+        position = position,
+        finished = state.finished,
+        lookingUp = state.lookingUp,
+        onPlay = onPlay,
+        onToggleWatched = onToggleWatched,
+        queued = queue != null && entry != null && entry.key in queue,
+        onQueue =
+            menu
+                ?.takeIf { item.video != null }
+                ?.let {
+                    // Looked up in the menu while Jellyfin's copy isn't in
+                    { it.openJrwi(item, state.show?.name, entry.takeIf { episode != null }) }
+                },
+        audioDownload = audioDownload,
+        onDownloadAudio = onDownloadAudio,
+        onRemoveAudio = onRemoveAudio,
+        episode = episode,
+        // Only then is there a choice to make about the post's files
+        hasFiles =
+            item.images.isNotEmpty() ||
+                item.attachments.isNotEmpty() ||
+                item.documents.isNotEmpty(),
+        videoDownload = videoDownload,
+        onDownloadVideo = { storageIndex, withFiles ->
+            episode?.let { onVideoAction(DownloaderAction.Download(it, storageIndex), withFiles) }
+        },
+        onVideoAction = { onVideoAction(it, null) },
+        modifier = modifier,
+    )
+}
+
+/** That this is the phone's copy, and which other devices have one. */
+private fun LazyListScope.jrwiNotices(
+    offlineCopy: Boolean,
+    heldElsewhere: List<CoordinatorHolder>,
+) {
+    if (offlineCopy) {
+        item(key = "offline") {
+            Text(
+                text = stringResource(CoreR.string.jrwi_offline_copy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier.padding(
+                        horizontal = MaterialTheme.spacings.medium,
+                        vertical = MaterialTheme.spacings.small,
+                    ),
+            )
+        }
+    }
+    if (heldElsewhere.isNotEmpty()) {
+        item(key = "held_elsewhere") {
+            AlsoDownloadedOn(
+                heldElsewhere,
+                modifier =
+                    Modifier.padding(
+                        horizontal = MaterialTheme.spacings.medium,
+                        vertical = MaterialTheme.spacings.small,
+                    ),
+            )
+        }
+    }
+}
+
+/** In the place of the picked version's post: that it's loading, or the [error] it gave. */
+private fun LazyListScope.jrwiPostMissing(error: String?) {
+    if (error != null) {
+        item(key = "post_error") { JrwiErrorLine(error) }
+    } else {
+        item(key = "post_loading") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+    }
+}
+
+@Composable
+private fun JrwiErrorLine(message: String) {
+    Text(
+        text = jrwiMessageText(LocalContext.current, message),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = MaterialTheme.spacings.medium),
+    )
+}
+
+/** The post's comments, [shown] with their replies under them, and [count] of them in all. */
+private fun LazyListScope.jrwiComments(
+    comments: TaListState<JrwiComment>,
+    shown: List<FlatComment>,
+    count: Int?,
+    onOpen: (String) -> Unit,
+    onMore: () -> Unit,
+) {
+    item(key = "comments_title") {
+        JrwiSectionTitle(
+            stringResource(CoreR.string.jrwi_comments) + (count?.let { " ($it)" } ?: "")
+        )
+    }
+    items(shown, key = { "comment:" + it.comment.id }, contentType = { "comment" }) { flat ->
+        JrwiCommentRow(comment = flat.comment, depth = flat.depth, onOpen = onOpen)
+    }
+    val error = comments.error
+    when {
+        error != null -> item(key = "comments_error") { JrwiErrorLine(error) }
+        comments.hasMore && comments.page > 0 ->
+            item(key = "more_comments") {
+                TextButton(
+                    onClick = onMore,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.spacings.small),
+                ) {
+                    Text(stringResource(CoreR.string.jrwi_more_comments))
+                }
+            }
+        comments.items.isEmpty() && !comments.loading ->
+            item(key = "no_comments") {
+                Text(
+                    text = stringResource(CoreR.string.jrwi_no_comments),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.spacings.medium),
+                )
+            }
     }
 }
 

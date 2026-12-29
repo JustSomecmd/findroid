@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorHolder
+import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderAction
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.film.presentation.tube.errorText
 import dev.jdtech.jellyfin.film.presentation.tube.loadNextPage
@@ -409,11 +410,26 @@ constructor(
     }
 
     /**
+     * What goes with an [action] on the video's download, which the app's downloader carries out:
+     * the episode is kept with one that starts, with the post's files if asked, and goes with one
+     * that's removed.
+     */
+    fun onVideoDownload(action: DownloaderAction, withFiles: Boolean? = null) {
+        when (action) {
+            is DownloaderAction.Download -> keepVideo(withFiles)
+            is DownloaderAction.DeleteDownload,
+            is DownloaderAction.CancelDownload -> forgetVideo()
+            is DownloaderAction.PauseDownload,
+            is DownloaderAction.ResumeDownload -> Unit
+        }
+    }
+
+    /**
      * The video's download starts: the episode is kept with it, so the video's progress goes to the
      * archive and its page opens without a connection, and with [withFiles] the post's files too.
      * Null, as when a download is tried again, keeps what was asked for when it started.
      */
-    fun keepVideo(withFiles: Boolean? = null) {
+    private fun keepVideo(withFiles: Boolean?) {
         val state = _state.value
         val item = state.item ?: return
         val video = item.video ?: return
@@ -433,7 +449,7 @@ constructor(
     }
 
     /** The video's download is removed, and what was kept with it goes too. */
-    fun forgetVideo() {
+    private fun forgetVideo() {
         _state.value.item?.let { jrwiDownloader.forgetVideo(it.id) }
     }
 
