@@ -158,9 +158,10 @@ fun JrwiItemScreen(
                     audioViewModel.player.playJrwi(event.postId, event.fromStart)
                     onOpenAudioPlayer()
                 }
-                is JrwiItemEvent.Message ->
-                    Toast.makeText(context, jrwiMessageText(context, event.text), Toast.LENGTH_LONG)
-                        .show()
+                is JrwiItemEvent.Message -> {
+                    val text = jrwiMessageText(context, event.message)
+                    Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                }
             }
         }
         val item = state.item
@@ -317,6 +318,7 @@ fun JrwiItemScreen(
                 }
                 jrwiComments(
                     comments = comments,
+                    kept = state.content.commentsKept,
                     shown = flatComments,
                     // The archive's comment_count counts replies too, as the feed's cards do; the
                     // list's total counts only the comments that aren't replies
@@ -553,17 +555,21 @@ private fun LazyListScope.jrwiPostMissing(error: String?) {
 }
 
 @Composable
-private fun JrwiErrorLine(message: String) {
+private fun JrwiErrorLine(text: String) {
     Text(
-        text = jrwiMessageText(LocalContext.current, message),
+        text = text,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(horizontal = MaterialTheme.spacings.medium),
     )
 }
 
-/** The post's comments, [shown] with their replies under them, and [count] of them in all. */
+/**
+ * The post's comments, [shown] with their replies under them, and [count] of them in all; or that
+ * there are none here, when they weren't [kept].
+ */
 private fun LazyListScope.jrwiComments(
     comments: TaListState<JrwiComment>,
+    kept: Boolean,
     shown: List<FlatComment>,
     count: Int?,
     onOpen: (String) -> Unit,
@@ -579,6 +585,10 @@ private fun LazyListScope.jrwiComments(
     }
     val error = comments.error
     when {
+        !kept ->
+            item(key = "comments_error") {
+                JrwiErrorLine(stringResource(CoreR.string.jrwi_not_saved))
+            }
         error != null -> item(key = "comments_error") { JrwiErrorLine(error) }
         comments.hasMore && comments.page > 0 ->
             item(key = "more_comments") {

@@ -53,7 +53,7 @@ constructor(
         )
     val state = _state.asStateFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<JrwiMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     fun onUrlChange(url: String) = _state.update { it.copy(url = url, error = null) }
@@ -72,7 +72,7 @@ constructor(
                 appPreferences.setValue(appPreferences.jrwiUrl, url)
                 appPreferences.setValue(appPreferences.jrwiToken, token)
                 _state.update { it.copy(checking = false, connected = true, version = version) }
-                _messages.send(JrwiMessages.SAVED)
+                _messages.send(JrwiNotice.SAVED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -44,7 +44,8 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import dev.jdtech.jellyfin.core.R as CoreR
-import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiMessages
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiMessage
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiNotice
 import dev.jdtech.jellyfin.jrwi.JrwiItem
 import dev.jdtech.jellyfin.jrwi.JrwiProblem
 import dev.jdtech.jellyfin.presentation.components.PictureProgress
@@ -169,18 +170,17 @@ internal fun JrwiItemPicture(
 }
 
 /** Turns a message from a JRWI page into text. */
-internal fun jrwiMessageText(context: Context, message: String): String =
+internal fun jrwiMessageText(context: Context, message: JrwiMessage): String =
     when (message) {
-        JrwiMessages.SAVED -> context.getString(CoreR.string.jrwi_saved)
-        JrwiMessages.CHECK_STARTED -> context.getString(CoreR.string.jrwi_check_started)
-        JrwiMessages.CHECK_RUNNING -> context.getString(CoreR.string.jrwi_check_running)
-        JrwiMessages.NOT_IN_JELLYFIN -> context.getString(CoreR.string.jrwi_not_in_jellyfin)
-        JrwiMessages.NOT_SAVED -> context.getString(CoreR.string.jrwi_not_saved)
-        JrwiMessages.STOPPING -> context.getString(CoreR.string.jrwi_stopping)
-        JrwiMessages.NOTHING_RUNNING -> context.getString(CoreR.string.jrwi_nothing_running)
-        JrwiMessages.REREAD_STARTED -> context.getString(CoreR.string.jrwi_reread_started)
-        JrwiMessages.PODCAST_READING -> context.getString(CoreR.string.jrwi_podcast_reading)
-        else -> message
+        JrwiNotice.SAVED -> context.getString(CoreR.string.jrwi_saved)
+        JrwiNotice.CHECK_STARTED -> context.getString(CoreR.string.jrwi_check_started)
+        JrwiNotice.CHECK_RUNNING -> context.getString(CoreR.string.jrwi_check_running)
+        JrwiNotice.NOT_IN_JELLYFIN -> context.getString(CoreR.string.jrwi_not_in_jellyfin)
+        JrwiNotice.STOPPING -> context.getString(CoreR.string.jrwi_stopping)
+        JrwiNotice.NOTHING_RUNNING -> context.getString(CoreR.string.jrwi_nothing_running)
+        JrwiNotice.REREAD_STARTED -> context.getString(CoreR.string.jrwi_reread_started)
+        JrwiNotice.PODCAST_READING -> context.getString(CoreR.string.jrwi_podcast_reading)
+        is JrwiMessage.Error -> message.text
     }
 
 /** A square button in Home's header that opens [url], a page of the archiver's web app. */

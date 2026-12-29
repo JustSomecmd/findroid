@@ -24,19 +24,6 @@ fun <T> JrwiPage<T>.asTaPage(): TaPage<T> =
             ),
     )
 
-/** Messages the JRWI pages show as a short note. */
-object JrwiMessages {
-    const val SAVED = "jrwi:saved"
-    const val CHECK_STARTED = "jrwi:check_started"
-    const val CHECK_RUNNING = "jrwi:check_running"
-    const val NOT_IN_JELLYFIN = "jrwi:not_in_jellyfin"
-    const val NOT_SAVED = "jrwi:not_saved"
-    const val STOPPING = "jrwi:stopping"
-    const val NOTHING_RUNNING = "jrwi:nothing_running"
-    const val REREAD_STARTED = "jrwi:reread_started"
-    const val PODCAST_READING = "jrwi:podcast_reading"
-}
-
 /** [this] with the progress just saved for one of its items. */
 internal fun List<JrwiItem>.withProgress(change: JrwiProgressChange): List<JrwiItem> {
     return map { if (it.id == change.itemId) it.copy(progress = change.progress) else it }

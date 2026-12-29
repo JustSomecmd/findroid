@@ -63,7 +63,7 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
     private val _state = MutableStateFlow(JrwiServerState())
     val state = _state.asStateFlow()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<JrwiMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     fun load() {
@@ -171,13 +171,13 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
             try {
                 val started = jrwiApi.startCheck(full)
                 _messages.send(
-                    if (started) JrwiMessages.CHECK_STARTED else JrwiMessages.CHECK_RUNNING
+                    if (started) JrwiNotice.CHECK_STARTED else JrwiNotice.CHECK_RUNNING
                 )
                 load()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asJrwiMessage())
             }
         }
     }
@@ -238,13 +238,13 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
             try {
                 val started = jrwiApi.startReparse()
                 _messages.send(
-                    if (started) JrwiMessages.REREAD_STARTED else JrwiMessages.CHECK_RUNNING
+                    if (started) JrwiNotice.REREAD_STARTED else JrwiNotice.CHECK_RUNNING
                 )
                 load()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asJrwiMessage())
             }
         }
     }
@@ -254,14 +254,14 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
         viewModelScope.launch {
             try {
                 jrwiApi.readPodcast()
-                _messages.send(JrwiMessages.PODCAST_READING)
+                _messages.send(JrwiNotice.PODCAST_READING)
                 // It reads the feed in the background; what it found shows a moment later
                 delay(PODCAST_READ_WAIT_MILLIS)
                 refresh(force = true, details = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asJrwiMessage())
             }
         }
     }
@@ -275,13 +275,13 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
             try {
                 val stopping = jrwiApi.stopCheck()
                 _messages.send(
-                    if (stopping) JrwiMessages.STOPPING else JrwiMessages.NOTHING_RUNNING
+                    if (stopping) JrwiNotice.STOPPING else JrwiNotice.NOTHING_RUNNING
                 )
                 load()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.send(e.errorText())
+                _messages.send(e.asJrwiMessage())
             }
         }
     }

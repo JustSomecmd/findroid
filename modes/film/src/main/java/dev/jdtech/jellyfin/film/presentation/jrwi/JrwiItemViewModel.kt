@@ -93,6 +93,8 @@ data class JrwiItemContent(
     val post: JrwiItem? = null,
     val error: String? = null,
     val comments: TaListState<JrwiComment> = TaListState(),
+    /** False when the archiver can't be reached and they weren't kept with a download either. */
+    val commentsKept: Boolean = true,
     /**
      * Every file the post carries, for the file inspector (archiver 0.9.0 and newer), or null
      * before they're in or from older archivers, which show the post's attachments and documents.
@@ -115,7 +117,7 @@ sealed interface JrwiItemEvent {
 
     data class PlayAudio(val postId: Long, val fromStart: Boolean) : JrwiItemEvent
 
-    data class Message(val text: String) : JrwiItemEvent
+    data class Message(val message: JrwiMessage) : JrwiItemEvent
 }
 
 /**
@@ -646,9 +648,8 @@ constructor(
                     items = mostLikedFirst(saved?.comments.orEmpty()),
                     page = 1,
                     hasMore = false,
-                    error = if (saved != null) null else JrwiMessages.NOT_SAVED,
                 )
-            content.update { it.copy(comments = comments) }
+            content.update { it.copy(comments = comments, commentsKept = saved != null) }
             return
         }
         val list = commentLists.getOrPut(postId) { MutableStateFlow(TaListState()) }
@@ -691,7 +692,7 @@ constructor(
                 val episodeId = youtubeEpisodeId(item, youtubeId)
                 _state.update { it.copy(lookingUp = false) }
                 if (episodeId == null) {
-                    _events.send(JrwiItemEvent.Message(JrwiMessages.NOT_IN_JELLYFIN))
+                    _events.send(JrwiItemEvent.Message(JrwiNotice.NOT_IN_JELLYFIN))
                 } else {
                     val state = _state.value
                     val position =
@@ -703,7 +704,7 @@ constructor(
             val episodeId = episodeIdOf(item)
             _state.update { it.copy(lookingUp = false, episodeId = episodeId) }
             if (episodeId == null) {
-                _events.send(JrwiItemEvent.Message(JrwiMessages.NOT_IN_JELLYFIN))
+                _events.send(JrwiItemEvent.Message(JrwiNotice.NOT_IN_JELLYFIN))
             } else {
                 // The archive has the newest position, as both versions save to it while playing
                 val state = _state.value
@@ -734,7 +735,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(JrwiItemEvent.Message(e.errorText()))
+                _events.send(JrwiItemEvent.Message(e.asJrwiMessage()))
             }
         }
     }
