@@ -77,6 +77,16 @@ fun List<FindroidSegment>.at(positionMs: Long): FindroidSegment? = firstOrNull {
     positionMs in it.startTicks..<(it.endTicks - SEGMENT_END_MS)
 }
 
+/**
+ * How long until the next one starts, in milliseconds, for what's at [positionMs] and plays at
+ * [speed]. No longer than [atMostMs], also when there's none.
+ */
+fun List<FindroidSegment>.nextStartInMs(positionMs: Long, speed: Float, atMostMs: Long): Long {
+    val next = filter { it.startTicks >= positionMs }.minOfOrNull { it.startTicks }
+    if (next == null || speed <= 0f) return atMostMs
+    return ((next - positionMs) / speed).toLong().coerceIn(SOONEST_MS, atMostMs)
+}
+
 /** What the button that skips the segment says. */
 @get:StringRes
 val FindroidSegment.skipLabel: Int
@@ -128,3 +138,6 @@ fun CoordinatorSegment.toSkip(): FindroidSegment =
     )
 
 private const val SEGMENT_END_MS = 100L
+
+// Looked at a moment too early, it's looked at again this soon
+private const val SOONEST_MS = 10L

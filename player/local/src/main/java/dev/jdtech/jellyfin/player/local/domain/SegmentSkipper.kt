@@ -54,9 +54,7 @@ class SegmentSkipper(
      */
     fun skipOrOffer(inPip: Boolean): FindroidSegment? {
         val positionMs = player()?.currentPosition ?: return null
-        val edited = edited()
-        val byHand = marked.filter { it.id != edited }.map { it.toSkip() }
-        val segment = (byHand + ofJellyfin + ofTubeArchivist).at(positionMs)
+        val segment = segments().at(positionMs)
         if (segment != skipped) skipped = null
         if (segment == null) return null
         return when (rules.actionAt(segment, inPip, asleep())) {
@@ -68,6 +66,23 @@ class SegmentSkipper(
             SkipAction.OFFER -> segment
             SkipAction.NOTHING -> null
         }
+    }
+
+    /** All of them, without the one being changed. */
+    private fun segments(): List<FindroidSegment> {
+        val edited = edited()
+        return marked.filter { it.id != edited }.map { it.toSkip() } + ofJellyfin + ofTubeArchivist
+    }
+
+    /**
+     * How long to wait with the next [skipOrOffer], in milliseconds: until the next segment starts,
+     * so it's skipped right there and none of it is heard, and at most [atMostMs].
+     */
+    fun nextLookInMs(atMostMs: Long): Long {
+        if (isEmpty) return atMostMs
+        val player = player()?.takeIf { it.isPlaying } ?: return atMostMs
+        return segments()
+            .nextStartInMs(player.currentPosition, player.playbackParameters.speed, atMostMs)
     }
 
     fun skip(segment: FindroidSegment) {

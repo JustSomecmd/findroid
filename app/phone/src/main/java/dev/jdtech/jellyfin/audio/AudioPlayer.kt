@@ -1357,7 +1357,7 @@ constructor(
                 checkSegment()
                 if (progress.due) save(Save.TICK)
                 if (!segments.isEmpty || _state.subscriptionCount.value > 0) {
-                    delay(TICK_MS)
+                    delay(segments.nextLookInMs(atMostMs = TICK_MS))
                 } else {
                     withTimeoutOrNull(AudioProgress.SAVE_EVERY_MS) {
                         _state.subscriptionCount.first { it > 0 }

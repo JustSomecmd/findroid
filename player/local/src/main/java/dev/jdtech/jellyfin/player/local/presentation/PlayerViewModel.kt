@@ -729,6 +729,10 @@ constructor(
         )
     }
 
+    /** How long to wait before the next [updateCurrentSegment], in milliseconds. */
+    fun nextSegmentLookInMs(): Long =
+        segments.nextLookInMs(atMostMs = if (segments.isEmpty) 1_000L else 250L)
+
     /** Skips the segment playing now, or shows the button for it, as the settings say. */
     fun updateCurrentSegment() {
         viewModelScope.launch(Dispatchers.Main) {

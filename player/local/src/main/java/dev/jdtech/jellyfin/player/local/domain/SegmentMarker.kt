@@ -134,7 +134,7 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
                     host.seekTo(draft.endMs)
                     break
                 }
-                delay(LOOK_MS)
+                delay((draft.startMs - at).coerceAtMost(LOOK_MS))
             }
         }
     }

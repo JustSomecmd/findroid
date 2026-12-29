@@ -595,7 +595,7 @@ class PlayerActivity : BasePlayerActivity() {
             scope.launch {
                 while (true) {
                     viewModel.updateCurrentSegment()
-                    delay(1000L)
+                    delay(viewModel.nextSegmentLookInMs())
                 }
             }
         }
