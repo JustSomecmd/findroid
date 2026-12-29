@@ -170,9 +170,7 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
         viewModelScope.launch {
             try {
                 val started = jrwiApi.startCheck(full)
-                _messages.send(
-                    if (started) JrwiNotice.CHECK_STARTED else JrwiNotice.CHECK_RUNNING
-                )
+                _messages.send(if (started) JrwiNotice.CHECK_STARTED else JrwiNotice.CHECK_RUNNING)
                 load()
             } catch (e: CancellationException) {
                 throw e
@@ -237,9 +235,7 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
         viewModelScope.launch {
             try {
                 val started = jrwiApi.startReparse()
-                _messages.send(
-                    if (started) JrwiNotice.REREAD_STARTED else JrwiNotice.CHECK_RUNNING
-                )
+                _messages.send(if (started) JrwiNotice.REREAD_STARTED else JrwiNotice.CHECK_RUNNING)
                 load()
             } catch (e: CancellationException) {
                 throw e
@@ -274,9 +270,7 @@ constructor(private val jrwiApi: JrwiApi, private val streams: ServerStreams) : 
         viewModelScope.launch {
             try {
                 val stopping = jrwiApi.stopCheck()
-                _messages.send(
-                    if (stopping) JrwiNotice.STOPPING else JrwiNotice.NOTHING_RUNNING
-                )
+                _messages.send(if (stopping) JrwiNotice.STOPPING else JrwiNotice.NOTHING_RUNNING)
                 load()
             } catch (e: CancellationException) {
                 throw e

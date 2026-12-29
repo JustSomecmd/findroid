@@ -403,8 +403,7 @@ private fun JrwiItemTopBar(
                     IconButton(onClick = { onOpenYoutube(youtubeId) }) {
                         Icon(
                             painterResource(CoreR.drawable.ic_ta_ring_icon),
-                            contentDescription =
-                                stringResource(CoreR.string.jrwi_open_ta_page),
+                            contentDescription = stringResource(CoreR.string.jrwi_open_ta_page),
                         )
                     }
                 }
@@ -430,8 +429,7 @@ private fun JrwiItemTopBar(
                     IconButton(onClick = { openUrl(context, archiveUrl) }) {
                         Icon(
                             painterResource(CoreR.drawable.ic_external_link),
-                            contentDescription =
-                                stringResource(CoreR.string.jrwi_open_in_archiver),
+                            contentDescription = stringResource(CoreR.string.jrwi_open_in_archiver),
                         )
                     }
                 }
@@ -472,8 +470,7 @@ private fun JrwiPlayButtons(
     val menu = LocalVideoMenu.current
     val queue = menu?.queue?.collectAsStateWithLifecycle()?.value
     val episode = state.jellyfinEpisode
-    val entry =
-        remember(item, episode, state.show) { item.toQueueEntry(episode, state.show?.name) }
+    val entry = remember(item, episode, state.show) { item.toQueueEntry(episode, state.show?.name) }
     JrwiItemButtons(
         item = item,
         playsAudio = state.playsAudio,

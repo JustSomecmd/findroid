@@ -45,8 +45,8 @@ import dev.jdtech.jellyfin.presentation.player.WayBackOffer
 
 /**
  * The picture, or the transcript or comments in its place, in the space the buttons leave. Those
- * stay as they are whichever shows, so nothing under it moves. The way back from a tapped time
- * lies over its foot.
+ * stay as they are whichever shows, so nothing under it moves. The way back from a tapped time lies
+ * over its foot.
  */
 @Composable
 internal fun PlayerMedia(

@@ -74,9 +74,7 @@ data class Elsewhere(val positionMs: Long, val finished: Boolean)
  * - **Following:** what the others save is told by the servers' streams ([follow]), and asked for
  *   when coming back to the player ([lookElsewhere]).
  */
-class PlaceSync
-@Inject
-constructor(private val servers: PlaceServers) {
+class PlaceSync @Inject constructor(private val servers: PlaceServers) {
     /** This player, as its saves name it (the archive's v0.33). */
     var playerId: String = UUID.randomUUID().toString()
         private set

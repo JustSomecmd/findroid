@@ -351,7 +351,9 @@ private class PretendServers : PlaceServers {
     }
 
     override suspend fun withCoordinator(playing: Playing): CoordinatorProgress? =
-        withCoordinator.takeIf { hasCoordinator && !away }
+        withCoordinator.takeIf {
+            hasCoordinator && !away
+        }
 
     override suspend fun appWrites(): Boolean = !coordinatorWrites
 

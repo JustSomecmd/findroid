@@ -2,7 +2,9 @@ package dev.jdtech.jellyfin.film.presentation.jrwi
 
 import dev.jdtech.jellyfin.film.presentation.tube.errorText
 
-/** What a JRWI page tells once something was done, or couldn't be, which the screens put in words. */
+/**
+ * What a JRWI page tells once something was done, or couldn't be, which the screens put in words.
+ */
 sealed interface JrwiMessage {
     /** What went wrong, as the archiver or the phone says it. */
     data class Error(val text: String) : JrwiMessage

@@ -460,7 +460,7 @@ internal fun PlayerControls(
     if (state.error != null) {
         Text(
             text =
-                state.error?.takeIf { it.isNotBlank() }
+                state.error.takeIf { it.isNotBlank() }
                     ?: stringResource(CoreR.string.jrwi_player_error),
             color = MaterialTheme.colorScheme.error,
             modifier =
@@ -534,8 +534,7 @@ private fun TitleRow(state: AudioState, compact: Boolean, onWatchVideo: (() -> U
             val subtitle =
                 listOfNotNull(
                         state.subtitle,
-                        if (state.fromPhone)
-                            stringResource(CoreR.string.jrwi_player_from_phone)
+                        if (state.fromPhone) stringResource(CoreR.string.jrwi_player_from_phone)
                         else null,
                     )
                     .joinToString(" · ")

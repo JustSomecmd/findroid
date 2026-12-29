@@ -209,9 +209,7 @@ constructor(
         viewModelScope.launch {
             try {
                 _place.value = topics.pin(channelId, pinned)
-                _messages.send(
-                    if (pinned) TaNotice.CHANNEL_PINNED else TaNotice.CHANNEL_UNPINNED
-                )
+                _messages.send(if (pinned) TaNotice.CHANNEL_PINNED else TaNotice.CHANNEL_UNPINNED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

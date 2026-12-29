@@ -8,8 +8,9 @@ class HeardOverTimeTest {
     private val heard = HeardOverTime()
 
     /** Notes each of [marks], a time on the clock with how much had been heard by then. */
-    private fun played(vararg marks: Pair<Long, Long>) =
-        marks.forEach { (clock, heardBy) -> heard.note(clock, heardBy) }
+    private fun played(vararg marks: Pair<Long, Long>) = marks.forEach { (clock, heardBy) ->
+        heard.note(clock, heardBy)
+    }
 
     @Test
     fun `as much as the clock while it plays on`() {

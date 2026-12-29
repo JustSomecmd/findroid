@@ -230,8 +230,7 @@ private fun PlayerTopBar(
                             when {
                                 episode is AudioEpisode.Jrwi ->
                                     CoreR.string.audio_player_from_archive
-                                episode is AudioEpisode.Video &&
-                                    episode.videoId != null ->
+                                episode is AudioEpisode.Video && episode.videoId != null ->
                                     CoreR.string.audio_player_from_tubearchivist
                                 else -> CoreR.string.audio_player_from_jellyfin
                             }
@@ -356,8 +355,7 @@ private fun CommentsInPicture(
         source = source,
         comments = viewModel.comments,
         listState = listState,
-        times =
-            remember(state.durationMs) { TimeLinks(state.durationMs, player.wayBack::jumpTo) },
+        times = remember(state.durationMs) { TimeLinks(state.durationMs, player.wayBack::jumpTo) },
         modifier = modifier.panelInPicture(line = MaterialTheme.colorScheme.outlineVariant),
     )
 }

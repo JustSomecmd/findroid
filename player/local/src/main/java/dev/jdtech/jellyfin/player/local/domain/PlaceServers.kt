@@ -96,13 +96,11 @@ constructor(
     private val repository: JellyfinRepository,
     streams: ServerStreams,
 ) : PlaceServers {
-    override val coordinatorSaves: Flow<CoordinatorProgress> = streams.coordinator.mapNotNull {
-        (it as? CoordinatorUpdate.Progress)?.progress
-    }
+    override val coordinatorSaves: Flow<CoordinatorProgress> =
+        streams.coordinator.mapNotNull { (it as? CoordinatorUpdate.Progress)?.progress }
 
-    override val archiveSaves: Flow<JrwiProgressSaved> = streams.archiver.mapNotNull {
-        (it as? JrwiUpdate.Progress)?.saved
-    }
+    override val archiveSaves: Flow<JrwiProgressSaved> =
+        streams.archiver.mapNotNull { (it as? JrwiUpdate.Progress)?.saved }
 
     override suspend fun saveInArchive(
         item: JrwiItem,
