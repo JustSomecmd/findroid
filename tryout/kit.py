@@ -147,6 +147,18 @@ def size():
     return (boxes[0][2], boxes[0][3]) if boxes else (2400, 1080)
 
 
+def reach(what, exact=True):
+    """Scrolls until it's clear of the bars at the top and the foot of the screen, and says where it is."""
+    height = size()[1]
+    for go in (0, *[500] * 8, *[-900] * 8, *[400] * 8):
+        if go:
+            scroll(go)
+        place = find(what, exact)
+        if place and .16 * height < place[1] < .88 * height:
+            return place
+    return result(False, f"'{what}' on the page")
+
+
 def line(title, pause=1.5):
     """Opens the menu and picks a line of it."""
     if not find("Drag handle", True):

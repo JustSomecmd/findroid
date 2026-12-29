@@ -36,6 +36,21 @@ def in_rows(rows, what):
     result(all(p[2] <= width for p in at.values()), f"{what}: within the screen")
 
 
+def hold_video(title):
+    """Holds a video on Home, whose name the play queue's card may have too."""
+    for _ in range(5):
+        listed = nodes()
+        named = [n for n in listed if (n.get("text") or "") or (n.get("content-desc") or "")]
+        for i, node in enumerate(named):
+            card = i > 0 and (named[i - 1].get("text") or "").startswith("Play queue")
+            if title in (node.get("text") or "") and "Play queue" not in node.get("text") and not card and middle(node)[1] < size()[1] * .85:
+                hold(middle(node))
+                if result(find("Drag handle", True), f"a menu for {title}"):
+                    return
+        scroll(400)
+    result(False, f"{title} on Home")
+
+
 def topics():
     return [t["name"] for t in ask_server("/api/topics")["topics"]]
 
@@ -82,19 +97,22 @@ elsewhere(video="nr_waves006", position=25, ta=1)
 step("a video's menu")
 start("Watch Later", 60)
 time.sleep(4)
-hold(STATIC)
+hold_video(STATIC)
 shot("video")
-in_rows([("Play next", "Add to queue"), ("Watch Later", "Save to playlist"), ("Move to topic",), ("Mark watched", "Mark seen"), ("Share",), (REMOVE,)], "a video")
+in_rows([("Play next", "Add to queue"), ("Watch Later", "Save to playlist"), ("Move to topic",), ("Mark watched", "Mark unseen"), ("Share",), (REMOVE,)], "a video")
 tap("Add to queue", exact=True, pause=3)
-hold(STATIC)
+hold_video(STATIC)
 shot("video-queued")
 in_rows([("Play next",), ("Remove from the queue",), ("Open the play queue (1)",), ("Watch Later", "Save to playlist")], "a video in the queue")
 back()
 time.sleep(1.5)
-hold(WAVES)
+stop()
+start("Watch Later", 60)
+time.sleep(4)
+hold_video(WAVES)
 shot("video-with-queue")
 in_rows([("Play next", "Add to queue"), ("Open the play queue (1)",), ("Watch Later", "Save to playlist"), ("Move to topic",),
-         ("Mark watched", "Mark seen"), ("Share",), (REMOVE,)], "a video while something waits")
+         ("Mark watched", "Mark unseen"), ("Share",), (REMOVE,)], "a video while something waits")
 tap("Mark watched", exact=True, pause=4)
 result(any("nr_waves006" in l for l in asked("PUT /api/progress") + asked("/api/watched/")), "the right one of two is done")
 
@@ -104,11 +122,11 @@ time.sleep(3)
 stop()
 start("Watch Later", 60)
 time.sleep(4)
-hold(STATIC)
+hold_video(STATIC)
 shot("narrow")
-at = places("Watch Later", "Save to playlist", "Mark watched", "Mark seen")
+at = places("Watch Later", "Save to playlist", "Mark watched", "Mark unseen")
 print("narrow", at)
-result(all(at.values()) and at["Watch Later"][1] == at["Save to playlist"][1] and at["Mark watched"][1] == at["Mark seen"][1], "still side by side", at)
+result(all(at.values()) and at["Watch Later"][1] == at["Save to playlist"][1] and at["Mark watched"][1] == at["Mark unseen"][1], "still side by side", at)
 back()
 shell("wm density reset")
 
@@ -118,7 +136,7 @@ time.sleep(3)
 stop()
 start("Watch Later", 60)
 time.sleep(4)
-hold(STATIC)
+hold_video(STATIC)
 shot("large")
 listed = words()
 print("large", listed[-14:])
@@ -235,18 +253,21 @@ time.sleep(1.5)
 step("JRWI's menus")
 tap("Home", exact=True, last=True, pause=3)
 tap("Switch to JRWI", pause=5)
-for _ in range(5):
-    if find("Up next", False):
-        break
-    scroll(500)
-scroll(300)
-time.sleep(1)
 shot("jrwi-home")
 print("jrwi", words()[:40])
-card = next((n for n in nodes() if (n.get("text") or "").startswith("Tide Tables")), None)
-if result(card is not None, "an episode to hold"):
-    hold(middle(card), pause=4)
-    shot("jrwi-menu")
-    in_rows([("Play next", "Add to queue"), ("Open the play queue (4)",)], "an episode")
+open_page("salt", "Tide Tables 3: The Salt Road")
+tap("Queue", exact=True, pause=4)
+shot("jrwi-page-menu")
+for _ in range(4):
+    back()
+    if find("Shows", True, last=True) and find("Switch to TubeArchivist"):
+        break
+tap("Shows", exact=True, last=True, pause=3)
+tap("Tide Tables", pause=4)
+scroll(500)
+hold("Tide Tables 3: The Salt Road", pause=5)
+shot("jrwi-menu")
+in_rows([("Play next", "Add to queue"), ("Open the play queue (4)",)], "an episode")
+result(not any(find(w, True) for w in ("Watch Later", "Save to playlist", "Move to topic", "Share")), "nothing of TubeArchivist's")
 crashed()
 print("problems:", problems)

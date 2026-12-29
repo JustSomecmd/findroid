@@ -165,7 +165,7 @@ def round_at(offset):
             tap("Download", exact=True)
             print("downloaded", bool(find("Delete", True) or find("Downloaded", True) or wait("Delete", 60, exact=True, must=False)), words()[:14])
         play()
-    seek(.5 if REOPEN else .6, controls())
+    seek(.5 if REOPEN else .55, controls())
     if REOPEN:
         # Plays on with nothing on screen, and comes back as a small window with the app
         resume()
@@ -184,7 +184,11 @@ def round_at(offset):
         resume()
     else:
         resume()
-        time.sleep(1)
+        # The window only opens by itself while it plays, not while it's still loading
+        for _ in range(12):
+            time.sleep(1)
+            if session().get("state") in ("PLAYING", "3"):
+                break
         print("BEFORE HOME", session().get("state"), [l.strip()[:220] for l in shell("dumpsys activity activities").splitlines() if "autoEnter" in l or "pictureInPictureArgs" in l][:3], flush=True)
         shell("input keyevent HOME")
     if BUTTON:

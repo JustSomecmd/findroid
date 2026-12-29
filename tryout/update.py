@@ -14,6 +14,11 @@ def type_text(text):
 
 
 def open_search(word, title):
+    # A busy emulator misses a press of Back now and then
+    for _ in range(3):
+        if find("Search", True):
+            break
+        back()
     tap("Search", exact=True)
     type_text(word)
     shell("input keyevent ENTER")

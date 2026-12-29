@@ -65,11 +65,7 @@ result(len(configs()) == 1, "the same again isn't another file", configs())
 step("after a change")
 back()
 shot("settings")
-for _ in range(6):
-    if find("Appearance", True):
-        break
-    scroll(-900)
-tap("Appearance", exact=True, must=False, seconds=4, pause=2)
+tap_at(*reach("Appearance"), pause=2)
 shot("interface")
 print("interface", words()[:50])
 place = None

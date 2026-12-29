@@ -69,11 +69,7 @@ def whole_page():
 
 
 def page(name, *within, then=()):
-    for _ in range(9):
-        if find(name, True):
-            break
-        scroll(600)
-    tap(name, exact=True, pause=2)
+    tap_at(*reach(name), pause=2)
     shot(f"page-{name.replace(' ', '-').lower()}")
     seen = whole_page()
     print(name, seen, flush=True)
@@ -103,7 +99,7 @@ page("Downloads", "Download over mobile data", "Ask to delete watched downloads"
 page("Advanced", "Request timeout", "Cache images", "Clear media controls")
 
 step("seconds instead of milliseconds")
-tap("Player", exact=True, pause=2)
+tap_at(*reach("Player"), pause=2)
 tap("Controls", exact=True, pause=2)
 tap("Seek forward", exact=True, pause=2)
 shot("seconds")
