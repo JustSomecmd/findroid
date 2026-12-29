@@ -187,7 +187,7 @@
     <string name="ta_not_in_jellyfin">Jellyfin doesn\'t have this video yet, so it can\'t be played. A library scan in Jellyfin should pick it up.</string>
     <string name="ta_similar_videos">Similar videos</string>
     <string name="ta_comments">Comments</string>
-    <string name="ta_comments_count">Comments (%1$d)</string>
+    <string name="ta_comments_count">Comments • %1$d</string>
     <string name="comments_show">Show the comments</string>
     <string name="comments_hide">Hide the comments</string>
     <string name="comments_failed">The comments couldn\'t be loaded.</string>

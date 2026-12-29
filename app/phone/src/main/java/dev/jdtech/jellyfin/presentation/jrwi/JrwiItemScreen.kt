@@ -574,7 +574,8 @@ private fun LazyListScope.jrwiComments(
 ) {
     item(key = "comments_title") {
         JrwiSectionTitle(
-            stringResource(CoreR.string.jrwi_comments) + (count?.let { " ($it)" } ?: "")
+            count?.let { stringResource(CoreR.string.ta_comments_count, it) }
+                ?: stringResource(CoreR.string.jrwi_comments)
         )
     }
     items(shown, key = { "comment:" + it.comment.id }, contentType = { "comment" }) { flat ->

@@ -159,7 +159,7 @@ fun PlayerSidePanel(
     }
 }
 
-/** "Comments (12)", as on the video's page, and without the number when there are none to count. */
+/** "Comments • 12", as on the video's page, and without the number when there are none to count. */
 @Composable
 private fun commentsTitle(count: Int?): String =
     if (count == null || count == 0) stringResource(CoreR.string.ta_comments)
