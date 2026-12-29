@@ -242,9 +242,6 @@ internal class VideoZoomGesture(
     }
 
     private fun follow(event: MotionEvent) {
-        val fromX = x
-        val fromY = y
-        val fromSpan = span
         val far = distance(event)
         if (doing == Doing.NOTHING) {
             if (event.pointerCount > 1 || !zoom.isClose || far < slop || !mayStart()) return
@@ -254,10 +251,17 @@ internal class VideoZoomGesture(
             if (far < slop) return
             moved = true
             zoom.startPinch()
-            // From here on, so it doesn't jump by what it took to mean it
-            look(event)
-            return
+            // Without what it took to mean it, so it doesn't jump by that. All else counts, as a
+            // quick pinch can be over in one step
+            val (nowX, nowY, nowSpan) = middle(event, lifted = -1)
+            val part = slop / far
+            x += (nowX - x) * part
+            y += (nowY - y) * part
+            span += (nowSpan - span) * part
         }
+        val fromX = x
+        val fromY = y
+        val fromSpan = span
         look(event)
         if (event.pointerCount > 1 && fromSpan > 0f && span > 0f) {
             zoom.pinch(span / fromSpan, fromX, fromY, x, y)

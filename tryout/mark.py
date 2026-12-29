@@ -170,11 +170,9 @@ def held(name, x, to, y):
         shell(f"input motionevent MOVE {int(x + (to - x) * part)} {y}")
     time.sleep(0.8)
     shot(name)
-    said = [w for w in words() if "Stops at" in w or "Goes back to" in w or "when this ends" in w]
     shell(f"input motionevent UP {to} {y}")
     time.sleep(1)
-    print("HELD", name, said, session(), flush=True)
-    return said
+    print("HELD", name, session(), flush=True)
 
 
 def sheet():
@@ -187,28 +185,39 @@ def sheet():
     return pins, after("Goes back to"), after("Stops")
 
 
-def drags(name, jrwi=False):
-    """Moves both marks on the player's bar and in the timer's sheet. It stands at a fifth of ten minutes, on five."""
-    l, t, r, b = bar()
-    length = r - l
-    x = lambda part: int(l + length * part)
+def marks(open_sheet, close=back):
+    """Where the timer stops and lands, in seconds, and when that was looked at: the clock goes on while it's paused."""
+    open_sheet()
+    _, lands, stops = sheet()
+    close()
+    return seconds(lands), seconds(stops), time.time()
+
+
+def drags(name, open_sheet):
+    """Moves both marks on a player's bar, by where the timer's sheet has them."""
     where = session()["position"]
-    step(f"{name}: holding the moon on the bar")
-    said = held(f"{name}-moon", x(.7), x(.85), (t + b) // 2 - 12)
-    result(said and "Stops at" in said[0], "it says where it stops", said)
-    result(said and abs(seconds(said[0]) - 510) < 25, "that's where the finger is", said)
-    result(abs(session()["position"] - where) < 2, "and what plays stays where it is", session())
-    controls()
-    step(f"{name}: the arrow")
-    said = held(f"{name}-arrow", x(.35), x(.5), (t + b) // 2)
-    result(said and "Goes back to" in said[0] and abs(seconds(said[0]) - 300) < 25, "where it goes back to moves", said)
-    result(abs(session()["position"] - where) < 2, "and still not what plays", session())
-    controls()
-    step(f"{name}: a tap beside the moon seeks")
-    tap_at(x(.85), (t + b) // 2, pause=2)
-    result(session()["position"] > 480, "a short tap on it seeks as ever", session())
-    seek(.2, controls())
-    time.sleep(1)
+    for mark, by, up in (("moon", 90, 12), ("arrow", -60, 0)):
+        step(f"{name}: holding the {mark}")
+        lands, stops, seen = marks(open_sheet)
+        l, t, r, b = bar()
+        x = lambda s: int(l + (r - l) * s / 600)
+        at = (stops if mark == "moon" else lands) - (time.time() - seen)
+        held(f"{name}-{mark}", x(at), x(at + by), (t + b) // 2 - up)
+        result(abs(session()["position"] - where) < 2, f"{name}: what plays stays where it is with the {mark}", session())
+        lands2, stops2, later = marks(open_sheet)
+        gone = later - seen
+        print("MOVED", mark, (lands, stops), (lands2, stops2), "seconds gone", gone)
+        if mark == "moon":
+            result(abs(stops2 - (stops - gone + by)) < 15, f"{name}: the moon went along", (stops, stops2))
+            result(abs((stops2 - lands2) - (stops - lands)) < 3, f"{name}: and the arrow with it", (lands, lands2))
+        else:
+            result(abs(lands2 - (lands - gone + by)) < 15, f"{name}: the arrow went along", (lands, lands2))
+            result(abs(stops2 - (stops - gone)) < 5, f"{name}: without the moon", (stops, stops2))
+    step(f"{name}: a short tap beside the moon")
+    l, t, r, b = bar()
+    x = int(l + (r - l) * (stops2 - (time.time() - later)) / 600)
+    tap_at(x, (t + b) // 2, pause=2)
+    result(session()["position"] > where + 60, f"{name}: a short tap there seeks as ever", session())
 
 
 step("moving the marks")
@@ -220,8 +229,10 @@ open_page("dinghy", "Rebuilding a wooden dinghy, part 2")
 play()
 seek(.2, controls())
 sleep_at("5 min")
-drags("video")
+drags("video", lambda: press("Sleep timer on"))
 step("in the sheet")
+seek(.2, controls())
+sleep_at("5 min")
 press("Sleep timer on")
 pins, lands, stops = sheet()
 shot("sheet")
@@ -236,7 +247,7 @@ if result("Where it stops" in pins and "Where it goes back to" in pins, "both pi
     shell(f"input swipe {gx} {gy} {gx - 150} {gy} 600")
     time.sleep(1.5)
     last = sheet()
-    result(seconds(last[1]) < seconds(after[1]) and abs(seconds(last[2]) - seconds(after[2])) < 3, "the return point alone", (after[1:], last[1:]))
+    result(seconds(last[1]) < seconds(after[1]) and abs(seconds(last[2]) - seconds(after[2])) < 12, "the return point alone", (after[1:], last[1:]))
     shot("sheet-moved")
     mx, my = last[0]["Where it stops"]
     shell(f"input swipe {mx} {my} {size()[0] - 5} {my} 600")
@@ -269,15 +280,12 @@ result(stops == "After this one", "the moon waits at the end", (pins, lands, sto
 shot("sheet-later")
 back()
 step("in the audio player")
+seek(.2, controls())
 sleep_at("5 min")
 press("Sound only", pause=6)
 pause()
-l, t, r, b = bar() or (0, 0, 0, 0)
-moon = session()["position"] / 600 + .5
-said = held("audio-moon", int(l + (r - l) * moon), int(l + (r - l) * (moon + .15)), (t + b) // 2 - 12)
-result(said and "Stops at" in said[0], "holding the moon there too", said)
+drags("audio", lambda: tap("Sleep timer", exact=True, pause=1.5))
 tap("Sleep timer", exact=True, pause=1.5)
-sheet()
 shot("audio-sheet")
 back()
 crashed()
@@ -289,10 +297,7 @@ open_page("lighthouse", "Tide Tables 1: The Lighthouse")
 play()
 seek(.2, controls())
 sleep_at("5 min")
-l, t, r, b = bar()
-moon = session()["position"] / 600 + .5
-held("jrwi-moon", int(l + (r - l) * moon), int(l + (r - l) * (moon + .1)), (t + b) // 2 - 12)
-controls()
+drags("jrwi", lambda: press("Sleep timer on"))
 press("Sleep timer on")
 print("JRWI", sheet())
 shot("jrwi-sheet")

@@ -80,6 +80,8 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
         val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0)
         super.dispatchTouchEvent(cancel)
         cancel.recycle()
+        // Media3's bar goes on showing the place it was touched at, until what plays moves on
+        for (index in 0 until childCount) getChildAt(index).requestLayout()
         parent?.requestDisallowInterceptTouchEvent(true)
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         pins?.take(pin, along(downX))

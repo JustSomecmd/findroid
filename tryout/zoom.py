@@ -33,6 +33,7 @@ def pinch(apart, to, at=None, slide=(0, 0)):
     points = [x - apart // 2, y, ex - to // 2, ey, x + apart // 2, y, ex + to // 2, ey]
     line = "PinchZoom(" + ",".join(map(str, points)) + ",24)"
     shell(f"printf 'type= raw events\\ncount= 1\\nspeed= 1.0\\nstart data >>\\n{line}\\n' > /data/local/tmp/pinch.txt; monkey -f /data/local/tmp/pinch.txt 1")
+    # The box is gone a second after, which this is often too late for
     said = [w for w in words() if re.fullmatch(r"\d\.\dx|Fills the screen|Original size", w)]
     time.sleep(1.5)
     print("pinch", apart, to, said, flush=True)
@@ -149,7 +150,7 @@ result(volume() != before, "the volume's swipe works on the lower half too", (be
 
 step("the lock")
 press("Switch between portrait and landscape", pause=4)
-menu()
+press("Player settings")
 tap("Lock", exact=False, must=False, seconds=4, pause=2)
 locked = screen()
 pinch(200, 700)
