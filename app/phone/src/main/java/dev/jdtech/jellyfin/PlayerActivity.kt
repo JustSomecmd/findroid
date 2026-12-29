@@ -202,9 +202,6 @@ class PlayerActivity : BasePlayerActivity() {
         PlayerButtonLayout.parse(appPreferences.getValue(appPreferences.playerButtons))
     }
 
-    // Whether the picture was zoomed to fill the screen before the panel opened
-    private var zoomBeforePanel = false
-
     override val viewModel: PlayerViewModel by viewModels()
 
     override fun isBackgroundPlaybackEnabled(): Boolean =
@@ -221,8 +218,6 @@ class PlayerActivity : BasePlayerActivity() {
 
     private var chapterScrubListener: ChapterScrubListener? = null
 
-    // Whether the picture was zoomed to fill the screen before the small window opened
-    private var wasZoom: Boolean = false
     private var skipButtonTimeoutExpired: Boolean = true
     private var hasCurrentSegment: Boolean = false
 
@@ -380,7 +375,10 @@ class PlayerActivity : BasePlayerActivity() {
                             previewScrubListener?.let { it.currentTrickplay = currentTrickplay }
                             chapterScrubListener?.chapters = currentChapters
 
-                            playerGestureHelper?.let { it.currentTrickplay = currentTrickplay }
+                            playerGestureHelper?.let {
+                                it.currentTrickplay = currentTrickplay
+                                it.zoom.follow(viewModel.player.currentMediaItem?.mediaId)
+                            }
 
                             // Chapters
                             val playerControlView =
@@ -1050,8 +1048,8 @@ class PlayerActivity : BasePlayerActivity() {
 
     /**
      * Opens [panel] beside the video, which moves over to make room and stays whole: a picture
-     * zoomed to fill the screen goes back to fitting it while the panel is open. There's room for
-     * one, so it takes the place of another that's open.
+     * that's zoomed goes back to fitting the screen while the panel is open. There's room for one,
+     * so it takes the place of another that's open.
      */
     private fun openSidePanel(panel: SidePanel) {
         if (!canOpen(panel)) return
@@ -1060,8 +1058,7 @@ class PlayerActivity : BasePlayerActivity() {
         val another = sidePanel != null
         sidePanel = panel
         if (another) return
-        zoomBeforePanel = playerGestureHelper?.isZoomEnabled == true
-        if (zoomBeforePanel) playerGestureHelper?.updateZoomMode(false)
+        playerGestureHelper?.zoom?.pause()
         panelRoom.open()
     }
 
@@ -1069,8 +1066,7 @@ class PlayerActivity : BasePlayerActivity() {
         if (sidePanel == null) return
         sidePanel = null
         panelRoom.close(animate)
-        if (zoomBeforePanel) playerGestureHelper?.updateZoomMode(true)
-        zoomBeforePanel = false
+        playerGestureHelper?.zoom?.resume()
     }
 
     /** Opens the page of what's playing, from its title: its post, video, episode or movie. */
@@ -1240,8 +1236,7 @@ class PlayerActivity : BasePlayerActivity() {
                 binding.playerView.useController = false
                 skipSegmentButton.isVisible = false
 
-                wasZoom = playerGestureHelper?.isZoomEnabled == true
-                playerGestureHelper?.updateZoomMode(false)
+                playerGestureHelper?.zoom?.pause()
 
                 // Brightness mode Auto
                 window.attributes =
@@ -1252,7 +1247,7 @@ class PlayerActivity : BasePlayerActivity() {
 
             false -> {
                 binding.playerView.useController = true
-                playerGestureHelper?.updateZoomMode(wasZoom)
+                playerGestureHelper?.zoom?.resume()
 
                 if (restoreOrientationAfterPip) {
                     restoreOrientationAfterPip = false

@@ -117,7 +117,7 @@
     <string name="player_gestures_seek">Swipe to seek</string>
     <string name="player_gestures_chapter_skip">Hold to skip chapters</string>
     <string name="player_gestures_vb_summary">Swipe up or down on the right or left side</string>
-    <string name="player_gestures_zoom_summary">Fill the screen with the video</string>
+    <string name="player_gestures_zoom_summary">Up to 8x. Drag to look around.</string>
     <string name="player_gestures_chapter_skip_summary">Hold the left or right side. Replaces 2x speed.</string>
     <string name="player_gestures_seek_summary">Swipe left or right</string>
     <string name="player_brightness_remember">Remember brightness</string>

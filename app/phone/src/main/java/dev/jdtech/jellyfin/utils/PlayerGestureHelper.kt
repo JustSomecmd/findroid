@@ -1,15 +1,12 @@
 package dev.jdtech.jellyfin.utils
 
 import android.annotation.SuppressLint
-import android.content.res.Resources
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.os.Build
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewPropertyAnimator
 import android.view.WindowInsets
@@ -19,7 +16,6 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import androidx.core.view.isVisible
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.load
 import coil3.request.crossfade
@@ -27,8 +23,12 @@ import coil3.request.transformations
 import coil3.transform.RoundedCornersTransformation
 import dev.jdtech.jellyfin.PlayerActivity
 import dev.jdtech.jellyfin.core.Constants
+import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
+import dev.jdtech.jellyfin.presentation.player.VideoZoom
+import dev.jdtech.jellyfin.presentation.player.VideoZoomGesture
+import dev.jdtech.jellyfin.presentation.player.ZoomLevel
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
@@ -43,12 +43,6 @@ class PlayerGestureHelper(
     private val isLocked: () -> Boolean,
 ) {
     /**
-     * Tracks whether video content should fill the screen, cutting off unwanted content on the
-     * sides. Useful on wide-screen phones to remove black bars from some movies.
-     */
-    var isZoomEnabled = false
-
-    /**
      * Tracks a value during a swipe gesture (between multiple onScroll calls). When the gesture
      * starts it's reset to an initial value and gets increased or decreased (depending on the
      * direction) as the gesture progresses.
@@ -61,13 +55,38 @@ class PlayerGestureHelper(
     private var swipeGestureBrightnessOpen = false
     private var swipeGestureProgressOpen = false
 
-    private var lastScaleEvent: Long = 0
+    private val isSwiping: Boolean
+        get() = swipeGestureVolumeOpen || swipeGestureBrightnessOpen || swipeGestureProgressOpen
 
     private var playbackSpeedIncrease: Float = 2f
     private var lastPlaybackSpeed: Float = 0f
 
-    private val screenWidth = Resources.getSystem().displayMetrics.widthPixels
-    private val screenHeight = Resources.getSystem().displayMetrics.heightPixels
+    /** How far the video is zoomed in. */
+    internal val zoom =
+        VideoZoom(
+            playerView,
+            startsFilled = appPreferences.getValue(appPreferences.playerGesturesStartMaximized),
+        )
+
+    private val zoomGesture: VideoZoomGesture? =
+        if (!appPreferences.getValue(appPreferences.playerGesturesZoom)) null
+        else
+            VideoZoomGesture(
+                playerView,
+                zoom,
+                mayStart = { !isLocked() && !isSwiping && lastPlaybackSpeed == 0f },
+                onZoom = ::showZoom,
+            )
+
+    // Whether the zoom has the gesture that's going on, and the others were told it ended for them
+    private var zoomHasGesture = false
+
+    // As the screen is held now
+    private val screenWidth: Int
+        get() = playerView.rootView.width
+
+    private val screenHeight: Int
+        get() = playerView.rootView.height
 
     var currentTrickplay: Trickplay? = null
     private val trickplayRoundedCorners = RoundedCornersTransformation(10f)
@@ -262,8 +281,7 @@ class PlayerGestureHelper(
                         return if (
                             (abs(currentEvent.x - firstEvent.x) > 50 || swipeGestureProgressOpen) &&
                                 !swipeGestureBrightnessOpen &&
-                                !swipeGestureVolumeOpen &&
-                                (SystemClock.elapsedRealtime() - lastScaleEvent) > 200
+                                !swipeGestureVolumeOpen
                         ) {
                             val currentPos = playerView.player?.currentPosition ?: 0
                             val vidDuration = (playerView.player?.duration ?: 0).coerceAtLeast(0)
@@ -427,38 +445,36 @@ class PlayerGestureHelper(
         activity.binding.progressScrubberLayout.visibility = View.GONE
     }
 
-    /** Handles scale/zoom gesture */
-    private val zoomGestureDetector =
-        ScaleGestureDetector(
-                playerView.context,
-                object : ScaleGestureDetector.OnScaleGestureListener {
-                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean = true
+    private val hideZoomAction = Runnable {
+        activity.binding.gestureZoomText.visibility = View.GONE
+    }
 
-                    override fun onScale(detector: ScaleGestureDetector): Boolean {
-                        // Disables zoom gesture if view is locked
-                        if (isLocked()) return false
-                        lastScaleEvent = SystemClock.elapsedRealtime()
-                        val scaleFactor = detector.scaleFactor
-                        if (
-                            abs(scaleFactor - Constants.ZOOM_SCALE_BASE) >
-                                Constants.ZOOM_SCALE_THRESHOLD
-                        ) {
-                            val enableZoom = scaleFactor > 1
-                            updateZoomMode(enableZoom)
-                        }
-                        return true
-                    }
+    /** Says what the zoom comes to when the fingers are lifted now. */
+    private fun showZoom() {
+        activity.binding.gestureZoomText.apply {
+            removeCallbacks(hideZoomAction)
+            text =
+                when (zoom.levelNow) {
+                    ZoomLevel.WHOLE -> activity.getString(CoreR.string.video_zoom_whole)
+                    ZoomLevel.FILLED -> activity.getString(CoreR.string.video_zoom_filled)
+                    ZoomLevel.CLOSE -> activity.getString(CoreR.string.video_zoom_close, zoom.scale)
+                }
+            isVisible = true
+        }
+    }
 
-                    override fun onScaleEnd(detector: ScaleGestureDetector) = Unit
-                },
-            )
-            .apply { isQuickScaleEnabled = false }
-
-    fun updateZoomMode(enabled: Boolean) {
-        playerView.resizeMode =
-            if (enabled) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            else AspectRatioFrameLayout.RESIZE_MODE_FIT
-        isZoomEnabled = enabled
+    /** Whether [event] is the zoom's, in which case what else a finger does ends here. */
+    private fun zoomTakes(event: MotionEvent): Boolean {
+        val taken = zoomGesture?.onTouch(event) == true
+        if (taken && !zoomHasGesture) {
+            val ended = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            tapGestureDetector.onTouchEvent(ended)
+            vbGestureDetector.onTouchEvent(ended)
+            seekGestureDetector.onTouchEvent(ended)
+            ended.recycle()
+        }
+        zoomHasGesture = taken
+        return taken
     }
 
     private fun releaseAction(event: MotionEvent) {
@@ -467,26 +483,31 @@ class PlayerGestureHelper(
                 if (isVisible) {
                     removeCallbacks(hideGestureVolumeIndicatorOverlayAction)
                     postDelayed(hideGestureVolumeIndicatorOverlayAction, 1000)
-                    swipeGestureVolumeOpen = false
                 }
             }
+            swipeGestureVolumeOpen = false
             activity.binding.gestureBrightnessLayout.apply {
                 if (isVisible) {
                     removeCallbacks(hideGestureBrightnessIndicatorOverlayAction)
                     postDelayed(hideGestureBrightnessIndicatorOverlayAction, 1000)
-                    swipeGestureBrightnessOpen = false
                 }
             }
+            swipeGestureBrightnessOpen = false
             activity.binding.progressScrubberLayout.apply {
+                if (swipeGestureValueTrackerProgress > -1) {
+                    playerView.player?.seekTo(swipeGestureValueTrackerProgress)
+                }
                 if (isVisible) {
-                    if (swipeGestureValueTrackerProgress > -1) {
-                        playerView.player?.seekTo(swipeGestureValueTrackerProgress)
-                    }
                     removeCallbacks(hideGestureProgressOverlayAction)
                     postDelayed(hideGestureProgressOverlayAction, 1000)
-                    swipeGestureProgressOpen = false
-
-                    swipeGestureValueTrackerProgress = -1L
+                }
+            }
+            swipeGestureProgressOpen = false
+            swipeGestureValueTrackerProgress = -1L
+            activity.binding.gestureZoomText.apply {
+                if (isVisible) {
+                    removeCallbacks(hideZoomAction)
+                    postDelayed(hideZoomAction, 1000)
                 }
             }
             currentNumberOfPointers = 0
@@ -592,23 +613,18 @@ class PlayerGestureHelper(
                 }
         }
 
-        updateZoomMode(appPreferences.getValue(appPreferences.playerGesturesStartMaximized))
-
         @Suppress("ClickableViewAccessibility")
         playerView.setOnTouchListener { _, event ->
             if (playerView.useController) {
                 currentNumberOfPointers = event.pointerCount
-                when (event.pointerCount) {
-                    1 -> {
-                        tapGestureDetector.onTouchEvent(event)
+                if (!zoomTakes(event) && event.pointerCount == 1) {
+                    tapGestureDetector.onTouchEvent(event)
+                    // Zoomed in, a finger moves the picture instead
+                    if (!zoom.isClose) {
                         if (appPreferences.getValue(appPreferences.playerGesturesVB))
                             vbGestureDetector.onTouchEvent(event)
                         if (appPreferences.getValue(appPreferences.playerGesturesSeek))
                             seekGestureDetector.onTouchEvent(event)
-                    }
-                    2 -> {
-                        if (appPreferences.getValue(appPreferences.playerGesturesZoom))
-                            zoomGestureDetector.onTouchEvent(event)
                     }
                 }
             }

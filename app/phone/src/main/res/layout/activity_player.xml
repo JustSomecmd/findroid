@@ -159,6 +159,22 @@
             tools:ignore="ContentDescription" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/gesture_zoom_text"
+        android:layout_width="wrap_content"
+        android:layout_height="64dp"
+        android:layout_gravity="center_horizontal|top"
+        android:layout_margin="16dp"
+        android:background="@drawable/overlay_background"
+        android:clickable="false"
+        android:gravity="center"
+        android:paddingHorizontal="16dp"
+        android:textColor="@android:color/white"
+        android:textSize="20sp"
+        android:visibility="gone"
+        tools:text="2.4x"
+        tools:visibility="visible" />
+
     <ImageView
         android:id="@+id/image_ffwd_animation_ripple"
         android:layout_width="50dp"

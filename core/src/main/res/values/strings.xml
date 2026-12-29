@@ -970,6 +970,9 @@
     <string name="play_queue_nothing_playable">Jellyfin has none of these videos yet</string>
     <string name="undo">Undo</string>
     <string name="video_menu">More about this video</string>
+    <string name="video_zoom_whole">Original size</string>
+    <string name="video_zoom_filled">Fills the screen</string>
+    <string name="video_zoom_close">%1$.1fx</string>
     <string name="video_menu_share">Share</string>
     <string name="ta_save_watch_later">Save to Watch Later</string>
     <string name="ta_saved_watch_later">Saved to Watch Later</string>

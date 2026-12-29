@@ -44,3 +44,4 @@ totop 60 MANY=1
 unavailable 60
 viewer 60
 vpn 60
+zoom 600
