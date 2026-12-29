@@ -205,6 +205,65 @@ def drags(name, open_sheet):
     result(session()["position"] > where + 60, f"{name}: a short tap there seeks as ever", session())
 
 
+def taken_off(name, open_sheet):
+    """The moon off the bar: back on it leaves the timer on, let go there turns it off."""
+    dp = 2.625
+
+    def finger(what, x, y):
+        shell(f"input motionevent {what} {x} {y}")
+
+    def moon():
+        _, stops, seen = marks(open_sheet)
+        l, t, r, b = bar()
+        return int(l + (r - l) * (stops - (time.time() - seen)) / 600), (t + b) // 2 - 12, stops, seen
+
+    def is_on():
+        open_sheet()
+        on = bool(find("Turn off", True))
+        back()
+        return on
+
+    step(f"{name}: the moon off the bar and back on")
+    where = session()["position"]
+    x, y, stops, seen = moon()
+    finger("DOWN", x, y)
+    time.sleep(0.9)
+    finger("MOVE", x + 20, int(y - 45 * dp))
+    time.sleep(0.6)
+    shot(f"{name}-moon-strays")
+    result(not find("Let go to turn off"), f"{name}: a finger that strays doesn't take it off")
+    finger("MOVE", x + 20, int(y - 110 * dp))
+    time.sleep(0.6)
+    shot(f"{name}-moon-off")
+    result(find("Let go to turn off"), f"{name}: off the bar it says what letting go does")
+    finger("MOVE", x + 20, int(y - 30 * dp))
+    time.sleep(0.6)
+    result(not find("Let go to turn off"), f"{name}: and back on it no longer does")
+    finger("UP", x + 20, int(y - 30 * dp))
+    time.sleep(1)
+    result(is_on(), f"{name}: the timer is still on")
+    step(f"{name}: let go off the bar")
+    x, y, stops, seen = moon()
+    finger("DOWN", x, y)
+    time.sleep(0.9)
+    finger("MOVE", x, int(y - 60 * dp))
+    finger("MOVE", x, 40)
+    time.sleep(0.6)
+    shot(f"{name}-moon-at-the-top")
+    result(find("Let go to turn off"), f"{name}: its note stays on the screen up there")
+    finger("UP", x, 40)
+    time.sleep(0.6)
+    shot(f"{name}-turned-off")
+    time.sleep(1.5)
+    result(not is_on(), f"{name}: the timer is off")
+    result(abs(session()["position"] - where) < 2, f"{name}: what plays stays where it is", (where, session()))
+
+
+def timer_sheet():
+    """The video player's, whether the timer is on or not."""
+    press("Sleep timer on" if find("Sleep timer on", True, among=controls()) else "Sleep timer")
+
+
 step("moving the marks")
 restart(pref_sleep_rewind="on", pref_sleep_rewind_length="3")
 start("Watch Later", 60)
@@ -215,6 +274,9 @@ play()
 seek(.2, controls())
 sleep_at("5 min")
 drags("video", lambda: press("Sleep timer on"))
+seek(.2, controls())
+sleep_at("5 min")
+taken_off("video", timer_sheet)
 step("in the sheet")
 seek(.2, controls())
 sleep_at("5 min")
@@ -274,6 +336,15 @@ drags("audio", lambda: tap("Sleep timer", exact=True, pause=1.5))
 tap("Sleep timer", exact=True, pause=1.5)
 shot("audio-sheet")
 back()
+l, t, r, b = bar()
+tap_at(int(l + (r - l) * .2), (t + b) // 2, pause=2)
+tap("Sleep timer", exact=True, pause=1.5)
+tap("Turn off", exact=True, pause=2)
+tap("Sleep timer", exact=True, pause=1.5)
+tap("5 min", exact=True, pause=2)
+if find("Turn off", True):
+    back()
+taken_off("audio", lambda: tap("Sleep timer", exact=True, pause=1.5))
 crashed()
 step("squarish for JRWI")
 stop()
@@ -288,6 +359,12 @@ press("Sleep timer on")
 print("JRWI", sheet())
 shot("jrwi-sheet")
 back()
+seek(.2, controls())
+sleep_at("5 min")
+taken_off("jrwi", timer_sheet)
+press("Switch between portrait and landscape", pause=3)
+sleep_at("5 min")
+taken_off("upright", timer_sheet)
 crashed()
 app_log()
 print("problems:", problems)

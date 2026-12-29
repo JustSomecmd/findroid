@@ -12,7 +12,7 @@ import kotlin.math.hypot
 /**
  * The room of the video player's bar. Holding one of the sleep timer's marks on it takes that, and
  * moves it along with the finger. Until then the bar has the touch as ever, and a seek it had begun
- * is called off.
+ * is called off. The moon can be taken off the bar that way, which turns the timer off.
  */
 internal class SleepBarLayout
 @JvmOverloads
@@ -26,7 +26,8 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
     var onHolding: (Boolean) -> Unit = {}
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val reach = REACH_DP * resources.displayMetrics.density
+    private val density = resources.displayMetrics.density
+    private val reach = REACH_DP * density
     private var downX = 0f
     private var downY = 0f
 
@@ -47,7 +48,7 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
                 }
             }
             MotionEvent.ACTION_MOVE ->
-                if (holding) pins?.move(along(event.x))
+                if (holding) pins?.move(along(event.x), up = (downY - event.y) / density)
                 else if (hypot(event.x - downX, event.y - downY) > slop) stopWaiting()
             MotionEvent.ACTION_POINTER_DOWN -> stopWaiting()
             MotionEvent.ACTION_UP,

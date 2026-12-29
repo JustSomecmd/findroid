@@ -91,6 +91,7 @@
     <string name="player_sleep_set_end">Pauses when this ends</string>
     <string name="player_sleep_turn_off">Turn off</string>
     <string name="player_sleep_cancelled">Sleep timer off</string>
+    <string name="player_sleep_let_go">Let go to turn off</string>
     <string name="player_sleep_paused">Paused by the sleep timer</string>
     <string name="player_sleep_paused_rewound">Paused by the sleep timer, and went back %1$s</string>
     <string name="player_sleep_stops">Stops</string>

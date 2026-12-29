@@ -443,7 +443,12 @@ class PlayerActivity : BasePlayerActivity() {
         timeBar.setAdMarkerColor(Color.WHITE)
         // As wide as the bar, and beside what shows over it while it's dragged
         val progressArea = binding.playerView.findViewById<SleepBarLayout>(R.id.progress_area)
-        val sleepPins = SleepPins(viewModel.sleep, viewModel.rewind)
+        val sleepPins =
+            SleepPins(
+                viewModel.sleep,
+                viewModel.rewind,
+                onTurnedOff = { toast(PlayerR.string.player_sleep_cancelled) },
+            )
         progressArea.pins = sleepPins
         progressArea.inset = TIME_BAR_INSET.value * resources.displayMetrics.density
         // The controls stay while one of the sleep timer's marks is held, and what's offered over

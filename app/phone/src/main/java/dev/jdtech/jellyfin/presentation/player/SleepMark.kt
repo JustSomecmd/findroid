@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -31,6 +32,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -49,14 +51,15 @@ import kotlin.math.roundToInt
  * across it with a small moon over it, in the accent. While it goes back after that, an arrow runs
  * from the moon to where it lands. Nothing without a timer, or when what plays ends before that,
  * and no arrow when it lands in what played before. The one a finger holds is lifted over it, with
- * the time it's at. Laid over the bar, which runs along its middle and starts and ends [inset] from
- * its sides.
+ * the time it's at, and off the bar the moon says that letting go turns it off. Laid over the bar,
+ * which runs along its middle and starts and ends [inset] from its sides.
  */
 @Composable
 internal fun SleepMark(pins: SleepPins, inset: Dp, modifier: Modifier = Modifier) {
     val places = rememberSleepPlaces(pins) ?: return
     val stopsAt = places.stopsAt ?: return
-    val landsAt = places.landsAt
+    // Nowhere to go back from while the moon is off the bar
+    val landsAt = places.landsAt.takeUnless { pins.off }
     val accent = LocalPlayerLook.current.accent
     Box(modifier = modifier) {
         if (landsAt != null) {
@@ -106,7 +109,17 @@ internal fun SleepMark(pins: SleepPins, inset: Dp, modifier: Modifier = Modifier
             }
         }
         when (pins.moving) {
-            SleepPin.STOP -> LiftedPin(SleepPin.STOP, stopsAt, stopsText(places), inset)
+            SleepPin.STOP ->
+                LiftedPin(
+                    pin = SleepPin.STOP,
+                    at = stopsAt,
+                    note =
+                        if (pins.off) stringResource(PlayerR.string.player_sleep_let_go)
+                        else stopsText(places),
+                    inset = inset,
+                    up = pins.up.dp,
+                    off = pins.off,
+                )
             SleepPin.LAND ->
                 if (landsAt != null) {
                     val place = formatDuration((places.landsAtMs ?: 0) / 1000.0)
@@ -132,17 +145,35 @@ private fun stopsText(places: SleepPlaces): String {
     )
 }
 
-/** [pin], held [at] this far along the bar: on a stem over the finger, under a [note]. */
+/**
+ * [pin], held [at] this far along the bar: on a stem over the finger, under a [note]. It goes [up]
+ * along with the finger, as far as the window goes, and comes loose from its stem once it's [off]
+ * the bar.
+ */
 @Composable
-private fun LiftedPin(pin: SleepPin, at: Float, note: String, inset: Dp) {
+private fun LiftedPin(
+    pin: SleepPin,
+    at: Float,
+    note: String,
+    inset: Dp,
+    up: Dp = 0.dp,
+    off: Boolean = false,
+) {
     val look = LocalPlayerLook.current
+    val lift = LIFT + up.coerceAtLeast(0.dp)
     Layout(
         content = {
             Box(
-                Modifier.size(TICK_WIDTH, LIFT + TICK_HEIGHT / 2)
-                    .background(if (pin == SleepPin.STOP) look.accent else look.onTonal)
+                Modifier.size(TICK_WIDTH, lift + TICK_HEIGHT / 2)
+                    .background(
+                        when {
+                            off -> Color.Transparent
+                            pin == SleepPin.STOP -> look.accent
+                            else -> look.onTonal
+                        }
+                    )
             )
-            SleepPinHead(pin, PIN_HELD)
+            SleepPinHead(pin, PIN_HELD, off = off)
             Surface(
                 shape = look.buttonShape,
                 color = MaterialTheme.colorScheme.inverseSurface,
@@ -161,40 +192,59 @@ private fun LiftedPin(pin: SleepPin, at: Float, note: String, inset: Dp) {
         val width = constraints.maxWidth
         val x = inset.toPx() + (width - 2 * inset.toPx()) * at
         val bar = constraints.maxHeight / 2f
-        val headTop = bar - LIFT.toPx() - head.height
+        val overHead = NOTE_GAP.toPx() + text.height
         layout(width, constraints.maxHeight) {
+            // Under the window's top with its note, wherever the finger is
+            val top = coordinates?.positionInWindow()?.y
+            val highest = top?.let { overHead + EDGE.toPx() - it } ?: Float.NEGATIVE_INFINITY
+            val headTop =
+                (bar - lift.toPx())
+                    .coerceAtLeast(minOf(highest + head.height, bar - LIFT.toPx())) - head.height
+            // Up from the bar, and behind the head where that's lower
             stem.placeRelative(
                 (x - stem.width / 2f).roundToInt(),
-                (bar - LIFT.toPx()).roundToInt(),
+                (bar + TICK_HEIGHT.toPx() / 2f - stem.height).roundToInt(),
             )
             head.placeRelative((x - head.width / 2f).roundToInt(), headTop.roundToInt())
             // Kept beside the edges, where the pin itself goes on
             val textX = (x - text.width / 2f).roundToInt()
             text.placeRelative(
                 textX.coerceIn(0, maxOf(0, width - text.width)),
-                (headTop - NOTE_GAP.toPx() - text.height).roundToInt(),
+                (headTop - overHead).roundToInt(),
             )
         }
     }
 }
 
-/** What a finger holds to move [pin]: round, or square on the archive's side. */
+/**
+ * What a finger holds to move [pin]: round, or square on the archive's side. Quiet, with an empty
+ * moon, while that's [off] the bar.
+ */
 @Composable
-internal fun SleepPinHead(pin: SleepPin, size: Dp, modifier: Modifier = Modifier) {
+internal fun SleepPinHead(
+    pin: SleepPin,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    off: Boolean = false,
+) {
     val look = LocalPlayerLook.current
-    val stop = pin == SleepPin.STOP
+    val lit = pin == SleepPin.STOP && !off
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            modifier.size(size).background(if (stop) look.accent else look.tonal, look.buttonShape),
+            modifier.size(size).background(if (lit) look.accent else look.tonal, look.buttonShape),
     ) {
         Icon(
             painter =
                 painterResource(
-                    if (stop) CoreR.drawable.ic_moon_filled else CoreR.drawable.ic_history
+                    when {
+                        lit -> CoreR.drawable.ic_moon_filled
+                        off -> CoreR.drawable.ic_moon
+                        else -> CoreR.drawable.ic_history
+                    }
                 ),
             contentDescription = null,
-            tint = if (stop) look.onAccent else look.onTonal,
+            tint = if (lit) look.onAccent else look.onTonal,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -231,7 +281,8 @@ internal fun Modifier.holdsSleepPins(pins: SleepPins, inset: Dp): Modifier {
                         pins.letGo()
                         break
                     }
-                    pins.move(along(finger.position.x))
+                    val up = (down.position.y - finger.position.y).toDp().value
+                    pins.move(along(finger.position.x), up)
                 }
             } finally {
                 pins.drop()
@@ -290,3 +341,5 @@ private val ARROW_ROOM = 14.dp
 private val PIN_HELD = 36.dp
 private val LIFT = 42.dp
 private val NOTE_GAP = 10.dp
+// Between its note and the window's top
+private val EDGE = 8.dp

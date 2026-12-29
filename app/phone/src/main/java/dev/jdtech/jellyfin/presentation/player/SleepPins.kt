@@ -46,7 +46,8 @@ internal data class SleepPlaces(
 
 /**
  * The sleep timer on a bar of what plays: where [sleep] stops it and where [rewind] lands, and a
- * finger that moves either. What it holds goes along on the bar, and counts once it's let go.
+ * finger that moves either. What it holds goes along on the bar, and counts once it's let go. Where
+ * the timer stops can also be taken [off] the bar, which turns it off.
  */
 @Stable
 internal class SleepPins(
@@ -54,9 +55,20 @@ internal class SleepPins(
     private val rewind: SleepRewind<*>,
     /** Whether a timer that stops after what plays waits at the end of the bar. */
     private val waitsAtEnd: Boolean = false,
+    /** Told once the timer was turned off that way. */
+    private val onTurnedOff: () -> Unit = {},
 ) {
-    /** [moved] once the finger went anywhere: a tap leaves things as they are. */
-    private data class Held(val pin: SleepPin, val at: Float, val moved: Boolean = false)
+    /**
+     * [moved] once the finger went anywhere along the bar: a tap leaves things as they are. It's
+     * [up] this many dp from where it took the pin, and far enough to be [off] the bar.
+     */
+    private data class Held(
+        val pin: SleepPin,
+        val at: Float,
+        val moved: Boolean = false,
+        val up: Float = 0f,
+        val off: Boolean = false,
+    )
 
     private var held by mutableStateOf<Held?>(null)
 
@@ -66,6 +78,14 @@ internal class SleepPins(
     /** The pin a finger has. */
     val moving: SleepPin?
         get() = held?.pin
+
+    /** Whether the finger has the pin off the bar, so that letting go turns the timer off. */
+    val off: Boolean
+        get() = held?.off == true
+
+    /** How many dp the finger is over where it took the pin, or under it when less than 0. */
+    val up: Float
+        get() = held?.up ?: 0f
 
     /** Changes with everything a finger does, unlike what the player does by itself. */
     val hold: Any?
@@ -122,16 +142,33 @@ internal class SleepPins(
         held = Held(pin, from)
     }
 
-    fun move(at: Float) {
+    /** The finger is at [at] now, and [up] this many dp from where it took the pin. */
+    fun move(at: Float, up: Float = 0f) {
         val held = held ?: return
         val to = (at - beside).coerceIn(0f, 1f)
-        if (held.moved || abs(to - held.at) > STILL) this.held = held.copy(at = to, moved = true)
+        val moved = held.moved || abs(to - held.at) > STILL
+        // Back on the bar a little nearer than where it went off, so it doesn't go to and fro
+        val away = if (held.off) BACK_ON_DP else OFF_DP
+        this.held =
+            held.copy(
+                at = if (moved) to else held.at,
+                moved = moved,
+                up = up,
+                off = held.pin == SleepPin.STOP && abs(up) > away,
+            )
     }
 
-    /** The finger is off the screen: what it held stays where it is. */
+    /** The finger is off the screen: what it held stays there, or goes when it's off the bar. */
     fun letGo() {
         val held = held ?: return
         this.held = null
+        if (held.off) {
+            // It may have run out meanwhile
+            if (sleep.timer.value == null) return
+            sleep.cancel()
+            onTurnedOff()
+            return
+        }
         if (!held.moved) return
         val durationMs = sleep.durationMs ?: return
         val toMs = inMs(held.at, durationMs)
@@ -154,6 +191,10 @@ internal class SleepPins(
     private companion object {
         // How far along the bar a finger may go without meaning it
         const val STILL = 0.004f
+
+        // How many dp up or down is off the bar: more than a thumb strays on its way along it
+        const val OFF_DP = 72f
+        const val BACK_ON_DP = 56f
     }
 }
 
