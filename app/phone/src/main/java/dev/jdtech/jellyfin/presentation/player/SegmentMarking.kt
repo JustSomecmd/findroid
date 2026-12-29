@@ -158,7 +158,6 @@ internal fun MarkingBand(
         when (marking) {
             is Marking.Draft -> marking.startMs to marking.endMs
             is Marking.Started -> minOf(marking.startMs, at) to maxOf(marking.startMs, at)
-            else -> return
         }
     val ends =
         when (marking) {

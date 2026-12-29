@@ -204,8 +204,7 @@ internal data class KeptSegments(
     fun of(videoId: String): List<CoordinatorSegment> {
         val here = changes.filter { it.videoId == videoId }
         val ids = here.map { it.id }.toSet()
-        return (videos[videoId].orEmpty().filter { it.id !in ids } +
-                here.mapNotNull { it.segment })
+        return (videos[videoId].orEmpty().filter { it.id !in ids } + here.mapNotNull { it.segment })
             .sortedBy { it.start }
     }
 
