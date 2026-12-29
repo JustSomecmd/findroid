@@ -182,8 +182,8 @@ class TaMarkedSegments(
         const val PREFS_NAME = "ta_marked_segments"
         const val KEY_KEPT = "kept"
         const val KEY_CAN_MARK = "can_mark"
-        // Not as it should be, or too many
-        val REFUSED = setOf(400, 409, 413, 422)
+        // Not as it should be, too many, or an ID it can't be under
+        val REFUSED = setOf(400, 404, 409, 413, 422)
     }
 }
 
