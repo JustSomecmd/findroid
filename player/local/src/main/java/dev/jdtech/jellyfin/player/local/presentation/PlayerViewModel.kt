@@ -28,9 +28,11 @@ import dev.jdtech.jellyfin.player.local.domain.NextOption
 import dev.jdtech.jellyfin.player.local.domain.NextPick
 import dev.jdtech.jellyfin.player.local.domain.Place
 import dev.jdtech.jellyfin.player.local.domain.PlaceSync
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloadOffer
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.Playing
+import dev.jdtech.jellyfin.player.local.domain.PlayingDownload
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.QueuedItem
 import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
@@ -111,6 +113,12 @@ constructor(
 
     /** Saves how far the video is. */
     private val progress = VideoProgress(player, ::nowPlaying, places)
+
+    /** Asks whether to delete what played, once for each video in a row. */
+    private val playedOffer =
+        PlayedDownloadOffer(viewModelScope, playedDownloads) {
+            PlayedRule.read(progressSync, jrwiApi)
+        }
 
     private val _uiState =
         MutableStateFlow(
@@ -244,10 +252,9 @@ constructor(
 
         override fun wentBack(what: PlayedVideo, playing: Playing?, place: Place) {
             val jrwi = playing?.episode != null || what.uploadOf != null
-            if (playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi)) return
+            if (playedOffer.watched(place.positionMs, place.durationMs ?: 0L, jrwi)) return
             val itemId = what.item.itemId
-            if (offeredDownloadFor == itemId.toString()) offeredDownloadFor = null
-            playedDownloads.notPlayed(videoItemId = itemId)
+            playedOffer.takeBack(itemId.toString(), what.item.asDownload())
             if (lineup.current?.itemId == itemId) rememberLastPlayed(video)
             what.uploadOf?.let { if (uploadsMarked.remove(it)) markUpload(it, watched = false) }
         }
@@ -255,13 +262,7 @@ constructor(
         override fun finished(what: PlayedVideo, playing: Playing?) {
             what.queued?.let { playQueue.remove(it.entry.key) }
             what.uploadOf?.let { if (uploadsMarked.add(it)) markUpload(it, watched = true) }
-            if (what.item.isLocal) {
-                playedDownloads.playedVideo(
-                    what.item.itemId,
-                    what.item.name,
-                    jrwiItemId = playing?.episode?.id,
-                )
-            }
+            if (what.item.isLocal) playedOffer.ask(what.item.asDownload(), playing?.episode?.id)
         }
     }
 
@@ -598,11 +599,11 @@ constructor(
         // Before the JRWI episode is forgotten, which tells its download's colour. Finished on
         // another device counts as played, wherever it was left here
         if (finishedElsewhere) offerPlayedDownload(mediaId)
-        else offerPlayedDownload(mediaId, position, duration)
+        else offerDownloadLeftAt(mediaId, position, duration)
         // Closed where it counts as watched: nothing left to carry on with from the media controls.
         // A YouTube upload of a JRWI episode goes by the archive's rule, as the episode does
         val jrwi = video.episode != null || video.uploadOf != null
-        if (playedRules.watched(position, duration, jrwi)) {
+        if (playedOffer.watched(position, duration, jrwi)) {
             markUploadWatched()
             mediaId?.toUuid()?.let { lastPlayed.finished(itemId = it) }
         }
@@ -685,7 +686,7 @@ constructor(
         Timber.d("Playing MediaItem: ${mediaItem?.mediaId}")
         // A looping video starting over: the same video, with nothing to look up again
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
-        readPlayedRule()
+        playedOffer.refreshRules()
         awayFromEnd()
         wayBack.close()
         progress.start()
@@ -990,33 +991,20 @@ constructor(
         if (upNext != _uiState.value.upNext) _uiState.update { it.copy(upNext = upNext) }
     }
 
-    /**
-     * Offers to delete the download of [mediaId] once it has played: at its end, or when it's left
-     * where it counts as watched ([PlayedRule]).
-     */
-    private fun offerPlayedDownload(
-        mediaId: String?,
-        position: Long? = null,
-        duration: Long? = null,
-    ) {
-        if (mediaId == null || mediaId == offeredDownloadFor) return
-        val jrwi = video.episode != null
-        if (position != null && !playedRules.watched(position, duration ?: 0L, jrwi)) return
-        offeredDownloadFor = mediaId
-        val itemId = mediaId.toUuid() ?: return
-        val item = lineup.find(mediaId) ?: return
-        if (!item.isLocal) return
-        playedDownloads.playedVideo(itemId, item.name, jrwiItemId = video.episode?.id)
+    private fun PlayerItem.asDownload() = PlayingDownload(name, videoItemId = itemId)
+
+    /** The video [mediaId] has played. */
+    private fun offerPlayedDownload(mediaId: String?) {
+        if (mediaId == null) return
+        playedOffer.played(mediaId, video.episode?.id) {
+            lineup.find(mediaId)?.takeIf { it.isLocal }?.asDownload()
+        }
     }
 
-    // The video whose download was last offered for deleting, so it's asked about once
-    private var offeredDownloadFor: String? = null
-
-    // The watched rules for that, read as each video starts
-    @Volatile private var playedRules = PlayedRule.OWN
-
-    private fun readPlayedRule() {
-        viewModelScope.launch { playedRules = PlayedRule.read(progressSync, jrwiApi) }
+    /** The video [mediaId] is left at [position], which may count as played. */
+    private fun offerDownloadLeftAt(mediaId: String?, position: Long, duration: Long) {
+        val jrwi = video.episode != null
+        if (playedOffer.watched(position, duration, jrwi)) offerPlayedDownload(mediaId)
     }
 
     // The picture found for the next video, kept so the files aren't looked at on every update
@@ -1047,7 +1035,7 @@ constructor(
 
     /** Something else is about to start: saves where this one was left. */
     private fun leaveVideo() {
-        offerPlayedDownload(
+        offerDownloadLeftAt(
             player.currentMediaItem?.mediaId,
             player.currentPosition,
             player.duration,
@@ -1202,7 +1190,5 @@ private const val QUEUED_WAIT_MS = 5_000L
 
 // Pixels, about twice the thumbnail's size on screen
 private const val UP_NEXT_PICTURE_WIDTH = 320
-
-// How much of a video or audio counts as watched, as Jellyfin counts it
 
 private fun String.toUuid(): UUID? = runCatching { UUID.fromString(this) }.getOrNull()

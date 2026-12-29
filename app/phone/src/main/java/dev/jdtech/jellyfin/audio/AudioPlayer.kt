@@ -43,9 +43,11 @@ import dev.jdtech.jellyfin.player.local.domain.NextOption
 import dev.jdtech.jellyfin.player.local.domain.NextPick
 import dev.jdtech.jellyfin.player.local.domain.Place
 import dev.jdtech.jellyfin.player.local.domain.PlaceSync
+import dev.jdtech.jellyfin.player.local.domain.PlayedDownloadOffer
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.Playing
+import dev.jdtech.jellyfin.player.local.domain.PlayingDownload
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.RunningSleep
 import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
@@ -159,6 +161,10 @@ constructor(
 
     private var exo: ExoPlayer? = null
 
+    /** Asks whether to delete what played, once for each time it's loaded. */
+    private val playedOffer =
+        PlayedDownloadOffer(scope, playedDownloads) { PlayedRule.read(progressSync, jrwiApi) }
+
     private val sleepSettings = SleepSettings(appPreferences)
 
     /** The sleep timer, which [AudioState.sleep] follows. */
@@ -247,29 +253,14 @@ constructor(
 
         override fun wentBack(what: PlayedAudio, playing: Playing?, place: Place) {
             val jrwi = playing?.episode != null
-            if (playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi)) return
-            val videoItemId = (what.episode as? AudioEpisode.Video)?.itemId
-            val jrwiItemId = (what.episode as? AudioEpisode.Jrwi)?.item?.id
-            loadedDownload
-                ?.takeIf { it.videoItemId == videoItemId && it.jrwiItemId == jrwiItemId }
-                ?.offered = false
-            playedDownloads.notPlayed(videoItemId, jrwiItemId)
+            if (playedOffer.watched(place.positionMs, place.durationMs ?: 0L, jrwi)) return
+            playedOffer.takeBack(playing?.key, what.episode.asDownload())
             rememberLastPlayed()
         }
 
         override fun finished(what: PlayedAudio, playing: Playing?) {
             what.queued?.let { playQueue.remove(it.key) }
-            if (!what.fromPhone) return
-            when (val episode = what.episode) {
-                is AudioEpisode.Jrwi ->
-                    playedDownloads.playedJrwiAudio(episode.item.id, episode.title)
-                is AudioEpisode.Video ->
-                    playedDownloads.playedVideo(
-                        episode.itemId,
-                        episode.title,
-                        jrwiItemId = playing?.episode?.id,
-                    )
-            }
+            if (what.fromPhone) playedOffer.ask(what.episode.asDownload(), playing?.episode?.id)
         }
     }
 
@@ -1394,40 +1385,24 @@ constructor(
         jellyfinStarted = false
     }
 
-    /**
-     * What's loaded, when it plays from the phone, for the popup that offers to delete its download
-     * once it has played; [offered] once it has been.
-     */
-    private class LoadedDownload(
-        val jrwiItemId: Long?,
-        val videoItemId: UUID?,
-        val title: String,
-        var offered: Boolean = false,
-    )
+    /** What's loaded, by its [Playing.key], when it plays from the phone. */
+    private var loadedDownload: Pair<String, PlayingDownload>? = null
 
-    private var loadedDownload: LoadedDownload? = null
+    private fun AudioEpisode.asDownload(): PlayingDownload =
+        when (this) {
+            is AudioEpisode.Jrwi -> PlayingDownload(title, audioOf = item.id)
+            is AudioEpisode.Video -> PlayingDownload(title, videoItemId = itemId)
+        }
 
-    // The watched rules, read as each episode or video loads: for the download question, and for
-    // a TubeArchivist video's sound, while the app writes its marks itself
-    @Volatile private var playedRules = PlayedRule.OWN
-
-    /**
-     * Offers to delete the download of what's loaded once it has played: [ended], or left where it
-     * counts as watched ([PlayedRule]). Once for each time it's loaded.
-     */
+    /** Asks about what's loaded once it has [ended], or is left where it counts as watched. */
     private fun offerPlayedDownload(ended: Boolean) {
-        val loaded = loadedDownload ?: return
-        if (loaded.offered) return
+        val (key, download) = loadedDownload ?: return
         if (!ended) {
             val player = exo ?: return
-            val jrwi = loaded.jrwiItemId != null
-            if (!playedRules.watched(player.currentPosition, player.duration, jrwi)) return
+            val jrwi = download.audioOf != null
+            if (!playedOffer.watched(player.currentPosition, player.duration, jrwi)) return
         }
-        loaded.offered = true
-        loaded.jrwiItemId?.let { playedDownloads.playedJrwiAudio(it, loaded.title) }
-        loaded.videoItemId?.let {
-            playedDownloads.playedVideo(it, loaded.title, _state.value.linkedJrwiId)
-        }
+        playedOffer.played(key, _state.value.linkedJrwiId) { download }
     }
 
     /**
@@ -1443,20 +1418,15 @@ constructor(
         val player = ensurePlayer()
         whereToNext.close()
         wayBack.close()
-        nowPlaying()?.let { places.start(it.key, it.itemId, watched) }
+        val playing = nowPlaying()
+        playing?.let { places.start(it.key, it.itemId, watched) }
         // What played before, left most of the way through
         offerPlayedDownload(ended = false)
-        scope.launch { playedRules = PlayedRule.read(progressSync, jrwiApi) }
+        playedOffer.refreshRules()
+        playedOffer.askAnew()
+        val episode = _state.value.takeIf { it.fromPhone }?.episode
         loadedDownload =
-            _state.value
-                .takeIf { it.fromPhone }
-                ?.let { state ->
-                    LoadedDownload(
-                        jrwiItemId = state.jrwiItem?.id,
-                        videoItemId = state.video?.itemId,
-                        title = state.episode?.title.orEmpty(),
-                    )
-                }
+            if (playing != null && episode != null) playing.key to episode.asDownload() else null
         // Wi-Fi kept awake only while a stream plays; a file on the phone needs just the processor
         val uri = mediaItem.localConfiguration?.uri
         val onPhone =
@@ -1761,7 +1731,7 @@ constructor(
                 fromPhone &&
                 _state.subscriptionCount.value == 0 &&
                 now - lastSentMs < SEND_EVERY_MS &&
-                !playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi = true)
+                !playedOffer.watched(place.positionMs, place.durationMs ?: 0L, jrwi = true)
         ) {
             jrwiProgress.audioKept(
                 item,
