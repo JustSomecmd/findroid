@@ -164,7 +164,7 @@ fun TaHomeScreen(
         if (item is TaContinueItem.Playlist) {
             val label = context.getString(CoreR.string.ta_continue_open_playlist)
             add(
-                VideoMenuAction(CoreR.drawable.ic_list_video, label) {
+                VideoMenuAction(CoreR.drawable.ic_list_video, label, MenuGroup.PLAY) {
                     onPlaylistClick(item.playlistId)
                 }
             )

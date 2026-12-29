@@ -21,6 +21,7 @@ gone 60
 home 60
 lists 60
 mark 600
+menus 60
 modes 60
 newer 60
 next 60 ROLLED=1

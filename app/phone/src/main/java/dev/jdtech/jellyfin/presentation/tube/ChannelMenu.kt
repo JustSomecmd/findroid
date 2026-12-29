@@ -1,15 +1,11 @@
 package dev.jdtech.jellyfin.presentation.tube
 
-import androidx.annotation.DrawableRes
+import android.content.Context
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.coordinator.CoordinatorChannelSize
@@ -46,15 +42,7 @@ class ChannelMenuRequest(
 @Composable
 fun Modifier.channelClickable(request: ChannelMenuRequest, onClick: () -> Unit): Modifier {
     val menu = LocalVideoMenu.current ?: return clickable(onClick = onClick)
-    val haptic = LocalHapticFeedback.current
-    return combinedClickable(
-        onClick = onClick,
-        onLongClickLabel = stringResource(CoreR.string.channel_menu),
-        onLongClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            menu.openChannel(request)
-        },
-    )
+    return menuClickable(CoreR.string.channel_menu, onClick) { menu.openChannel(request) }
 }
 
 /**
@@ -72,46 +60,61 @@ internal fun ChannelMenuSheet(
     val topics by viewModel.allTopics.collectAsStateWithLifecycle()
     val channel = request.channel
     val actions = buildList {
-        fun add(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
-            add(VideoMenuAction(icon, label, onClick))
         // Offline it's all there is, so it's there then either way
         if (request.unseen != 0 || !viewModel.online) {
-            add(CoreR.drawable.ic_eye, context.getString(CoreR.string.channel_mark_seen)) {
-                viewModel.markSeen(channel)
-            }
+            add(
+                VideoMenuAction(
+                    icon = CoreR.drawable.ic_eye,
+                    label = context.getString(CoreR.string.channel_mark_seen),
+                    group = MenuGroup.MARK,
+                ) {
+                    viewModel.markSeen(channel)
+                }
+            )
         }
         if (!viewModel.online) return@buildList
         topics?.let { all ->
-            add(CoreR.drawable.ic_folder, context.getString(CoreR.string.ta_topic_move), onMove)
-            val topic = all.topics.firstOrNull { it.id == request.topicId }
-            if (topic != null) {
-                add(
-                    CoreR.drawable.ic_folder_output,
-                    context.getString(CoreR.string.ta_topic_take_out, topic.name.orEmpty()),
-                ) {
-                    viewModel.takeOut(channel, topic)
+            val move = context.getString(CoreR.string.ta_topic_move)
+            add(
+                VideoMenuAction(
+                    icon = CoreR.drawable.ic_folder,
+                    label = move,
+                    group = MenuGroup.KEEP,
+                    short = move,
+                    onClick = onMove,
+                )
+            )
+            if (request.pinned || !request.listed) add(pinAction(context, request, viewModel))
+            all.topics
+                .firstOrNull { it.id == request.topicId }
+                ?.let { topic ->
+                    val takeOut =
+                        context.getString(CoreR.string.ta_topic_take_out, topic.name.orEmpty())
+                    add(
+                        VideoMenuAction(
+                            CoreR.drawable.ic_folder_output,
+                            takeOut,
+                            MenuGroup.KEEP,
+                        ) {
+                            viewModel.takeOut(channel, topic)
+                        }
+                    )
                 }
-            }
-            if (request.pinned || !request.listed) {
-                add(
-                    if (request.pinned) CoreR.drawable.ic_pin_off else CoreR.drawable.ic_pin,
-                    context.getString(
-                        if (request.pinned) CoreR.string.ta_channel_unpin
-                        else CoreR.string.ta_channel_pin
-                    ),
-                ) {
-                    viewModel.pin(channel, !request.pinned)
-                }
-            }
         }
         add(
-            if (channel.subscribed) CoreR.drawable.ic_bell_off else CoreR.drawable.ic_bell_plus,
-            context.getString(
-                if (channel.subscribed) CoreR.string.ta_unsubscribe else CoreR.string.ta_subscribe
-            ),
-        ) {
-            viewModel.setSubscribed(channel, !channel.subscribed)
-        }
+            VideoMenuAction(
+                icon =
+                    if (channel.subscribed) CoreR.drawable.ic_bell_off
+                    else CoreR.drawable.ic_bell_plus,
+                label =
+                    context.getString(
+                        if (channel.subscribed) CoreR.string.ta_unsubscribe
+                        else CoreR.string.ta_subscribe
+                    ),
+            ) {
+                viewModel.setSubscribed(channel, !channel.subscribed)
+            }
+        )
     }
     MenuSheet(
         title = channel.name,
@@ -120,4 +123,27 @@ internal fun ChannelMenuSheet(
         onDismiss = onDismiss,
         picture = { TaAvatar(path = channel.thumbUrl, size = 48.dp) },
     )
+}
+
+private fun pinAction(
+    context: Context,
+    request: ChannelMenuRequest,
+    viewModel: ChannelActionsViewModel,
+): VideoMenuAction {
+    val pinned = request.pinned
+    return VideoMenuAction(
+        icon = if (pinned) CoreR.drawable.ic_pin_off else CoreR.drawable.ic_pin,
+        label =
+            context.getString(
+                if (pinned) CoreR.string.ta_channel_unpin else CoreR.string.ta_channel_pin
+            ),
+        group = MenuGroup.KEEP,
+        short =
+            context.getString(
+                if (pinned) CoreR.string.ta_channel_unpin_short
+                else CoreR.string.ta_channel_pin_short
+            ),
+    ) {
+        viewModel.pin(request.channel, !pinned)
+    }
 }

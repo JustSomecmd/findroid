@@ -81,8 +81,6 @@ import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistOrder
-import dev.jdtech.jellyfin.tubearchivist.isWatchLater
-import dev.jdtech.jellyfin.tubearchivist.toQueueEntry
 import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.launch
 
@@ -168,9 +166,19 @@ fun TaPlaylistScreen(
                     actions = {
                         TaOpenInWebButton(path = "/playlist/$playlistId")
                         if (playlist != null) {
-                            val extra = playlistActions(state, viewModel) { dialog = it }
+                            val line = playlistLine(playlist)
+                            val extra =
+                                if (state.offline || state.busy) emptyList()
+                                else
+                                    playlistActions(playlist, viewModel::removeWatched) {
+                                        dialog = it
+                                    }
                             IconButton(
-                                onClick = { videoMenu?.open(playlistMenu(state, playlist, extra)) }
+                                onClick = {
+                                    videoMenu?.open(
+                                        playlistMenu(playlist, state.videos, line, extra)
+                                    )
+                                }
                             ) {
                                 Icon(
                                     painter = painterResource(CoreR.drawable.ic_more_vertical),
@@ -233,57 +241,12 @@ fun TaPlaylistScreen(
         PlaylistDialogs(
             dialog = dialog,
             playlist = playlist,
-            viewModel = viewModel,
+            onDownload = viewModel::downloadAll,
+            onRename = viewModel::rename,
+            onCopy = viewModel::copyTo,
+            onDelete = viewModel::delete,
             onDismiss = { dialog = null },
         )
-    }
-}
-
-/** What the playlist's page asks before it's done. */
-private enum class PlaylistDialog {
-    DOWNLOAD,
-    RENAME,
-    COPY,
-    DELETE,
-}
-
-/** The playlist as a menu: what a video's does, for all of its videos in the order listed. */
-private fun playlistMenu(
-    state: TaPlaylistState,
-    playlist: TaPlaylist,
-    extra: List<VideoMenuAction>,
-) =
-    VideoMenuRequest(
-        title = playlist.name,
-        subtitle = playlist.channelName,
-        thumbUrl = playlist.thumbUrl ?: state.videos.firstOrNull()?.thumbUrl,
-        entries = state.videos.map { it.toQueueEntry() },
-        extra = extra,
-        link =
-            if (playlist.isCustom) null else "https://www.youtube.com/playlist?list=${playlist.id}",
-    )
-
-/** What only a playlist's menu does. */
-@Composable
-private fun playlistActions(
-    state: TaPlaylistState,
-    viewModel: TaPlaylistViewModel,
-    onAsk: (PlaylistDialog) -> Unit,
-): List<VideoMenuAction> {
-    val copy = stringResource(CoreR.string.ta_playlist_copy)
-    val rename = stringResource(CoreR.string.ta_playlist_rename)
-    val watched = stringResource(CoreR.string.ta_playlist_remove_watched)
-    val delete = stringResource(CoreR.string.ta_playlist_delete)
-    return buildList {
-        if (state.offline || state.busy) return@buildList
-        add(VideoMenuAction(CoreR.drawable.ic_copy, copy) { onAsk(PlaylistDialog.COPY) })
-        if (!state.editable) return@buildList
-        // Home finds Watch Later by its name
-        if (state.playlist?.isWatchLater == false) {
-            add(VideoMenuAction(CoreR.drawable.ic_pencil, rename) { onAsk(PlaylistDialog.RENAME) })
-        }
-        add(VideoMenuAction(CoreR.drawable.ic_check_check, watched) { viewModel.removeWatched() })
-        add(VideoMenuAction(CoreR.drawable.ic_trash, delete) { onAsk(PlaylistDialog.DELETE) })
     }
 }
 
@@ -335,12 +298,12 @@ private fun PlaylistVideos(
                     val extra = buildList {
                         if (movable) {
                             add(
-                                VideoMenuAction(CoreR.drawable.ic_arrow_up_to_line, toTop) {
+                                moveAction(CoreR.drawable.ic_arrow_up_to_line, toTop) {
                                     viewModel.moveToTop(id)
                                 }
                             )
                             add(
-                                VideoMenuAction(CoreR.drawable.ic_arrow_down_to_line, toBottom) {
+                                moveAction(CoreR.drawable.ic_arrow_down_to_line, toBottom) {
                                     viewModel.moveToBottom(id)
                                 }
                             )
@@ -535,62 +498,9 @@ private fun playlistOrderLabel(order: TaPlaylistOrder): String =
         }
     )
 
+/** Asks whether to do what [confirm] says, with what comes of it in [text]. */
 @Composable
-private fun PlaylistDialogs(
-    dialog: PlaylistDialog?,
-    playlist: TaPlaylist,
-    viewModel: TaPlaylistViewModel,
-    onDismiss: () -> Unit,
-) {
-    when (dialog) {
-        PlaylistDialog.DOWNLOAD -> {
-            val count = playlist.entries.count { it.downloaded }
-            ConfirmDialog(
-                title =
-                    pluralStringResource(CoreR.plurals.ta_confirm_playlist_download, count, count),
-                text = stringResource(CoreR.string.ta_confirm_playlist_download_text),
-                confirm = stringResource(CoreR.string.ta_playlist_download),
-                onConfirm = viewModel::downloadAll,
-                onDismiss = onDismiss,
-            )
-        }
-        PlaylistDialog.DELETE ->
-            ConfirmDialog(
-                title = stringResource(CoreR.string.ta_playlist_delete),
-                text = stringResource(CoreR.string.ta_playlist_delete_text, playlist.name),
-                confirm = stringResource(CoreR.string.ta_playlist_delete),
-                onConfirm = viewModel::delete,
-                onDismiss = onDismiss,
-            )
-        PlaylistDialog.RENAME ->
-            TaNameDialog(
-                title = stringResource(CoreR.string.ta_playlist_rename),
-                confirm = stringResource(CoreR.string.ta_playlist_rename),
-                name = playlist.name,
-                note = stringResource(CoreR.string.ta_playlist_rename_note),
-                onConfirm = {
-                    onDismiss()
-                    viewModel.rename(it)
-                },
-                onDismiss = onDismiss,
-            )
-        PlaylistDialog.COPY ->
-            TaNameDialog(
-                title = stringResource(CoreR.string.ta_playlist_copy),
-                confirm = stringResource(CoreR.string.ta_create),
-                name = playlist.name,
-                onConfirm = {
-                    onDismiss()
-                    viewModel.copyTo(it)
-                },
-                onDismiss = onDismiss,
-            )
-        null -> Unit
-    }
-}
-
-@Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     text: String,
     confirm: String,

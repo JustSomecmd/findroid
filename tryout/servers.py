@@ -159,12 +159,35 @@ def ta_video(v):
     }
 
 
+# Another one of the user's own is there from when a try-out asks for it
+OWN_PLAYLIST = []
 PLAYLISTS = {
     "PLevenings000000000000000000000001": {"name": "Quiet evenings", "type": "regular", "channel": 1,
                                            "videos": ["nr_static05", "nr_waves006", "nr_live0007"]},
     "TA_playlist_watchlater": {"name": "Watch Later", "type": "custom", "channel": None,
                                "videos": ["hw_boat0001", "nr_static05", "fn_marsh008", "fn_owls0009"]},
 }
+
+
+def ta_playlist_change(handler, path, body):
+    """A playlist of the user's own made, changed or deleted; None for anything else."""
+    if path == "/api/playlist/custom/" and handler.command == "POST":
+        pid = f"TA_playlist_{uid(body['playlist_name'])[:12]}"
+        PLAYLISTS[pid] = {"name": body["playlist_name"], "type": "custom", "channel": None, "videos": []}
+        return pid
+    m = re.fullmatch(r"/api/playlist/(custom/)?([^/]+)/", path)
+    if not m or m.group(2) not in PLAYLISTS:
+        return None
+    videos = PLAYLISTS[m.group(2)]["videos"]
+    if m.group(1) and handler.command == "POST":
+        if body["action"] == "create" and body["video_id"] not in videos:
+            videos.append(body["video_id"])
+        if body["action"] == "remove" and body["video_id"] in videos:
+            videos.remove(body["video_id"])
+        return m.group(2)
+    if handler.command == "DELETE":
+        return m.group(2)
+    return None
 
 
 def ta_playlist(pid):
@@ -271,6 +294,16 @@ def ta(handler, path, query, body):
         if body and "channel_subscribed" in body:
             SUBSCRIBED[cid] = body["channel_subscribed"]
         return handler.json(ta_channel(i))
+    if flag("own_playlist") is not None and not OWN_PLAYLIST:
+        OWN_PLAYLIST.append(1)
+        PLAYLISTS["TA_playlist_sunday"] = {"name": "Sunday evening", "type": "custom", "channel": None,
+                                           "videos": ["hw_boat0002", "hw_knots003", "nr_waves006"]}
+    changed = path.startswith("/api/playlist/") and ta_playlist_change(handler, path, body)
+    if changed:
+        answer = ta_playlist(changed)
+        if handler.command == "DELETE":
+            del PLAYLISTS[changed]
+        return handler.json(answer)
     if path == "/api/playlist/":
         found = [p for p, x in PLAYLISTS.items() if q("type") in (None, x["type"])
                  and (q("channel") is None or (x["channel"] is not None and CHANNELS[x["channel"]][0] == q("channel")))]

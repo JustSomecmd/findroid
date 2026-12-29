@@ -975,6 +975,7 @@
     <string name="ta_saved_watch_later">Saved to Watch Later</string>
     <string name="ta_saved_playlist">Saved to %1$s</string>
     <string name="ta_playlist_menu">Playlist options</string>
+    <string name="ta_playlist_held">More about this playlist</string>
     <string name="ta_playlist_play_all">Play all</string>
     <string name="play_queue_shuffle">Shuffle</string>
     <string name="ta_playlist_reorder">Drag to move</string>
@@ -990,6 +991,7 @@
     <string name="ta_playlist_remove_watched">Remove watched videos</string>
     <string name="ta_playlist_no_watched">None of its videos are watched</string>
     <string name="ta_playlist_copy">Copy to a new playlist</string>
+    <string name="ta_playlist_copy_short">Make a copy</string>
     <string name="ta_playlist_copied">Playlist copied</string>
     <string name="ta_playlist_add_all">Save all to playlist</string>
     <string name="ta_playlist_sort_own">Playlist order</string>
@@ -1012,6 +1014,7 @@
     <string name="ta_topic_delete">Delete topic</string>
     <string name="ta_topic_delete_text">%1$s is deleted. Its videos stay, and go back to Unsorted.</string>
     <string name="ta_topic_order">Order</string>
+    <string name="ta_topic_menu">More about this topic</string>
     <string name="ta_topic_order_newest_download">Newest download</string>
     <string name="ta_topic_order_oldest_download">Oldest download</string>
     <string name="ta_topic_order_newest_published">Newest on YouTube</string>
@@ -1033,6 +1036,8 @@
     <string name="ta_added_without_topic">Some links aren\'t in the topic: only video links and links with a channel\'s ID can be</string>
     <string name="ta_channel_pin">Pin to Channels</string>
     <string name="ta_channel_unpin">Unpin from Channels</string>
+    <string name="ta_channel_pin_short">Pin</string>
+    <string name="ta_channel_unpin_short">Unpin</string>
     <string name="ta_channel_pinned">Pinned to Channels</string>
     <string name="ta_channel_unpinned">Unpinned from Channels</string>
     <string name="coordinator_channels_tab">Unsubscribed channels</string>

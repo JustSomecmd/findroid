@@ -143,9 +143,7 @@ constructor(
 
     fun setWatched(video: TaVideo, watched: Boolean) = change {
         watchedMarks.set(video, watched)
-        _messages.send(
-            if (watched) TaMessage.MarkedWatched(1) else TaMessage.MarkedUnwatched(1)
-        )
+        _messages.send(if (watched) TaMessage.MarkedWatched(1) else TaMessage.MarkedUnwatched(1))
     }
 
     fun setSeen(video: TaVideo, seen: Boolean) = change {

@@ -116,8 +116,8 @@ def held(title, name):
     shot(name)
     listed = words()
     print(name, listed[-12:])
-    bad = [w for w in ("Save to playlist", "Save to Watch Later", "Share", "Mark as watched", "Move to topic") if w in listed]
-    ok = "Add to play queue" in listed or "Play next" in listed or "Remove from the play queue" in listed or "queue" in " ".join(listed)
+    bad = [w for w in ("Save to playlist", "Watch Later", "Save to Watch Later", "Share", "Mark watched", "Mark as watched", "Move to topic") if w in listed]
+    ok = "Add to queue" in listed or "Play next" in listed or "Remove from the play queue" in listed or "queue" in " ".join(listed)
     print("RESULT", "ok " if ok and not bad else "BAD", name, bad, flush=True)
     if bad or not ok:
         problems.append(name)
@@ -135,7 +135,7 @@ if not find("Tide Tables 3: The Salt Road"):
     tap("Tide Tables", pause=4)
     scroll(500)
 held("Tide Tables 3: The Salt Road", "jrwi-held")
-tap("Add to play queue", exact=True, must=False, seconds=4, pause=2)
+tap("Add to queue", exact=True, must=False, seconds=4, pause=2)
 stop()
 start()
 if not find("Switch to JRWI"):

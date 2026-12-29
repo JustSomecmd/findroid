@@ -578,7 +578,7 @@ private fun JrwiUpNextCard(
         VideoMenuAction(
             CoreR.drawable.ic_eye_off,
             stringResource(CoreR.string.jrwi_up_next_hide),
-            onHide,
+            onClick = onHide,
         )
     Column(
         modifier =

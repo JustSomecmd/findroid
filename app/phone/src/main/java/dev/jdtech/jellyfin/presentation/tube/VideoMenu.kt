@@ -5,11 +5,9 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,21 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -46,15 +38,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.film.presentation.jrwi.taVideoId
 import dev.jdtech.jellyfin.film.presentation.tube.ChannelActionsViewModel
@@ -79,13 +70,6 @@ import dev.jdtech.jellyfin.utils.ObserveAsEvents
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
-
-/** Something a menu does besides what it does for every video, such as leaving a playlist. */
-class VideoMenuAction(
-    @param:DrawableRes val icon: Int,
-    val label: String,
-    val onClick: () -> Unit,
-)
 
 /** What a menu is opened for: one video, or several under one [title], such as a playlist's. */
 class VideoMenuRequest(
@@ -182,7 +166,7 @@ fun FindroidItem.toQueueEntry(): PlayQueueEntry? {
     )
 }
 
-/** Opens the menu of a video or a channel, from anywhere in the app that shows one. */
+/** Opens the menu of a video, a channel, a topic or a playlist, wherever the app shows one. */
 class VideoMenu
 internal constructor(
     /** What waits in the play queue, for a page to show what's in it. */
@@ -193,6 +177,8 @@ internal constructor(
     private val showDownload: (FindroidItem, PlayQueueEntry, List<VideoMenuAction>) -> Unit,
     private val showTopics: (TopicPick) -> Unit,
     private val showChannel: (ChannelMenuRequest) -> Unit,
+    private val showTopic: (CoordinatorTopic) -> Unit,
+    private val showPlaylist: (TaPlaylist) -> Unit,
     private val show: (VideoMenuRequest, Boolean) -> Unit,
 ) {
     fun open(request: VideoMenuRequest) = show(request, false)
@@ -205,6 +191,12 @@ internal constructor(
     ) = showDownload(item, entry, extra)
 
     fun openChannel(request: ChannelMenuRequest) = showChannel(request)
+
+    /** The menu of one of the user's topics; Unsorted has none. */
+    fun openTopic(topic: CoordinatorTopic) = showTopic(topic)
+
+    /** The menu of a playlist from a list of them, whose videos are looked up when asked for. */
+    fun openPlaylist(playlist: TaPlaylist) = showPlaylist(playlist)
 
     /**
      * The menu of the JRWI episode [item], in JRWI's look. What it has to play is looked up while
@@ -231,15 +223,7 @@ val LocalVideoMenu = staticCompositionLocalOf<VideoMenu?> { null }
 @Composable
 fun Modifier.videoClickable(request: VideoMenuRequest, onClick: () -> Unit): Modifier {
     val menu = LocalVideoMenu.current ?: return clickable(onClick = onClick)
-    val haptic = LocalHapticFeedback.current
-    return combinedClickable(
-        onClick = onClick,
-        onLongClickLabel = stringResource(CoreR.string.video_menu),
-        onLongClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            menu.open(request)
-        },
-    )
+    return menuClickable(CoreR.string.video_menu, onClick) { menu.open(request) }
 }
 
 /**
@@ -255,15 +239,9 @@ fun Modifier.jrwiClickable(
 ): Modifier {
     val menu = LocalVideoMenu.current
     if (menu == null || (item.video == null && extra.isEmpty())) return clickable(onClick = onClick)
-    val haptic = LocalHapticFeedback.current
-    return combinedClickable(
-        onClick = onClick,
-        onLongClickLabel = stringResource(CoreR.string.video_menu),
-        onLongClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            menu.openJrwi(item, showName, extra = extra)
-        },
-    )
+    return menuClickable(CoreR.string.video_menu, onClick) {
+        menu.openJrwi(item, showName, extra = extra)
+    }
 }
 
 /** The three dots of a video, or nothing where the page has no menu. */
@@ -294,6 +272,8 @@ fun VideoMenuHost(
     var saving by remember { mutableStateOf<VideoMenuRequest?>(null) }
     var moving by remember { mutableStateOf<TopicPick?>(null) }
     var channel by remember { mutableStateOf<ChannelMenuRequest?>(null) }
+    var topic by remember { mutableStateOf<CoordinatorTopic?>(null) }
+    var playlist by remember { mutableStateOf<TaPlaylist?>(null) }
     val scope = rememberCoroutineScope()
     val openQueue by rememberUpdatedState(onOpenQueue)
     val menu = remember {
@@ -327,6 +307,8 @@ fun VideoMenuHost(
                 moving = pick
             },
             showChannel = { channel = it },
+            showTopic = { topic = it },
+            showPlaylist = { playlist = it },
         ) { asked, toPlaylist ->
             if (toPlaylist) {
                 viewModel.loadOwn()
@@ -371,6 +353,8 @@ fun VideoMenuHost(
             onDismiss = { channel = null },
         )
     }
+    TopicMenu(topic = topic, onDismiss = { topic = null })
+    PlaylistMenu(playlist = playlist, menu = menu, onDismiss = { playlist = null })
     moving?.let { pick ->
         TopicPickSheet(pick = pick, viewModel = topicViewModel, onDismiss = { moving = null })
     }
@@ -405,19 +389,43 @@ private fun videoActions(
     hasTopics: Boolean,
     menu: VideoMenu,
 ): List<VideoMenuAction> = buildList {
-    fun add(@DrawableRes icon: Int, label: Int, onClick: () -> Unit) =
-        add(VideoMenuAction(icon, context.getString(label), onClick))
+    fun add(
+        @DrawableRes icon: Int,
+        label: Int,
+        group: MenuGroup,
+        short: Int? = null,
+        onClick: () -> Unit,
+    ) =
+        add(
+            VideoMenuAction(
+                icon = icon,
+                label = context.getString(label),
+                group = group,
+                short = short?.let { context.getString(it) },
+                onClick = onClick,
+            )
+        )
     val entries = request.entries
     if (entries.isNotEmpty()) {
-        add(CoreR.drawable.ic_list_start, CoreR.string.play_queue_next) {
+        add(
+            CoreR.drawable.ic_list_start,
+            CoreR.string.play_queue_next,
+            MenuGroup.PLAY,
+            CoreR.string.play_queue_next,
+        ) {
             viewModel.playNext(entries)
         }
         if (!request.fromQueue && entries.all { it.key in queue }) {
-            add(CoreR.drawable.ic_x, CoreR.string.play_queue_remove) {
+            add(CoreR.drawable.ic_x, CoreR.string.play_queue_remove, MenuGroup.PLAY) {
                 viewModel.removeFromQueue(entries)
             }
         } else {
-            add(CoreR.drawable.ic_list_end, CoreR.string.play_queue_add) {
+            add(
+                CoreR.drawable.ic_list_end,
+                CoreR.string.play_queue_add,
+                MenuGroup.PLAY,
+                CoreR.string.ta_add_to_queue,
+            ) {
                 viewModel.addToQueue(entries)
             }
         }
@@ -427,37 +435,20 @@ private fun videoActions(
             VideoMenuAction(
                 CoreR.drawable.ic_list_video,
                 context.getString(CoreR.string.play_queue_open, queue.entries.size),
-                menu.openQueue,
+                MenuGroup.PLAY,
+                onClick = menu.openQueue,
             )
         )
-    }
-    request.video?.let { video ->
-        val marked = marks?.takeIf { request.marks && it.videoId == video.youtubeId }
-        if (marked != null) {
-            add(
-                CoreR.drawable.ic_check,
-                if (marked.watched) CoreR.string.ta_mark_unwatched
-                else CoreR.string.ta_mark_watched,
-            ) {
-                viewModel.setWatched(video, !marked.watched)
-            }
-            add(
-                if (marked.seen) CoreR.drawable.ic_eye_off else CoreR.drawable.ic_eye,
-                if (marked.seen) CoreR.string.ta_mark_unseen else CoreR.string.ta_mark_seen,
-            ) {
-                viewModel.setSeen(video, !marked.seen)
-            }
-        }
-        if (hasTopics && viewModel.online) {
-            add(CoreR.drawable.ic_folder, CoreR.string.ta_topic_move) {
-                menu.moveToTopic(TopicPick(video.title, video.youtubeId, video.channel))
-            }
-        }
     }
     val videoIds = request.videoIds
     if (videoIds.isNotEmpty() && viewModel.online) {
         if (videoIds.size == 1) {
-            add(CoreR.drawable.ic_clock, CoreR.string.ta_save_watch_later) {
+            add(
+                CoreR.drawable.ic_clock,
+                CoreR.string.ta_save_watch_later,
+                MenuGroup.KEEP,
+                CoreR.string.ta_watch_later,
+            ) {
                 viewModel.saveForLater(videoIds)
             }
         }
@@ -465,19 +456,55 @@ private fun videoActions(
             CoreR.drawable.ic_list_plus,
             if (videoIds.size == 1) CoreR.string.ta_save_to_playlist
             else CoreR.string.ta_playlist_add_all,
-            { menu.saveToPlaylist(request) },
-        )
-    }
-    request.link?.let { link ->
-        add(CoreR.drawable.ic_share, CoreR.string.video_menu_share) {
-            val send =
-                Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(Intent.EXTRA_SUBJECT, request.title)
-                    .putExtra(Intent.EXTRA_TEXT, link)
-            context.startActivity(Intent.createChooser(send, null))
+            MenuGroup.KEEP,
+            CoreR.string.ta_save_to_playlist,
+        ) {
+            menu.saveToPlaylist(request)
         }
     }
+    request.video?.let { video ->
+        if (hasTopics && viewModel.online) {
+            add(CoreR.drawable.ic_folder, CoreR.string.ta_topic_move, MenuGroup.KEEP) {
+                menu.moveToTopic(TopicPick(video.title, video.youtubeId, video.channel))
+            }
+        }
+        val marked = marks?.takeIf { request.marks && it.videoId == video.youtubeId }
+        if (marked != null) {
+            add(
+                CoreR.drawable.ic_check,
+                if (marked.watched) CoreR.string.ta_mark_unwatched
+                else CoreR.string.ta_mark_watched,
+                MenuGroup.MARK,
+                if (marked.watched) CoreR.string.ta_mark_unwatched_short
+                else CoreR.string.ta_mark_watched_short,
+            ) {
+                viewModel.setWatched(video, !marked.watched)
+            }
+            add(
+                if (marked.seen) CoreR.drawable.ic_eye_off else CoreR.drawable.ic_eye,
+                if (marked.seen) CoreR.string.ta_mark_unseen else CoreR.string.ta_mark_seen,
+                MenuGroup.MARK,
+                if (marked.seen) CoreR.string.ta_mark_unseen_short
+                else CoreR.string.ta_mark_seen_short,
+            ) {
+                viewModel.setSeen(video, !marked.seen)
+            }
+        }
+    }
+    request.link?.let { link ->
+        add(CoreR.drawable.ic_share, CoreR.string.video_menu_share, MenuGroup.LAST) {
+            shareLink(context, request.title, link)
+        }
+    }
+}
+
+internal fun shareLink(context: Context, title: String, link: String) {
+    val send =
+        Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, title)
+            .putExtra(Intent.EXTRA_TEXT, link)
+    context.startActivity(Intent.createChooser(send, null))
 }
 
 @Composable
@@ -516,81 +543,6 @@ private fun VideoMenuSheet(
                         vertical = 14.dp,
                     ),
             )
-        }
-    }
-}
-
-/**
- * A menu from the foot of the screen: what it's for at its top, with its [picture], then [note] and
- * the [actions]. A tap does one and closes it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MenuSheet(
-    title: String,
-    subtitle: String?,
-    actions: List<VideoMenuAction>,
-    onDismiss: () -> Unit,
-    picture: @Composable () -> Unit,
-    note: @Composable () -> Unit = {},
-) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.padding(
-                        start = MaterialTheme.spacings.default,
-                        end = MaterialTheme.spacings.default,
-                        bottom = MaterialTheme.spacings.medium,
-                    ),
-            ) {
-                picture()
-                Spacer(Modifier.width(MaterialTheme.spacings.medium))
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    subtitle?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            HorizontalDivider()
-            note()
-            actions.forEach { action ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .clickable {
-                                action.onClick()
-                                scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
-                            }
-                            .padding(horizontal = MaterialTheme.spacings.default, vertical = 14.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(action.icon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(MaterialTheme.spacings.default))
-                    Text(text = action.label, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-            Spacer(Modifier.size(MaterialTheme.spacings.medium))
         }
     }
 }

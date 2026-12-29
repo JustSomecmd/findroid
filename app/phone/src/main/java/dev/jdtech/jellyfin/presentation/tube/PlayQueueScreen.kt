@@ -282,12 +282,12 @@ fun PlayQueueRow(
     val last = moves.count - 1
     val actions = buildList {
         if (moves.index > 0) {
-            add(VideoMenuAction(CoreR.drawable.ic_arrow_up_to_line, toTop) { moves.to(0) })
+            add(moveAction(CoreR.drawable.ic_arrow_up_to_line, toTop) { moves.to(0) })
         }
         if (moves.index < last) {
-            add(VideoMenuAction(CoreR.drawable.ic_arrow_down_to_line, toBottom) { moves.to(last) })
+            add(moveAction(CoreR.drawable.ic_arrow_down_to_line, toBottom) { moves.to(last) })
         }
-        add(VideoMenuAction(CoreR.drawable.ic_trash, remove, onRemove))
+        add(VideoMenuAction(CoreR.drawable.ic_trash, remove, onClick = onRemove))
     }
     SwipeToRemove(label = remove, onRemove = onRemove) {
         VideoListRow(

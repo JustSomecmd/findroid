@@ -467,7 +467,7 @@ fun VideoDownloadRow(
         VideoMenuAction(
             CoreR.drawable.ic_trash,
             stringResource(CoreR.string.delete_download),
-            onDelete,
+            onClick = onDelete,
         )
     val openMenu: () -> Unit = {
         val entry = item.toQueueEntry()

@@ -3,7 +3,6 @@ package dev.jdtech.jellyfin.film.presentation.tube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.jdtech.jellyfin.coordinator.CoordinatorPlacedChannel
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopic
 import dev.jdtech.jellyfin.coordinator.CoordinatorTopicVideo
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
@@ -13,7 +12,6 @@ import dev.jdtech.jellyfin.tubearchivist.TaSeenVideos
 import dev.jdtech.jellyfin.tubearchivist.TaTopicOrder
 import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import javax.inject.Inject
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -24,24 +22,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** The topic a page is of, and its place among the others. */
-data class TaTopicState(
-    /** Null for one that's gone, or before it's read. */
-    val topic: CoordinatorTopic? = null,
-    /** Its place in the user's order, counted from 0; -1 for Unsorted, which is always first. */
-    val index: Int = -1,
-    val count: Int = 0,
-) {
-    val isUnsorted: Boolean
-        get() = topic?.id == CoordinatorTopic.UNSORTED
-}
 
 /**
  * A topic's page, or Unsorted's: its videos page by page from the coordinator, read again as they
- * change, and what can be done with the topic.
+ * change. What can be done with the topic is with [TopicActionsViewModel].
  */
 @HiltViewModel
 class TaTopicViewModel
@@ -53,18 +38,13 @@ constructor(
 ) : ViewModel() {
     private val topicId = MutableStateFlow<String?>(null)
 
-    val state =
+    /** Null for one that's gone, or before it's read. */
+    val topic =
         combine(topicId, topics.all) { id, all ->
-                val index = all?.topics.orEmpty().indexOfFirst { it.id == id }
-                TaTopicState(
-                    topic =
-                        if (id == CoordinatorTopic.UNSORTED) all?.unsorted
-                        else all?.topics?.getOrNull(index),
-                    index = index,
-                    count = all?.topics.orEmpty().size,
-                )
+                if (id == CoordinatorTopic.UNSORTED) all?.unsorted
+                else all?.topics?.firstOrNull { it.id == id }
             }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, TaTopicState())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _videos = MutableStateFlow(TaListState<CoordinatorTopicVideo>())
     val videos = _videos.asStateFlow()
@@ -81,9 +61,6 @@ constructor(
             .observe(appPreferences.taTopicOrder)
             .map { pickedOrder() }
             .stateIn(viewModelScope, SharingStarted.Eagerly, pickedOrder())
-
-    private val _messages = Channel<TaMessage>(Channel.BUFFERED)
-    val messages = _messages.receiveAsFlow()
 
     private val _gone = Channel<Unit>(Channel.CONFLATED)
     /** The topic was deleted, here or on another device. */
@@ -171,64 +148,5 @@ constructor(
         if (order == pickedOrder()) return
         appPreferences.setValue(appPreferences.taTopicOrder, order.name)
         startOver()
-    }
-
-    fun rename(name: String) {
-        val topic = state.value.topic ?: return
-        if (name.isBlank() || name.trim() == topic.name) return
-        change { topics.rename(topic.id, name) }
-    }
-
-    /** Moves the topic to [index] in the user's order. */
-    fun move(index: Int) {
-        val topic = state.value.topic ?: return
-        change { topics.move(topic.id, index) }
-    }
-
-    private val _channels = MutableStateFlow<List<CoordinatorPlacedChannel>?>(null)
-    /** The channels in the topic whole; null while they're asked for. */
-    val channels = _channels.asStateFlow()
-
-    fun loadChannels() {
-        val topic = state.value.topic ?: return
-        _channels.value = null
-        viewModelScope.launch {
-            _channels.value =
-                try {
-                    topics.channelsIn(topic.id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    _messages.send(e.asTopicMessage())
-                    emptyList()
-                }
-        }
-    }
-
-    /** Takes a whole channel out of the topic, to where it was before. */
-    fun takeOut(channel: CoordinatorPlacedChannel) {
-        val topic = state.value.topic ?: return
-        change {
-            topics.place(null, channelIds = listOf(channel.channelId))
-            _channels.update { all -> all?.filter { it.channelId != channel.channelId } }
-            _messages.send(TaMessage.TakenOutOfTopic(topic.name.orEmpty()))
-        }
-    }
-
-    fun delete() {
-        val topic = state.value.topic ?: return
-        change { topics.delete(topic.id) }
-    }
-
-    private fun change(action: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                action()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _messages.send(e.asTopicMessage())
-            }
-        }
     }
 }

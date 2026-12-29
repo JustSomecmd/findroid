@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -334,7 +335,7 @@ fun TaPlaylistRow(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier 
             modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
-                .clickable(onClick = onClick)
+                .playlistClickable(playlist, onClick)
                 .padding(vertical = MaterialTheme.spacings.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -384,12 +385,8 @@ fun TaPlaylistRow(playlist: TaPlaylist, onClick: () -> Unit, modifier: Modifier 
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
-            val from =
-                if (playlist.isCustom) stringResource(CoreR.string.ta_playlist_yours)
-                else playlist.channelName
-            val count = if (playlist.videoCount > 0) videoCount(playlist) else null
             Text(
-                text = listOfNotNull(from, count).joinToString(" · "),
+                text = playlistLine(playlist),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -408,6 +405,16 @@ private fun videoSubtitle(video: TaVideo, showChannel: Boolean): String {
     }
     relativeDate(video.published)?.let { parts.add(it) }
     return parts.joinToString(" • ")
+}
+
+/** Who a playlist is from and how many videos it has, such as "Your playlist · 24 videos". */
+@Composable
+internal fun playlistLine(playlist: TaPlaylist): String {
+    val from =
+        if (playlist.isCustom) stringResource(CoreR.string.ta_playlist_yours)
+        else playlist.channelName
+    val count = if (playlist.videoCount > 0) videoCount(playlist) else null
+    return listOfNotNull(from, count).joinToString(" · ")
 }
 
 /** Such as "1 video" or "1,240 videos". */
