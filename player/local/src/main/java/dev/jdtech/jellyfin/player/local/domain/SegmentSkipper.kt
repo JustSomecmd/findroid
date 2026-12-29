@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSegmentType
 import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import timber.log.Timber
 
 /**
  * The parts of a video to skip or offer to skip, the same in both players: Jellyfin's media
@@ -87,6 +88,7 @@ class SegmentSkipper(
 
     fun skip(segment: FindroidSegment) {
         val player = player() ?: return
+        Timber.d("Skips ${segment.startTicks}..${segment.endTicks} at ${player.currentPosition}")
         if (leadsToNext(segment)) player.seekToNextMediaItem() else player.seekTo(segment.endTicks)
     }
 

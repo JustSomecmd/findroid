@@ -34,6 +34,47 @@ def on_card(name):
     return listed[at + 1].get("text") if at is not None else None
 
 
+def at_card(name):
+    """When an end is, as the card has it, in seconds."""
+    said = on_card(name)
+    if not said or not re.fullmatch(r"[\d:]+\.\d\d", said):
+        return None
+    total = 0
+    for part in said.split(":"):
+        total = total * 60 + float(part)
+    return round(total, 2)
+
+
+def ruler(name):
+    """The middle of an end's ruler, and its left and right."""
+    node = next((n for n in nodes() if n.get("content-desc") == name), None)
+    if node is None:
+        result(False, f"a ruler for '{name}'", words())
+        return 1200, 900, 1000, 1400
+    l, t, r, b = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    return (l + r) // 2, b - 50, l, r
+
+
+def drag(name, by, over=2500):
+    """Drags an end's ruler this many seconds, later or earlier, slowly unless told otherwise."""
+    x, y, l, r = ruler(name)
+    dx = int(-by * SECOND)
+    shell(f"input swipe {x - dx // 2} {y} {x - dx // 2 + dx} {y} {over}")
+    time.sleep(2)
+
+
+# Pixels for a second on the ruler, at the emulator's 2.625 to a dp
+SECOND = 60 * 2.625
+
+def late():
+    """How long after its start the last segment was skipped, from what the app logs."""
+    said = re.findall(r"Skips (\d+)\.\.(\d+) at (\d+)", shell("logcat -d"))
+    if not said:
+        return result(False, "the log says where it skipped")
+    start_ms, _, at_ms = map(int, said[-1])
+    return result(0 <= at_ms - start_ms < 150, f"skipped {at_ms - start_ms} ms after its start", said[-3:])
+
+
 setup(pref_player_autoplay=True, pref_player_picture_in_picture_gesture=False, pref_ta_sponsorblock="auto",
       pref_coordinator_url="http://10.0.2.2:8095", pref_coordinator_token="t")
 start("Watch Later", 60)
@@ -65,17 +106,39 @@ if "1" in PART:
     result(find("New segment", True) and find("Sponsor", True) and find("Save", True), "the card opens")
 
     step("moving its ends")
-    was = on_card("Starts"), on_card("Ends")
-    tap("Start a second earlier", exact=True)
-    tap("Start a second earlier", exact=True)
-    tap("End a second later", exact=True)
-    now = on_card("Starts"), on_card("Ends")
+    was = at_card("Starts"), at_card("Ends")
+    result(None not in was, "both times are to the hundredth", (on_card("Starts"), on_card("Ends")))
+    drag("Starts", -1.6)
+    drag("Ends", 1)
+    now = at_card("Starts"), at_card("Ends")
     print("ends", was, now)
-    result(was != now and None not in now, "both ends moved", (was, now))
-    result(abs(session()["position"] - (b + 1)) < 1.5, "the video shows the end that was moved", session())
+    # Its first 8 dp are for telling that it's dragged
+    result(-1.7 < now[0] - was[0] < -1.2 and .6 < now[1] - was[1] < 1.1, "both ends moved with the finger", (was, now))
+    result(abs(session()["position"] - now[1]) < .02, "the video shows the end that was moved", (session(), now))
+    drag("Starts", .2)
+    result(abs(session()["position"] - at_card("Starts")) < .02, "and then the start", session())
+
+    step("by a hair")
+    x, y, _, _ = ruler("Ends")
+    shell(f"input motionevent DOWN {x} {y}; input motionevent MOVE {x + 30} {y}; input motionevent MOVE {x + 40} {y}")
+    time.sleep(1)
+    one = at_card("Ends")
+    shell(f"input motionevent MOVE {x + 42} {y}")
+    time.sleep(1)
+    two = at_card("Ends")
+    shot("card-held")
+    result(.005 < one - two < .025, "two pixels are a hundredth", (one, two))
+    shell(f"input motionevent UP {x + 42} {y}")
+    time.sleep(1)
+    result(at_card("Ends") == two, "let go, it stays there", (two, at_card("Ends")))
+    now = at_card("Starts"), at_card("Ends")
     tap("Self-promotion", exact=True)
     tap("Save", exact=True, pause=2)
-    result(near(spans(), [(a - 2, b + 1, "selfpromo")]), "the coordinator has it", (spans(), a, b))
+    saved = [(s["start"], s["end"], s["category"]) for s in marked()]
+    print("saved", saved, now)
+    result(len(saved) == 1 and abs(saved[0][0] - now[0]) < .011 and abs(saved[0][1] - now[1]) < .011 and saved[0][2] == "selfpromo",
+           "the coordinator has it, to the hundredth", (saved, now))
+    result(session().get("state") not in ("PLAYING", "3"), "paused before, it's paused after", session())
     result(not find("Ends here", True), "the pill is gone")
 
     step("it's skipped")
@@ -84,6 +147,7 @@ if "1" in PART:
     time.sleep(12)
     pause()
     result(session()["position"] > b, "played up to it, it goes on after it", session())
+    late()
 
     step("trying one before it's saved")
     a2 = place(300)
@@ -93,8 +157,32 @@ if "1" in PART:
     tap("Try it", exact=True, pause=5)
     pause()
     result(b2 - 1 < session()["position"] < b2 + 8, "it plays across it", (session(), b2))
+
+    step("a flick, and an end that can't go further")
+    was = at_card("Ends")
+    drag("Ends", 1, over=60)
+    flicked = at_card("Ends")
+    result(flicked - was > 1.5, "a flick goes on after the finger", (was, flicked))
+    for _ in range(3):
+        drag("Starts", 1.7, over=60)
+    ends = at_card("Starts"), at_card("Ends")
+    result(ends[0] <= ends[1] - 1, "the start stays a second before the end", ends)
     tap("Close", exact=True)
     result(len(marked()) == 1 and not find("New segment", True), "closed, nothing is saved")
+
+    step("marking while it plays")
+    place(350)
+    press("Mark a segment")
+    resume()
+    time.sleep(3)
+    tap("Ends here", exact=True, pause=2)
+    result(find("New segment", True) and session().get("state") in ("PLAYING", "3"), "it plays on behind the card", session())
+    drag("Ends", -.5)
+    still = session()
+    result(still.get("state") not in ("PLAYING", "3") and abs(still["position"] - at_card("Ends")) < .02, "it stands still where the end is put", (still, on_card("Ends")))
+    tap("Close", exact=True, pause=2)
+    result(session().get("state") in ("PLAYING", "3", "BUFFERING", "6"), "and plays on after", session())
+    pause()
 
     step("changing one, from the list")
     place(400)
@@ -131,6 +219,7 @@ if "1" in PART:
     time.sleep(9)
     pause()
     result(session()["position"] >= 260, "it's skipped here too", session())
+    late()
 
     step("upright")
     press("Switch between portrait and landscape", pause=3)
@@ -142,6 +231,12 @@ if "1" in PART:
     result(pill and line and pill[1] + 50 < line[1], "the pill is over the bar, not on it", (pill, line))
     press("Ends here")
     shot("upright-card")
+    was = at_card("Ends")
+    _, y, l, _ = ruler("Ends")
+    shell(f"input swipe {l + 8} {y} {l + 208} {y} 2500")
+    time.sleep(2)
+    result(find("New segment", True) and -1.3 < at_card("Ends") - was < -.9, "dragged from near the screen's edge", (was, on_card("Ends")))
+    shot("upright-moved")
     tap("Close", exact=True)
 
     step("with a button instead")
@@ -197,6 +292,7 @@ if "2" in PART:
     time.sleep(3)
     pause()
     result(session()["position"] >= 260, "skips it as well", session())
+    late()
     crashed()
 
     step("a JRWI episode that plays from TubeArchivist, and one that's archived")

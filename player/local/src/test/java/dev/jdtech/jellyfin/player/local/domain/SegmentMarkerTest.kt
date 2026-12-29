@@ -20,7 +20,17 @@ class SegmentMarkerTest {
             this.positionMs = positionMs
         }
 
-        override fun play() = Unit
+        override var plays = false
+
+        override fun play() {
+            plays = true
+        }
+
+        override fun pause() {
+            plays = false
+        }
+
+        override fun keepUp(held: Boolean) = Unit
 
         override fun save(segment: CoordinatorSegment) {
             marked = marked.filter { it.id != segment.id } + segment
@@ -78,9 +88,9 @@ class SegmentMarkerTest {
     @Test
     fun `its ends stay in the video and apart`() {
         markFrom(1, 3)
-        marker.shiftStart(-5_000)
+        assertEquals(-1_000L, marker.shiftStart(-5_000))
         assertEquals(0L, draft.startMs)
-        marker.shiftStart(9_000)
+        assertEquals(2_000L, marker.shiftStart(9_000))
         assertEquals(2_000L, draft.startMs)
         // What plays there shows
         assertEquals(2_000L, player.positionMs)
@@ -88,6 +98,36 @@ class SegmentMarkerTest {
         assertEquals(3_000L, draft.endMs)
         marker.shiftEnd(900_000)
         assertEquals(600_000L, draft.endMs)
+    }
+
+    @Test
+    fun `an end goes to the millisecond, and is saved so`() {
+        markFrom(10, 20)
+        assertEquals(-30L, marker.shiftStart(-30))
+        assertEquals(12L, marker.shiftEnd(12))
+        marker.save()
+        assertEquals(9.97 to 20.012, player.marked.single().let { it.start to it.end })
+    }
+
+    @Test
+    fun `it stands still where an end is put, and plays on after`() {
+        player.plays = true
+        markFrom(10, 20)
+        assertTrue(player.plays)
+        marker.shiftEnd(40)
+        assertFalse(player.plays)
+        assertTrue(marker.placing)
+        marker.save()
+        assertTrue(player.plays)
+        assertFalse(marker.placing)
+    }
+
+    @Test
+    fun `paused it stays paused`() {
+        markFrom(10, 20)
+        marker.shiftEnd(40)
+        marker.save()
+        assertFalse(player.plays)
     }
 
     @Test

@@ -391,7 +391,8 @@ class AvSyncGuard(val enabled: Boolean) {
                 val ownSkip =
                     reason == Player.DISCONTINUITY_REASON_SEEK &&
                         SystemClock.elapsedRealtime() - lastResyncAtMs > OWN_SKIP_AFTER_MS
-                if (ownSkip && wasReady) {
+                // Dragging the end of a segment is one after another
+                if (ownSkip && wasReady && player?.isScrubbingModeEnabled != true) {
                     val from = clockTime(oldPosition.positionMs)
                     log.add("Skipped from $from to ${clockTimeMs(newPosition.positionMs)}")
                 }

@@ -194,12 +194,21 @@ constructor(
         override val durationMs: Long?
             get() = player.duration.takeIf { it > 0 }
 
+        override val plays: Boolean
+            get() = player.playWhenReady
+
         override val marked: List<CoordinatorSegment>
             get() = segments.marked
 
         override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
         override fun play() = player.play()
+
+        override fun pause() = player.pause()
+
+        override fun keepUp(held: Boolean) {
+            (player as? ExoPlayer)?.isScrubbingModeEnabled = held
+        }
 
         override fun save(segment: CoordinatorSegment) {
             video.videoId?.let { markedSegments.save(it, segment) }
@@ -735,6 +744,7 @@ constructor(
 
     /** Skips the segment playing now, or shows the button for it, as the settings say. */
     fun updateCurrentSegment() {
+        if (marker.placing) return
         viewModelScope.launch(Dispatchers.Main) {
             val offered = segments.skipOrOffer(inPip = isInPictureInPictureMode)
             _uiState.update {

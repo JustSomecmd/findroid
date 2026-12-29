@@ -7,15 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -39,12 +38,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
@@ -185,99 +182,105 @@ internal fun MarkingBand(
 }
 
 /**
- * A look at [draft] before it's saved: its kind, both ends to move by a second, and playing across
- * it. The video stays in sight, and shows an end that's moved. One that was marked before can be
- * deleted.
+ * A look at [draft] before it's saved: its kind, both ends to move, and playing across it. The video
+ * stays in sight, and shows an end that's moved. One that was marked before can be deleted.
  */
 @Composable
 internal fun SegmentSheet(draft: Marking.Draft, marker: SegmentMarker, onSave: () -> Unit) {
-    val look = LocalPlayerLook.current
     PlayerBottomSheet(onDismiss = marker::back, fullScreen = true, showsBehind = true) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
-            ) {
-                Text(
-                    text =
-                        stringResource(
-                            if (draft.isNew) PlayerR.string.player_segment_new
-                            else PlayerR.string.player_segment_yours
-                        ),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                PillIcon(CoreR.drawable.ic_x, CoreR.string.close, marker::close)
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
-                modifier =
-                    Modifier.horizontalScroll(rememberScrollState())
-                        .selectableGroup()
-                        .padding(horizontal = 24.dp),
-            ) {
-                CoordinatorSegment.CATEGORIES.forEach { category ->
-                    Choice(
-                        text = stringResource(kindOf(category)),
-                        selected = category == draft.category,
-                        onClick = { marker.pick(category) },
-                    )
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
+        BoxWithConstraints {
+            // Beside each other there's more of the video left to see
+            val wide = maxWidth >= SIDE_BY_SIDE
+            Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             ) {
-                EndOfSegment(
-                    name = stringResource(PlayerR.string.player_segment_start),
-                    atMs = draft.startMs,
-                    earlier = PlayerR.string.player_segment_start_earlier,
-                    later = PlayerR.string.player_segment_start_later,
-                    onShift = marker::shiftStart,
-                )
-                EndOfSegment(
-                    name = stringResource(PlayerR.string.player_segment_end),
-                    atMs = draft.endMs,
-                    earlier = PlayerR.string.player_segment_end_earlier,
-                    later = PlayerR.string.player_segment_end_later,
-                    onShift = marker::shiftEnd,
-                )
                 Row(
-                    horizontalArrangement =
-                        Arrangement.spacedBy(MaterialTheme.spacings.small, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
                 ) {
-                    if (!draft.isNew) {
-                        IconButton(onClick = marker::delete) {
-                            Icon(
-                                painter = painterResource(CoreR.drawable.ic_trash),
-                                contentDescription = stringResource(CoreR.string.ta_action_delete),
-                                tint = look.text,
-                                modifier = Modifier.size(22.dp),
-                            )
+                    Text(
+                        text =
+                            stringResource(
+                                if (draft.isNew) PlayerR.string.player_segment_new
+                                else PlayerR.string.player_segment_yours
+                            ),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    if (wide) SegmentButtons(draft, marker, onSave)
+                    PillIcon(CoreR.drawable.ic_x, CoreR.string.close, marker::close)
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+                    modifier =
+                        Modifier.horizontalScroll(rememberScrollState())
+                            .selectableGroup()
+                            .padding(horizontal = 24.dp),
+                ) {
+                    CoordinatorSegment.CATEGORIES.forEach { category ->
+                        Choice(
+                            text = stringResource(kindOf(category)),
+                            selected = category == draft.category,
+                            onClick = { marker.pick(category) },
+                        )
+                    }
+                }
+                val across = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = across) {
+                        SegmentEnd.entries.forEach {
+                            EndOfSegment(it, draft, marker, Modifier.weight(1f))
                         }
                     }
-                    Button(
-                        onClick = marker::tryIt,
-                        shape = look.buttonShape,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = look.tonal,
-                                contentColor = look.onTonal,
-                            ),
+                } else {
+                    SegmentEnd.entries.forEach { EndOfSegment(it, draft, marker, across) }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = across,
                     ) {
-                        Text(stringResource(PlayerR.string.player_segment_try))
+                        SegmentButtons(draft, marker, onSave, Modifier.weight(1f))
                     }
-                    MainButton(stringResource(CoreR.string.ta_save), onSave)
                 }
             }
         }
     }
+}
+
+/** What's done with [draft]: deleting one that was marked before, trying it and saving it. */
+@Composable
+private fun SegmentButtons(
+    draft: Marking.Draft,
+    marker: SegmentMarker,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalPlayerLook.current
+    if (!draft.isNew) {
+        IconButton(onClick = marker::delete) {
+            Icon(
+                painter = painterResource(CoreR.drawable.ic_trash),
+                contentDescription = stringResource(CoreR.string.ta_action_delete),
+                tint = look.text,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+    Button(
+        onClick = marker::tryIt,
+        shape = look.buttonShape,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = look.tonal,
+                contentColor = look.onTonal,
+            ),
+        modifier = modifier,
+    ) {
+        Text(stringResource(PlayerR.string.player_segment_try), maxLines = 1)
+    }
+    MainButton(stringResource(CoreR.string.ta_save), onSave, modifier)
 }
 
 /** The segments that were marked in the video, to open one. */
@@ -309,62 +312,8 @@ internal fun SegmentListSheet(
     )
 }
 
-/** One end of a segment: a second earlier, when it is, and a second later. */
 @Composable
-private fun EndOfSegment(
-    name: String,
-    atMs: Long,
-    @StringRes earlier: Int,
-    @StringRes later: Int,
-    onShift: (Long) -> Unit,
-) {
-    val look = LocalPlayerLook.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ShiftButton("−1 s", stringResource(earlier)) { onShift(-SECOND_MS) }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier =
-                Modifier.widthIn(min = 60.dp).semantics(mergeDescendants = true) {
-                    liveRegion = LiveRegionMode.Polite
-                },
-        ) {
-            Text(text = name, style = MaterialTheme.typography.bodySmall, color = look.muted)
-            Text(
-                text = timeOf(atMs),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-        }
-        ShiftButton("+1 s", stringResource(later)) { onShift(SECOND_MS) }
-    }
-}
-
-@Composable
-private fun ShiftButton(text: String, description: String, onClick: () -> Unit) {
-    val look = LocalPlayerLook.current
-    Button(
-        onClick = onClick,
-        shape = look.buttonShape,
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor = look.tonal,
-                contentColor = look.onTonal,
-            ),
-        contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.size(SHIFT_BUTTON),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-    }
-}
-
-@Composable
-private fun MainButton(text: String, onClick: () -> Unit) {
+private fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val look = LocalPlayerLook.current
     Button(
         onClick = onClick,
@@ -375,6 +324,7 @@ private fun MainButton(text: String, onClick: () -> Unit) {
                 contentColor = look.onButton,
             ),
         contentPadding = PaddingValues(horizontal = 18.dp),
+        modifier = modifier,
     ) {
         Text(text, maxLines = 1)
     }
@@ -397,10 +347,11 @@ private fun kindOf(category: String): Int =
         else -> PlayerR.string.player_segment_other
     }
 
-private const val SECOND_MS = 1_000L
 private const val BAND_REFRESH_MS = 250L
 private const val BAND_ALPHA = 0.9f
 private val BAND = 12.dp
 private val BAND_END = 24.dp
 private val BAND_END_WIDTH = 3.dp
-private val SHIFT_BUTTON = 48.dp
+
+// From this wide on, both rulers fit beside each other
+private val SIDE_BY_SIDE = 560.dp

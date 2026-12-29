@@ -44,12 +44,20 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
         /** Null while it isn't known. */
         val durationMs: Long?
 
+        /** Whether it plays, or would once it's loaded. */
+        val plays: Boolean
+
         /** What was marked in the video before. */
         val marked: List<CoordinatorSegment>
 
         fun seekTo(positionMs: Long)
 
         fun play()
+
+        fun pause()
+
+        /** Whether many seeks follow each other now, which the picture is to keep up with. */
+        fun keepUp(held: Boolean)
 
         fun save(segment: CoordinatorSegment)
 
@@ -62,6 +70,20 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
     /** The segment being changed, which isn't skipped meanwhile. */
     val editedId: String?
         get() = (_marking.value as? Marking.Draft)?.id
+
+    /** How long the video is, for as far as its end can go. */
+    val lengthMs: Long
+        get() = host.durationMs ?: Long.MAX_VALUE
+
+    /**
+     * Whether the video stands still at an end that was moved. Nothing else is skipped meanwhile,
+     * so that's what shows.
+     */
+    var placing = false
+        private set
+
+    /** Whether it played until then, so it goes on once this is over. */
+    private var playsOn = false
 
     private var trying: Job? = null
     private var leaving: Job? = null
@@ -95,34 +117,51 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
         host.marked.firstOrNull { it.id == segmentId }?.let { show(it.toDraft()) }
     }
 
-    /** Moves the start, and shows what plays there. */
-    fun shiftStart(byMs: Long) = change { draft ->
-        val to = (draft.startMs + byMs).coerceIn(0, draft.endMs - SHORTEST_MS)
-        host.seekTo(to)
-        draft.copy(startMs = to)
+    /**
+     * Moves the start, and shows what's there. Gives how far it moved, which is less than [byMs]
+     * where it can't go further.
+     */
+    fun shiftStart(byMs: Long): Long {
+        val draft = _marking.value as? Marking.Draft ?: return 0
+        val to = (draft.startMs + byMs).coerceIn(0, maxOf(0, draft.endMs - SHORTEST_MS))
+        place(draft.copy(startMs = to), to)
+        return to - draft.startMs
     }
 
-    /** Moves the end, and shows what plays there. */
-    fun shiftEnd(byMs: Long) = change { draft ->
+    /** Moves the end, as [shiftStart] does the start. */
+    fun shiftEnd(byMs: Long): Long {
+        val draft = _marking.value as? Marking.Draft ?: return 0
         val from = draft.startMs + SHORTEST_MS
-        val last = maxOf(from, host.durationMs ?: Long.MAX_VALUE)
-        val to = (draft.endMs + byMs).coerceIn(from, last)
-        host.seekTo(to)
-        draft.copy(endMs = to)
+        val to = (draft.endMs + byMs).coerceIn(from, maxOf(from, lengthMs))
+        place(draft.copy(endMs = to), to)
+        return to - draft.endMs
     }
 
-    fun pick(category: String) = change { it.copy(category = category) }
-
-    private fun change(change: (Marking.Draft) -> Marking.Draft) {
-        val draft = _marking.value as? Marking.Draft ?: return
+    private fun place(draft: Marking.Draft, atMs: Long) {
         trying?.cancel()
-        _marking.value = change(draft)
+        placing = true
+        if (host.plays) {
+            playsOn = true
+            host.pause()
+        }
+        if (host.positionMs != atMs) host.seekTo(atMs)
+        _marking.value = draft
+    }
+
+    /** Whether an end is being dragged, for the picture to keep up with it. */
+    fun hold(held: Boolean) = host.keepUp(held)
+
+    fun pick(category: String) {
+        val draft = _marking.value as? Marking.Draft ?: return
+        _marking.value = draft.copy(category = category)
     }
 
     /** Plays from a little before it and skips it, as it will be. */
     fun tryIt() {
         val draft = _marking.value as? Marking.Draft ?: return
         trying?.cancel()
+        placing = false
+        playsOn = false
         trying = scope.launch {
             host.seekTo((draft.startMs - LEAD_MS).coerceAtLeast(0))
             host.play()
@@ -184,6 +223,9 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
         trying?.cancel()
         leaving?.cancel()
         _marking.value = marking
+        placing = false
+        if (playsOn) host.play()
+        playsOn = false
     }
 
     private val CoordinatorSegment.startMs: Long
