@@ -198,8 +198,8 @@ private fun LiftedPin(
             val top = coordinates?.positionInWindow()?.y
             val highest = top?.let { overHead + EDGE.toPx() - it } ?: Float.NEGATIVE_INFINITY
             val headTop =
-                (bar - lift.toPx())
-                    .coerceAtLeast(minOf(highest + head.height, bar - LIFT.toPx())) - head.height
+                (bar - lift.toPx()).coerceAtLeast(minOf(highest + head.height, bar - LIFT.toPx())) -
+                    head.height
             // Up from the bar, and behind the head where that's lower
             stem.placeRelative(
                 (x - stem.width / 2f).roundToInt(),

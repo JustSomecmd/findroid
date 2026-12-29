@@ -182,8 +182,8 @@ internal fun MarkingBand(
 }
 
 /**
- * A look at [draft] before it's saved: its kind, both ends to move, and playing across it. The video
- * stays in sight, and shows an end that's moved. One that was marked before can be deleted.
+ * A look at [draft] before it's saved: its kind, both ends to move, and playing across it. The
+ * video stays in sight, and shows an end that's moved. One that was marked before can be deleted.
  */
 @Composable
 internal fun SegmentSheet(draft: Marking.Draft, marker: SegmentMarker, onSave: () -> Unit) {

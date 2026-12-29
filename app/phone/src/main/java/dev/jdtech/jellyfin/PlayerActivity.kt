@@ -1032,8 +1032,7 @@ class PlayerActivity : BasePlayerActivity() {
                     val space = panelRoom.space
                     // Out here, so closing the comments doesn't lose the place in them
                     val commentsState = remember(state.commentSource) { LazyListState() }
-                    var commentCount by
-                        remember(state.commentSource) { mutableStateOf<Int?>(null) }
+                    var commentCount by remember(state.commentSource) { mutableStateOf<Int?>(null) }
                     CompositionLocalProvider(
                         LocalTaBaseUrl provides viewModel.taBaseUrl,
                         LocalJrwiBaseUrl provides viewModel.jrwiBaseUrl,

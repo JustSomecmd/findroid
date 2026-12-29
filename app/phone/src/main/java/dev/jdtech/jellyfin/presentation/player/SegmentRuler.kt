@@ -68,8 +68,8 @@ internal enum class SegmentEnd(
 }
 
 /**
- * An end of the segment [draft], on a ruler to drag under the needle in its middle, with its time to
- * the hundredth over it. A flick carries it on for a while; let go of at rest it stays put. The
+ * An end of the segment [draft], on a ruler to drag under the needle in its middle, with its time
+ * to the hundredth over it. A flick carries it on for a while; let go of at rest it stays put. The
  * video keeps up with it. A screen reader moves it by a tenth of a second, or a whole one.
  */
 @Composable
