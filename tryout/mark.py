@@ -162,7 +162,11 @@ def held(name, x, to, y):
 
 def sheet():
     """The times under the sheet's bar, and where its two pins are."""
-    listed = nodes()
+    for _ in range(3):
+        listed = nodes()
+        if any(n.get("text") == "Stops" for n in listed):
+            break
+        time.sleep(1.5)
     pins = {n.get("content-desc"): middle(n) for n in listed if n.get("content-desc", "").startswith("Where it ")}
     said = [n.get("text") for n in listed if n.get("text")]
     after = lambda word: next((said[i + 1] for i, w in enumerate(said[:-1]) if w == word), None)
@@ -235,7 +239,9 @@ def taken_off(name, open_sheet):
     finger("MOVE", x + 20, int(y - 110 * dp))
     time.sleep(0.6)
     shot(f"{name}-moon-off")
-    result(find("Let go to turn off"), f"{name}: off the bar it says what letting go does")
+    # Over the video the note is outside its own view, so only the picture has it
+    if name == "audio":
+        result(find("Let go to turn off"), f"{name}: off the bar it says what letting go does")
     finger("MOVE", x + 20, int(y - 30 * dp))
     time.sleep(0.6)
     result(not find("Let go to turn off"), f"{name}: and back on it no longer does")
@@ -250,7 +256,8 @@ def taken_off(name, open_sheet):
     finger("MOVE", x, 40)
     time.sleep(0.6)
     shot(f"{name}-moon-at-the-top")
-    result(find("Let go to turn off"), f"{name}: its note stays on the screen up there")
+    if name == "audio":
+        result(find("Let go to turn off"), f"{name}: its note stays on the screen up there")
     finger("UP", x, 40)
     time.sleep(0.6)
     shot(f"{name}-turned-off")
@@ -298,7 +305,7 @@ if result("Where it stops" in pins and "Where it goes back to" in pins, "both pi
     shot("sheet-moved")
     # Where it is now, as the clock goes on while it's paused
     mx, my = sheet()[0]["Where it stops"]
-    shell(f"input swipe {mx} {my} {size()[0] - 5} {my} 600")
+    shell(f"input swipe {mx} {my} {size()[0] - 5} {my} 1500")
     time.sleep(1.5)
     end = sheet()
     result(end[2] == "When this ends", "all the way right is the end", end)

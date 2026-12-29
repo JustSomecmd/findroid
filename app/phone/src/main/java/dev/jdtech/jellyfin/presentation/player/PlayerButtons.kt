@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
-import dev.jdtech.jellyfin.player.local.domain.Marking
+import dev.jdtech.jellyfin.player.local.domain.MarkingStep
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
@@ -181,15 +181,15 @@ internal fun PlayerButton.state(state: PlayerControlsState): PlayerButtonState? 
             button(
                     description =
                         when {
-                            playing.marking is Marking.Started ->
+                            playing.marking == MarkingStep.STARTED ->
                                 PlayerR.string.player_segment_ends_here
                             playing.currentSegment?.markedId != null ->
                                 PlayerR.string.player_segment_change
                             else -> PlayerR.string.player_segment_mark
                         },
                     on =
-                        playing.marking is Marking.Started ||
-                            playing.marking is Marking.Draft ||
+                        playing.marking == MarkingStep.STARTED ||
+                            playing.marking == MarkingStep.DRAFT ||
                             playing.currentSegment?.markedId != null,
                     enabled = playing.fileLoaded,
                 )

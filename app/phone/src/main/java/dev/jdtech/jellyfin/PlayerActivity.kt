@@ -344,7 +344,6 @@ class PlayerActivity : BasePlayerActivity() {
                 launch { followLook() }
                 launch {
                     viewModel.uiState.collect { uiState ->
-                        Timber.d("$uiState")
                         uiState.apply {
                             // Title, with the channel or show under it
                             videoNameTextView.text = currentItemTitle
@@ -464,7 +463,7 @@ class PlayerActivity : BasePlayerActivity() {
             // As the bar has it, whichever way the language reads
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 MarkingBand(
-                    marking = it.marking,
+                    marker = viewModel.marker,
                     positionMs = { viewModel.player.currentPosition },
                     durationMs = { viewModel.player.duration },
                     inset = TIME_BAR_INSET,
@@ -484,7 +483,6 @@ class PlayerActivity : BasePlayerActivity() {
                     WayBackOffer(viewModel.wayBack, CircleShape, Modifier.padding(bottom = 8.dp))
                     if (!controlsLocked) {
                         MarkingPill(
-                            marking = it.marking,
                             marked = it.marked,
                             marker = viewModel.marker,
                             onEnd = ::markSegment,

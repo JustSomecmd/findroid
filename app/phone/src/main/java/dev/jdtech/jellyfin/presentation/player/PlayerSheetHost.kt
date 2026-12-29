@@ -9,10 +9,12 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
@@ -36,7 +38,8 @@ internal fun PlayerSheetHost(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val draft = playing.marking as? Marking.Draft
+    val marking by viewModel.marker.marking.collectAsStateWithLifecycle()
+    val draft = marking as? Marking.Draft
     if (sheet == null && draft == null) return
     CompositionLocalProvider(LocalPlayerLook provides LocalPlayerLook.current.inSheet()) {
         if (draft != null) {

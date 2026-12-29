@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.R as PlayerR
@@ -60,7 +61,6 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun MarkingPill(
-    marking: Marking?,
     marked: List<CoordinatorSegment>,
     marker: SegmentMarker,
     onEnd: () -> Unit,
@@ -69,6 +69,7 @@ internal fun MarkingPill(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalPlayerLook.current
+    val marking = marker.marking.collectAsStateWithLifecycle().value
     if (marking == null || marking is Marking.Draft) return
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -135,12 +136,13 @@ private fun PillIcon(@DrawableRes icon: Int, @StringRes name: Int, onClick: () -
  */
 @Composable
 internal fun MarkingBand(
-    marking: Marking?,
+    marker: SegmentMarker,
     positionMs: () -> Long,
     durationMs: () -> Long,
     inset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val marking = marker.marking.collectAsStateWithLifecycle().value
     if (marking !is Marking.Started && marking !is Marking.Draft) return
     val at by
         produceState(positionMs(), marking) {

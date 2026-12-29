@@ -383,7 +383,7 @@ constructor(
         viewModelScope.launch { sleepQuiet.follow(sleep) }
         segments.edited = marker::editedId
         viewModelScope.launch {
-            marker.marking.collect { marking -> _uiState.update { it.copy(marking = marking) } }
+            marker.marking.collect { marking -> _uiState.update { it.copy(marking = marking?.step) } }
         }
         viewModelScope.launch {
             combine(lookup.video, markedSegments.canMark) { video, can ->

@@ -15,8 +15,12 @@ import kotlinx.coroutines.launch
  * A part of a video on its way to being marked, or just taken away, in the player's milliseconds.
  */
 sealed interface Marking {
+    val step: MarkingStep
+
     /** Its start is marked. Its end is where the video gets to. */
-    data class Started(val startMs: Long) : Marking
+    data class Started(val startMs: Long) : Marking {
+        override val step = MarkingStep.STARTED
+    }
 
     /** Both ends are there, to look at before it's saved. */
     data class Draft(
@@ -27,10 +31,21 @@ sealed interface Marking {
         val category: String,
         /** Not saved before. */
         val isNew: Boolean,
-    ) : Marking
+    ) : Marking {
+        override val step = MarkingStep.DRAFT
+    }
 
     /** Taken away, for as long as that can be undone. */
-    data class Deleted(val segment: CoordinatorSegment) : Marking
+    data class Deleted(val segment: CoordinatorSegment) : Marking {
+        override val step = MarkingStep.DELETED
+    }
+}
+
+/** How far a [Marking] is, for what needn't know where its ends are. */
+enum class MarkingStep {
+    STARTED,
+    DRAFT,
+    DELETED,
 }
 
 /**

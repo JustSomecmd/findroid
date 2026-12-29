@@ -26,29 +26,6 @@ def bar(picture):
     return sum(max(picture.getpixel((int(w * .02), int(h * y / 20)))) < 24 for y in range(4, 17)) > 10
 
 
-def touchscreen():
-    """The emulator's touchscreen, with how far its places go."""
-    listed = shell("getevent -pl")
-    for part in listed.split("add device")[1:]:
-        if "ABS_MT_SLOT" not in part or "multi_touch_1\"" not in part:
-            continue
-        most = [int(re.search(rf"ABS_MT_POSITION_{axis}.*?max (\d+)", part)[1]) for axis in "XY"]
-        return re.search(r"(/dev/input/event\d+)", part)[1], most
-    print("NO TOUCHSCREEN", listed[:3000], flush=True)
-    raise SystemExit("no touchscreen to pinch on")
-
-
-def on_glass(x, y, w, h):
-    """A place on the screen as it's held, [w] by [h], on the touchscreen, which is always upright."""
-    turned = re.search(r"mCurrentRotation=ROTATION_(\d+)|mDisplayRotation=ROTATION_(\d+)|rotation (\d)", shell("dumpsys window displays"))
-    turned = next(int(g) for g in turned.groups() if g)
-    if turned in (90, 1):
-        x, y, w, h = h - y, x, h, w
-    elif turned in (270, 3):
-        x, y, w, h = y, w - x, h, w
-    return x / w, y / h
-
-
 def pinch(apart, to, at=None, slide=(0, 0), steps=14):
     """Two fingers from [apart] to [to] pixels apart around [at], which slides along, and then off the screen."""
     device, most = touchscreen()

@@ -1,5 +1,6 @@
 """The video player's parts for the try-outs: its controls, its menu, and what it plays."""
 import re
+import subprocess
 import sys
 import time
 
@@ -268,3 +269,47 @@ def sleep_at(what):
         press("Sleep timer")
     tap(what, exact=True, pause=1.5)
     controls()
+
+
+def touchscreen():
+    """The emulator's touchscreen, with how far its places go."""
+    listed = shell("getevent -pl")
+    for part in listed.split("add device")[1:]:
+        if "ABS_MT_SLOT" not in part or "multi_touch_1\"" not in part:
+            continue
+        most = [int(re.search(rf"ABS_MT_POSITION_{axis}.*?max (\d+)", part)[1]) for axis in "XY"]
+        return re.search(r"(/dev/input/event\d+)", part)[1], most
+    print("NO TOUCHSCREEN", listed[:3000], flush=True)
+    raise SystemExit("no touchscreen to pinch on")
+
+
+def on_glass(x, y, w, h):
+    """A place on the screen as it's held, [w] by [h], on the touchscreen, which is always upright."""
+    turned = re.search(r"mCurrentRotation=ROTATION_(\d+)|mDisplayRotation=ROTATION_(\d+)|rotation (\d)", shell("dumpsys window displays"))
+    turned = next(int(g) for g in turned.groups() if g)
+    if turned in (90, 1):
+        x, y, w, h = h - y, x, h, w
+    elif turned in (270, 3):
+        x, y, w, h = y, w - x, h, w
+    return x / w, y / h
+
+
+def flick(x, y, to, steps=10):
+    """A finger from [x] to [to] and off the screen in one go, written to the touchscreen itself: `input swipe` waits for
+    the app at each touch, and `sendevent` starts three programs for one, so either leaves gaps that look like a stop."""
+    import struct
+    device, most = touchscreen()
+    w, h = size()
+    event = lambda *what: struct.pack("<qqHHi", 0, 0, *what)
+    touches = []
+    for step in range(steps + 1):
+        part = on_glass(x + (to - x) * step / steps, y, w, h)
+        touch = event(3, 47, 0) + (event(3, 57, 100) + event(3, 58, 500) if step == 0 else b"")
+        touch += event(3, 53, int(part[0] * most[0])) + event(3, 54, int(part[1] * most[1]))
+        touches.append(touch + (event(1, 330, 1) if step == 0 else b"") + event(0, 0, 0))
+    touches.append(event(3, 57, -1) + event(1, 330, 0) + event(0, 0, 0))
+    shell("rm -rf /data/local/tmp/flick; mkdir -p /data/local/tmp/flick")
+    for i, touch in enumerate(touches):
+        subprocess.run(["adb", "shell", "-T", f"cat > /data/local/tmp/flick/{i:02}"], input=touch)
+    print("flick", shell(f"cd /data/local/tmp/flick; date +%s%N; for i in *; do cat $i > {device}; done; date +%s%N").split(), flush=True)
+    time.sleep(2.5)

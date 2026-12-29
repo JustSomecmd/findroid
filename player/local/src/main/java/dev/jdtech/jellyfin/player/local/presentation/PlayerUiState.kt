@@ -6,7 +6,7 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
-import dev.jdtech.jellyfin.player.local.domain.Marking
+import dev.jdtech.jellyfin.player.local.domain.MarkingStep
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.domain.UpNext
@@ -25,8 +25,8 @@ data class PlayerUiState(
     val canMark: Boolean = false,
     /** Those that were marked, by where they start. */
     val marked: List<CoordinatorSegment> = emptyList(),
-    /** The one being marked. */
-    val marking: Marking? = null,
+    /** How far the one being marked is. Where it is changes with a finger: `SegmentMarker.marking`. */
+    val marking: MarkingStep? = null,
     val currentTrickplay: Trickplay?,
     val currentChapters: List<PlayerChapter>,
     val fileLoaded: Boolean,
