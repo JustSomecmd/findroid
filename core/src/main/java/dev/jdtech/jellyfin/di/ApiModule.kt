@@ -51,6 +51,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaConfig
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaLibrary
+import dev.jdtech.jellyfin.tubearchivist.TaMarkedSegments
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPhoneLibrary
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistCache
@@ -516,6 +517,15 @@ object ApiModule {
         coordinatorApi: CoordinatorApi,
         streams: ServerStreams,
     ): TaSeenVideos = TaSeenVideos(application, coordinatorApi, streams)
+
+    @Singleton
+    @Provides
+    fun provideTaMarkedSegments(
+        @ApplicationContext application: Context,
+        coordinatorApi: CoordinatorApi,
+        taOfflineStore: TaOfflineStore,
+        streams: ServerStreams,
+    ): TaMarkedSegments = TaMarkedSegments(application, coordinatorApi, taOfflineStore, streams)
 
     @Singleton
     @Provides

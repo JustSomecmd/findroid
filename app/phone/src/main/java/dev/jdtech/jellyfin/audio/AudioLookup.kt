@@ -14,6 +14,8 @@ import dev.jdtech.jellyfin.utils.orNull
 import java.io.File
 import java.util.UUID
 import javax.inject.Provider
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * What the audio player looks up about a video whose sound it plays: which TubeArchivist video and
@@ -63,7 +65,8 @@ internal class AudioLookup(
 
     /**
      * Gives [skipper] the segments of a video to skip, as far as the video player's settings ask
-     * for them, while it [plays] still. [onFound] is told each time there are some.
+     * for them, while it [plays] still. [onFound] is told each time there are some. It goes on
+     * until it's cancelled, as more can be marked by hand.
      */
     suspend fun segments(
         itemId: UUID,
@@ -71,14 +74,21 @@ internal class AudioLookup(
         skipper: SegmentSkipper,
         plays: () -> Boolean,
         onFound: () -> Unit,
-    ) {
+    ) = coroutineScope {
         if (skipper.rules.usesMediaSegments) {
             val found = segmentLoader.ofJellyfin(itemId)
-            if (!plays()) return
+            if (!plays()) return@coroutineScope
             skipper.ofJellyfin = found
             if (!skipper.isEmpty) onFound()
         }
-        if (videoId == null || !skipper.rules.usesSponsorBlock) return
+        if (videoId == null || !skipper.rules.usesSponsorBlock) return@coroutineScope
+        launch {
+            segmentLoader.marked(videoId).collect {
+                if (!plays()) return@collect
+                skipper.marked = it
+                if (!skipper.isEmpty) onFound()
+            }
+        }
         segmentLoader.ofTubeArchivist(videoId).collect {
             if (!plays()) return@collect
             skipper.ofTubeArchivist = it

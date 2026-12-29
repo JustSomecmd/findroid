@@ -36,6 +36,7 @@ rules 60
 sameorder 60
 search 60 MANY=1
 seen 60
+segments 600
 settings 60
 sync 45 OPUS=1
 thumbs 60

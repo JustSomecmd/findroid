@@ -1,10 +1,12 @@
 package dev.jdtech.jellyfin.player.local.presentation
 
+import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
+import dev.jdtech.jellyfin.player.local.domain.Marking
 import dev.jdtech.jellyfin.player.local.domain.PlayerStyle
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.domain.UpNext
@@ -19,6 +21,12 @@ data class PlayerUiState(
     val currentItemSubtitle: String? = null,
     val currentSegment: FindroidSegment?,
     val currentSkipButtonStringRes: Int,
+    /** Whether parts of the video can be marked to skip: one of TubeArchivist's. */
+    val canMark: Boolean = false,
+    /** Those that were marked, by where they start. */
+    val marked: List<CoordinatorSegment> = emptyList(),
+    /** The one being marked. */
+    val marking: Marking? = null,
     val currentTrickplay: Trickplay?,
     val currentChapters: List<PlayerChapter>,
     val fileLoaded: Boolean,

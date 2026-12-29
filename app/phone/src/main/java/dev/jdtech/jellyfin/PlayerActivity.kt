@@ -25,6 +25,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
@@ -89,6 +91,8 @@ import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
 import dev.jdtech.jellyfin.presentation.player.BarButton
 import dev.jdtech.jellyfin.presentation.player.ControlsFade
 import dev.jdtech.jellyfin.presentation.player.ICON_SIZE
+import dev.jdtech.jellyfin.presentation.player.MarkingBand
+import dev.jdtech.jellyfin.presentation.player.MarkingPill
 import dev.jdtech.jellyfin.presentation.player.NextCards
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonBar
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonState
@@ -448,6 +452,13 @@ class PlayerActivity : BasePlayerActivity() {
         binding.playerView.findViewById<ComposeView>(R.id.sleep_mark).setPlayerContent {
             // As the bar has it, whichever way the language reads
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                MarkingBand(
+                    marking = it.marking,
+                    positionMs = { viewModel.player.currentPosition },
+                    durationMs = { viewModel.player.duration },
+                    inset = TIME_BAR_INSET,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 SleepMark(
                     sleepPins,
                     inset = TIME_BAR_INSET,
@@ -458,7 +469,20 @@ class PlayerActivity : BasePlayerActivity() {
 
         binding.playerView.findViewById<ComposeView>(R.id.way_back).setPlayerContent {
             if (!inPip) {
-                WayBackOffer(viewModel.wayBack, CircleShape, Modifier.padding(bottom = 8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    WayBackOffer(viewModel.wayBack, CircleShape, Modifier.padding(bottom = 8.dp))
+                    if (!controlsLocked) {
+                        MarkingPill(
+                            marking = it.marking,
+                            marked = it.marked,
+                            marker = viewModel.marker,
+                            onEnd = ::markSegment,
+                            onList = { sheet = PlayerSheet.SEGMENTS },
+                            shape = CircleShape,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -738,6 +762,7 @@ class PlayerActivity : BasePlayerActivity() {
                 toast(if (on) PlayerR.string.player_loop_on else PlayerR.string.player_loop_off)
             }
             PlayerButton.LISTEN -> listenInAudioPlayer()
+            PlayerButton.MARK_SEGMENT -> markSegment()
             PlayerButton.QUALITY -> sheet = PlayerSheet.QUALITY
             PlayerButton.SPEED -> sheet = PlayerSheet.SPEED
             // Turns captions on and off; holding it, or Captions in the menu, picks the track
@@ -758,6 +783,11 @@ class PlayerActivity : BasePlayerActivity() {
                 requestedOrientation = playerOrientation()
             }
         }
+    }
+
+    /** Marks where a part to skip starts, then where it ends, or opens the one playing now. */
+    private fun markSegment() {
+        if (!viewModel.marker.press()) toast(PlayerR.string.player_segment_too_short)
     }
 
     /** What holding [button] in a bar does, for the one that has more to it than a press. */

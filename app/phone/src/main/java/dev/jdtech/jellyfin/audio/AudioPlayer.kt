@@ -550,6 +550,9 @@ constructor(
     private val segments =
         SegmentSkipper(appPreferences, asleep = { sleep.timer.value != null }) { exo }
 
+    /** Looks up [segments], and follows those marked by hand. */
+    private var segmentsJob: Job? = null
+
     private val listener =
         object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1037,7 +1040,8 @@ constructor(
         }
         val itemId = item.itemId
         scope.launch { findEpisode(itemId, videoId) }
-        scope.launch {
+        segmentsJob?.cancel()
+        segmentsJob = scope.launch {
             lookup.segments(itemId, videoId, segments, { isCurrent(itemId) }, ::restartTicking)
         }
     }
@@ -1085,6 +1089,7 @@ constructor(
         loadedItem = null
         loadedPlaylist = null
         linkedJrwi = null
+        segmentsJob?.cancel()
         segments.start()
         jellyfinStarted = false
     }

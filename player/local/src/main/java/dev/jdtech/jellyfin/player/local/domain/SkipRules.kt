@@ -1,12 +1,14 @@
 package dev.jdtech.jellyfin.player.local.domain
 
 import androidx.annotation.StringRes
+import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSegmentType
 import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.Constants
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
+import kotlin.math.roundToLong
 
 /** What a player does at a segment that can be skipped. */
 enum class SkipAction {
@@ -114,5 +116,15 @@ fun TaVideo.sponsorBlockSegments(): List<FindroidSegment> =
             sponsorBlockCategory = segment.category,
         )
     }
+
+/** One that was marked by hand, in the player's milliseconds, which goes by the same rules. */
+fun CoordinatorSegment.toSkip(): FindroidSegment =
+    FindroidSegment(
+        type = FindroidSegmentType.UNKNOWN,
+        startTicks = (start * 1000).roundToLong(),
+        endTicks = (end * 1000).roundToLong(),
+        sponsorBlockCategory = category,
+        markedId = id,
+    )
 
 private const val SEGMENT_END_MS = 100L

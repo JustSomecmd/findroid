@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.player.local.presentation
 
+import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
@@ -59,6 +60,8 @@ internal class VideoLookup(
     private val segmentLoader: SegmentLoader,
     /** TubeArchivist's part is done, found or not. */
     private val onLookedUp: (VideoIdentity) -> Unit,
+    /** What's marked by hand in the video playing. */
+    private val onMarked: (List<CoordinatorSegment>) -> Unit,
     /** The JRWI episode the video [mediaId] is from, or the YouTube upload of. */
     private val onEpisode: (JrwiItem, mediaId: String) -> Unit,
 ) {
@@ -87,6 +90,7 @@ internal class VideoLookup(
             if (videoId == null) return@launch
             launch { findYoutubeEpisode(itemId, videoId) }
             if (segments.rules.usesSponsorBlock) {
+                launch { segmentLoader.marked(videoId).collect(onMarked) }
                 segmentLoader.ofTubeArchivist(videoId).collect { segments.ofTubeArchivist = it }
             }
         }

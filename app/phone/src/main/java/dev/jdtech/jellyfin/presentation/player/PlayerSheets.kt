@@ -60,18 +60,21 @@ internal enum class PlayerSheet {
     CAPTIONS,
     CHAPTERS,
     SLEEP_TIMER,
+    /** The segments that were marked in the video, to change one. */
+    SEGMENTS,
     PLAYBACK_INFO,
 }
 
 /**
  * A sheet of the players', in their look. With [fullScreen] the phone's own bars stay away, as over
- * the video.
+ * the video. What's behind it is darkened unless it [showsBehind].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerBottomSheet(
     onDismiss: () -> Unit,
     fullScreen: Boolean,
+    showsBehind: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalPlayerLook.current
@@ -80,6 +83,7 @@ internal fun PlayerBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = look.sheet,
         contentColor = look.text,
+        scrimColor = if (showsBehind) Color.Transparent else BottomSheetDefaults.ScrimColor,
         dragHandle = { BottomSheetDefaults.DragHandle(color = look.muted) },
     ) {
         if (fullScreen) KeepSystemBarsHidden()

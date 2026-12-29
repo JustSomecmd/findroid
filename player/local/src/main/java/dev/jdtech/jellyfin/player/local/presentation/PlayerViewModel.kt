@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.jrwi.JrwiApi
 import dev.jdtech.jellyfin.jrwi.JrwiDownloads
 import dev.jdtech.jellyfin.jrwi.JrwiItem
@@ -37,6 +38,7 @@ import dev.jdtech.jellyfin.player.local.domain.PlayingDownload
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.domain.QueuedItem
 import dev.jdtech.jellyfin.player.local.domain.SegmentLoader
+import dev.jdtech.jellyfin.player.local.domain.SegmentMarker
 import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
 import dev.jdtech.jellyfin.player.local.domain.SleepRewind
@@ -53,6 +55,7 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
+import dev.jdtech.jellyfin.tubearchivist.TaMarkedSegments
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
@@ -103,6 +106,7 @@ constructor(
     private val progressSync: CoordinatorProgressSync,
     private val places: PlaceSync,
     private val segmentLoader: SegmentLoader,
+    private val markedSegments: TaMarkedSegments,
     private val lastPlayed: LastPlayed,
     sleepQuiet: SleepQuiet,
 ) : ViewModel(), Player.Listener {
@@ -171,10 +175,40 @@ constructor(
             segments = segments,
             segmentLoader = segmentLoader,
             onLookedUp = ::onLookedUp,
+            onMarked = { marked ->
+                segments.marked = marked
+                _uiState.update { it.copy(marked = marked) }
+            },
             onEpisode = ::lookUpFollowing,
         )
     private val video: VideoIdentity
         get() = lookup.video.value
+
+    /** Marks more parts of the video to skip, which [PlayerUiState.marking] follows. */
+    val marker = SegmentMarker(viewModelScope, MarkerHost())
+
+    private inner class MarkerHost : SegmentMarker.Host {
+        override val positionMs: Long
+            get() = player.currentPosition
+
+        override val durationMs: Long?
+            get() = player.duration.takeIf { it > 0 }
+
+        override val marked: List<CoordinatorSegment>
+            get() = segments.marked
+
+        override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
+
+        override fun play() = player.play()
+
+        override fun save(segment: CoordinatorSegment) {
+            video.videoId?.let { markedSegments.save(it, segment) }
+        }
+
+        override fun delete(segmentId: String) {
+            video.videoId?.let { markedSegments.delete(it, segmentId) }
+        }
+    }
 
     private val scrubPictures =
         ScrubPictures(viewModelScope, repository) { pictures ->
@@ -338,6 +372,16 @@ constructor(
             }
         }
         viewModelScope.launch { sleepQuiet.follow(sleep) }
+        segments.edited = marker::editedId
+        viewModelScope.launch {
+            marker.marking.collect { marking -> _uiState.update { it.copy(marking = marking) } }
+        }
+        viewModelScope.launch {
+            combine(lookup.video, markedSegments.canMark) { video, can ->
+                    can && video.videoId != null && segments.rules.usesSponsorBlock
+                }
+                .collect { can -> _uiState.update { it.copy(canMark = can) } }
+        }
         // Who writes progress, asked afresh as the player opens (phase 3)
         viewModelScope.launch { progressSync.appWrites(fresh = true) }
         viewModelScope.launch { followAutoplay() }
@@ -717,6 +761,10 @@ constructor(
         // The same video loaded again, as in another quality, has the same thumbnails
         scrubPictures.keepOnly(mediaItem?.mediaId)
         item?.let {
+            if (video.mediaId != it.itemId.toString()) {
+                marker.close()
+                _uiState.update { state -> state.copy(marked = emptyList()) }
+            }
             lookup.start(it.itemId)
             load(it)
         }

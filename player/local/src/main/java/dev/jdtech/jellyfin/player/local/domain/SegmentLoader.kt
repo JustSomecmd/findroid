@@ -1,8 +1,10 @@
 package dev.jdtech.jellyfin.player.local.domain
 
+import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaMarkedSegments
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import java.util.UUID
 import javax.inject.Inject
@@ -18,6 +20,7 @@ constructor(
     private val repository: JellyfinRepository,
     private val taApi: TaApi,
     private val taOfflineStore: TaOfflineStore,
+    private val markedSegments: TaMarkedSegments,
 ) {
     /** Jellyfin's media segments of [itemId]; none when it can't be asked. */
     suspend fun ofJellyfin(itemId: UUID): List<FindroidSegment> =
@@ -47,4 +50,7 @@ constructor(
             }
         emit(video.sponsorBlockSegments())
     }
+
+    /** The segments marked by hand in [videoId], for as long as it's followed. */
+    fun marked(videoId: String): Flow<List<CoordinatorSegment>> = markedSegments.of(videoId)
 }

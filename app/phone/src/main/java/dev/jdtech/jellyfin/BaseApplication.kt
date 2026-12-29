@@ -33,6 +33,7 @@ import dev.jdtech.jellyfin.player.local.domain.FinishedElsewhere
 import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
 import dev.jdtech.jellyfin.push.CoordinatorPush
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
+import dev.jdtech.jellyfin.tubearchivist.TaMarkedSegments
 import dev.jdtech.jellyfin.tubearchivist.TaSubscriberCounts
 import dev.jdtech.jellyfin.tubearchivist.TaTopics
 import dev.jdtech.jellyfin.utils.DownloadRemover
@@ -67,6 +68,7 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
     @Inject lateinit var holdingsReport: HoldingsReport
     @Inject lateinit var subscriberCounts: TaSubscriberCounts
     @Inject lateinit var topics: TaTopics
+    @Inject lateinit var markedSegments: TaMarkedSegments
     @Inject lateinit var finishedElsewhere: FinishedElsewhere
     @Inject lateinit var playedDownloadOverApps: PlayedDownloadOverApps
     @Inject lateinit var sleepQuiet: SleepQuiet
@@ -121,6 +123,8 @@ class BaseApplication : Application(), Configuration.Provider, SingletonImageLoa
                 launch { subscriberCounts.follow() }
                 // The topics Channels sorts videos under, which the coordinator keeps
                 launch { topics.follow() }
+                // What was marked by hand to skip, on this phone and others
+                launch { markedSegments.follow() }
                 // Whether to delete downloads finished on another device
                 launch { finishedElsewhere.run() }
                 // Transcripts kept by a version of the app that read less of them

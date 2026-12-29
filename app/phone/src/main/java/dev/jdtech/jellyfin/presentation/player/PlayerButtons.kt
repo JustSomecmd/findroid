@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.Marking
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
@@ -62,6 +63,7 @@ internal val PlayerButton.icon: PlayerIcon
                     lit = CoreR.drawable.ic_loop_on_part,
                 )
             PlayerButton.LISTEN -> PlayerIcon(CoreR.drawable.ic_headphones)
+            PlayerButton.MARK_SEGMENT -> PlayerIcon(CoreR.drawable.ic_scissors)
             PlayerButton.QUALITY -> PlayerIcon(CoreR.drawable.ic_film)
             PlayerButton.SPEED -> PlayerIcon(CoreR.drawable.ic_gauge)
             PlayerButton.SUBTITLES ->
@@ -97,6 +99,7 @@ internal val PlayerButton.title: Int
             PlayerButton.AUTOPLAY -> PlayerR.string.player_autoplay
             PlayerButton.LOOP -> PlayerR.string.player_loop
             PlayerButton.LISTEN -> PlayerR.string.player_audio_only
+            PlayerButton.MARK_SEGMENT -> PlayerR.string.player_segment_mark
             PlayerButton.QUALITY -> PlayerR.string.select_quality
             PlayerButton.SPEED -> PlayerR.string.player_playback_speed
             PlayerButton.SUBTITLES -> PlayerR.string.player_captions
@@ -173,6 +176,24 @@ internal fun PlayerButton.state(state: PlayerControlsState): PlayerButtonState? 
                 value = onOrOff(playing.loopVideo),
             )
         PlayerButton.LISTEN -> button()
+        // Lit while one is being marked, and in one that was marked, which it opens
+        PlayerButton.MARK_SEGMENT ->
+            button(
+                    description =
+                        when {
+                            playing.marking is Marking.Started ->
+                                PlayerR.string.player_segment_ends_here
+                            playing.currentSegment?.markedId != null ->
+                                PlayerR.string.player_segment_change
+                            else -> PlayerR.string.player_segment_mark
+                        },
+                    on =
+                        playing.marking is Marking.Started ||
+                            playing.marking is Marking.Draft ||
+                            playing.currentSegment?.markedId != null,
+                    enabled = playing.fileLoaded,
+                )
+                .takeIf { playing.canMark }
         PlayerButton.QUALITY ->
             button(value = qualityLabel(playing.currentQuality), opensChoices = true).takeIf {
                 playing.canChangeQuality

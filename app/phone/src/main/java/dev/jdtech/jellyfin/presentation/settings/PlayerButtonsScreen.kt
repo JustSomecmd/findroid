@@ -178,9 +178,9 @@ private fun PlayerButtonRow(
 
 /**
  * Chapters and subtitles only show for videos that have them, a transcript for JRWI episodes that
- * have one, comments for videos of TubeArchivist and the JRWI archive, quality only for streams,
- * PiP only if allowed, and Up next only while a playlist plays or something waits in the play
- * queue.
+ * have one, comments for videos of TubeArchivist and the JRWI archive, marking a segment for
+ * TubeArchivist's, quality only for streams, PiP only if allowed, and Up next only while a playlist
+ * plays or something waits in the play queue.
  */
 private fun PlayerButton.isConditional(): Boolean =
     when (this) {
@@ -188,6 +188,7 @@ private fun PlayerButton.isConditional(): Boolean =
         PlayerButton.SUBTITLES,
         PlayerButton.TRANSCRIPT,
         PlayerButton.COMMENTS,
+        PlayerButton.MARK_SEGMENT,
         PlayerButton.QUALITY,
         PlayerButton.PIP,
         PlayerButton.PLAYLIST -> true

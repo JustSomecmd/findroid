@@ -419,7 +419,7 @@ private fun OffButton(onClick: () -> Unit) {
 
 /** One of a few choices, as pills: in the accent when it's the one picked. */
 @Composable
-private fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
     val look = LocalPlayerLook.current
     Surface(
         onClick = onClick,

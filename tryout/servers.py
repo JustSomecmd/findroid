@@ -835,6 +835,30 @@ def config_calls(handler, path, body):
 # Continue watching: what was taken off it, and what the stream says of the rest
 OFF_CONTINUE = set()
 EVENTS = []
+# Parts of videos marked by hand, by video and then by their ID
+MARKED = {}
+
+
+def segment_calls(handler, path, query, body):
+    """The segments marked by hand. /api/segments/<video>/<id>?start=&end= is another device marking one."""
+    shape = lambda vid: {"youtube_id": vid, "segments": sorted(MARKED.get(vid, {}).values(), key=lambda s: s["start"])}
+    parts = path.split("/")[3:]
+    if not parts:
+        return handler.json({"videos": [shape(v) for v in ",".join(query["youtube_ids"]).split(",") if MARKED.get(v)]})
+    if len(parts) == 1:
+        return handler.json(shape(parts[0]))
+    vid, segment = parts
+    device = "This phone" if body or handler.command == "DELETE" else "Living room"
+    if handler.command == "DELETE":
+        if not MARKED.get(vid, {}).pop(segment, None):
+            return handler.json({"error": "No such segment", "code": "not_found"}, 404)
+        answer = {"deleted": True}
+    else:
+        what = body or {"start": float(query["start"][0]), "end": float(query["end"][0]), "category": "sponsor"}
+        answer = {"id": segment, "device": device, "changed": iso_now()} | what
+        MARKED.setdefault(vid, {})[segment] = answer
+    EVENTS.append(("segments_changed", {"youtube_id": vid, "device": device}))
+    handler.json(answer)
 
 
 def iso_now():
@@ -860,6 +884,7 @@ def coordinator(handler, path, query, body):
                              + (["removed_list", "removed_checked"] if flag("removed") is not None else [])
                              + (["continue_remove"] if flag("continue") == "remove" else [])
                              + (["client_configs"] if flag("configs") is not None else [])
+                             + (["segments"] if flag("segments") is not None else [])
                              + (["topics", "topic_suggestions", "channels_changed"] if flag("topics") is not None else []), "device": {"name": "This phone"}})
     if path == "/api/search" and flag("search") is not None:
         return search_call(handler, query)
@@ -871,6 +896,8 @@ def coordinator(handler, path, query, body):
             "total": 4, "checking": int(flag("removed")), "page": 1, "page_size": 100, "more": False, "indexed": iso(0)})
     if path.startswith("/api/client-configs") and flag("configs") is not None:
         return config_calls(handler, path, body)
+    if path.startswith("/api/segments") and flag("segments") is not None:
+        return segment_calls(handler, path, query, body)
     if path == "/api/channels/changed":
         topics_told("videos", channels=[c[0] for c in CHANNELS])
         return handler.json({"read": True})

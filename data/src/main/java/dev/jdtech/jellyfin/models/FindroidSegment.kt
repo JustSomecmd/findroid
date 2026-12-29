@@ -28,6 +28,8 @@ data class FindroidSegment(
     val endTicks: Long,
     /** Set for SponsorBlock segments from TubeArchivist: sponsor, selfpromo, interaction etc. */
     val sponsorBlockCategory: String? = null,
+    /** Set for one that was marked by hand, which has a SponsorBlock category too: its ID. */
+    val markedId: String? = null,
 )
 
 fun FindroidSegmentDto.toFindroidSegment(): FindroidSegment {

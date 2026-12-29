@@ -12,6 +12,8 @@ enum class PlayerButton(val key: String, val defaultPlacement: PlayerButtonPlace
     LOOP("loop", PlayerButtonPlacement.MENU),
     // Goes on with only the sound, in the app's audio player
     LISTEN("listen", PlayerButtonPlacement.TOP),
+    // Marks more of a TubeArchivist video to skip; only there with a coordinator that keeps it
+    MARK_SEGMENT("segment", PlayerButtonPlacement.TOP),
     QUALITY("quality", PlayerButtonPlacement.MENU),
     SPEED("speed", PlayerButtonPlacement.MENU),
     // A switch for captions in a bar; picking the track is in the menu too

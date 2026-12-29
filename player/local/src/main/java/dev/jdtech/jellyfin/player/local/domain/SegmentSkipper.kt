@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.player.local.domain
 
 import androidx.annotation.StringRes
 import androidx.media3.common.Player
+import dev.jdtech.jellyfin.coordinator.CoordinatorSegment
 import dev.jdtech.jellyfin.models.FindroidSegment
 import dev.jdtech.jellyfin.models.FindroidSegmentType
 import dev.jdtech.jellyfin.player.local.R
@@ -9,8 +10,8 @@ import dev.jdtech.jellyfin.settings.domain.AppPreferences
 
 /**
  * The parts of a video to skip or offer to skip, the same in both players: Jellyfin's media
- * segments, and a TubeArchivist video's SponsorBlock ones, as far as the settings ask for them
- * ([rules]).
+ * segments, and a TubeArchivist video's SponsorBlock ones and those marked by hand, as far as the
+ * settings ask for them ([rules]).
  */
 class SegmentSkipper(
     private val preferences: AppPreferences,
@@ -26,17 +27,24 @@ class SegmentSkipper(
     var ofJellyfin: List<FindroidSegment> = emptyList()
     var ofTubeArchivist: List<FindroidSegment> = emptyList()
 
+    /** Those marked by hand. */
+    var marked: List<CoordinatorSegment> = emptyList()
+
+    /** Which of [marked] is being changed, so it plays meanwhile. */
+    var edited: () -> String? = { null }
+
     /** The one last skipped by itself: once, as the seek takes a moment. */
     private var skipped: FindroidSegment? = null
 
     val isEmpty: Boolean
-        get() = ofJellyfin.isEmpty() && ofTubeArchivist.isEmpty()
+        get() = ofJellyfin.isEmpty() && ofTubeArchivist.isEmpty() && marked.isEmpty()
 
     /** Another video starts: the last one's aren't applied to it. */
     fun start() {
         rules = SkipRules(preferences)
         ofJellyfin = emptyList()
         ofTubeArchivist = emptyList()
+        marked = emptyList()
         skipped = null
     }
 
@@ -46,7 +54,9 @@ class SegmentSkipper(
      */
     fun skipOrOffer(inPip: Boolean): FindroidSegment? {
         val positionMs = player()?.currentPosition ?: return null
-        val segment = (ofJellyfin + ofTubeArchivist).at(positionMs)
+        val edited = edited()
+        val byHand = marked.filter { it.id != edited }.map { it.toSkip() }
+        val segment = (byHand + ofJellyfin + ofTubeArchivist).at(positionMs)
         if (segment != skipped) skipped = null
         if (segment == null) return null
         return when (rules.actionAt(segment, inPip, asleep())) {

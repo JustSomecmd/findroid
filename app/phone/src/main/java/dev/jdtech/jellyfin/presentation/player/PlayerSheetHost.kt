@@ -16,13 +16,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.media3.common.C
 import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.Marking
 import dev.jdtech.jellyfin.player.local.presentation.PlayerUiState
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
 import dev.jdtech.jellyfin.player.local.presentation.TrackChoice
 
 /**
  * The menu behind the cogwheel, with [menuLines], and the lists to choose from, whichever is open
- * over the video ([sheet]), in the look [inSheet].
+ * over the video ([sheet]), in the look [inSheet]. A segment that's looked at before it's saved
+ * comes before those.
  */
 @Composable
 internal fun PlayerSheetHost(
@@ -34,9 +36,18 @@ internal fun PlayerSheetHost(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (sheet == null) return
+    val draft = playing.marking as? Marking.Draft
+    if (sheet == null && draft == null) return
     CompositionLocalProvider(LocalPlayerLook provides LocalPlayerLook.current.inSheet()) {
+        if (draft != null) {
+            SegmentSheet(draft, viewModel.marker) {
+                viewModel.marker.save()
+                context.toast(context.getString(PlayerR.string.player_segment_saved))
+            }
+            return@CompositionLocalProvider
+        }
         when (sheet) {
+            null -> Unit
             PlayerSheet.MENU -> PlayerMenuSheet(menuLines(), accent, onDismiss)
             PlayerSheet.QUALITY ->
                 QualitySheet(playing.currentQuality, viewModel::selectQuality, onDismiss)
@@ -73,6 +84,15 @@ internal fun PlayerSheetHost(
                     onDismiss = onDismiss,
                 )
             PlayerSheet.SLEEP_TIMER -> SleepTimerSheet(playing, viewModel, onDismiss)
+            PlayerSheet.SEGMENTS ->
+                SegmentListSheet(
+                    marked = playing.marked,
+                    onPick = {
+                        onDismiss()
+                        viewModel.marker.edit(it.id)
+                    },
+                    onDismiss = onDismiss,
+                )
             PlayerSheet.PLAYBACK_INFO ->
                 PlaybackInfoDialog(
                     info = { playbackInfo(viewModel) },
