@@ -1,0 +1,45 @@
+# Each test with how many seconds the videos last, and what the pretend servers have besides
+asleep 600
+asleep2 600
+audio 120
+audiolook 1200
+away 60
+backup 60
+bars 600 TRACKS=1
+behind 120 ROLLED=1
+cards 120
+comments 900
+connection 60
+controls 600 TRACKS=1
+counts 60
+downloads 300
+elsewhere 60 ROLLED=1
+expand 60
+folds 60 ROLLED=1
+fresh 60
+gone 60
+home 60
+lists 60
+mark 600
+modes 60
+newer 60
+next 60 ROLLED=1
+nextaudio 60 ROLLED=1
+ongoing 60
+order 60
+parts 180
+pip 60
+quiet 60 ROLLED=1
+refresh 60
+rules 60
+sameorder 60
+search 60 MANY=1
+seen 60
+settings 60
+sync 45 OPUS=1
+thumbs 60
+topics 60
+totop 60 MANY=1
+unavailable 60
+viewer 60
+vpn 60

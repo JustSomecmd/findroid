@@ -87,6 +87,14 @@ Download the APK from the [latest release](../../releases/latest). The arm64-v8a
 ./gradlew :app:phone:assembleLibreRelease
 ```
 
+The rules the players go by have unit tests:
+
+```sh
+./gradlew :data:testDebugUnitTest :player:local:testDebugUnitTest :app:phone:testLibreDebugUnitTest
+```
+
+[`tryout/`](tryout/README.md) has tests that tap through the app on an emulator, with made-up servers.
+
 ## Credits and license
 
 Tubedroid is a modified version of [Findroid](https://github.com/jarnedemeulemeester/findroid) by Jarne Demeulemeester. The changes start from Findroid's commit `101e2d0` of 16 November 2026. Like Findroid, it is licensed under [GPLv3](LICENSE).
