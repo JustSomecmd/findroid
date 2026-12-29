@@ -71,8 +71,9 @@
         android:layout_height="match_parent"
         app:animation_enabled="false"/>
 
-    <!-- What's offered over the video, one above the other -->
+    <!-- What's offered over the video, one above the other. Away while the bar is dragged -->
     <LinearLayout
+        android:id="@+id/offers"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end|bottom"

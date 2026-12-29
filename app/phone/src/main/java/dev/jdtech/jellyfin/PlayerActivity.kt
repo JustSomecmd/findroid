@@ -131,6 +131,7 @@ import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import dev.jdtech.jellyfin.settings.domain.PlayerButtonLayout
 import dev.jdtech.jellyfin.settings.domain.PlayerButtonPlacement
 import dev.jdtech.jellyfin.settings.domain.placedAt
+import dev.jdtech.jellyfin.utils.AsideWhileScrubbing
 import dev.jdtech.jellyfin.utils.ChapterScrubListener
 import dev.jdtech.jellyfin.utils.PlayerGestureHelper
 import dev.jdtech.jellyfin.utils.PreviewScrubListener
@@ -443,11 +444,15 @@ class PlayerActivity : BasePlayerActivity() {
         val sleepPins = SleepPins(viewModel.sleep, viewModel.rewind)
         progressArea.pins = sleepPins
         progressArea.inset = TIME_BAR_INSET.value * resources.displayMetrics.density
-        // The controls stay while one of the sleep timer's marks is held
+        // The controls stay while one of the sleep timer's marks is held, and what's offered over
+        // the video makes room for it, as for what shows over the bar while that's dragged
         val hideAfterMs = binding.playerView.controllerShowTimeoutMs
+        val offers = binding.playerView.findViewById<View>(R.id.offers)
         progressArea.onHolding = { holding ->
             binding.playerView.controllerShowTimeoutMs = if (holding) 0 else hideAfterMs
+            offers.isInvisible = holding
         }
+        timeBar.addListener(AsideWhileScrubbing(offers))
 
         binding.playerView.findViewById<ComposeView>(R.id.sleep_mark).setPlayerContent {
             // As the bar has it, whichever way the language reads
@@ -491,6 +496,7 @@ class PlayerActivity : BasePlayerActivity() {
             ChapterScrubListener(
                 binding.playerView.findViewById(R.id.chapter_note),
                 progressArea,
+                progressArea.inset,
                 viewModel.player,
             )
         timeBar.addListener(chapterScrubListener!!)
@@ -498,7 +504,12 @@ class PlayerActivity : BasePlayerActivity() {
         if (appPreferences.getValue(appPreferences.playerTrickplay)) {
             val imagePreview = binding.playerView.findViewById<ImageView>(R.id.image_preview)
             previewScrubListener =
-                PreviewScrubListener(imagePreview, progressArea, viewModel.player)
+                PreviewScrubListener(
+                    imagePreview,
+                    progressArea,
+                    progressArea.inset,
+                    viewModel.player,
+                )
 
             timeBar.addListener(previewScrubListener!!)
         }

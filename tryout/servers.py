@@ -3,6 +3,7 @@
 
 Every request goes to requests.log, so what the app asks for can be counted.
 """
+import colorsys
 import json
 import os
 import re
@@ -69,6 +70,51 @@ def run(*args):
 
 VIDEO, AUDIO = f"{DIR}/video.mp4", f"{DIR}/audio.mp3"
 LENGTH = int(os.environ.get("LENGTH", "60"))
+# With SCENES=1 the video is a new scene every ten seconds, each in a colour of its own and with its time
+# on it, and Jellyfin has preview pictures made of the same
+SCENE = 10
+SCENES = -(-LENGTH // SCENE) if os.environ.get("SCENES") else 0
+SHEET = 10
+
+
+def scene_color(n):
+    """The colour of a scene's sky at the top, nothing like that of the ones beside it."""
+    return tuple(int(255 * c) for c in colorsys.hsv_to_rgb(n * 0.381966 % 1, 0.62, 0.72))
+
+
+def scene(n):
+    top = scene_color(n)
+    image = Image.new("RGB", (640, 360), top)
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((60 + n * 37 % 470, 60, 120 + n * 37 % 470, 120), fill=(255, 236, 190))
+    for i, (x, high) in enumerate(((0, 70), (210, 110), (430, 80))):
+        draw.polygon([(x - 80, 250), (x + 90 + n * 13 % 60, 250 - high), (x + 300, 250)], fill=tuple(c * (5 + i) // 10 for c in top))
+    draw.rectangle((0, 246, 640, 360), fill=tuple(c * 3 // 10 for c in top))
+    draw.polygon([(250, 262), (390, 262), (365, 290), (275, 290)], fill=(120, 72, 40))
+    draw.polygon([(316, 256), (316, 170), (372, 250)], fill=(245, 240, 228))
+    text = f"{n * SCENE // 60}:{n * SCENE % 60:02d}"
+    draw.text((320, 326), text, fill="white", font=font(46), anchor="mm")
+    return image
+
+
+def make_scenes():
+    for n in range(SCENES):
+        scene(n).save(f"{DIR}/scene-{n:04d}.jpg", quality=92)
+    for sheet in range(-(-SCENES // SHEET ** 2)):
+        mine = range(sheet * SHEET ** 2, min(SCENES, (sheet + 1) * SHEET ** 2))
+        # Jellyfin's last sheet ends below its last row
+        image = Image.new("RGB", (SHEET * 320, -(-len(mine) // SHEET) * 180))
+        for at, n in enumerate(mine):
+            image.paste(scene(n).resize((320, 180)), (at % SHEET * 320, at // SHEET * 180))
+        image.save(f"{DIR}/sheet-{sheet}.jpg", quality=88)
+
+
+if SCENES and not os.path.exists(VIDEO):
+    make_scenes()
+    run("ffmpeg", "-y", "-framerate", f"1/{SCENE}", "-i", f"{DIR}/scene-%04d.jpg", "-f", "lavfi", "-i", f"sine=frequency=330:duration={LENGTH}",
+        "-r", "12", "-t", str(LENGTH), "-c:v", "libx264", "-preset", "veryfast", "-g", "24", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "-movflags", "+faststart", VIDEO)
+    run("ffmpeg", "-y", "-f", "lavfi", "-i", f"sine=frequency=220:duration={LENGTH}", "-b:a", "96k", AUDIO)
 if not os.path.exists(VIDEO):
     run("ffmpeg", "-y", "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=24:duration={LENGTH}",
         "-f", "lavfi", "-i", f"sine=frequency=330:duration={LENGTH}", "-c:v", "libx264", "-preset", "veryfast",
@@ -1099,7 +1145,14 @@ def jf_item(entry):
     if entry["Type"] == "Episode":
         out["MediaSources"] = [source(entry)]
         out["Chapters"] = [{"StartPositionTicks": t * 10_000_000, "Name": n, "ImageDateModified": "2026-01-01T00:00:00.0000000Z"}
-                           for t, n in ((0, "Start"), (30, "The rest"))]
+                           for t, n in (((0, "Start"), (30, "The rest")) if not SCENES else (
+                               (0, "Stripping the old paint"), (LENGTH // 5, "New ribs"), (LENGTH // 2, "Planking the hull"),
+                               (LENGTH * 4 // 5, "First coat of varnish")))]
+        if entry["_name"] == flag("no_chapters"):
+            out["Chapters"] = []
+        if SCENES and entry["_name"] != flag("no_previews"):
+            out["Trickplay"] = {entry["Id"]: {"320": {"Width": 320, "Height": 180, "TileWidth": SHEET, "TileHeight": SHEET,
+                                                      "ThumbnailCount": SCENES, "Interval": SCENE * 1000, "Bandwidth": 9000}}}
     if entry["_name"] == flag("nojf"):
         out["ImageTags"] = {}
     return out
@@ -1124,6 +1177,11 @@ def jellyfin(handler, path, query, body):
             return handler.json({}, 404)
         size = (900, 506) if entry["Type"] == "Episode" else (600, 900)
         return handler.file(picture(f"jf/{entry['Id']}.jpg", size, ((40, 60, 160), (10, 10, 40)), "JF " + entry["Name"][:14]))
+    m = re.fullmatch(r"/videos/[0-9a-f-]+/trickplay/320/(\d+)\.jpg", low)
+    if m:
+        time.sleep(float(flag("previews_slow") or 0))
+        sheet = f"{DIR}/sheet-{m.group(1)}.jpg"
+        return handler.file(sheet) if os.path.exists(sheet) else handler.json({}, 404)
     if low.startswith("/videos/") and "/stream" in low:
         if low not in STREAMED:
             STREAMED.append(low)

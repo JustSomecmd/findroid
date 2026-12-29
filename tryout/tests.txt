@@ -30,6 +30,7 @@ ongoing 60
 order 60
 parts 180
 pip 60
+previews 1500 SCENES=1
 quiet 60 ROLLED=1
 refresh 60
 rules 60

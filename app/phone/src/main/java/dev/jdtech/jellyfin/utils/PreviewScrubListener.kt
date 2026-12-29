@@ -14,9 +14,14 @@ import dev.jdtech.jellyfin.player.core.domain.models.Trickplay
 import kotlinx.coroutines.Dispatchers
 import timber.log.Timber
 
+/**
+ * While the seek bar is dragged, the picture of where the scrubber is, over it and kept beside the
+ * ends of [timeBarView], whose bar starts and ends [inset] from its sides.
+ */
 class PreviewScrubListener(
     private val scrubbingPreview: ImageView,
     private val timeBarView: View,
+    private val inset: Float,
     private val player: Player,
 ) : TimeBar.OnScrubListener {
     var currentTrickplay: Trickplay? = null
@@ -56,12 +61,11 @@ class PreviewScrubListener(
 
             val parent = scrubbingPreview.parent as ViewGroup
 
-            val offset = position.toFloat() / player.duration
             val minX = scrubbingPreview.left
             val maxX = parent.width - parent.paddingRight
 
             val startX =
-                timeBarView.left + (timeBarView.right - timeBarView.left) * offset -
+                placeOnBar(timeBarView, inset, position, player.duration) -
                     scrubbingPreview.width / 2
             val endX = startX + scrubbingPreview.width
 

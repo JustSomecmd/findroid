@@ -202,12 +202,12 @@
 
         <!-- The bar, with where the sleep timer stops marked on it, a little over its top. As tall
              as the bar is by itself, as the mark would take all the room there is, and up over what's
-             above it for a finger that holds the mark -->
+             above it for a finger that holds the mark. What's above stays clear of the mark -->
         <dev.jdtech.jellyfin.presentation.player.SleepBarLayout
             android:id="@+id/progress_area"
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:layout_marginTop="-18dp"
+            android:layout_marginTop="-10dp"
             android:clipChildren="false">
 
             <androidx.media3.ui.DefaultTimeBar

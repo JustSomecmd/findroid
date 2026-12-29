@@ -251,3 +251,20 @@ def elsewhere(**what):
 
 def kept():
     return ask_server("/api/kept")
+
+
+def bar():
+    """Where the bar of either player is."""
+    listed = controls()
+    node = next((n for n in listed if n.get("resource-id", "").endswith("exo_progress") or n.get("class", "").endswith("SeekBar")), None)
+    return list(map(int, re.findall(r"-?\d+", node.get("bounds")))) if node is not None else None
+
+
+def sleep_at(what):
+    """Sets the video player's sleep timer to this choice, whatever it was on."""
+    press("Sleep timer on") if find("Sleep timer on", True, among=controls()) else press("Sleep timer")
+    if not find(what, True):
+        tap("Turn off", exact=True, seconds=6, pause=2)
+        press("Sleep timer")
+    tap(what, exact=True, pause=1.5)
+    controls()

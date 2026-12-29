@@ -7,24 +7,9 @@ setup(pref_player_autoplay=True, pref_player_autoplay_jrwi=True,
       pref_player_buttons_menu=LAYOUT, pref_player_picture_in_picture_gesture=False)
 
 
-def bar():
-    listed = controls()
-    node = next((n for n in listed if n.get("resource-id", "").endswith("exo_progress") or n.get("class", "").endswith("SeekBar")), None)
-    return list(map(int, re.findall(r"-?\d+", node.get("bounds")))) if node is not None else None
-
-
 def close_up(name):
     l, t, r, b = bar()
     crop(name, l, max(0, t - 60), r - l, b - t + 120, 0.5 if r - l > 1200 else 1)
-
-
-def sleep_at(what):
-    press("Sleep timer on") if find("Sleep timer on", True, among=controls()) else press("Sleep timer")
-    if not find(what, True):
-        tap("Turn off", exact=True, seconds=6, pause=2)
-        press("Sleep timer")
-    tap(what, exact=True, pause=1.5)
-    controls()
 
 
 start("Watch Later", 60)

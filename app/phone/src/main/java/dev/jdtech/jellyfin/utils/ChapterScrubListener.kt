@@ -10,11 +10,13 @@ import dev.jdtech.jellyfin.player.core.domain.models.PlayerChapter
 /**
  * While the seek bar is dragged, a note over it with the name of the chapter the scrubber is in,
  * following the scrubber and kept inside the screen, under the trickplay picture when there is one.
- * Nothing shows for a video with fewer than two chapters, or for a chapter without a name.
+ * Nothing shows for a video with fewer than two chapters, or for a chapter without a name. The bar
+ * starts and ends [inset] from the sides of [timeBarView].
  */
 class ChapterScrubListener(
     private val note: TextView,
     private val timeBarView: View,
+    private val inset: Float,
     private val player: Player,
 ) : TimeBar.OnScrubListener {
     var chapters: List<PlayerChapter> = emptyList()
@@ -37,8 +39,7 @@ class ChapterScrubListener(
         )
         val width = note.measuredWidth
         val duration = player.duration.takeIf { it > 0 } ?: return
-        val offset = position.toFloat() / duration
-        val centre = timeBarView.left + (timeBarView.right - timeBarView.left) * offset
+        val centre = placeOnBar(timeBarView, inset, position, duration)
         val minX = parent.paddingLeft.toFloat()
         val maxX = (parent.width - parent.paddingRight - width).toFloat()
         note.x = (centre - width / 2f).coerceIn(minX, maxOf(minX, maxX))
@@ -48,6 +49,10 @@ class ChapterScrubListener(
         note.visibility = View.GONE
     }
 }
+
+/** Where [position] is along the bar in [view], in what that is in. */
+internal fun placeOnBar(view: View, inset: Float, position: Long, duration: Long): Float =
+    view.left + inset + (view.width - 2 * inset) * (position.toFloat() / duration)
 
 /** The name of the chapter [position] is in, when the video has chapters to tell apart. */
 fun chapterName(chapters: List<PlayerChapter>, position: Long): String? {
