@@ -116,6 +116,7 @@ print("RESULT transcript took its place", has("Call me", "Spoken line"))
 press("Show the comments", fallback=(1060, 912))
 time.sleep(1)
 print("RESULT comments took its place", has("Call me", "Spoken line"))
+print("RESULT the heading counts them", [w for w in words() if w.startswith("Comments")])
 shot("jrwi-comments-again")
 for _ in range(2):
     tap("Fine link", exact=True, must=False, seconds=6, pause=4)

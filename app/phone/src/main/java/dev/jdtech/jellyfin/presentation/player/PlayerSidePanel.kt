@@ -59,7 +59,8 @@ enum class SidePanel {
  * at the side when the screen is wider than tall, at the bottom otherwise, [size] wide or tall. It
  * takes up its own part of the screen rather than lying over the video, which the player keeps
  * whole in the rest. It slides in as long as [slideMillis], as the video makes room. While the
- * player's screen is [locked], it takes no taps or scrolls.
+ * player's screen is [locked], it takes no taps or scrolls. The heading says how many comments
+ * there are, once that's known ([commentCount]).
  */
 @Composable
 fun PlayerSidePanel(
@@ -69,6 +70,7 @@ fun PlayerSidePanel(
     onClose: () -> Unit,
     slideMillis: Int,
     locked: Boolean = false,
+    commentCount: Int? = null,
     content: @Composable (SidePanel) -> Unit,
 ) {
     BackHandler(enabled = panel != null, onBack = onClose)
@@ -112,12 +114,11 @@ fun PlayerSidePanel(
                     ) {
                         Text(
                             text =
-                                stringResource(
-                                    when (shown) {
-                                        SidePanel.TRANSCRIPT -> CoreR.string.jrwi_transcript
-                                        SidePanel.COMMENTS -> CoreR.string.ta_comments
-                                    }
-                                ),
+                                when (shown) {
+                                    SidePanel.TRANSCRIPT ->
+                                        stringResource(CoreR.string.jrwi_transcript)
+                                    SidePanel.COMMENTS -> commentsTitle(commentCount)
+                                },
                             style = MaterialTheme.typography.titleMedium,
                             color = look.text,
                             modifier = Modifier.weight(1f),
@@ -157,6 +158,12 @@ fun PlayerSidePanel(
         }
     }
 }
+
+/** "Comments (12)", as on the video's page, and without the number when there are none to count. */
+@Composable
+private fun commentsTitle(count: Int?): String =
+    if (count == null || count == 0) stringResource(CoreR.string.ta_comments)
+    else stringResource(CoreR.string.ta_comments_count, count)
 
 /** The cross at the end of a panel's heading in the video player. */
 @Composable

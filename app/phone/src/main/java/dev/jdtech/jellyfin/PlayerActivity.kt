@@ -1027,6 +1027,8 @@ class PlayerActivity : BasePlayerActivity() {
                     val space = panelRoom.space
                     // Out here, so closing the comments doesn't lose the place in them
                     val commentsState = remember(state.commentSource) { LazyListState() }
+                    var commentCount by
+                        remember(state.commentSource) { mutableStateOf<Int?>(null) }
                     CompositionLocalProvider(
                         LocalTaBaseUrl provides viewModel.taBaseUrl,
                         LocalJrwiBaseUrl provides viewModel.jrwiBaseUrl,
@@ -1038,8 +1040,11 @@ class PlayerActivity : BasePlayerActivity() {
                             onClose = { closeSidePanel() },
                             slideMillis = SidePanelRoom.SLIDE_MS.toInt(),
                             locked = controlsLocked,
+                            commentCount = commentCount,
                         ) {
-                            SidePanelContent(it, state, commentsState)
+                            SidePanelContent(it, state, commentsState) { count ->
+                                commentCount = count
+                            }
                         }
                     }
                 }
@@ -1058,6 +1063,7 @@ class PlayerActivity : BasePlayerActivity() {
         panel: SidePanel,
         state: PlayerUiState,
         commentsState: LazyListState,
+        onCommentCount: (Int?) -> Unit,
     ) {
         when (panel) {
             SidePanel.TRANSCRIPT ->
@@ -1081,6 +1087,7 @@ class PlayerActivity : BasePlayerActivity() {
                         listState = commentsState,
                         times = remember(length) { TimeLinks(length, viewModel.wayBack::jumpTo) },
                         modifier = Modifier.fillMaxSize(),
+                        onCount = onCommentCount,
                     )
                 }
         }

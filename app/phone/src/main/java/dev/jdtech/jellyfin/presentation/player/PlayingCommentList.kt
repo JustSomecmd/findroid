@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -49,6 +50,7 @@ private sealed interface CommentsLoad {
  * The comments of what's playing to scroll through, each as its own page shows it: TubeArchivist's
  * with their replies behind a tap, the archive's with theirs under them. [listState] keeps the
  * place while they're closed. A time in one, such as 07:30, goes there with a tap ([times]).
+ * [onCount] is told how many there are, replies too, or null while that isn't known.
  */
 @Composable
 fun PlayingCommentList(
@@ -57,6 +59,7 @@ fun PlayingCommentList(
     listState: LazyListState,
     times: TimeLinks,
     modifier: Modifier = Modifier,
+    onCount: (Int?) -> Unit = {},
 ) {
     var attempt by remember(source) { mutableIntStateOf(0) }
     val load by
@@ -66,6 +69,7 @@ fun PlayingCommentList(
             if (value is CommentsLoad.Shown) return@produceState
             value = comments.load(source)?.let { CommentsLoad.Shown(it) } ?: CommentsLoad.Failed
         }
+    LaunchedEffect(load) { onCount((load as? CommentsLoad.Shown)?.comments?.total()) }
     Box(modifier = modifier) {
         when (val now = load) {
             CommentsLoad.Loading ->
@@ -81,6 +85,13 @@ fun PlayingCommentList(
         }
     }
 }
+
+/** How many there are with their replies, as their page counts them. */
+private fun LoadedComments.total(): Int =
+    when (this) {
+        is LoadedComments.TubeArchivist -> comments.sumOf { 1 + it.replies.size }
+        is LoadedComments.Jrwi -> comments.withReplies().size
+    }
 
 private fun shown(comments: LoadedComments?): CommentsLoad =
     comments?.let { CommentsLoad.Shown(it) } ?: CommentsLoad.Loading
