@@ -1761,7 +1761,7 @@ constructor(
                 fromPhone &&
                 _state.subscriptionCount.value == 0 &&
                 now - lastSentMs < SEND_EVERY_MS &&
-                !playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi = false)
+                !playedRules.watched(place.positionMs, place.durationMs ?: 0L, jrwi = true)
         ) {
             jrwiProgress.audioKept(
                 item,
