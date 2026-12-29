@@ -10,11 +10,10 @@ import dev.jdtech.jellyfin.player.local.domain.SegmentSkipper
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
+import dev.jdtech.jellyfin.utils.orNull
 import java.io.File
 import java.util.UUID
 import javax.inject.Provider
-import kotlin.coroutines.cancellation.CancellationException
-import timber.log.Timber
 
 /**
  * What the audio player looks up about a video whose sound it plays: which TubeArchivist video and
@@ -32,13 +31,8 @@ internal class AudioLookup(
     /** The video's TubeArchivist ID: kept with its download, or looked up in Jellyfin. */
     suspend fun videoId(itemId: UUID): String? =
         taOfflineStore.videoIdForItem(itemId)
-            ?: try {
+            ?: orNull({ "find the TubeArchivist video of $itemId" }) {
                 taJellyfinLookup.videoIdForItem(itemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Could not find the TubeArchivist video of $itemId")
-                null
             }
 
     /** The JRWI episode a video is of, if it is, and the post whose transcript goes with it. */
@@ -49,7 +43,7 @@ internal class AudioLookup(
      * when the archive couldn't say.
      */
     suspend fun episode(itemId: UUID, videoId: String?): Episode? =
-        try {
+        orNull({ "look $itemId up in the JRWI archive" }) {
             val item =
                 jrwiProgress.itemForEpisode(itemId)
                     // Before the copy kept with a download, which can be from before the episode
@@ -65,11 +59,6 @@ internal class AudioLookup(
                     ?: if (item == null) videoId?.let { jrwiProgress.transcriptPostForYoutube(it) }
                     else null
             Episode(item, transcriptPost)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not look $itemId up in the JRWI archive")
-            null
         }
 
     /**
@@ -99,16 +88,11 @@ internal class AudioLookup(
 
     /** Whether the Jellyfin episode [episodeId] is downloaded, its file still there. */
     suspend fun isOnPhone(episodeId: UUID): Boolean =
-        try {
+        orNull({ "look up the episode $episodeId" }) {
             repositories.get().getEpisode(episodeId).sources.any {
                 it.type == FindroidSourceType.LOCAL &&
                     !it.path.endsWith(".download") &&
                     File(it.path).isFile
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.d(e, "Could not look up the episode $episodeId")
-            false
-        }
+        } == true
 }

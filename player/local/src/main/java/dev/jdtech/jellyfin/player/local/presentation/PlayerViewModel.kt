@@ -398,6 +398,9 @@ constructor(
                         mediaSourceIndex = null,
                         startFromBeginning = startFromBeginning,
                     )
+                } catch (e: CancellationException) {
+                    // The player closed meanwhile
+                    throw e
                 } catch (e: Exception) {
                     Timber.e(e)
                     Toast.makeText(application, e.localizedMessage, Toast.LENGTH_LONG).show()

@@ -22,14 +22,13 @@ import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
+import dev.jdtech.jellyfin.utils.orNull
 import java.util.UUID
 import javax.inject.Provider
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
-import timber.log.Timber
 
 /**
  * What the audio player goes on to: the first of the play queue, or else what follows in its
@@ -242,14 +241,7 @@ internal class AudioLineup(
         val autoplay = appPreferences.autoplayFor(jrwi = host.state.linkedJrwiId != null)
         if (ended && !appPreferences.getValue(autoplay)) return
         val next =
-            try {
-                source.manager.getNextPlayerItem()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Could not load the next video")
-                null
-            } ?: return
+            orNull({ "load the next video" }) { source.manager.getNextPlayerItem() } ?: return
         if (host.state.episode != playing) return
         source.manager.moveTo(next.itemId)
         queued = null

@@ -69,6 +69,7 @@ import dev.jdtech.jellyfin.tubearchivist.TaPlayablePlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistSessions
+import dev.jdtech.jellyfin.utils.orNull
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
@@ -343,14 +344,8 @@ constructor(
         val item =
             if (before.isLocal) before
             else
-                try {
-                    manager.reloadPlayerItem(before)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Could not load ${before.itemId} again")
-                    before
-                }
+                orNull({ "load ${before.itemId} again" }) { manager.reloadPlayerItem(before) }
+                    ?: before
         lineup.goBackTo(what.source, what.sourceAt, what.queued)
         what.sourceAt?.let(manager::moveTo)
         startVideo(
@@ -966,13 +961,8 @@ constructor(
 
     /** The playlist to play from, or null when neither TubeArchivist nor the phone has it. */
     private suspend fun loadPlaylist(playlistId: String): TaPlayablePlaylist? =
-        try {
+        orNull({ "load playlist $playlistId, playing the video alone" }) {
             taPlaylists.playable(playlistId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not load playlist $playlistId, playing the video alone")
-            null
         }
 
     /**
@@ -992,15 +982,10 @@ constructor(
         watched: Boolean = false,
     ) {
         val details =
-            try {
+            orNull({ "load ${item.itemId}" }) {
                 val repository = repositories.get()
                 if (kind == BaseItemKind.MOVIE) repository.getMovie(item.itemId)
                 else repository.getEpisode(item.itemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Could not load ${item.itemId}")
-                null
             }
         val videoId = knownVideoId ?: lookup.videoId(item.itemId)
         // Opened from its page while it waited in the play queue
