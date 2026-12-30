@@ -60,6 +60,7 @@ import dev.jdtech.jellyfin.player.local.domain.SleepRewind
 import dev.jdtech.jellyfin.player.local.domain.SleepTimer
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.skipLabel
+import dev.jdtech.jellyfin.presentation.jrwi.JRWI_BAR_HEIGHT
 import dev.jdtech.jellyfin.presentation.player.LitIcon
 import dev.jdtech.jellyfin.presentation.player.LocalPlayerLook
 import dev.jdtech.jellyfin.presentation.player.PlayerIcon
@@ -143,6 +144,7 @@ internal fun SeekBar(
                 pins,
                 inset = SLIDER_THUMB_INSET,
                 modifier = Modifier.matchParentSize(),
+                under = JRWI_BAR_HEIGHT,
             )
             // The name of the chapter under the finger, over the thumb, while it's held
             held?.let { fraction ->

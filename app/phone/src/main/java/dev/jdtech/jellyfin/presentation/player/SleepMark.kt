@@ -55,10 +55,16 @@ import kotlin.math.roundToInt
  * from the moon to where it lands. Nothing without a timer, or when what plays ends before that,
  * and no arrow when it lands in what played before. The one a finger holds is lifted over it, with
  * the time it's at, and off the bar the moon says that letting go turns it off. Laid over the bar,
- * which runs along its middle and starts and ends [inset] from its sides.
+ * which runs along its middle and starts and ends [inset] from its sides. What's lifted stays
+ * [under] what's drawn over it at the top of the page.
  */
 @Composable
-internal fun SleepMark(pins: SleepPins, inset: Dp, modifier: Modifier = Modifier) {
+internal fun SleepMark(
+    pins: SleepPins,
+    inset: Dp,
+    modifier: Modifier = Modifier,
+    under: Dp = 0.dp,
+) {
     val places = rememberSleepPlaces(pins) ?: return
     val stopsAt = places.stopsAt ?: return
     // Nowhere to go back from while the moon is off the bar
@@ -122,6 +128,7 @@ internal fun SleepMark(pins: SleepPins, inset: Dp, modifier: Modifier = Modifier
                     inset = inset,
                     up = pins.up.dp,
                     off = pins.off,
+                    under = under,
                 )
             SleepPin.LAND ->
                 if (landsAt != null) {
@@ -161,6 +168,7 @@ private fun LiftedPin(
     inset: Dp,
     up: Dp = 0.dp,
     off: Boolean = false,
+    under: Dp = 0.dp,
 ) {
     val look = LocalPlayerLook.current
     val lift = LIFT + up.coerceAtLeast(0.dp)
@@ -198,14 +206,16 @@ private fun LiftedPin(
         val bar = constraints.maxHeight / 2f
         val overHead = NOTE_GAP.toPx() + text.height
         layout(width, constraints.maxHeight) {
-            // Under the camera and the status bar with its note, wherever the finger is
+            // Under the camera, the status bar and the page's own with its note, wherever the
+            // finger is
             val taken =
                 ViewCompat.getRootWindowInsets(view)
                     ?.getInsets(Type.systemBars() or Type.displayCutout())
                     ?.top ?: 0
             val top = coordinates?.positionInWindow()?.y
             val highest =
-                top?.let { taken + overHead + EDGE.toPx() - it } ?: Float.NEGATIVE_INFINITY
+                top?.let { taken + under.toPx() + overHead + EDGE.toPx() - it }
+                    ?: Float.NEGATIVE_INFINITY
             val headTop =
                 (bar - lift.toPx()).coerceAtLeast(minOf(highest + head.height, bar - LIFT.toPx())) -
                     head.height
