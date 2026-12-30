@@ -24,3 +24,6 @@ fun Player.upNextSeconds(): Int? {
 }
 
 private const val UP_NEXT_SECONDS = 10.0
+
+/** How long there is to answer what plays next, before the first of what's offered does. */
+const val ANSWER_SECONDS = 8

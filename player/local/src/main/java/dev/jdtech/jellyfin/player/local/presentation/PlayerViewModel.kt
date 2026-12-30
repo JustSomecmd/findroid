@@ -25,6 +25,8 @@ import dev.jdtech.jellyfin.player.core.domain.models.StreamQuality
 import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.player.local.domain.CatchUp
 import dev.jdtech.jellyfin.player.local.domain.CommentSource
+import dev.jdtech.jellyfin.player.local.domain.EndScreen
+import dev.jdtech.jellyfin.player.local.domain.EndScreens
 import dev.jdtech.jellyfin.player.local.domain.LastPlayed
 import dev.jdtech.jellyfin.player.local.domain.NextOption
 import dev.jdtech.jellyfin.player.local.domain.NextPick
@@ -44,6 +46,7 @@ import dev.jdtech.jellyfin.player.local.domain.SleepQuiet
 import dev.jdtech.jellyfin.player.local.domain.SleepRewind
 import dev.jdtech.jellyfin.player.local.domain.SleepSettings
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
+import dev.jdtech.jellyfin.player.local.domain.StillWatching
 import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.player.local.domain.WayBack
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
@@ -55,8 +58,10 @@ import dev.jdtech.jellyfin.progress.PlayedRule
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaChannelNext
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaMarkedSegments
+import dev.jdtech.jellyfin.tubearchivist.TaNextVideo
 import dev.jdtech.jellyfin.tubearchivist.TaNowPlaying
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylistRepository
@@ -110,6 +115,7 @@ constructor(
     private val segmentLoader: SegmentLoader,
     private val markedSegments: TaMarkedSegments,
     private val lastPlayed: LastPlayed,
+    taChannelNext: TaChannelNext,
     sleepQuiet: SleepQuiet,
 ) : ViewModel(), Player.Listener {
     /** What decodes the video, with its picture and sound in step. */
@@ -289,7 +295,7 @@ constructor(
             playing: Boolean,
             later: List<PlayedVideo>,
         ) {
-            whereToNext.close()
+            closeQuestions()
             _uiState.update { it.copy(upNext = null) }
             val next = later.lastOrNull()?.takeIf { it.queued == null }?.item
             lineup.goBackTo(what.item, what.queued, positionMs, playing, next)
@@ -341,9 +347,39 @@ constructor(
 
     /** The question at the end of a JRWI episode. */
     val whereToNext =
-        WhereToNext(viewModelScope, showNext, video = true) {
-            sleep.timer.value != null && sleepSettings.noQuestions
+        WhereToNext(viewModelScope, showNext, video = true, unasked = ::nobodyIsAsked)
+
+    /** What shows once a video is over: more of its channel, or whether anybody is watching. */
+    val endScreens = EndScreens(viewModelScope)
+
+    private val stillWatching = StillWatching()
+
+    /** More of a TubeArchivist video's channel, which follows it. */
+    private val channel =
+        ChannelFollowing(viewModelScope, taChannelNext, playlistManager) { mediaId, first ->
+            lineup.setShowNext(mediaId, first, first?.playbackPosition?.takeIf { it > 0 })
         }
+
+    /** The video of [channel] that's being loaded to go on to. */
+    private var picking: Job? = null
+
+    // Whether the player went on to this video as more of the channel of the one before it
+    private var fromChannel = false
+
+    // Whether more of the channel was put away at the end, where play starts the video over
+    private var putAway = false
+
+    /** Whether the player is on screen, if only as a small window. */
+    var isShown = false
+
+    private val isFullScreen: Boolean
+        get() = isShown && !isInPictureInPictureMode
+
+    /** Whether questions wait, as whoever set the sleep timer may be asleep. */
+    private fun nobodyIsAsked(): Boolean = sleep.timer.value != null && sleepSettings.noQuestions
+
+    /** Somebody is there: a touch, a key, or a press in the phone's media controls. */
+    fun touched() = stillWatching.touched()
 
     // Switching to sound only while the player is in the background
     private var backgroundAudioOnlyJob: Job? = null
@@ -438,7 +474,9 @@ constructor(
         player.addListener(rewind)
         player.addListener(this)
         startKind = itemKind.ifBlank { "Episode" }
-        whereToNext.close()
+        stillWatching.touched()
+        closeQuestions()
+        channel.clear()
         jrwiFollowing = null
         lineup.clear()
         // Where the last video started, or played to, isn't this one's: a video opened while the
@@ -538,6 +576,21 @@ constructor(
         // Opened from its page while it waited in the play queue
         video.videoId?.let { playQueue.started(videoId = it) }
         rememberLastPlayed(video)
+        lookUpMore(video)
+    }
+
+    /**
+     * Has more of its channel follow [video], when it's one of TubeArchivist's: unless it's from a
+     * playlist, was started with its whole season, or is a JRWI episode, whose show decides. One
+     * from the play queue is followed by what the queue came in between of.
+     */
+    private fun lookUpMore(video: VideoIdentity) {
+        val mediaId = video.mediaId ?: return
+        val videoId = video.videoId ?: return
+        channel.played(videoId)
+        if (playlist.playing.value != null || playlistManager.currentTaVideoId != null) return
+        if (startKind != BaseItemKind.EPISODE.serialName) return
+        if (!lineup.playsQueued && video.episode == null) channel.start(mediaId, videoId)
     }
 
     /**
@@ -549,6 +602,7 @@ constructor(
     private fun lookUpFollowing(item: JrwiItem, mediaId: String) {
         if (playlist.playing.value != null || playlistManager.currentTaVideoId != null) return
         if (lineup.playsQueued) return
+        channel.stop()
         jrwiNextJob?.cancel()
         jrwiNextJob = viewModelScope.launch {
             val following = followingLookup.of(whereToNext.following(item), mediaId)
@@ -569,6 +623,68 @@ constructor(
             !lineup.queueWaits &&
             it.mediaId == lineup.sourceOf(mediaId) &&
             (it.next != null || it.rolled != null)
+    }
+
+    /**
+     * More of the channel of the video [mediaId], or of the one the play queue came after, to offer
+     * at the end. Null when something else follows.
+     */
+    private fun moreAfter(mediaId: String?): ChannelFollowing.Found? =
+        if (mediaId == null || lineup.queueWaits) null else channel.of(lineup.sourceOf(mediaId))
+
+    /**
+     * Offers [more] of the channel. The first plays by itself after a few seconds with autoplay on,
+     * or at once while nobody is asked.
+     */
+    private fun offerMore(more: ChannelFollowing.Found) {
+        if (autoplay && nobodyIsAsked()) return lineup.goOn()
+        endScreens.offer(more.channel, more.videos, timed = autoplay) {
+            playMore(more.videos.first())
+        }
+    }
+
+    /** Goes on to [next], one of the videos offered at the end, from where it was left. */
+    fun playMore(next: TaNextVideo) {
+        endScreens.stopTimer()
+        picking?.cancel()
+        if (lineup.next?.itemId == next.itemId) return goOnToMore { lineup.goOn() }
+        picking = viewModelScope.launch {
+            val item = channel.load(next)
+            when {
+                // Something else plays by now
+                endScreens.shown.value !is EndScreen.MoreVideos -> Unit
+                item == null -> showVideoMissing()
+                else ->
+                    goOnToMore {
+                        lineup.goOnTo(item, item.playbackPosition.takeIf { it > 0 })
+                    }
+            }
+        }
+    }
+
+    private fun goOnToMore(play: () -> Unit) {
+        endScreens.close()
+        play()
+    }
+
+    /** None of those: the video stays at its end, where play starts it over. */
+    fun putMoreAway() {
+        picking?.cancel()
+        endScreens.close()
+        putAway = true
+    }
+
+    private fun closeQuestions() {
+        whereToNext.close()
+        endScreens.close()
+    }
+
+    /**
+     * Nothing plays by itself while the player is out of sight and stopped: what's offered waits.
+     */
+    fun stopTimers() {
+        whereToNext.stopTimer()
+        endScreens.stopTimer()
     }
 
     /** Asks where to go next, now that the JRWI episode [following] is about has ended. */
@@ -621,7 +737,7 @@ constructor(
 
     /** Neither: the player closes, as it does at the end without autoplay. */
     fun stopHere() {
-        whereToNext.close()
+        closeQuestions()
         eventsChannel.trySend(PlayerEvents.NavigateBack)
     }
 
@@ -634,7 +750,7 @@ constructor(
                 return@launch
             }
             _uiState.update { it.copy(upNext = null) }
-            whereToNext.close()
+            closeQuestions()
             leaveVideo()
             lineup.goOnTo(queued)
         }
@@ -774,7 +890,12 @@ constructor(
         progress.start()
         val item = lineup.current
         item?.let { places.start(it.itemId.toString(), it.itemId, watched = it.played) }
+        val again = mediaItem?.mediaId == lineup.started
+        stillWatching.started(again)
+        if (!again) fromChannel = channel.leadsTo(mediaItem?.mediaId)
         val queued = lineup.starts(mediaItem?.mediaId, reason)
+        // What follows a video of the play queue is still what follows the one before it
+        if (!again && !lineup.playsQueued) channel.stop()
         playlist.playsQueued = lineup.playsQueued
         mediaItem?.mediaId?.toUuid()?.let {
             playQueue.started(itemId = it, videoId = queued?.entry?.videoId)
@@ -842,19 +963,21 @@ constructor(
         val inOrder = !lineup.playsQueued && playlistManager.moveTo(item.itemId)
         playlist.show()
         if (!lineup.playsQueued) playlist.rememberPlace()
-        lineup.prepareAround(item.itemId.toString(), inOrder)
+        lineup.prepareAround(item.itemId.toString(), inOrder, cameFrom = fromChannel)
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         // ExoPlayer pauses at the end of each video
         val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
         if (!playWhenReady && atEnd) onVideoEnded()
+        if (playWhenReady && putAway && player.isAtEnd()) player.seekTo(0)
     }
 
     /** The video played to its end: saves that, and goes on to what follows it. */
     private fun onVideoEnded() {
         if (endSeenTo.value || marker.holdsEnd()) return
         endSeenTo.value = true
+        stillWatching.ended()
         if (sleep.stopsAtEnd && rewind.minutes > 0) {
             // It goes back from here, so it doesn't count as finished. Once ExoPlayer is done
             // telling about the end
@@ -872,6 +995,7 @@ constructor(
             offerPlayedDownload(mediaId)
             // A video just added to the play queue may still be looked up
             lineup.awaitQueue(QUEUED_WAIT_MS)
+            channel.await(QUEUED_WAIT_MS)
             // Something else was picked meanwhile, or it plays again from earlier on
             if (player.currentMediaItem?.mediaId != mediaId || !endSeenTo.value) return@launch
             goOnAfter(mediaId)
@@ -897,19 +1021,35 @@ constructor(
         onVideoEnded()
     }
 
-    private fun goOnAfter(mediaId: String?) {
+    /** The video [mediaId] is over. Whether anybody is still watching may have been [asked]. */
+    private fun goOnAfter(mediaId: String?, asked: Boolean = false) {
         // The sleep timer was set to stop here, or what's next was cancelled
         val stops = sleep.stopsAtEnd || upNextCancelledFor == mediaId
         val startOver = loopsAfter(mediaId)
         val following = followingOf(mediaId)
-        if (sleep.stopsAtEnd) sleep.endReached()
+        val more = moreAfter(mediaId)
+        val byItself = autoplay || lineup.queueWaits
+        val goesOn =
+            startOver || !stops && byItself && (following != null || player.hasNextMediaItem())
         _uiState.update { it.copy(upNext = null) }
+        if (goesOn && !asked && asksStillWatching()) {
+            // For who closes the player rather than answer
+            playlist.rememberNext()
+            endScreens.askStillWatching(_uiState.value.currentItemTitle) {
+                goOnAfter(mediaId, asked = true)
+            }
+            return
+        }
+        if (goesOn) stillWatching.goesOnByItself()
+        if (sleep.stopsAtEnd) sleep.endReached()
         when {
             // A JRWI episode asks where to next: its Rolled, the next episode, or that in its
             // other version; with autoplay off too, only without the seconds running out
             !stops && following != null -> askWhereToNext(following)
+            // A video of TubeArchivist's offers more of its channel, where that can be seen
+            !stops && more != null && isFullScreen -> offerMore(more)
             // What was put in the play queue plays with autoplay off too
-            !stops && (autoplay || lineup.queueWaits) && player.hasNextMediaItem() -> lineup.goOn()
+            !stops && byItself && player.hasNextMediaItem() -> lineup.goOn()
             startOver -> restartTaPlaylist()
             else -> {
                 // The playlist carries on from the next video next time
@@ -918,6 +1058,16 @@ constructor(
             }
         }
     }
+
+    /**
+     * Whether to ask if anybody is still watching: not while only the sound plays on, or in the
+     * small window beside whatever else is being done.
+     */
+    private fun asksStillWatching(): Boolean =
+        stillWatching.asks &&
+            isFullScreen &&
+            !nobodyIsAsked() &&
+            appPreferences.getValue(appPreferences.playerStillWatching)
 
     /**
      * Whether the playlist starts over once [mediaId], its last video, ends: it loops, and the next
@@ -1020,7 +1170,13 @@ constructor(
      */
     fun setAutoplay(enabled: Boolean) {
         appPreferences.setValue(appPreferences.autoplayFor(jrwi = video.episode != null), enabled)
-        if (enabled) upNextCancelledFor = null else _uiState.update { it.copy(upNext = null) }
+        if (enabled) {
+            upNextCancelledFor = null
+            endScreens.startTimer()
+        } else {
+            _uiState.update { it.copy(upNext = null) }
+            endScreens.stopTimer()
+        }
     }
 
     /**
@@ -1043,6 +1199,9 @@ constructor(
      */
     fun updateUpNext() {
         val mediaId = player.currentMediaItem?.mediaId
+        if (mediaId != null && player.duration > 0) {
+            channel.keepUp(lineup.sourceOf(mediaId), player.duration - player.currentPosition)
+        }
         val seconds = player.upNextSeconds()
         // A looping playlist's first video comes after its last
         val startOver = loopsAfter(mediaId)
@@ -1053,8 +1212,10 @@ constructor(
                     _uiState.value.loopVideo ||
                     sleep.stopsAtEnd ||
                     mediaId == upNextCancelledFor ||
-                    // A JRWI episode asks where to next at its end instead
-                    followingOf(mediaId) != null
+                    // A JRWI episode asks where to next at its end instead, and a video of
+                    // TubeArchivist's offers more of its channel
+                    followingOf(mediaId) != null ||
+                    moreAfter(mediaId) != null
             ) {
                 null
             } else if (player.hasNextMediaItem()) {
@@ -1155,7 +1316,9 @@ constructor(
     /** It plays again, or something else does, rather than waiting at the end. */
     private fun awayFromEnd() {
         endSeenTo.value = false
-        whereToNext.close()
+        putAway = false
+        picking?.cancel()
+        closeQuestions()
     }
 
     override fun onPlaybackStateChanged(state: Int) {

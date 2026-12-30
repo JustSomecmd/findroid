@@ -43,6 +43,8 @@
     <string name="permission_status_denied">Denied</string>
     <string name="pref_player_autoplay">Autoplay</string>
     <string name="pref_player_autoplay_summary">Play the next video automatically</string>
+    <string name="pref_player_still_watching">Ask if you\'re still watching</string>
+    <string name="pref_player_still_watching_summary">When a video played automatically and you didn\'t touch anything</string>
     <string name="pref_player_autoplay_jrwi">Autoplay</string>
     <string name="pref_player_autoplay_jrwi_summary">Play the next episode automatically</string>
     <string name="pref_player_jrwi_titles">Open titles in JRWI</string>

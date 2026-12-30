@@ -40,7 +40,7 @@ internal class VideoLineup(
 
     private var sourceNext: PlayerItem? = null
 
-    /** The media ID of the video whose JRWI show decided [sourceNext]. */
+    /** The media ID of the video whose JRWI show or channel decided [sourceNext]. */
     private var showDecidedFor: String? = null
 
     /** The first video of the play queue that Jellyfin has, which plays before [sourceNext]. */
@@ -75,6 +75,10 @@ internal class VideoLineup(
     /** The video playing, or null while there's none. */
     val current: PlayerItem?
         get() = find(player.currentMediaItem?.mediaId)
+
+    /** The video after that, as the player has it. */
+    val next: PlayerItem?
+        get() = currentIndex()?.let { items.getOrNull(it + 1) }
 
     fun find(mediaId: String?): PlayerItem? = items.firstOrNull { it.itemId.toString() == mediaId }
 
@@ -150,8 +154,8 @@ internal class VideoLineup(
     }
 
     /**
-     * The show of the JRWI episode [mediaId] has [next] follow it, from [startMs], in place of what
-     * Jellyfin would play next.
+     * The JRWI show or the channel that [mediaId] is of has [next] follow it, from [startMs], in
+     * place of what Jellyfin would play next.
      */
     fun setShowNext(mediaId: String, next: PlayerItem?, startMs: Long?) {
         sourceNext = next
@@ -275,20 +279,23 @@ internal class VideoLineup(
 
     /**
      * Puts the videos before and after the video [mediaId] around it, once it has started, when
-     * it's [inOrder]: one of its playlist or season's, which one from the play queue isn't.
+     * it's [inOrder]: one of its playlist or season's, which one from the play queue isn't. With
+     * [cameFrom] the one before it stays the one that played before it.
      */
-    suspend fun prepareAround(mediaId: String, inOrder: Boolean) {
-        if (inOrder && !lookAround { player.currentMediaItem?.mediaId == mediaId }) return
+    suspend fun prepareAround(mediaId: String, inOrder: Boolean, cameFrom: Boolean) {
+        val still = { player.currentMediaItem?.mediaId == mediaId }
+        if (inOrder && !lookAround(cameFrom, still)) return
         applyNext()
     }
 
     /** False when another video started while the ones around this one were looked up. */
-    private suspend fun lookAround(stillWanted: () -> Boolean): Boolean {
+    private suspend fun lookAround(cameFrom: Boolean, stillWanted: () -> Boolean): Boolean {
         val previous = playlistManager.getPreviousPlayerItem(items)
         val next = playlistManager.getNextPlayerItem(items)
         if (!stillWanted()) return false
-        if (queuedAfter == null) setPreceding(previous)
-        // A JRWI show's next episode comes first, when it was found before this came in
+        val keepsPrevious = cameFrom && player.hasPreviousMediaItem()
+        if (queuedAfter == null && !keepsPrevious) setPreceding(previous)
+        // What a JRWI show or a channel goes on with comes first, when it was found before this
         if (showDecidedFor != started) sourceNext = next
         return true
     }

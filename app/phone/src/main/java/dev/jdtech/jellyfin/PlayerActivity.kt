@@ -45,6 +45,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +71,7 @@ import androidx.lifecycle.withStarted
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.R as Media3R
 import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
@@ -77,6 +79,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.databinding.ActivityPlayerBinding
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.local.R as PlayerR
+import dev.jdtech.jellyfin.player.local.domain.EndScreen
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayingComments
 import dev.jdtech.jellyfin.player.local.presentation.ItemPage
@@ -90,6 +93,8 @@ import dev.jdtech.jellyfin.presentation.jrwi.JrwiTranscriptLines
 import dev.jdtech.jellyfin.presentation.jrwi.LocalJrwiBaseUrl
 import dev.jdtech.jellyfin.presentation.player.BarButton
 import dev.jdtech.jellyfin.presentation.player.ControlsFade
+import dev.jdtech.jellyfin.presentation.player.EndScreenActions
+import dev.jdtech.jellyfin.presentation.player.EndScreenOver
 import dev.jdtech.jellyfin.presentation.player.ICON_SIZE
 import dev.jdtech.jellyfin.presentation.player.MarkingBand
 import dev.jdtech.jellyfin.presentation.player.MarkingPill
@@ -114,6 +119,7 @@ import dev.jdtech.jellyfin.presentation.player.SleepBarLayout
 import dev.jdtech.jellyfin.presentation.player.SleepMark
 import dev.jdtech.jellyfin.presentation.player.SleepPins
 import dev.jdtech.jellyfin.presentation.player.SmallWindow
+import dev.jdtech.jellyfin.presentation.player.TopBarAlone
 import dev.jdtech.jellyfin.presentation.player.WayBackOffer
 import dev.jdtech.jellyfin.presentation.player.applyLook
 import dev.jdtech.jellyfin.presentation.player.overVideo
@@ -140,10 +146,12 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -231,14 +239,24 @@ class PlayerActivity : BasePlayerActivity() {
     private val controlsFade by lazy { ControlsFade(binding.playerView) }
     private lateinit var skipSegmentButton: Button
     private lateinit var nextCards: NextCards
+    private val topBarAlone by lazy { TopBarAlone(binding.playerView) }
+
+    // Where the video's picture ends, in pixels from the top of the player
+    private var pictureFoot by mutableIntStateOf(0)
 
     private val smallWindow by lazy {
         SmallWindow(
             activity = this,
             playerView = binding.playerView,
             withButtons = backgroundPlayback,
-            onPlay = { viewModel.player.play() },
-            onPause = { viewModel.player.pause() },
+            onPlay = {
+                viewModel.touched()
+                viewModel.player.play()
+            },
+            onPause = {
+                viewModel.touched()
+                viewModel.player.pause()
+            },
             onToBackground = {
                 // Closes the window; the player keeps going in the background
                 continueInBackgroundAfterPip = true
@@ -336,6 +354,8 @@ class PlayerActivity : BasePlayerActivity() {
 
         addButtons()
         addSheets()
+        addEndScreen()
+        lifecycleScope.launch { followEndScreens(offers) }
         binding.playerView.popPlayPauseWhenPressed()
         binding.playerView.switchTimeWhenTapped(appPreferences)
 
@@ -862,6 +882,60 @@ class PlayerActivity : BasePlayerActivity() {
             if (locked) ActivityInfo.SCREEN_ORIENTATION_LOCKED else playerOrientation()
     }
 
+    /** What shows once a video is over, over its picture and under the controls' top bar. */
+    private fun addEndScreen() {
+        binding.playerView
+            .findViewById<View>(Media3R.id.exo_content_frame)
+            .addOnLayoutChangeListener { _, _, _, _, foot, _, _, _, _ -> pictureFoot = foot }
+        val actions =
+            EndScreenActions(
+                onStillWatching = viewModel.endScreens::stillWatching,
+                onStop = viewModel::stopHere,
+                onPick = viewModel::playMore,
+                onStopTimer = viewModel.endScreens::stopTimer,
+                onPutAway = {
+                    viewModel.putMoreAway()
+                    // After the top bar has gone
+                    binding.playerView.post { binding.playerView.showController() }
+                },
+            )
+        binding.playerView.findViewById<ComposeView>(R.id.end_screen).setPlayerContent {
+            val screen by viewModel.endScreens.shown.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalTaBaseUrl provides viewModel.taBaseUrl) {
+                EndScreenOver(screen.takeIf { !inPip }, pictureFoot, actions)
+            }
+        }
+    }
+
+    /** Has the rest of the player, with its [offers], make way for what [addEndScreen] shows. */
+    private suspend fun followEndScreens(offers: View) = coroutineScope {
+        launch {
+            // Whoever opens something from the top bar isn't waiting for the next video
+            snapshotFlow { sheet != null || sidePanel != null || upNextOpen }
+                .collect { open -> if (open) viewModel.endScreens.stopTimer() }
+        }
+        combine(viewModel.endScreens.shown, snapshotFlow { inPip }) { screen, small ->
+                screen.takeIf { !small }
+            }
+            .distinctUntilChangedBy { it?.javaClass }
+            .collect { screen ->
+                val asks = screen is EndScreen.StillWatching
+                if (asks) {
+                    // The question has the whole player
+                    upNextOpen = false
+                    sheet = null
+                    closeSidePanel(animate = false)
+                }
+                if (!inPip) binding.playerView.useController = !asks
+                if (screen is EndScreen.MoreVideos) topBarAlone.show() else topBarAlone.leave()
+                offers.isInvisible = screen != null
+                // The picture is whole behind them, as beside a panel
+                val zoom = playerGestureHelper?.zoom
+                if (screen != null) zoom?.pause()
+                else if (sidePanel == null && !inPip) zoom?.resume()
+            }
+    }
+
     /** The menu behind the cogwheel and the lists to choose from, whichever is open ([sheet]). */
     private fun addSheets() {
         binding.root.addView(
@@ -1134,7 +1208,7 @@ class PlayerActivity : BasePlayerActivity() {
         if (sidePanel == null) return
         sidePanel = null
         panelRoom.close(animate)
-        playerGestureHelper?.zoom?.resume()
+        if (viewModel.endScreens.shown.value == null) playerGestureHelper?.zoom?.resume()
     }
 
     /** Opens the page of what's playing, from its title: its post, video, episode or movie. */
@@ -1160,6 +1234,7 @@ class PlayerActivity : BasePlayerActivity() {
     }
 
     private fun onControllerVisibilityChanged(visibility: Int) {
+        topBarAlone.follow(visibility)
         if (visibility == View.GONE && !isInPictureInPictureMode) {
             hideSystemUI()
         }
@@ -1185,6 +1260,7 @@ class PlayerActivity : BasePlayerActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.isShown = true
         viewModel.sleep.wake()
         if (backgroundPlayer?.get() === this) backgroundPlayer = null
     }
@@ -1202,8 +1278,15 @@ class PlayerActivity : BasePlayerActivity() {
         }
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        viewModel.touched()
+    }
+
     override fun onStop() {
         super.onStop()
+        viewModel.isShown = false
+        if (!backgroundPlayback) viewModel.stopTimers()
         // Playing on with nothing on screen: opening the app brings it back as a small window
         if (!isFinishing && backgroundPlayback && smallWindow.isSupported && !pipReopenFailed) {
             backgroundPlayer = WeakReference(this)

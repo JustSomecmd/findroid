@@ -19,6 +19,7 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
+import dev.jdtech.jellyfin.tubearchivist.TaNextVideo
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlayablePlaylist
 import dev.jdtech.jellyfin.utils.DownloadRemover
@@ -216,6 +217,12 @@ internal constructor(
     /** A Jellyfin episode as a player item, from its start, such as a JRWI show's next episode. */
     suspend fun episodePlayerItem(itemId: UUID): PlayerItem =
         repository.getEpisode(itemId).toPlayerItem(null, 0L)
+
+    /** More of a TubeArchivist channel as a player item, from where it was left. */
+    suspend fun playerItem(next: TaNextVideo): PlayerItem {
+        val leftAt = next.video.player?.position ?: 0.0
+        return repository.getEpisode(next.itemId).toPlayerItem(null, (leftAt * 1000).toLong())
+    }
 
     /** Quality used for streamed items. Changing it applies to items loaded from then on. */
     var quality: StreamQuality =

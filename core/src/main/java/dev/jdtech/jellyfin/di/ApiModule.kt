@@ -46,6 +46,7 @@ import dev.jdtech.jellyfin.thumbs.PictureClient
 import dev.jdtech.jellyfin.tubearchivist.CoordinatorPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.JellyfinPlaylistSessionStore
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaChannelNext
 import dev.jdtech.jellyfin.tubearchivist.TaChannelVideos
 import dev.jdtech.jellyfin.tubearchivist.TaConfig
 import dev.jdtech.jellyfin.tubearchivist.TaEpisodeFinder
@@ -474,6 +475,16 @@ object ApiModule {
         coordinatorApi: CoordinatorApi,
         seenVideos: TaSeenVideos,
     ): TaChannelVideos = TaChannelVideos(taApi, library, coordinatorApi, seenVideos)
+
+    // What to watch next on a channel, for both players
+    @Singleton
+    @Provides
+    fun provideTaChannelNext(
+        library: TaLibrary,
+        phone: TaPhoneLibrary,
+        seenVideos: TaSeenVideos,
+        episodes: TaEpisodeFinder,
+    ): TaChannelNext = TaChannelNext(library, phone, seenVideos, episodes)
 
     @Singleton
     @Provides

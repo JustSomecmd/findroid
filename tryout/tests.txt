@@ -1,4 +1,5 @@
 # Each test with how many seconds the videos last, and what the pretend servers have besides
+after 60 MANY=1
 asleep 600
 asleep2 600
 audio 120

@@ -127,6 +127,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     val playerAutoplay = setting("pref_player_autoplay", true)
     /** The same for JRWI episodes, kept apart from the rest. */
     val playerAutoplayJrwi = setting("pref_player_autoplay_jrwi", true)
+    /**
+     * Asks whether anybody is still watching before another video plays by itself, once one that
+     * did ended without anything being touched. For both of the above.
+     */
+    val playerStillWatching = setting("pref_player_still_watching", true)
 
     /** The one of the two that decides for what plays: a JRWI episode or anything else. */
     fun autoplayFor(jrwi: Boolean): Preference<Boolean> =

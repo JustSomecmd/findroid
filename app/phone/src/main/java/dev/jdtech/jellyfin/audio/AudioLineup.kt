@@ -21,6 +21,8 @@ import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaChannelNext
+import dev.jdtech.jellyfin.tubearchivist.TaNextVideo
 import dev.jdtech.jellyfin.tubearchivist.TaPlaylist
 import dev.jdtech.jellyfin.utils.orNull
 import java.util.UUID
@@ -43,6 +45,7 @@ internal class AudioLineup(
     private val showNext: JrwiShowNext,
     private val jrwiDownloads: JrwiDownloads,
     private val taApi: TaApi,
+    private val channelNext: TaChannelNext,
     private val sleep: SleepTimerControl,
     sleepSettings: SleepSettings,
     private val host: Host,
@@ -103,6 +106,12 @@ internal class AudioLineup(
     var sourceAt: UUID? = null
         private set
 
+    /** That one's ID in TubeArchivist, when it's one of its videos. */
+    private var sourceVideoId: String? = null
+
+    /** TubeArchivist's videos that played since it started, which it doesn't go on to again. */
+    private val played = mutableSetOf<String>()
+
     /** Whether the source has something after its own video or episode. */
     private var sourceHasNext = false
 
@@ -130,6 +139,7 @@ internal class AudioLineup(
     /** One of [source]'s videos is about to play. */
     fun startIn(source: Source.Videos) {
         this.source = source
+        played.clear()
     }
 
     /** The JRWI episode [item] starts: what follows it is looked up, for Up next and autoplay. */
@@ -149,8 +159,10 @@ internal class AudioLineup(
 
     /** The video [itemId] starts, one of the source's own unless it's the play queue's. */
     fun started(itemId: UUID) {
+        host.state.video?.videoId?.let(played::add)
         if (queued != null) return
         sourceAt = itemId
+        sourceVideoId = host.state.video?.videoId
         sourceHasNext = (source as? Source.Videos)?.manager?.nextTaVideoId != null
     }
 
@@ -163,6 +175,7 @@ internal class AudioLineup(
 
     fun clear() {
         goBackTo(null, null, null)
+        sourceVideoId = null
         sourceHasNext = false
     }
 
@@ -201,6 +214,8 @@ internal class AudioLineup(
             val found = manager.queued(entry) ?: continue
             if (host.state.episode != playing) return true
             playQueue.remove(entry.key)
+            // A JRWI episode's show is what goes on after the queue, not its channel
+            if (queued == null && host.state.linkedJrwiId != null) sourceVideoId = null
             queued = entry
             host.play(
                 NextVideo(found.item, found.kind, entry.videoId, playlist = null, PlayerStyle.App)
@@ -243,8 +258,15 @@ internal class AudioLineup(
         // A JRWI episode played from TubeArchivist follows JRWI's autoplay, as in the video player
         val autoplay = appPreferences.autoplayFor(jrwi = host.state.linkedJrwiId != null)
         if (ended && !appPreferences.getValue(autoplay)) return
+        val more = moreOfChannel(source)
+        val ofChannel = more?.firstOrNull()
+        // The channel has nothing left to go on to
+        if (more != null && ofChannel == null) return
         val next =
-            orNull({ "load the next video" }) { source.manager.getNextPlayerItem() } ?: return
+            orNull({ "load the next video" }) {
+                if (ofChannel != null) source.manager.playerItem(ofChannel)
+                else source.manager.getNextPlayerItem()
+            } ?: return
         if (host.state.episode != playing) return
         source.manager.moveTo(next.itemId)
         queued = null
@@ -252,11 +274,21 @@ internal class AudioLineup(
             NextVideo(
                 next,
                 source.kind,
-                source.manager.currentTaVideoId,
+                ofChannel?.video?.youtubeId ?: source.manager.currentTaVideoId,
                 source.playlist,
                 host.state.style,
             )
         )
+    }
+
+    /**
+     * What follows a TubeArchivist video from no playlist: more of its channel, as in the video
+     * player. Null for anything else, or when it can't be told, and what Jellyfin has next follows.
+     */
+    private suspend fun moreOfChannel(source: Source.Videos): List<TaNextVideo>? {
+        if (source.playlist != null || source.kind != BaseItemKind.EPISODE) return null
+        if (queued == null && host.state.linkedJrwiId != null) return null
+        return sourceVideoId?.let { channelNext.after(it, without = played.toSet()) }
     }
 
     /**

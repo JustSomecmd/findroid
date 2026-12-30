@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.updatePadding
+import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import dev.jdtech.jellyfin.player.local.presentation.PlayerViewModel
 import dev.jdtech.jellyfin.presentation.player.hideSystemBars
@@ -32,9 +33,26 @@ abstract class BasePlayerActivity : AppCompatActivity() {
     /** Set when the picture-in-picture window is closed to keep listening in the background. */
     protected var continueInBackgroundAfterPip = false
 
+    // What's pressed on a headset or in the phone's media controls comes through the session
+    private val sessionPresses =
+        object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = noted()
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) = noted()
+
+            private fun noted() {
+                if (mediaSession?.controllerForCurrentRequest != null) viewModel.touched()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        viewModel.player.addListener(sessionPresses)
     }
 
     override fun onStart() {
@@ -136,6 +154,7 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
 
     override fun onDestroy() {
+        viewModel.player.removeListener(sessionPresses)
         releaseSession()
         super.onDestroy()
     }

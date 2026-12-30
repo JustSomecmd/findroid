@@ -305,6 +305,11 @@ internal class SettingsPages(
                     preference = settings.playerAutoplay,
                 ),
                 switch(
+                    name = R.string.pref_player_still_watching,
+                    summary = R.string.pref_player_still_watching_summary,
+                    preference = settings.playerStillWatching,
+                ),
+                switch(
                     name = R.string.pref_player_sync_guard,
                     summary = R.string.pref_player_sync_guard_summary,
                     preference = settings.playerSyncGuard,

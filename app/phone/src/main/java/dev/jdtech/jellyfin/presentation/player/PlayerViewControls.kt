@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.text.format.DateUtils
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.ImageButton
@@ -12,6 +13,7 @@ import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.children
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -179,5 +181,48 @@ internal fun PlayerView.applyLook(look: PlayerLook, accentControls: Boolean) {
     findViewById<Button>(R.id.up_next_play)?.apply {
         backgroundTintList = ColorStateList.valueOf(accent)
         setTextColor(onAccent)
+    }
+}
+
+/**
+ * The controls with only their top bar, which stays: for what shows under it once a video is over.
+ * The rest comes back with the controls after that.
+ */
+internal class TopBarAlone(private val playerView: PlayerView) {
+    private val controls = playerView.findViewById<ViewGroup>(R.id.player_controls)
+    private val shade = controls.background
+    private var hideAfterMs = playerView.controllerShowTimeoutMs
+
+    var isOn = false
+        private set
+
+    fun show() {
+        if (isOn) return
+        isOn = true
+        hideAfterMs = playerView.controllerShowTimeoutMs
+        playerView.controllerShowTimeoutMs = 0
+        showRest(false)
+        playerView.showController()
+    }
+
+    /** The top bar goes away as well. */
+    fun leave() {
+        if (!isOn) return
+        isOn = false
+        playerView.controllerShowTimeoutMs = hideAfterMs
+        playerView.hideController()
+    }
+
+    /** The controls came in, or went away, which the top bar doesn't do by itself. */
+    fun follow(visibility: Int) {
+        if (!isOn && visibility == View.VISIBLE) showRest(true)
+        if (isOn && visibility != View.VISIBLE) {
+            playerView.post { if (isOn && playerView.useController) playerView.showController() }
+        }
+    }
+
+    private fun showRest(shown: Boolean) {
+        controls.children.forEach { if (it.id != R.id.top_bar) it.isInvisible = !shown }
+        controls.background = if (shown) shade else null
     }
 }

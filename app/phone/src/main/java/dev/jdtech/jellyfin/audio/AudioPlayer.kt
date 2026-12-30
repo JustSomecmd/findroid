@@ -64,6 +64,7 @@ import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.thumbs.KeptPictures
 import dev.jdtech.jellyfin.tubearchivist.TaApi
+import dev.jdtech.jellyfin.tubearchivist.TaChannelNext
 import dev.jdtech.jellyfin.tubearchivist.TaJellyfinLookup
 import dev.jdtech.jellyfin.tubearchivist.TaOfflineStore
 import dev.jdtech.jellyfin.tubearchivist.TaPlayablePlaylist
@@ -134,6 +135,7 @@ constructor(
     private val playQueue: PlayQueueStore,
     private val taPlaylistSessions: TaPlaylistSessions,
     private val showNext: JrwiShowNext,
+    taChannelNext: TaChannelNext,
     progressSync: CoordinatorProgressSync,
     private val places: PlaceSync,
     segmentLoader: SegmentLoader,
@@ -211,6 +213,7 @@ constructor(
             showNext = showNext,
             jrwiDownloads = jrwiDownloads,
             taApi = taApi,
+            channelNext = taChannelNext,
             sleep = sleep,
             sleepSettings = sleepSettings,
             host = LineupHost(),

@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can be picked on the "Where to next?" card. */
@@ -149,13 +150,15 @@ class WhereToNext(
         picked = after.rolled?.takeIf { !after.nextRolled }?.let { it.id to after.next }
     }
 
+    /** Nothing plays on its own any more: the question waits for an answer. */
+    fun stopTimer() {
+        countdown?.cancel()
+        _question.update { it?.copy(secondsLeft = null) }
+    }
+
     /** Takes the card away, and nothing plays on its own any more. */
     fun close() {
         countdown?.cancel()
         _question.value = null
-    }
-
-    private companion object {
-        const val ANSWER_SECONDS = 8
     }
 }

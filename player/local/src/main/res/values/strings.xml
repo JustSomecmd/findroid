@@ -61,6 +61,12 @@
     <string name="player_segment_ends_here">Ends here</string>
     <string name="player_segment_stop">Stop marking</string>
     <string name="player_segment_too_short">A segment is at least a second long</string>
+    <string name="player_more_from">More from %1$s</string>
+    <string name="player_more_plays_in">Plays in %1$d</string>
+    <string name="player_still_watching">Are you still watching?</string>
+    <string name="player_still_watching_after">After “%1$s”</string>
+    <string name="player_still_watching_yes">Yes, keep watching</string>
+    <string name="player_still_watching_no">No, stop here</string>
     <string name="player_segment_new">New segment</string>
     <string name="player_segment_yours">Your segment</string>
     <string name="player_segments_yours">Segments you marked</string>
