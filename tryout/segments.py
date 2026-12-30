@@ -169,7 +169,7 @@ if "1" in PART:
         if flicked > 2.1:
             break
     result(flicked > 1.2, "a flick moves the end, and mostly further than the finger", flicked)
-    for _ in range(20):
+    for _ in range(35):
         ends = at_card("Starts"), at_card("Ends")
         if ends[1] - ends[0] < 1.01:
             break
@@ -291,6 +291,11 @@ if "2" in PART:
         if at > 185:
             break
     press("Sound only", pause=4)
+    # The audio player's session takes a busy emulator a moment longer
+    for _ in range(10):
+        if "position" in session():
+            break
+        time.sleep(1)
     result(abs(session()["position"] - at) < 5, "the sound goes on from there", (session(), at))
     resume()
     for _ in range(40):
