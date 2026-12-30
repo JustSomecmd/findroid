@@ -25,7 +25,9 @@ data class PlayerUiState(
     val canMark: Boolean = false,
     /** Those that were marked, by where they start. */
     val marked: List<CoordinatorSegment> = emptyList(),
-    /** How far the one being marked is. Where it is changes with a finger: `SegmentMarker.marking`. */
+    /**
+     * How far the one being marked is. Where it is changes with a finger: `SegmentMarker.marking`.
+     */
     val marking: MarkingStep? = null,
     val currentTrickplay: Trickplay?,
     val currentChapters: List<PlayerChapter>,

@@ -35,12 +35,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat.Type
 import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.presentation.tube.formatDuration
@@ -161,6 +164,7 @@ private fun LiftedPin(
 ) {
     val look = LocalPlayerLook.current
     val lift = LIFT + up.coerceAtLeast(0.dp)
+    val view = LocalView.current
     Layout(
         content = {
             Box(
@@ -194,9 +198,14 @@ private fun LiftedPin(
         val bar = constraints.maxHeight / 2f
         val overHead = NOTE_GAP.toPx() + text.height
         layout(width, constraints.maxHeight) {
-            // Under the window's top with its note, wherever the finger is
+            // Under the camera and the status bar with its note, wherever the finger is
+            val taken =
+                ViewCompat.getRootWindowInsets(view)
+                    ?.getInsets(Type.systemBars() or Type.displayCutout())
+                    ?.top ?: 0
             val top = coordinates?.positionInWindow()?.y
-            val highest = top?.let { overHead + EDGE.toPx() - it } ?: Float.NEGATIVE_INFINITY
+            val highest =
+                top?.let { taken + overHead + EDGE.toPx() - it } ?: Float.NEGATIVE_INFINITY
             val headTop =
                 (bar - lift.toPx()).coerceAtLeast(minOf(highest + head.height, bar - LIFT.toPx())) -
                     head.height
