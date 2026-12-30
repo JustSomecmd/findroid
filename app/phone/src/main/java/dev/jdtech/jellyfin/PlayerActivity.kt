@@ -426,6 +426,14 @@ class PlayerActivity : BasePlayerActivity() {
         // Also while the player isn't on screen, as when the next episode goes on in the audio
         // player
         lifecycleScope.launch { viewModel.events.collect(::onEvent) }
+        lifecycleScope.launch {
+            // Over, the last of it may still be loading, but nobody waits for that
+            viewModel.isOver.collect { over ->
+                binding.playerView.setShowBuffering(
+                    if (over) PlayerView.SHOW_BUFFERING_NEVER else PlayerView.SHOW_BUFFERING_ALWAYS
+                )
+            }
+        }
 
         // With background playback, progress keeps being saved and intros keep being skipped
         // while the screen is off

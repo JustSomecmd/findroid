@@ -131,6 +131,27 @@ class SegmentMarkerTest {
     }
 
     @Test
+    fun `the end of the video waits for the card, and comes after it`() {
+        assertFalse(marker.holdsEnd())
+        markFrom(590, 599)
+        assertTrue(marker.holdsEnd())
+        assertFalse(player.plays)
+        marker.save()
+        assertTrue(player.plays)
+        assertFalse(marker.holdsEnd())
+    }
+
+    @Test
+    fun `put at the end while paused, it stays there after`() {
+        markFrom(590, 599)
+        marker.shiftEnd(5_000)
+        assertEquals(600_000L, draft.endMs)
+        assertTrue(marker.holdsEnd())
+        marker.save()
+        assertFalse(player.plays)
+    }
+
+    @Test
     fun `a press in one that was marked opens it`() {
         markFrom(10, 20)
         marker.pick("intro")

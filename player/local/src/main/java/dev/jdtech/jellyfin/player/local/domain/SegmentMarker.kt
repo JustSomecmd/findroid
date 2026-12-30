@@ -67,6 +67,7 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
 
         fun seekTo(positionMs: Long)
 
+        /** Plays on from where it is, or goes on to what follows when that's the end. */
         fun play()
 
         fun pause()
@@ -161,6 +162,16 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
         }
         if (host.positionMs != atMs) host.seekTo(atMs)
         _marking.value = draft
+    }
+
+    /**
+     * The video got to its end. Whether what follows waits for the segment that's being looked at,
+     * which would be lost with it. It goes on after that, unless the video stood still before.
+     */
+    fun holdsEnd(): Boolean {
+        if (_marking.value !is Marking.Draft) return false
+        if (!placing) playsOn = true
+        return true
     }
 
     /** Whether an end is being dragged, for the picture to keep up with it. */

@@ -89,7 +89,8 @@ class SegmentSkipper(
     fun skip(segment: FindroidSegment) {
         val player = player() ?: return
         Timber.d("Skips ${segment.startTicks}..${segment.endTicks} at ${player.currentPosition}")
-        if (leadsToNext(segment)) player.seekToNextMediaItem() else player.seekTo(segment.endTicks)
+        if (leadsToNext(segment)) player.seekToNextMediaItem()
+        else player.seekTo(skipTarget(segment.endTicks, player.duration))
     }
 
     /** What the button that skips [segment] says. */

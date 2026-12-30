@@ -55,6 +55,7 @@ import dev.jdtech.jellyfin.player.local.domain.SleepSettings
 import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.WayBack
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
+import dev.jdtech.jellyfin.player.local.domain.isAtEnd
 import dev.jdtech.jellyfin.playqueue.PlayQueueEntry
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
@@ -225,6 +226,9 @@ constructor(
 
         override val state: AudioState
             get() = _state.value
+
+        override val over: Boolean
+            get() = this@AudioPlayer.over
 
         override fun load(block: suspend () -> Unit) = this@AudioPlayer.load(block)
 
@@ -553,11 +557,15 @@ constructor(
     /** Looks up [segments], and follows those marked by hand. */
     private var segmentsJob: Job? = null
 
+    /** Whether what's loaded is over: it played to its end, or a seek took it there. */
+    private var over = false
+
     private val listener =
         object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 val player = exo ?: return
                 if (isPlaying) {
+                    over = false
                     pausedAtMs = null
                     sleep.wake()
                     places.playsOn()
@@ -571,7 +579,7 @@ constructor(
                     // it paused and, without the service in the foreground, Android cut the sound
                     // off a little later
                     mediaSession.startService()
-                } else if (player.playbackState != Player.STATE_ENDED) {
+                } else if (!over && player.playbackState != Player.STATE_ENDED) {
                     // Paused: saved, and handed to the video at the same moment
                     pausedAtMs = SystemClock.elapsedRealtime()
                     save(Save.PAUSE)
@@ -580,21 +588,19 @@ constructor(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                val ended = playbackState == Player.STATE_ENDED
-                if (ended && sleep.stopsAtEnd && rewind.minutes > 0) {
-                    // It goes back from here, so it doesn't count as finished. Once ExoPlayer is
-                    // done telling about the end
-                    sleep.endReached()
-                    scope.launch(Dispatchers.Main) { stoppedAsleep() }
-                } else if (ended) {
-                    save(Save.END)
-                    offerPlayedDownload(ended = true)
-                    // Played to its end: Android's media controls stop offering to carry on with it
-                    _state.value.video?.let { lastPlayed.finished(itemId = it.itemId) }
-                    _state.value.jrwiItem?.audio?.postId?.let { lastPlayed.finished(postId = it) }
-                    goOnAfterEnd()
-                }
+                if (playbackState == Player.STATE_ENDED && !over) onEnded()
                 publish()
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+                over = false
+                // Once ExoPlayer is done telling about the seek
+                if (exo?.isAtEnd() == true) scope.launch(Dispatchers.Main) { endAtOnce() }
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -614,6 +620,41 @@ constructor(
                 _state.update { it.copy(error = error.localizedMessage) }
             }
         }
+
+    /**
+     * A seek took what plays to its end, such as by skipping what it ends with: it's over at once,
+     * rather than when ExoPlayer has loaded the last of it to find that out.
+     */
+    private fun endAtOnce() {
+        val player = exo ?: return
+        // Moved on meanwhile
+        if (over || !player.isAtEnd()) return
+        Timber.d("Over at once at ${player.currentPosition} of ${player.duration}")
+        over = true
+        // Nothing of its last moment is heard
+        player.pause()
+        rewind.takenToEnd()
+        onEnded()
+        publish()
+    }
+
+    /** What plays is over: saves that, and goes on to what follows it. */
+    private fun onEnded() {
+        over = true
+        if (sleep.stopsAtEnd && rewind.minutes > 0) {
+            // It goes back from here, so it doesn't count as finished. Once ExoPlayer is done
+            // telling about the end
+            sleep.endReached()
+            scope.launch(Dispatchers.Main) { stoppedAsleep() }
+            return
+        }
+        save(Save.END)
+        offerPlayedDownload(ended = true)
+        // Played to its end: Android's media controls stop offering to carry on with it
+        _state.value.video?.let { lastPlayed.finished(itemId = it.itemId) }
+        _state.value.jrwiItem?.audio?.postId?.let { lastPlayed.finished(postId = it) }
+        goOnAfterEnd()
+    }
 
     /** What follows once something has played to its end. */
     private fun goOnAfterEnd() {
@@ -1125,6 +1166,7 @@ constructor(
         play: Boolean = true,
     ) {
         val player = ensurePlayer()
+        over = false
         whereToNext.close()
         wayBack.close()
         val playing = nowPlaying()
@@ -1182,7 +1224,7 @@ constructor(
         if (player.isPlaying) {
             player.pause()
         } else {
-            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+            if (over) player.seekTo(0)
             player.play()
         }
     }
@@ -1392,7 +1434,7 @@ constructor(
                 it.copy(
                     playing = player.isPlaying,
                     buffering = player.playbackState == Player.STATE_BUFFERING,
-                    ended = player.playbackState == Player.STATE_ENDED,
+                    ended = over,
                     positionMs = player.currentPosition,
                     durationMs = max(0L, player.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0L),
                     upNext = it.jrwiItem?.let(lineup::upNext),

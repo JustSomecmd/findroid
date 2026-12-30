@@ -248,6 +248,35 @@ if "1" in PART:
     shot("upright-moved")
     tap("Close", exact=True)
 
+    step("up to the very end of the video")
+    place(585)
+    press("Mark a segment")
+    place(595)
+    press("Ends here")
+    for _ in range(6):
+        drag("Ends", 1.5)
+    result((at_card("Ends") or 0) > 599.5 and find("New segment", True), "the card stays with its end at the video's", on_card("Ends"))
+    shot("card-at-the-end")
+    tap("Save", exact=True, pause=3)
+    result(session().get("position", 0) > 599, "paused before, it stays there after", session())
+    place(580)
+    shell("logcat -c")
+    resume()
+    time.sleep(12)
+    said = [l for l in shell("logcat -d").splitlines() if re.search(r"Skips \d|Over at once|player state to", l)]
+    print("the end", *said, sep="\n")
+    skip = next((i for i, l in enumerate(said) if "Skips 58" in l), None)
+    over = next((i for i, l in enumerate(said) if "Over at once" in l), None)
+    result(None not in (skip, over), "skipping the last of it ends the video", said[-6:])
+    if None not in (skip, over):
+        clock = lambda l: sum(float(part) * unit for part, unit in zip(re.search(r"(\d+):(\d+):([\d.]+)", l).groups(), (3600, 60, 1)))
+        took = clock(said[over]) - clock(said[skip])
+        # 3 is that it's loaded, 4 that ExoPlayer got to the end by itself
+        early = [l for l in said[skip:over] if re.search(r"state to [34]", l)]
+        result(took < .5 and not early, f"at once, {took:.2f} s after the skip", early)
+    shot("after-the-end")
+    stop()
+
     step("with a button instead")
     restart(pref_ta_sponsorblock="button", pref_player_autoplay=True, pref_player_picture_in_picture_gesture=False)
     start("Watch Later", 60)

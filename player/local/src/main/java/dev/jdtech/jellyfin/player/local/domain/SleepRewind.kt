@@ -257,6 +257,12 @@ class SleepRewind<T : Any>(
         trail.start(mediaItem.mediaId, position, followed) { Played() }
     }
 
+    /** A seek took what plays to its end, where the player paused it: as if it had played there. */
+    fun takenToEnd() {
+        pausedByHand = false
+        atEnd()
+    }
+
     private fun atEnd() {
         ended = true
         note()

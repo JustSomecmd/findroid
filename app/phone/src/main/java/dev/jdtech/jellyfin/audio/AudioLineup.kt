@@ -52,6 +52,9 @@ internal class AudioLineup(
 
         val state: AudioState
 
+        /** Whether what plays got to its end. */
+        val over: Boolean
+
         /** Has [block] load something, in place of what was being loaded. */
         fun load(block: suspend () -> Unit)
 
@@ -267,8 +270,7 @@ internal class AudioLineup(
         if (next == null || !playable(next)) return
         // Asked of the player itself: at the end of an episode this runs before the state says it
         // ended (on the main thread at once, when the next one is already known)
-        val ended = host.player?.playbackState == Player.STATE_ENDED
-        if (!follows(item) || (!now && !ended)) return
+        if (!follows(item) || (!now && !host.over)) return
         host.play(next)
     }
 

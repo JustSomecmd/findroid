@@ -144,6 +144,8 @@ internal class VideoLineup(
     /** Goes on to what plays next. */
     fun goOn() {
         player.seekToNextMediaItem()
+        // Only does something when the end of the last one couldn't be loaded, which stops it
+        player.prepare()
         player.play()
     }
 

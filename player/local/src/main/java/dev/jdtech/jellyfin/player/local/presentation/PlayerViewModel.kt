@@ -47,6 +47,7 @@ import dev.jdtech.jellyfin.player.local.domain.SleepTimerControl
 import dev.jdtech.jellyfin.player.local.domain.UpNext
 import dev.jdtech.jellyfin.player.local.domain.WayBack
 import dev.jdtech.jellyfin.player.local.domain.WhereToNext
+import dev.jdtech.jellyfin.player.local.domain.isAtEnd
 import dev.jdtech.jellyfin.player.local.domain.upNextSeconds
 import dev.jdtech.jellyfin.playqueue.PlayQueueStore
 import dev.jdtech.jellyfin.progress.CoordinatorProgressSync
@@ -71,6 +72,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -202,7 +204,7 @@ constructor(
 
         override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
-        override fun play() = player.play()
+        override fun play() = if (player.isAtEnd()) endHere() else player.play()
 
         override fun pause() = player.pause()
 
@@ -361,6 +363,9 @@ constructor(
     // Whether what follows the end of the video was seen to, until it plays again. ExoPlayer tells
     // the end of the last video in the player twice: as its end, and as that of all it has
     private val endSeenTo = MutableStateFlow(false)
+
+    /** Whether the video is over, though the player may still be loading the last of it. */
+    val isOver: StateFlow<Boolean> = endSeenTo.asStateFlow()
 
     /** Whether the player needs to check for skippable segments while playing. */
     val checksSegments: Boolean
@@ -848,7 +853,7 @@ constructor(
 
     /** The video played to its end: saves that, and goes on to what follows it. */
     private fun onVideoEnded() {
-        if (endSeenTo.value) return
+        if (endSeenTo.value || marker.holdsEnd()) return
         endSeenTo.value = true
         if (sleep.stopsAtEnd && rewind.minutes > 0) {
             // It goes back from here, so it doesn't count as finished. Once ExoPlayer is done
@@ -871,6 +876,25 @@ constructor(
             if (player.currentMediaItem?.mediaId != mediaId || !endSeenTo.value) return@launch
             goOnAfter(mediaId)
         }
+    }
+
+    /**
+     * A seek took the video to its end, such as by skipping what it ends with: it's over at once,
+     * rather than when ExoPlayer has loaded the last of it to find that out.
+     */
+    private fun endAtOnce() {
+        // Moved on meanwhile, or it waits for a segment that's being marked
+        if (endSeenTo.value || !player.isAtEnd() || marker.holdsEnd()) return
+        Timber.d("Over at once at ${player.currentPosition} of ${player.duration}")
+        // Looped it starts over, as it does by itself
+        if (player.repeatMode == Player.REPEAT_MODE_ONE) player.seekTo(0) else endHere()
+    }
+
+    /** Ends the video where it stands, without the player playing a last moment of it. */
+    private fun endHere() {
+        player.pause()
+        rewind.takenToEnd()
+        onVideoEnded()
     }
 
     private fun goOnAfter(mediaId: String?) {
@@ -1121,8 +1145,11 @@ constructor(
         newPosition: Player.PositionInfo,
         reason: Int,
     ) {
+        if (reason != Player.DISCONTINUITY_REASON_SEEK) return
         // Back to something earlier in it: the question comes again at its end
-        if (reason == Player.DISCONTINUITY_REASON_SEEK) awayFromEnd()
+        awayFromEnd()
+        // Once ExoPlayer is done telling about the seek
+        if (player.isAtEnd()) viewModelScope.launch(Dispatchers.Main) { endAtOnce() }
     }
 
     /** It plays again, or something else does, rather than waiting at the end. */

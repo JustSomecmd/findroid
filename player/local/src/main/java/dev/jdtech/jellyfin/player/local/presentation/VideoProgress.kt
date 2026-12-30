@@ -25,7 +25,12 @@ internal class VideoProgress(
 
     private fun placeNow(leaving: Boolean = false, finished: Boolean = false) =
         Place(
-            positionMs = player.currentPosition,
+            // Right after a seek past the end it says it's there
+            positionMs =
+                player.duration.let { length ->
+                    if (length > 0) player.currentPosition.coerceAtMost(length)
+                    else player.currentPosition
+                },
             durationMs = player.duration.takeIf { it > 0 },
             standing = !player.isPlaying,
             leaving = leaving,
