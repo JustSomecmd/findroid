@@ -346,8 +346,7 @@ constructor(
     private val followingLookup = VideoFollowingLookup(showNext, jrwiProgress, playlistManager)
 
     /** The question at the end of a JRWI episode. */
-    val whereToNext =
-        WhereToNext(viewModelScope, showNext, video = true, unasked = ::nobodyIsAsked)
+    val whereToNext = WhereToNext(viewModelScope, showNext, video = true, unasked = ::nobodyIsAsked)
 
     /** What shows once a video is over: more of its channel, or whether anybody is watching. */
     val endScreens = EndScreens(viewModelScope)
@@ -654,10 +653,7 @@ constructor(
                 // Something else plays by now
                 endScreens.shown.value !is EndScreen.MoreVideos -> Unit
                 item == null -> showVideoMissing()
-                else ->
-                    goOnToMore {
-                        lineup.goOnTo(item, item.playbackPosition.takeIf { it > 0 })
-                    }
+                else -> goOnToMore { lineup.goOnTo(item, item.playbackPosition.takeIf { it > 0 }) }
             }
         }
     }

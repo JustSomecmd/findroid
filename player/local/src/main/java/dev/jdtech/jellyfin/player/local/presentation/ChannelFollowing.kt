@@ -103,8 +103,9 @@ internal class ChannelFollowing(
     }
 
     /** What follows [mediaId], or null when that isn't more of its channel, or not known. */
-    fun of(mediaId: String): Found? =
-        found?.takeIf { it.mediaId == mediaId && it.videos.isNotEmpty() }
+    fun of(mediaId: String): Found? = found?.takeIf {
+        it.mediaId == mediaId && it.videos.isNotEmpty()
+    }
 
     /** Whether the player goes on to [next] from the video before it, as more of its channel. */
     fun leadsTo(next: String?): Boolean =
@@ -112,9 +113,7 @@ internal class ChannelFollowing(
 
     /** [next] to play, from where it was left; null when Jellyfin can't give it. */
     suspend fun load(next: TaNextVideo): PlayerItem? =
-        orNull({ "load ${next.itemId}, more of the channel" }) {
-            playlistManager.playerItem(next)
-        }
+        orNull({ "load ${next.itemId}, more of the channel" }) { playlistManager.playerItem(next) }
 
     private companion object {
         const val NEAR_END_MS = 60_000L

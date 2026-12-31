@@ -24,9 +24,7 @@ class UnseenFirstTest {
                         TaPaginate(currentPage = number, lastPage = pages.size),
                     )
                 },
-                seenAmong = { videos ->
-                    videos.map { it.youtubeId }.filter { it in seen }.toSet()
-                },
+                seenAmong = { videos -> videos.map { it.youtubeId }.filter { it in seen }.toSet() },
             )
             .joinToString("") { (video, opened) ->
                 if (opened) "(${video.youtubeId})" else video.youtubeId

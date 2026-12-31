@@ -50,8 +50,7 @@ class TaChannelNext(
             count = COUNT,
             noneUnseen = seenVideos.unseenCounts.value?.let { channelId !in it } == true,
             page = { number ->
-                val page =
-                    videos(number, channelId, "unwatched", "published", "desc", playing.type)
+                val page = videos(number, channelId, "unwatched", "published", "desc", playing.type)
                 page.copy(
                     data =
                         page.data.filter {
