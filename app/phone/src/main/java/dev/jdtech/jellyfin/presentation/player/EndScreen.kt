@@ -73,6 +73,7 @@ import dev.jdtech.jellyfin.core.R as CoreR
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.ANSWER_SECONDS
 import dev.jdtech.jellyfin.player.local.domain.EndScreen
+import dev.jdtech.jellyfin.presentation.tube.CardWords
 import dev.jdtech.jellyfin.presentation.tube.TaVideoThumbnail
 import dev.jdtech.jellyfin.presentation.tube.relativeDate
 import dev.jdtech.jellyfin.tubearchivist.TaNextVideo
@@ -254,8 +255,7 @@ private fun MoreCard(next: TaNextVideo, secondsLeft: Int?, width: Dp, onClick: (
                 .clickable(presses, indication = null, role = Role.Button, onClick = onClick),
     ) {
         MoreThumbnail(next, secondsLeft, RING, presses, Modifier.fillMaxWidth())
-        // With room for two lines of title, so what's under those is in one line too
-        Column { MoreWords(next, secondsLeft, titleLines = 2) }
+        CardWords { MoreWords(next, secondsLeft) }
     }
 }
 
@@ -271,19 +271,18 @@ private fun MoreLine(next: TaNextVideo, secondsLeft: Int?, onClick: () -> Unit) 
                 .clickable(presses, indication = null, role = Role.Button, onClick = onClick),
     ) {
         MoreThumbnail(next, secondsLeft, SMALL_RING, presses, Modifier.width(132.dp))
-        Column(Modifier.weight(1f)) { MoreWords(next, secondsLeft, titleLines = 1) }
+        Column(Modifier.weight(1f)) { MoreWords(next, secondsLeft) }
     }
 }
 
 /** Its title, and when it's from or how soon it plays by itself. */
 @Composable
-private fun MoreWords(next: TaNextVideo, secondsLeft: Int?, titleLines: Int) {
+private fun MoreWords(next: TaNextVideo, secondsLeft: Int?) {
     val look = LocalPlayerLook.current
     Text(
         text = next.video.title,
         style = MaterialTheme.typography.titleSmall,
         color = Color.White,
-        minLines = titleLines,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
@@ -295,7 +294,6 @@ private fun MoreWords(next: TaNextVideo, secondsLeft: Int?, titleLines: Int) {
         color = if (secondsLeft == null) look.muted else look.accent,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 2.dp),
     )
 }
 
@@ -328,8 +326,12 @@ private fun MoreThumbnail(
 /** The seconds left in a ring that empties with them. */
 @Composable
 private fun SecondsRing(secondsLeft: Int, size: Dp) {
-    val left = remember { Animatable(secondsLeft / ANSWER_SECONDS.toFloat()) }
-    LaunchedEffect(Unit) { left.animateTo(0f, tween(secondsLeft * 1_000, easing = LinearEasing)) }
+    // Second by second, so it also shows how far it is where the phone has animations turned off
+    val total = ANSWER_SECONDS.toFloat()
+    val left = remember { Animatable(secondsLeft / total) }
+    LaunchedEffect(secondsLeft) {
+        left.animateTo((secondsLeft - 1) / total, tween(1_000, easing = LinearEasing))
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(size).background(EndShade.copy(alpha = 0.78f), CircleShape),

@@ -20,12 +20,26 @@ def seen(*parts):
     return all(p in flat for p in parts)
 
 
+def until(what, seconds):
+    """What's on the screen once [what] is, in one look, as the row is gone in eight seconds. Empty if it never is."""
+    end = time.time() + seconds
+    while time.time() < end:
+        listed = nodes()
+        if find(what, among=listed):
+            return listed
+    return []
+
+
+def said(listed):
+    return [w for w in (n.get("text") or n.get("content-desc") for n in listed) if w]
+
+
 def to_end(what=MORE, seconds=30):
     """From wherever it is to its last seconds, and on to [what]. That counts as being there."""
     pause()
     seek(.9, controls())
     resume()
-    return bool(wait(what, seconds, must=False))
+    return until(what, seconds)
 
 
 def open_video(word, name):
@@ -39,9 +53,8 @@ def open_video(word, name):
     tap_at(*place, pause=6)
 
 
-def in_row(*names):
+def in_row(listed, *names):
     """The videos offered, by where they are: from the left, or from the top."""
-    listed = nodes()
     places = [(find(n, among=listed), n) for n in names]
     if any(p is None for p, _ in places):
         return False
@@ -55,16 +68,16 @@ flag("seen")
 
 step("the row, with the first one's seconds")
 open_video("dinghy", "Rebuilding a wooden dinghy, part 1")
-result(to_end(), "more of the channel at the end", words())
+listed = to_end()
+now = said(listed)
 shot("row")
-now = words()
-print("row", now)
-result(bool(re.search(r"Plays in \d", " | ".join(now))), "with the seconds")
+result(bool(listed), "more of the channel at the end", now)
+result(bool(re.search(r"Plays in \d", " | ".join(now))), "with the seconds", now)
 result("Cancel" in now and "Up next in" not in " | ".join(now), "Cancel, and no Up next")
-result(find("Player settings", True) and not find("Rewind", True), "the top bar alone over it")
+result(find("Player settings", True, among=listed) and not find("Rewind", True, among=listed), "the top bar alone over it")
 result("Sharpening a chisel in a minute" not in now, "no short among them")
-if not wait("dinghy, part 2", 1, must=False):
-    result(False, "the unseen one is there", now)
+result(in_row(listed, "Rebuilding a wooden dinghy, part 2", "Harbour log, day 0", "Harbour log, day 1"), "the unseen one first", now)
+result("days ago" in " | ".join(now), "with their dates", now)
 for _ in range(12):
     if "part 2" in title() or not seen(MORE):
         break
@@ -86,20 +99,27 @@ result(came, "asks whether anybody is still watching", words())
 shot("still-watching")
 print("question", words())
 result(seen("After", "part 2", "Yes, keep watching", "No, stop here"), "with what ended, and both answers")
+result(not seen("S2026"), "by its own title", words())
 result(not find("Player settings", True), "nothing of the player over it")
 time.sleep(12)
 result(find(QUESTION) and not playing(), "it waits")
 tap("Yes, keep watching", exact=True, pause=1)
-result(bool(wait(MORE, 5, must=False)), "then the row")
-shot("row-after-yes")
-result(in_row("Harbour log, day 0", "Harbour log, day 1", "Harbour log, day 2"), "the newest that weren't watched", words())
-tap("Harbour log, day 2", pause=6)
+listed = until(MORE, 8)
+result(bool(listed), "then the row")
+result(in_row(listed, "Harbour log, day 0", "Harbour log, day 1", "Harbour log, day 2"), "the newest that weren't watched", said(listed))
+third = find("Harbour log, day 2", among=listed)
+if third:
+    tap_at(*third, pause=6)
 result("day 2" in (session().get("title") or "") and playing(), "a tap plays that one", session())
 
 step("one that was picked isn't asked about")
-result(to_end(), "more of the channel at its end")
-result(not find(QUESTION), "without the question")
-tap("Cancel", exact=True, pause=1)
+listed = to_end()
+result(bool(listed), "more of the channel at its end")
+result(not find(QUESTION, among=listed), "without the question")
+place = find("Cancel", True, among=listed)
+result(place, "Cancel", said(listed))
+if place:
+    tap_at(*place)
 time.sleep(10)
 shot("cancelled")
 flat = " | ".join(words())
@@ -130,15 +150,15 @@ result("day 2" in (session().get("title") or ""), "previous is the one that play
 step("upright")
 press("Player settings")
 line("Rotate screen", pause=3)
-result(to_end(), "more of the channel upright")
+listed = to_end()
 shot("upright")
-time.sleep(1)
-result(bool(re.search(r"Plays in \d", " | ".join(words()))) or playing(), "with the seconds", words())
+result(bool(listed), "more of the channel upright")
+result(bool(re.search(r"Plays in \d", " | ".join(said(listed)))), "with the seconds", said(listed))
 
 step("with autoplay off")
 restart(pref_player_autoplay=False)
 open_video("day", "Harbour log, day 7")
-result(to_end(), "more of the channel with autoplay off too")
+result(bool(to_end()), "more of the channel with autoplay off too")
 time.sleep(10)
 shot("autoplay-off")
 flat = " | ".join(words())
@@ -159,7 +179,7 @@ seek(.9, controls())
 resume()
 time.sleep(16)
 result(title() == "Shortwave for beginners", "the second goes on by itself", session())
-result(bool(wait(QUESTION, 100, must=False)), "asks at its end", words())
+result(bool(until(QUESTION, 110)), "asks at its end", words())
 shot("playlist-still-watching")
 tap("No, stop here", exact=True, pause=3)
 result(not find(QUESTION) and seen("Quiet evenings") and not playing(), "the player closes", words())
@@ -167,10 +187,11 @@ result(not find(QUESTION) and seen("Quiet evenings") and not playing(), "the pla
 step("the question turned off")
 restart(pref_player_still_watching=False)
 open_video("day", "Harbour log, day 9")
-result(to_end(), "the row")
+result(bool(to_end()), "the row")
 time.sleep(14)
 result(playing(), "goes on by itself", session())
-result(bool(wait(MORE, 100, must=False)) and not find(QUESTION), "and at its end there's the row, without the question", words())
+listed = until(MORE, 110)
+result(bool(listed) and not find(QUESTION, among=listed), "and at its end there's the row, without the question", said(listed))
 shot("question-off")
 
 step("out of sight it goes on at once")

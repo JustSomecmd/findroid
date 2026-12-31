@@ -1031,7 +1031,7 @@ constructor(
         if (goesOn && !asked && asksStillWatching()) {
             // For who closes the player rather than answer
             playlist.rememberNext()
-            endScreens.askStillWatching(_uiState.value.currentItemTitle) {
+            endScreens.askStillWatching(lineup.current?.name.orEmpty()) {
                 goOnAfter(mediaId, asked = true)
             }
             return

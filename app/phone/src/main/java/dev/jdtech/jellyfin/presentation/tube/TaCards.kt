@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -112,29 +113,38 @@ fun TaVideoSmallCard(
                 .videoClickable(VideoMenuRequest.of(video, menuExtra), onClick)
     ) {
         TaVideoThumbnail(video = video, modifier = Modifier.fillMaxWidth())
-        Box(modifier = Modifier.padding(TaCardTextPadding)) {
-            // Takes the height of a two-line title and the channel, with nothing to show or read
-            Column(modifier = Modifier.clearAndSetSemantics {}) {
-                Text(text = "", style = MaterialTheme.typography.bodyMedium, minLines = 2)
-                Text(text = "", style = MaterialTheme.typography.bodySmall)
-            }
-            Column {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = titleWeight,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = video.channel?.name.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        CardWords(modifier = Modifier.padding(TaCardTextPadding)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = titleWeight,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = video.channel?.name.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+    }
+}
+
+/**
+ * The words under a small card's picture, a title and a quiet line: always as tall as with a title
+ * of two lines, so the cards in a row are too.
+ */
+@Composable
+fun CardWords(modifier: Modifier = Modifier, words: @Composable ColumnScope.() -> Unit) {
+    Box(modifier = modifier) {
+        // Takes that height, with nothing to show or read
+        Column(modifier = Modifier.clearAndSetSemantics {}) {
+            Text(text = "", style = MaterialTheme.typography.bodyMedium, minLines = 2)
+            Text(text = "", style = MaterialTheme.typography.bodySmall)
+        }
+        Column(content = words)
     }
 }
 

@@ -10,8 +10,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.jdtech.jellyfin.core.R as CoreR
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
 import kotlin.math.abs
 import kotlin.math.round
@@ -40,12 +43,22 @@ fun formatDuration(seconds: Double): String {
     else "%d:%02d".format(minutes, secs)
 }
 
-private fun parseDate(iso: String?): OffsetDateTime? =
-    try {
-        iso?.let { OffsetDateTime.parse(it) }
-    } catch (_: Exception) {
-        null
+/** A server's date, which some of TubeArchivist's videos have without a time or a time zone. */
+internal fun parseDate(iso: String?): OffsetDateTime? {
+    if (iso == null) return null
+    return try {
+        OffsetDateTime.parse(iso)
+    } catch (_: DateTimeParseException) {
+        try {
+            LocalDate.parse(iso.take(DATE_LENGTH)).atStartOfDay().atOffset(ZoneOffset.UTC)
+        } catch (_: DateTimeParseException) {
+            null
+        }
     }
+}
+
+// "2026-12-31"
+private const val DATE_LENGTH = 10
 
 /** "3 days ago" */
 fun relativeDate(iso: String?): String? {
