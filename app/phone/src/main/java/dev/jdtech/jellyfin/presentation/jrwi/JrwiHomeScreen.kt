@@ -380,8 +380,10 @@ private fun JrwiHomeList(
             heroContinue?.item
                 ?: heroUpNext?.item
                 ?: state.latest.firstOrNull { it.video != null || it.audio != null }
-        if (heroItem != null) {
-            item(key = "hero") {
+        // There before it has anything: when the feed is in first, the list would stay at that, with
+        // the hero scrolled away over it
+        item(key = "hero") {
+            if (heroItem != null) {
                 val postId = heroContinue?.progress?.postId ?: heroUpNext?.postId ?: heroItem.id
                 JrwiHomeHero(
                     item = heroItem,

@@ -604,6 +604,9 @@ def archiver(handler, path, query, body):
                  and (q("tag") is None or q("tag") in item(x)["tags"])]
         extra = {"top_comments": [], "more_comments": False} if path == "/api/feed" else {}
         return handler.json(ja_paged([item(x) | extra for x in found], query))
+    if path in ("/api/latest", "/api/continue") and os.environ.get("HERO_LATE"):
+        # The feed is in before what goes over it
+        time.sleep(3)
     if path == "/api/latest":
         return handler.json([item(x) for x in newest][:int(q("limit") or 20)])
     if path == "/api/tags":
