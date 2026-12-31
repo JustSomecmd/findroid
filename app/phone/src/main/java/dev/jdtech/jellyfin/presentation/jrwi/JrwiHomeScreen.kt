@@ -380,7 +380,8 @@ private fun JrwiHomeList(
             heroContinue?.item
                 ?: heroUpNext?.item
                 ?: state.latest.firstOrNull { it.video != null || it.audio != null }
-        // There before it has anything: when the feed is in first, the list would stay at that, with
+        // There before it has anything: when the feed is in first, the list would stay at that,
+        // with
         // the hero scrolled away over it
         item(key = "hero") {
             if (heroItem != null) {

@@ -54,6 +54,15 @@ def title():
     return (session().get("title") or "").split(",")[0]
 
 
+def until_state(state, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if session().get("state") in (state, {"PLAYING": "3", "PAUSED": "2"}[state]):
+            return True
+        time.sleep(.3)
+    return False
+
+
 setup(pref_player_autoplay=True, pref_player_autoplay_jrwi=True,
       pref_coordinator_url="http://10.0.2.2:8095", pref_coordinator_token="t")
 flag("stream")
@@ -155,6 +164,28 @@ to_end(waits=False)
 time.sleep(12)
 shot("sleep-at-end")
 result(not seen(QUESTION), "no question then")
+
+step("in the small window")
+for played in (False, True):
+    restart(pref_player_picture_in_picture_gesture=True)
+    open_episode()
+    pause()
+    seek(.8, controls())
+    resume()
+    shell("input keyevent HOME")
+    result(bool(until_state("PAUSED", 40)), "it ends there", session())
+    ended = time.time()
+    time.sleep(1.5)
+    shot("window-play" if played else "window")
+    if played:
+        shell("input keyevent KEYCODE_MEDIA_PLAY")
+    result(bool(until_state("PLAYING", 20)), "goes on", session())
+    stood = time.time() - ended
+    result(stood < 6 if played else 6 < stood < 13, "at once with play" if played else "after its seconds", stood)
+    time.sleep(3)
+    result("Low Water" in title(), "to the next episode", session())
+    result("mode=pinned" in shell("dumpsys activity activities"), "it stays a small window")
+
 crashed()
 app_log(30)
 print("problems:", problems)
