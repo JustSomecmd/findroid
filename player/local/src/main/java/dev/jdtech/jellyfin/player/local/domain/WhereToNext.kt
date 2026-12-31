@@ -48,10 +48,12 @@ data class NextQuestion(
     /** The next episode's other version to offer; null with none. */
     val otherVersion: JrwiNextVersion?,
 ) {
+    /** What plays on its own, once the seconds have run out. */
+    val first: NextPick
+        get() = if (rolledFirst) NextPick.ROLLED else NextPick.EPISODE
+
     /** The seconds until [pick] plays on its own; null for what doesn't. */
-    fun secondsUntil(pick: NextPick): Int? = secondsLeft?.takeIf {
-        pick == if (rolledFirst) NextPick.ROLLED else NextPick.EPISODE
-    }
+    fun secondsUntil(pick: NextPick): Int? = secondsLeft?.takeIf { pick == first }
 }
 
 /**

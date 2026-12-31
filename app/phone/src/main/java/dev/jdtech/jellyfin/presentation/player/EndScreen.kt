@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
@@ -53,7 +54,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -126,6 +126,51 @@ internal fun EndScreenOver(screen: EndScreen?, pictureFoot: Int, actions: EndScr
     }
 }
 
+/** What plays next in the small window: its [title], [picture], and the seconds until then. */
+internal class SmallNext(
+    val title: String,
+    val secondsLeft: Int,
+    val picture: @Composable (Modifier) -> Unit,
+)
+
+/**
+ * What the small window shows while the seconds run at the end of a video: [next], over the faded
+ * picture of the one that ended. Nothing in it can be pressed there, so there's no choice.
+ */
+@Composable
+internal fun SmallNextOver(next: SmallNext?) {
+    val last = lastOf(next)
+    AnimatedVisibility(visible = next != null, enter = fadeIn(), exit = fadeOut()) {
+        last?.let {
+            BoxWithConstraints(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize().background(FadedPicture),
+            ) {
+                // An upright video has a narrow window
+                val share = if (maxWidth > maxHeight) 0.5f else 0.84f
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(contentAlignment = Alignment.Center) {
+                        it.picture(
+                            Modifier.fillMaxWidth(share)
+                                .aspectRatio(16f / 9f)
+                                .clip(MaterialTheme.shapes.small)
+                        )
+                        SecondsRing(it.secondsLeft, SMALL_RING)
+                    }
+                    Text(
+                        text = it.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** [shown], or what that was last. */
 @Composable
 private fun <T : Any> lastOf(shown: T?): T? {
@@ -178,7 +223,7 @@ private fun MoreVideos(
                 }
             }
         } else {
-            Box(Modifier.fillMaxSize().background(RowShade))
+            Box(Modifier.fillMaxSize().background(FadedPicture))
             val edge = maxOf(ROW_EDGE, sideCutout() + 8.dp)
             val room = maxWidth - edge * 2
             val card = ((room - CARD_GAP * 2) / 3).coerceIn(CARD_LEAST, CARD_MOST)
@@ -454,14 +499,11 @@ private fun sideCutout(): Dp {
 /** Takes every touch, so none reaches the player under it. */
 private fun Modifier.keepsTouches(): Modifier = pointerInput(Unit) { detectTapGestures() }
 
-// Over the picture, as dark as the player is around it, and darkest where the words are
+// Over the picture of the video that ended, which stays in sight behind the others. As light as it
+// can be with the quiet text on it still readable (4.5:1) where that picture is white
+private const val PICTURE_FADE = 0.74f
 private val EndShade = Color(0xFF121316)
-private val RowShade =
-    Brush.verticalGradient(
-        0f to EndShade.copy(alpha = 0.62f),
-        0.3f to EndShade.copy(alpha = 0.72f),
-        0.62f to EndShade.copy(alpha = 0.93f),
-    )
+private val FadedPicture = EndShade.copy(alpha = PICTURE_FADE)
 
 private val CARD_MOST = 240.dp
 private val CARD_LEAST = 150.dp

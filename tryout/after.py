@@ -215,8 +215,43 @@ shell("input keyevent HOME")
 time.sleep(25)
 result(playing() and session().get("title") != before, "the next one's sound", session())
 
+step("the small window counts down")
+restart(pref_player_picture_in_picture_gesture=True, pref_player_background_playback=False)
+
+
+def in_window(name):
+    """Plays into the small window from near the end. How long it stands still there, and what plays after."""
+    open_video("day", "Harbour log, day 1")
+    pause()
+    seek(.8, controls())
+    resume()
+    shell("input keyevent HOME")
+    before, ended = session().get("title"), None
+    until_ = time.time() + 40
+    while time.time() < until_:
+        now = session()
+        if ended is None and now.get("title") == before and now.get("state") not in ("PLAYING", "3"):
+            ended = time.time()
+            time.sleep(1.5)
+            shot(name)
+            if name == "window-play":
+                shell("input keyevent KEYCODE_MEDIA_PLAY")
+        elif now.get("title") != before and playing():
+            return before, ended and time.time() - ended, now
+        time.sleep(.3)
+    return before, None, session()
+
+
+before, stood, now = in_window("window")
+print("stood still for", stood)
+result(stood is not None and 6 < stood < 13, "the seconds run before the next one starts", stood, now)
+result("mode=pinned" in shell("dumpsys activity activities"), "it stays a small window")
+shot("window-next")
+before, stood, now = in_window("window-play")
+result(stood is not None and stood < 6, "play starts it at once", stood, now)
+
 step("a headset's next while only the sound plays")
-restart(pref_player_background_playback=False)
+restart(pref_player_picture_in_picture_gesture=False)
 open_video("day", "Harbour log, day 1")
 press("Sound only", pause=6)
 before = session().get("title")

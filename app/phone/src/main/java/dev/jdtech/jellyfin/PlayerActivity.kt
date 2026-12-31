@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,6 +74,7 @@ import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.R as Media3R
 import androidx.navigation3.runtime.NavKey
+import coil3.compose.AsyncImage
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jdtech.jellyfin.audio.AudioPlayer
 import dev.jdtech.jellyfin.core.R as CoreR
@@ -81,6 +83,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.EndScreen
 import dev.jdtech.jellyfin.player.local.domain.Marking
+import dev.jdtech.jellyfin.player.local.domain.NextQuestion
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayingComments
 import dev.jdtech.jellyfin.player.local.presentation.ItemPage
@@ -119,6 +122,8 @@ import dev.jdtech.jellyfin.presentation.player.SidePanelRoom
 import dev.jdtech.jellyfin.presentation.player.SleepBarLayout
 import dev.jdtech.jellyfin.presentation.player.SleepMark
 import dev.jdtech.jellyfin.presentation.player.SleepPins
+import dev.jdtech.jellyfin.presentation.player.SmallNext
+import dev.jdtech.jellyfin.presentation.player.SmallNextOver
 import dev.jdtech.jellyfin.presentation.player.SmallWindow
 import dev.jdtech.jellyfin.presentation.player.TopBarAlone
 import dev.jdtech.jellyfin.presentation.player.WayBackOffer
@@ -133,6 +138,7 @@ import dev.jdtech.jellyfin.presentation.theme.AppTheme
 import dev.jdtech.jellyfin.presentation.theme.appColorScheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.tube.LocalTaBaseUrl
+import dev.jdtech.jellyfin.presentation.tube.TaImage
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.PlayerButton
 import dev.jdtech.jellyfin.settings.domain.PlayerButtonLayout
@@ -904,7 +910,30 @@ class PlayerActivity : BasePlayerActivity() {
             val screen by viewModel.endScreens.shown.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalTaBaseUrl provides viewModel.taBaseUrl) {
                 EndScreenOver(screen.takeIf { !inPip }, pictureFoot, actions)
+                val question by viewModel.whereToNext.question.collectAsStateWithLifecycle()
+                SmallNextOver(if (inPip) smallNext(screen, question) else null)
             }
+        }
+    }
+
+    /** What plays by itself once the seconds have run out, for the small window. */
+    private fun smallNext(screen: EndScreen?, question: NextQuestion?): SmallNext? {
+        val more = screen as? EndScreen.MoreVideos
+        val moreSeconds = more?.secondsLeft
+        if (moreSeconds != null) {
+            val video = more.videos.first().video
+            return SmallNext(video.title, moreSeconds) { TaImage(video.thumbUrl, it) }
+        }
+        val seconds = question?.secondsLeft ?: return null
+        val option =
+            (if (question.rolledFirst) question.rolled else question.episode) ?: return null
+        return SmallNext(option.title, seconds) { modifier ->
+            AsyncImage(
+                model = option.picture,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = modifier,
+            )
         }
     }
 

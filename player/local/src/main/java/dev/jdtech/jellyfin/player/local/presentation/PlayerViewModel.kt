@@ -649,6 +649,8 @@ constructor(
         endScreens.stopTimer()
         picking?.cancel()
         if (lineup.next?.itemId == next.itemId) return goOnToMore { lineup.goOn() }
+        // Not on to what Jellyfin would play next, while this one is looked up
+        player.pause()
         picking = viewModelScope.launch {
             val item = channel.load(next)
             when {
@@ -728,8 +730,10 @@ constructor(
         if (pick == NextPick.ROLLED) following.after?.let(whereToNext::rolledPicked)
         when (next) {
             is NextEpisode.Here -> lineup.goOnTo(next.playerItem, next.startMs)
-            is NextEpisode.InAudio ->
+            is NextEpisode.InAudio -> {
+                player.pause()
                 eventsChannel.trySend(PlayerEvents.ContinueInAudio(next.postId))
+            }
         }
     }
 
@@ -969,7 +973,21 @@ constructor(
         val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
         if (!playWhenReady && atEnd) onVideoEnded()
         if (playWhenReady) marker.leavesEnd()
-        if (playWhenReady && putAway && player.isAtEnd()) player.seekTo(0)
+        if (playWhenReady && player.isAtEnd()) playsAtEnd()
+    }
+
+    /**
+     * Play was pressed where a video is over, as in the small window or on a headset: goes on to
+     * what would play by itself there, without waiting for the seconds to run out.
+     */
+    private fun playsAtEnd() {
+        val question = whereToNext.question.value
+        val offered = endScreens.shown.value as? EndScreen.MoreVideos
+        when {
+            question != null -> goOn(question.first)
+            offered != null -> playMore(offered.videos.first())
+            putAway -> player.seekTo(0)
+        }
     }
 
     /** The video played to its end: saves that, and goes on to what follows it. */
@@ -1045,8 +1063,9 @@ constructor(
             // A JRWI episode asks where to next: its Rolled, the next episode, or that in its
             // other version; with autoplay off too, only without the seconds running out
             !stops && following != null -> askWhereToNext(following)
-            // A video of TubeArchivist's offers more of its channel, where that can be seen
-            !stops && more != null && isFullScreen -> offerMore(more)
+            // A video of TubeArchivist's offers more of its channel, where that can be seen. The
+            // small window has room for the first alone, while the seconds until it plays run
+            !stops && more != null && (isFullScreen || isShown && autoplay) -> offerMore(more)
             // What was put in the play queue plays with autoplay off too
             !stops && byItself && player.hasNextMediaItem() -> lineup.goOn()
             startOver -> restartTaPlaylist()
