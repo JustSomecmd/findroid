@@ -305,6 +305,11 @@ internal class SettingsPages(
                     preference = settings.playerAutoplay,
                 ),
                 switch(
+                    name = R.string.pref_player_more_of_channel,
+                    summary = R.string.pref_player_more_of_channel_summary,
+                    preference = settings.playerMoreOfChannel,
+                ),
+                switch(
                     name = R.string.pref_player_still_watching,
                     summary = R.string.pref_player_still_watching_summary,
                     preference = settings.playerStillWatching,

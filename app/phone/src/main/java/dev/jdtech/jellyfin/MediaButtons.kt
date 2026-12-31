@@ -1,6 +1,9 @@
 package dev.jdtech.jellyfin
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import androidx.media3.common.Player
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionCommand
@@ -55,6 +58,26 @@ object MediaButtons {
             .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
+
+    /**
+     * Has a press of the next button on a headset or keyboard run [next], and of the previous one
+     * [previous]. Android may drop them, as its own next and previous aren't there while skipping
+     * back and forward have their places. True when [intent] was one of those, which is all that's
+     * to be done with it then; one that's null here is left to the session.
+     */
+    fun onItemKey(intent: Intent, next: () -> Unit, previous: (() -> Unit)? = null): Boolean {
+        val key =
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        val press =
+            when (key?.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT -> next
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> previous
+                else -> null
+            } ?: return false
+        // Once for each press: not again while it's held, or as it's let go
+        if (key?.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) press()
+        return true
+    }
 
     /** The audio player's speed, its icon showing the speed it plays at. */
     fun speed(speed: Float): CommandButton =

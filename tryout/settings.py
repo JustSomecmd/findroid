@@ -88,7 +88,7 @@ page("Appearance", "Theme", "Accent color", "Bottom bar", "Movies and shows", "S
 page("Language", "App language", "Preferred audio language")
 page("Notifications", "New episodes and movies", "YouTube bot detection", "Unavailable videos")
 page("Player", "Subtitles", then=[
-    ("Playback", "Streaming quality", "Autoplay", "Ask if you're still watching", "Keep audio and video in sync", "Picture-in-picture", "Audio only in the background"),
+    ("Playback", "Streaming quality", "Autoplay", "More from the channel", "Ask if you're still watching", "Keep audio and video in sync", "Picture-in-picture", "Audio only in the background"),
     ("Controls", "Player buttons", "Colored controls", "Seek back", "5 sec", "15 sec", "Preview thumbnails"),
     ("Gestures", "Use gestures", "Volume and brightness", "Start zoomed in"),
     ("Intros and credits", "Show skip button", "Hide it after", "Start the next episode", "5 sec from the end", "Skip automatically", "SponsorBlock"),

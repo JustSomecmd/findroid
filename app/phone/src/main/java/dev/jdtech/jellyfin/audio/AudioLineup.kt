@@ -283,9 +283,11 @@ internal class AudioLineup(
 
     /**
      * What follows a TubeArchivist video from no playlist: more of its channel, as in the video
-     * player. Null for anything else, or when it can't be told, and what Jellyfin has next follows.
+     * player. Null for anything else, with that turned off, or when it can't be told, and what
+     * Jellyfin has next follows.
      */
     private suspend fun moreOfChannel(source: Source.Videos): List<TaNextVideo>? {
+        if (!appPreferences.getValue(appPreferences.playerMoreOfChannel)) return null
         if (source.playlist != null || source.kind != BaseItemKind.EPISODE) return null
         if (queued == null && host.state.linkedJrwiId != null) return null
         return sourceVideoId?.let { channelNext.after(it, without = played.toSet()) }

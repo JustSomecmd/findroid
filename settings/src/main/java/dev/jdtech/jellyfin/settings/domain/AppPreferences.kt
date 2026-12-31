@@ -128,6 +128,11 @@ class AppPreferences @Inject constructor(val sharedPreferences: SharedPreference
     /** The same for JRWI episodes, kept apart from the rest. */
     val playerAutoplayJrwi = setting("pref_player_autoplay_jrwi", true)
     /**
+     * Follows a TubeArchivist video from no playlist with the newest unwatched ones of its channel,
+     * and offers three of them at its end; off, Jellyfin's next one follows. In both players.
+     */
+    val playerMoreOfChannel = setting("pref_player_more_of_channel", true)
+    /**
      * Asks whether anybody is still watching before another video plays by itself, once one that
      * did ended without anything being touched. For both of the above.
      */

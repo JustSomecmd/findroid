@@ -405,6 +405,8 @@ constructor(
 
         override fun setSpeed(speed: Float) = this@AudioPlayer.setSpeed(speed)
 
+        override fun next() = skipToNext()
+
         override fun makePlayer() {
             ensurePlayer()
         }

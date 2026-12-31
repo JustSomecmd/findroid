@@ -42,6 +42,9 @@ internal interface AudioSessionOwner {
 
     fun setSpeed(speed: Float)
 
+    /** Goes on to what follows now, if anything does. */
+    fun next()
+
     /** Makes the player when there's none, without anything in it, and opens its session. */
     fun makePlayer()
 
@@ -223,6 +226,13 @@ internal class AudioSession(
                 }
                 return super.onCustomCommand(session, controller, customCommand, args)
             }
+
+            // The player has only what plays in it, so the session knows of nothing after that
+            override fun onMediaButtonEvent(
+                session: MediaSession,
+                controllerInfo: MediaSession.ControllerInfo,
+                intent: Intent,
+            ): Boolean = MediaButtons.onItemKey(intent, next = owner::next)
 
             // Other apps on the phone (media controls, the car, headphones) can control what
             // plays, but not hand the player addresses of their own to play

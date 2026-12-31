@@ -581,12 +581,14 @@ constructor(
     /**
      * Has more of its channel follow [video], when it's one of TubeArchivist's: unless it's from a
      * playlist, was started with its whole season, or is a JRWI episode, whose show decides. One
-     * from the play queue is followed by what the queue came in between of.
+     * from the play queue is followed by what the queue came in between of. With that turned off
+     * in the settings, what Jellyfin has next stays.
      */
     private fun lookUpMore(video: VideoIdentity) {
         val mediaId = video.mediaId ?: return
         val videoId = video.videoId ?: return
         channel.played(videoId)
+        if (!appPreferences.getValue(appPreferences.playerMoreOfChannel)) return
         if (playlist.playing.value != null || playlistManager.currentTaVideoId != null) return
         if (startKind != BaseItemKind.EPISODE.serialName) return
         if (!lineup.playsQueued && video.episode == null) channel.start(mediaId, videoId)

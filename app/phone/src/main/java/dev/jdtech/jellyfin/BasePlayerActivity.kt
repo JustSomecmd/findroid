@@ -49,6 +49,26 @@ abstract class BasePlayerActivity : AppCompatActivity() {
             }
         }
 
+    private val sessionCallback =
+        object : MediaSession.Callback {
+            override fun onMediaButtonEvent(
+                session: MediaSession,
+                controllerInfo: MediaSession.ControllerInfo,
+                intent: Intent,
+            ): Boolean =
+                MediaButtons.onItemKey(
+                    intent,
+                    next = {
+                        viewModel.touched()
+                        viewModel.player.seekToNext()
+                    },
+                    previous = {
+                        viewModel.touched()
+                        viewModel.player.seekToPrevious()
+                    },
+                )
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -61,6 +81,7 @@ abstract class BasePlayerActivity : AppCompatActivity() {
         val session =
             mediaSession
                 ?: MediaSession.Builder(this, viewModel.player)
+                    .setCallback(sessionCallback)
                     .setSessionActivity(
                         PendingIntent.getActivity(
                             this,
