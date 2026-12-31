@@ -101,7 +101,9 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
     /** Whether it played until then, so it goes on once this is over. */
     private var playsOn = false
 
-    /** Whether the video was taken to its end with a start marked, to have the segment end there. */
+    /**
+     * Whether the video was taken to its end with a start marked, to have the segment end there.
+     */
     private var waitsAtEnd = false
 
     private var trying: Job? = null
