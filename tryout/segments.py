@@ -297,6 +297,7 @@ if "1" in PART:
     tap("Close", exact=True)
 
     step("without a connection")
+    before = len(marked())
     place(400)
     shell("cmd connectivity airplane-mode enable")
     time.sleep(3)
@@ -304,13 +305,13 @@ if "1" in PART:
     place(420)
     press("Ends here")
     tap("Save", exact=True, pause=2)
-    result(len(marked()) == 1, "it isn't at the coordinator yet", spans())
+    result(len(marked()) == before, "it isn't at the coordinator yet", spans())
     shell("cmd connectivity airplane-mode disable")
     time.sleep(12)
     stop()
     start("Watch Later", 60)
     time.sleep(5)
-    result(len(marked()) == 2, "sent once there's a connection", spans())
+    result(len(marked()) == before + 1, "sent once there's a connection", spans())
 
 if "2" in PART:
     flag("segments")

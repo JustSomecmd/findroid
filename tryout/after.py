@@ -141,9 +141,7 @@ step("the next button, and back")
 pause()
 press("Skip forward", pause=4)
 result("day 0" in (session().get("title") or ""), "next is the first of the row", session())
-pause()
-# Once to its start, and once more
-press("Skip back")
+# Paused, it's still at its start
 press("Skip back", pause=4)
 result("day 2" in (session().get("title") or ""), "previous is the one that played before", session())
 
