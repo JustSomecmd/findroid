@@ -101,6 +101,9 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
     /** Whether it played until then, so it goes on once this is over. */
     private var playsOn = false
 
+    /** Whether the video was taken to its end with a start marked, to have the segment end there. */
+    private var waitsAtEnd = false
+
     private var trying: Job? = null
     private var leaving: Job? = null
 
@@ -124,7 +127,11 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
         val to = maxOf(startMs, at)
         if (to - from < SHORTEST_MS) return false
         val id = UUID.randomUUID().toString()
+        // It only goes on after the card, when it played until it was taken to the end
+        val after = playsOn
+        playsOn = false
         show(Marking.Draft(id, from, to, CoordinatorSegment.SPONSOR, isNew = true))
+        playsOn = after
         return true
     }
 
@@ -165,13 +172,31 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
     }
 
     /**
-     * The video got to its end. Whether what follows waits for the segment that's being looked at,
-     * which would be lost with it. It goes on after that, unless the video stood still before.
+     * The video got to its end, or was [takenThere] by hand. Whether what follows waits for the
+     * segment, which would be lost with it: one that's being looked at, or one that has a start
+     * when they took the video to its end to put the other there. It goes on after that, unless the
+     * video stood still before.
      */
-    fun holdsEnd(): Boolean {
-        if (_marking.value !is Marking.Draft) return false
-        if (!placing) playsOn = true
-        return true
+    fun holdsEnd(takenThere: Boolean = false): Boolean =
+        when (_marking.value) {
+            is Marking.Draft -> {
+                if (!placing) playsOn = true
+                true
+            }
+            is Marking.Started -> {
+                if (takenThere) waitsAtEnd = true
+                if (takenThere && host.plays) {
+                    playsOn = true
+                    host.pause()
+                }
+                waitsAtEnd
+            }
+            else -> false
+        }
+
+    /** The video isn't at its end any more, or plays on from there after all. */
+    fun leavesEnd() {
+        waitsAtEnd = false
     }
 
     /** Whether an end is being dragged, for the picture to keep up with it. */
@@ -250,6 +275,7 @@ class SegmentMarker(private val scope: CoroutineScope, private val host: Host) {
         leaving?.cancel()
         _marking.value = marking
         placing = false
+        waitsAtEnd = false
         if (playsOn) host.play()
         playsOn = false
     }

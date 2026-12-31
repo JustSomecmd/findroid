@@ -80,6 +80,7 @@ import dev.jdtech.jellyfin.databinding.ActivityPlayerBinding
 import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.player.local.R as PlayerR
 import dev.jdtech.jellyfin.player.local.domain.EndScreen
+import dev.jdtech.jellyfin.player.local.domain.Marking
 import dev.jdtech.jellyfin.player.local.domain.PlayedDownloads
 import dev.jdtech.jellyfin.player.local.domain.PlayingComments
 import dev.jdtech.jellyfin.player.local.presentation.ItemPage
@@ -909,10 +910,15 @@ class PlayerActivity : BasePlayerActivity() {
 
     /** Has the rest of the player, with its [offers], make way for what [addEndScreen] shows. */
     private suspend fun followEndScreens(offers: View) = coroutineScope {
+        // Whoever opens something from the top bar isn't waiting for the next video
         launch {
-            // Whoever opens something from the top bar isn't waiting for the next video
             snapshotFlow { sheet != null || sidePanel != null || upNextOpen }
                 .collect { open -> if (open) viewModel.endScreens.stopTimer() }
+        }
+        launch {
+            viewModel.marker.marking.collect {
+                if (it is Marking.Draft) viewModel.endScreens.stopTimer()
+            }
         }
         combine(viewModel.endScreens.shown, snapshotFlow { inPip }) { screen, small ->
                 screen.takeIf { !small }

@@ -249,23 +249,29 @@ if "1" in PART:
     tap("Close", exact=True)
 
     step("up to the very end of the video")
-    place(585)
+    place(570)
     press("Mark a segment")
-    place(595)
+    # On a narrow bar the last tap is as good as its end, where the video waits for the button
+    print("taken to", place(599))
+    time.sleep(12)
+    result(find("Ends here", True) and not find("More from Harbour Workshop"), "taken to the end, it waits for the segment's", words())
+    shot("waits-at-the-end")
     press("Ends here")
     for _ in range(6):
+        if (at_card("Ends") or 0) > 599.5:
+            break
         drag("Ends", 1.5)
     result((at_card("Ends") or 0) > 599.5 and find("New segment", True), "the card stays with its end at the video's", on_card("Ends"))
     shot("card-at-the-end")
     tap("Save", exact=True, pause=3)
     result(session().get("position", 0) > 599, "paused before, it stays there after", session())
-    place(580)
+    place(560)
     shell("logcat -c")
     resume()
-    time.sleep(12)
+    time.sleep(22)
     said = [l for l in shell("logcat -d").splitlines() if re.search(r"Skips \d|Over at once|player state to", l)]
     print("the end", *said, sep="\n")
-    skip = next((i for i, l in enumerate(said) if "Skips 58" in l), None)
+    skip = next((i for i, l in enumerate(said) if "Skips 5" in l), None)
     over = next((i for i, l in enumerate(said) if "Over at once" in l), None)
     result(None not in (skip, over), "skipping the last of it ends the video", said[-6:])
     if None not in (skip, over):

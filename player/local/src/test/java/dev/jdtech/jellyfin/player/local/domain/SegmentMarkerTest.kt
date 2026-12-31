@@ -152,6 +152,43 @@ class SegmentMarkerTest {
     }
 
     @Test
+    fun `taken to the end with a start marked, the video waits there for the end`() {
+        pressAt(590)
+        player.plays = true
+        player.positionMs = 600_000
+        assertTrue(marker.holdsEnd(takenThere = true))
+        assertFalse(player.plays)
+        // ExoPlayer got there as well
+        assertTrue(marker.holdsEnd())
+        marker.press()
+        assertEquals(600_000L, draft.endMs)
+        assertFalse(player.plays)
+        marker.save()
+        // It played until then, so now it goes on to what follows
+        assertTrue(player.plays)
+    }
+
+    @Test
+    fun `taken there while paused, it stays there after`() {
+        pressAt(590)
+        player.positionMs = 600_000
+        assertTrue(marker.holdsEnd(takenThere = true))
+        marker.press()
+        marker.save()
+        assertFalse(player.plays)
+    }
+
+    @Test
+    fun `a start that's forgotten doesn't keep the video from ending`() {
+        pressAt(590)
+        assertFalse(marker.holdsEnd())
+        // Nor once they took it back from the end, or played on from there
+        marker.holdsEnd(takenThere = true)
+        marker.leavesEnd()
+        assertFalse(marker.holdsEnd())
+    }
+
+    @Test
     fun `a press in one that was marked opens it`() {
         markFrom(10, 20)
         marker.pick("intro")

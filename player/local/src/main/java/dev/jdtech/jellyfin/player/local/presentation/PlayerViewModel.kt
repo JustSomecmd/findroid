@@ -966,6 +966,7 @@ constructor(
         // ExoPlayer pauses at the end of each video
         val atEnd = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
         if (!playWhenReady && atEnd) onVideoEnded()
+        if (playWhenReady) marker.leavesEnd()
         if (playWhenReady && putAway && player.isAtEnd()) player.seekTo(0)
     }
 
@@ -1004,7 +1005,7 @@ constructor(
      */
     private fun endAtOnce() {
         // Moved on meanwhile, or it waits for a segment that's being marked
-        if (endSeenTo.value || !player.isAtEnd() || marker.holdsEnd()) return
+        if (endSeenTo.value || !player.isAtEnd() || marker.holdsEnd(takenThere = true)) return
         Timber.d("Over at once at ${player.currentPosition} of ${player.duration}")
         // Looped it starts over, as it does by itself
         if (player.repeatMode == Player.REPEAT_MODE_ONE) player.seekTo(0) else endHere()
@@ -1305,6 +1306,7 @@ constructor(
         if (reason != Player.DISCONTINUITY_REASON_SEEK) return
         // Back to something earlier in it: the question comes again at its end
         awayFromEnd()
+        marker.leavesEnd()
         // Once ExoPlayer is done telling about the seek
         if (player.isAtEnd()) viewModelScope.launch(Dispatchers.Main) { endAtOnce() }
     }

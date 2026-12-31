@@ -137,8 +137,11 @@ result("day 2" in (session().get("title") or "") and playing() and (session().ge
        "play starts it over", session())
 
 step("the next button, and back")
+# Paused, so the controls are still there by the time a slow emulator taps
+pause()
 press("Skip forward", pause=4)
 result("day 0" in (session().get("title") or ""), "next is the first of the row", session())
+pause()
 # Once to its start, and once more
 press("Skip back")
 press("Skip back", pause=4)
