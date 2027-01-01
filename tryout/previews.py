@@ -149,8 +149,8 @@ def left(place):
 setup(pref_player_autoplay=True, pref_player_buttons_menu=LAYOUT, pref_player_picture_in_picture_gesture=False,
       pref_sleep_rewind="on", pref_sleep_rewind_length="3")
 start("Watch Later", 60)
-# Runs faster in three parts side by side: EXTRA="SCENES=1 PART=2"
-PART = os.environ.get("PART", "123")
+# Runs faster in four parts side by side: EXTRA="SCENES=1 PART=2"
+PART = os.environ.get("PART", "1234")
 
 if "1" in PART:
     open_page("dinghy", "Rebuilding a wooden dinghy, part 2")
@@ -391,6 +391,45 @@ if "3" in PART:
     drag("offline", 200, 500, 1130)
     result(len(asked("rickplay")) == before, "from the phone, not the server", asked("rickplay")[-3:])
     offline(False)
+
+if "4" in PART:
+    step("the picture while the video loads again, after only the sound in the background")
+    restart(pref_player_background_playback=True)
+    for previews in (True, False):
+        stop()
+        flag("no_previews", None if previews else "1")
+        name = "meanwhile" if previews else "meanwhile-without"
+        start("Watch Later", 60)
+        open_page("dinghy", "Rebuilding a wooden dinghy, part 2")
+        play()
+        y = look()
+        finger("DOWN", x_of(200), y)
+        finger("MOVE", x_of(640), y)
+        finger("UP", x_of(640), y)
+        time.sleep(3)
+        before = len(asked("main.m3u8"))
+        shell("input keyevent HOME")
+        time.sleep(16)
+        result(len(asked("main.m3u8")) > before, f"{name}: only the sound after ten seconds", asked("main.m3u8")[-2:])
+        flag("picture_late", "8")
+        shell(f"am start -W -n {APP}/dev.jdtech.jellyfin.PlayerActivity")
+        time.sleep(1.5)
+        at, image = session()["position"], pixels()
+        shot(name)
+        listed = words()
+        result("Sound only" not in listed or find("Player settings"), f"{name}: no card for the sound", listed)
+        wide, high = image.size
+        if previews:
+            _, off = scene_at(image, (0, 0, wide, high))
+            near = {int((at + d) // SCENE) for d in (-3, 0, 1.5)}
+            result(min(off(n) for n in near) < 30, f"{name}: the picture of {clock(at)}", [off(n) for n in near])
+        else:
+            result(max(image.getpixel((wide // 2, int(high * .07)))) < 12, f"{name}: black", image.getpixel((wide // 2, int(high * .07))))
+        flag("picture_late", None)
+        time.sleep(12)
+        shot(name + "-after")
+        result(playing(), f"{name}: the video plays again", session())
+    flag("no_previews", None)
 
 print("ASKED", *asked("rickplay"), sep="\n")
 crashed()

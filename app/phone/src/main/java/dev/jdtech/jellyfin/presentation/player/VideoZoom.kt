@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.R as Media3R
+import dev.jdtech.jellyfin.R
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -23,6 +24,7 @@ internal class VideoZoom(private val playerView: PlayerView, startsFilled: Boole
         listOfNotNull(
             playerView.videoSurfaceView,
             playerView.findViewById(Media3R.id.exo_shutter),
+            playerView.findViewById(R.id.picture_meanwhile),
             playerView.findViewById(Media3R.id.exo_artwork),
         )
 

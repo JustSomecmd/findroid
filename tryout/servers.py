@@ -1188,6 +1188,7 @@ def jellyfin(handler, path, query, body):
     if low.startswith("/videos/") and "/stream" in low:
         if low not in STREAMED:
             STREAMED.append(low)
+        time.sleep(float(flag("picture_late") or 0))
         return handler.file(VIDEO, video=STREAMED.index(low))
     if low.startswith("/audio/") and low.endswith("/main.m3u8"):
         handler.send_response(200)

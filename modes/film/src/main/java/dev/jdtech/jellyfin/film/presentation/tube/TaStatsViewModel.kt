@@ -27,7 +27,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-/** What can't be watched on YouTube any more, added up from the media coordinator's list. */
+/**
+ * What can't be watched on YouTube any more, added up from the media coordinator's list. Videos for
+ * a channel's members aren't among them.
+ */
 data class TaUnavailableStats(
     val totals: TaVideoTotals,
     /** How many more YouTube hasn't been asked about yet. */

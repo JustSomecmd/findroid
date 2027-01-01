@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.coordinator.CoordinatorUpdate
 import dev.jdtech.jellyfin.coordinator.CoordinatorWatchLater
 import dev.jdtech.jellyfin.repository.MediaChanges
 import dev.jdtech.jellyfin.streams.ServerStreams
+import dev.jdtech.jellyfin.tubearchivist.TaUnavailableReason
 import dev.jdtech.jellyfin.tubearchivist.TaVideo
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,11 @@ import timber.log.Timber
 data class RemovedVideos(
     /** Newest published first. */
     val videos: List<TaVideo>,
+    /**
+     * Those for a channel's members, newest first as well: YouTube still has them, so they aren't
+     * in [videos] and don't count with them.
+     */
+    val membersOnly: List<TaVideo>,
     /**
      * Whether the coordinator asked YouTube about each, and so knows why ([TaVideo.unavailable]).
      * An older one gives every video TubeArchivist marks removed.
@@ -112,9 +118,14 @@ class CoordinatorLists(
                     if (!answer.more || answer.videos.isEmpty()) break
                     page++
                 }
+                // One that came or went between two pages can be on both
+                val (membersOnly, gone) =
+                    videos
+                        .distinctBy { it.youtubeId }
+                        .partition { it.unavailable?.why == TaUnavailableReason.MEMBERS_ONLY }
                 RemovedVideos(
-                    // One that came or went between two pages can be on both
-                    videos = videos.distinctBy { it.youtubeId },
+                    videos = gone,
+                    membersOnly = membersOnly,
                     checked = coordinatorApi.has(CoordinatorFeature.REMOVED_CHECKED),
                     checking = checking,
                 )

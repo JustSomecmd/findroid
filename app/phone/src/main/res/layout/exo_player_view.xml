@@ -18,6 +18,16 @@
             android:layout_height="match_parent"
             android:background="@android:color/black" />
 
+        <!-- While the picture loads again, after only the sound played with the app away -->
+        <ImageView
+            android:id="@+id/picture_meanwhile"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/black"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <ImageView
             android:id="@id/exo_artwork"
             android:layout_width="match_parent"

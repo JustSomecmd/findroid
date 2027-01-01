@@ -384,6 +384,11 @@ constructor(
     private var backgroundAudioOnlyJob: Job? = null
     private var qualityBeforeBackground: StreamQuality? = null
 
+    private val _pictureReturns = MutableStateFlow(false)
+
+    /** Whether the player is back on screen and the picture it dropped meanwhile is loading. */
+    val pictureReturns = _pictureReturns.asStateFlow()
+
     var playWhenReady = true
     private var playbackPosition: Long = savedStateHandle["position"] ?: 0
 
@@ -1384,6 +1389,8 @@ constructor(
             if (showErrors && quality != StreamQuality.ORIGINAL && !converted) {
                 Toast.makeText(application, R.string.quality_failed, Toast.LENGTH_LONG).show()
             }
+            // The server didn't give the picture, so the sound goes on by itself
+            if (lineup.current?.isAudioOnly == true) _pictureReturns.value = false
         }
     }
 
@@ -1393,6 +1400,7 @@ constructor(
      * doesn't interrupt playback.
      */
     fun onPlayerHidden() {
+        _pictureReturns.value = false
         backgroundAudioOnlyJob?.cancel()
         if (!appPreferences.getValue(appPreferences.playerBackgroundAudioOnly)) return
         backgroundAudioOnlyJob = viewModelScope.launch {
@@ -1412,7 +1420,12 @@ constructor(
         backgroundAudioOnlyJob = null
         val previous = qualityBeforeBackground ?: return
         qualityBeforeBackground = null
+        _pictureReturns.value = true
         selectQuality(previous)
+    }
+
+    override fun onRenderedFirstFrame() {
+        _pictureReturns.value = false
     }
 
     fun selectSpeed(speed: Float) {

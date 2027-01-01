@@ -413,12 +413,12 @@
     <string name="ta_removed_none">Nothing on the server has been removed from YouTube.</string>
     <string name="ta_unavailable">Unavailable on YouTube</string>
     <string name="ta_unavailable_short">Unavailable</string>
-    <string name="ta_unavailable_none">Everything on the server can still be watched on YouTube.</string>
+    <string name="ta_unavailable_none">Nothing on the server has been removed from YouTube or made private.</string>
     <string name="ta_unavailable_checking">%1$s more to check</string>
     <string name="ta_unavailable_checking_title">YouTube hasn\'t been asked about %1$s more yet</string>
-    <string name="ta_unavailable_checking_text">The media coordinator asks about two a minute. They show up here if they turn out to be gone.</string>
+    <string name="ta_unavailable_checking_text">The media coordinator asks about one every five minutes or so. They show up here if they turn out to be gone.</string>
     <string name="ta_unavailable_filter">Filter by reason</string>
-    <string name="ta_unavailable_all">Everything</string>
+    <string name="ta_unavailable_all">All unavailable</string>
     <string name="ta_unavailable_removed">Removed</string>
     <string name="ta_unavailable_private">Private</string>
     <string name="ta_unavailable_members">Members only</string>

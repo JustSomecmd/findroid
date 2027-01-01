@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 data class TaRemovedState(
     /** Newest first. */
     val videos: List<TaVideo> = emptyList(),
+    /** Those for a channel's members, which YouTube still has: shown by themselves when asked. */
+    val membersOnly: List<TaVideo> = emptyList(),
     /** How many the server's stats count as removed, once read. */
     val expected: Long? = null,
     val loading: Boolean = true,
@@ -37,15 +39,31 @@ data class TaRemovedState(
     val checked: Boolean = false,
     /** How many more YouTube hasn't been asked about yet. They aren't in [videos]. */
     val checking: Int = 0,
-    /** The one reason to show the videos of; null for all. */
+    /** The one reason to show the videos of; null for all but those for members only. */
     val reason: TaUnavailableReason? = null,
 ) {
-    /** How many there are of each reason, those with none left out; empty unless [checked]. */
+    /**
+     * How many there are of each reason, those with none left out and members only not among them;
+     * empty unless [checked].
+     */
     val reasons: Map<TaUnavailableReason, Int> =
         if (checked) videos.groupingBy { it.why }.eachCount().toSortedMap() else emptyMap()
 
     /** The videos to show. */
-    val listed: List<TaVideo> = if (reason == null) videos else videos.filter { it.why == reason }
+    val listed: List<TaVideo> =
+        when (reason) {
+            null -> videos
+            TaUnavailableReason.MEMBERS_ONLY -> membersOnly
+            else -> videos.filter { it.why == reason }
+        }
+
+    /** Whether there's anything to choose between. */
+    val canFilter: Boolean = reasons.size > 1 || membersOnly.isNotEmpty()
+
+    /** Whether there's a video with [reason] to show. */
+    fun has(reason: TaUnavailableReason): Boolean =
+        if (reason == TaUnavailableReason.MEMBERS_ONLY) membersOnly.isNotEmpty()
+        else reason in reasons
 }
 
 /** Why it can't be watched on YouTube any more; removed when that isn't known. */
@@ -78,14 +96,21 @@ constructor(
         // Watched in the player or on a video's page
         library.followWatchedVideos(
             viewModelScope,
-            shows = { id -> _state.value.videos.any { it.youtubeId == id } },
+            shows = { id ->
+                _state.value.run { videos + membersOnly }.any { it.youtubeId == id }
+            },
         ) { id, player ->
-            _state.update { it.copy(videos = it.videos.withPlayer(id, player)) }
+            _state.update {
+                it.copy(
+                    videos = it.videos.withPlayer(id, player),
+                    membersOnly = it.membersOnly.withPlayer(id, player),
+                )
+            }
         }
         load()
     }
 
-    /** Shows the videos of one [reason], or all without. */
+    /** Shows the videos of one [reason], or without one all but those for members only. */
     fun show(reason: TaUnavailableReason?) {
         _state.update { it.copy(reason = reason) }
     }
@@ -94,13 +119,14 @@ constructor(
         _state.update { state ->
             TaRemovedState(
                     videos = removed.videos,
+                    membersOnly = removed.membersOnly,
                     expected = removed.videos.size.toLong(),
                     loading = false,
                     checked = removed.checked,
                     checking = removed.checking,
                 )
                 // Unless the last one with it is gone from the list
-                .let { new -> new.copy(reason = state.reason?.takeIf { it in new.reasons }) }
+                .let { new -> new.copy(reason = state.reason?.takeIf(new::has)) }
         }
     }
 

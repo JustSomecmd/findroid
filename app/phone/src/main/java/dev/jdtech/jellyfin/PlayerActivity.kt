@@ -103,6 +103,7 @@ import dev.jdtech.jellyfin.presentation.player.ICON_SIZE
 import dev.jdtech.jellyfin.presentation.player.MarkingBand
 import dev.jdtech.jellyfin.presentation.player.MarkingPill
 import dev.jdtech.jellyfin.presentation.player.NextCards
+import dev.jdtech.jellyfin.presentation.player.PictureMeanwhile
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonBar
 import dev.jdtech.jellyfin.presentation.player.PlayerButtonState
 import dev.jdtech.jellyfin.presentation.player.PlayerControlsState
@@ -351,6 +352,12 @@ class PlayerActivity : BasePlayerActivity() {
                 }
             }
 
+        val pictureMeanwhile =
+            PictureMeanwhile(
+                binding.playerView.findViewById(R.id.picture_meanwhile),
+                viewModel.player,
+            )
+
         val shade =
             View(this).apply {
                 setBackgroundColor(Color.BLACK)
@@ -432,9 +439,31 @@ class PlayerActivity : BasePlayerActivity() {
 
                             if (sidePanel?.let(::canOpen) == false) closeSidePanel()
 
-                            audioOnlyOverlay?.isVisible = isAudioOnly
                         }
                     }
+                }
+
+                launch {
+                    combine(
+                            viewModel.pictureReturns,
+                            viewModel.uiState.map { it.isAudioOnly },
+                        ) { returns, soundOnly ->
+                            soundOnly && !returns
+                        }
+                        .distinctUntilChanged()
+                        .collect { audioOnlyOverlay?.isVisible = it }
+                }
+
+                launch {
+                    combine(
+                            viewModel.pictureReturns,
+                            viewModel.uiState.map { it.currentTrickplay }.distinctUntilChanged(),
+                            ::Pair,
+                        )
+                        .collect { (returns, pictures) ->
+                            if (returns) pictureMeanwhile.show(pictures)
+                            else pictureMeanwhile.hide()
+                        }
                 }
 
                 launch {
