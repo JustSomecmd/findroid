@@ -13,6 +13,10 @@ CHAPTERS = ((0, "Stripping the old paint"), (300, "New ribs"), (750, "Planking t
 LAYOUT = "autoplay:top,sleep:top,speed:top,listen:top,rotate:bottom"
 
 
+def playing():
+    return session().get("state") in ("PLAYING", "3")
+
+
 def clock(seconds):
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
