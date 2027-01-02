@@ -79,6 +79,9 @@ fun TaSearchScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    // The field keeps what's typed itself: from the state it comes back a moment later, which mixes
+    // up letters typed or deleted quickly
+    var typed by remember { mutableStateOf(state.query) }
     val focusRequester = remember { FocusRequester() }
     val grid = rememberLazyGridState()
     val folds = rememberGroupFolds(grid)
@@ -101,8 +104,11 @@ fun TaSearchScreen(
             TopAppBar(
                 title = {
                     TextField(
-                        value = state.query,
-                        onValueChange = viewModel::onQueryChange,
+                        value = typed,
+                        onValueChange = {
+                            typed = it
+                            viewModel.onQueryChange(it)
+                        },
                         placeholder = {
                             Text(
                                 stringResource(

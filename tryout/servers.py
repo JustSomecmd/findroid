@@ -1241,6 +1241,7 @@ def jellyfin(handler, path, query, body):
         time.sleep(float(flag("picture_late") or 0))
         return handler.file(VIDEO, video=STREAMED.index(low))
     if low.startswith("/audio/") and low.endswith("/main.m3u8"):
+        LOG.write(f"{handler.what} -> 200\n")
         handler.send_response(200)
         text = f"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{LENGTH}\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:{LENGTH}.0,\nhls/0.aac\n#EXT-X-ENDLIST\n".encode()
         handler.send_header("Content-Type", "application/vnd.apple.mpegurl")

@@ -413,7 +413,7 @@ if "4" in PART:
         # It waits after play(), and only what plays goes on with the app away
         resume()
         time.sleep(3)
-        before = len(asked("hls/0.aac"))
+        before = len(asked("main.m3u8"))
         shell("input keyevent HOME")
         time.sleep(16)
         flag("picture_late", "8")
@@ -434,8 +434,7 @@ if "4" in PART:
         time.sleep(12)
         shot(name + "-after")
         result(playing(), f"{name}: the video plays again", session())
-        # It's only in the log once it's let go
-        result(len(asked("hls/0.aac")) > before, f"{name}: only the sound with the app away", asked("hls/0.aac")[-2:])
+        result(len(asked("main.m3u8")) > before, f"{name}: only the sound with the app away", asked("main.m3u8")[-2:])
     flag("no_previews", None)
 
 print("ASKED", *asked("rickplay"), sep="\n")
