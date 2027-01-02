@@ -19,9 +19,12 @@ def to_the_card():
     """Down to Video types, which has its size and playing time."""
     for _ in range(4):
         if find("Regular videos") and (find(NAME, True) or find("Removed from YouTube", True)):
-            return
+            break
         scroll(500)
         time.sleep(1)
+    # Past the bar at the bottom, with the line under its name
+    scroll(300)
+    time.sleep(1)
 
 
 setup(pref_coordinator_url="http://10.0.2.2:8095", pref_coordinator_token="t")

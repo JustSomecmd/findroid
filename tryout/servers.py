@@ -577,7 +577,11 @@ def written(x):
 def piece(text, words):
     """What was typed in a text, as the archiver gives it: the text and the marks, or None when a word isn't there."""
     found = [re.search(rf"\b{re.escape(w)}", text, re.I) for w in words]
-    return {"near": False, "text": text, "marks": sorted([m.start(), m.end()] for m in found)} if words and all(found) else None
+    if not words or not all(found):
+        return None
+    marks = sorted([m.start(), m.end()] for m in found)
+    # Around the first of them, as a turn can be a page long
+    return {"near": False, "text": text[:220] + (" …" if text[220:] else ""), "marks": [m for m in marks if m[1] <= 220]}
 
 
 def text_search(q, query):

@@ -410,6 +410,8 @@ if "4" in PART:
         finger("DOWN", x_of(200), y)
         finger("MOVE", x_of(640), y)
         finger("UP", x_of(640), y)
+        # It waits after play(), and only what plays goes on with the app away
+        resume()
         time.sleep(3)
         before = len(asked("main.m3u8"))
         shell("input keyevent HOME")

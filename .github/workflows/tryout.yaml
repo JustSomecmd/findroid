@@ -1,0 +1,93 @@
+name: Try-out of the update
+on:
+  push:
+    branches: [try-update]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {name: old, number: 9000}
+          - {name: new, number: 9001}
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.name == 'old' && 'custom' || '' }}
+          path: src
+      - uses: actions/checkout@v7
+        with:
+          path: mine
+      - id: key
+        run: cd src && echo "tree=$(git ls-tree -r HEAD | grep -vP '\t(tryout|\.github)/' | sha1sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - id: apk
+        uses: actions/cache/restore@v5
+        with:
+          path: apk
+          key: release-${{ matrix.number }}-${{ steps.key.outputs.tree }}
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v6
+        with:
+          java-version: 17
+          distribution: temurin
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+      - if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          cd src
+          ./gradlew :app:phone:assembleLibreRelease --build-cache --parallel -PcustomBuildNumber=${{ matrix.number }} \
+            -Pandroid.injected.signing.store.file="$PWD/../mine/tryout/tryout.p12" \
+            -Pandroid.injected.signing.store.type=PKCS12 \
+            -Pandroid.injected.signing.store.password=android \
+            -Pandroid.injected.signing.key.alias=androiddebugkey \
+            -Pandroid.injected.signing.key.password=android
+          mkdir -p ../apk && ls -la app/phone/build/outputs/apk/libre/release && cp app/phone/build/outputs/apk/libre/release/*-x86_64.apk ../apk/app.apk
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: apk
+          key: release-${{ matrix.number }}-${{ steps.key.outputs.tree }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.name }}
+          path: apk
+          retention-days: 1
+  try:
+    needs: build
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: old
+          path: old
+      - uses: actions/download-artifact@v7
+        with:
+          name: new
+          path: new
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg python3-pil fonts-dejavu-core
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 6000M
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          # As the other try-outs: with the usual one the emulator itself closes now and then
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tryout/run-update.sh
