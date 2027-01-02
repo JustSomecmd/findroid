@@ -96,6 +96,13 @@ fun JrwiSearchScreen(
     viewModel: JrwiSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The field keeps what's typed itself: from the state it comes back a moment later, which mixes
+    // up letters typed or deleted quickly
+    var typed by remember { mutableStateOf(state.query) }
+    fun type(text: String) {
+        typed = text
+        viewModel.onQueryChange(text)
+    }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { if (!state.active) focusRequester.requestFocus() }
@@ -107,8 +114,8 @@ fun JrwiSearchScreen(
                 TopAppBar(
                     title = {
                         TextField(
-                            value = state.query,
-                            onValueChange = viewModel::onQueryChange,
+                            value = typed,
+                            onValueChange = ::type,
                             placeholder = {
                                 Text(
                                     // Archivers with tags (0.9.7) match their names too
@@ -156,8 +163,8 @@ fun JrwiSearchScreen(
                     },
                     navigationIcon = { BackButton(onClick = navigateBack) },
                     actions = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onQueryChange("") }) {
+                        if (typed.isNotEmpty()) {
+                            IconButton(onClick = { type("") }) {
                                 Icon(
                                     painter = painterResource(CoreR.drawable.ic_x),
                                     contentDescription =

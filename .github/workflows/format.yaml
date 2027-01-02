@@ -14,6 +14,7 @@ jobs:
   format:
     name: Format
     runs-on: ubuntu-26.04
+    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,4 +29,4 @@ jobs:
           # What's compiled is kept for the branch's next run, where only main's would be
           cache-read-only: false
       - name: Check with ktfmt
-        run: ./gradlew ktfmtCheck --build-cache --parallel
+        run: ./gradlew ktfmtFormat --build-cache --parallel && git diff

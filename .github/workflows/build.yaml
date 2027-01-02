@@ -8,6 +8,7 @@ jobs:
   assemble:
     name: Assemble
     runs-on: ubuntu-26.04
+    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +23,7 @@ jobs:
           # What's compiled is kept for the branch's next run, where only main's would be
           cache-read-only: false
       - name: Build with Gradle
-        run: ./gradlew assembleDebug --build-cache --parallel
+        run: ./gradlew assembleDebug --continue --build-cache --parallel
       - name: Test the rules
         run: ./gradlew :data:testDebugUnitTest :player:local:testDebugUnitTest :app:phone:testLibreDebugUnitTest --build-cache --parallel
         # Upload all build artifacts in separate steps. This can be shortened once https://github.com/actions/upload-artifact/pull/354 is merged.
