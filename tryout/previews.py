@@ -401,7 +401,7 @@ if "4" in PART:
     restart(pref_player_background_playback=True)
     for previews in (True, False):
         stop()
-        flag("no_previews", None if previews else "1")
+        flag("no_previews", None if previews else "hw_boat0002")
         name = "meanwhile" if previews else "meanwhile-without"
         start("Watch Later", 60)
         open_page("dinghy", "Rebuilding a wooden dinghy, part 2")
@@ -410,11 +410,12 @@ if "4" in PART:
         finger("DOWN", x_of(200), y)
         finger("MOVE", x_of(640), y)
         finger("UP", x_of(640), y)
+        # It waits after play(), and only what plays goes on with the app away
+        resume()
         time.sleep(3)
-        before = len(asked("main.m3u8"))
+        before = len(asked("hls/0.aac"))
         shell("input keyevent HOME")
         time.sleep(16)
-        result(len(asked("main.m3u8")) > before, f"{name}: only the sound after ten seconds", asked("main.m3u8")[-2:])
         flag("picture_late", "8")
         shell(f"am start -W -n {APP}/dev.jdtech.jellyfin.PlayerActivity")
         time.sleep(1.5)
@@ -433,6 +434,8 @@ if "4" in PART:
         time.sleep(12)
         shot(name + "-after")
         result(playing(), f"{name}: the video plays again", session())
+        # It's only in the log once it's let go
+        result(len(asked("hls/0.aac")) > before, f"{name}: only the sound with the app away", asked("hls/0.aac")[-2:])
     flag("no_previews", None)
 
 print("ASKED", *asked("rickplay"), sep="\n")
