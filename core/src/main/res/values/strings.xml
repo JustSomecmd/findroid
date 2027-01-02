@@ -785,7 +785,22 @@
     <string name="jrwi_search_all_tags">All tags</string>
     <string name="jrwi_search_newest">Newest first</string>
     <string name="jrwi_search_oldest">Oldest first</string>
+    <string name="jrwi_search_best">Best match first</string>
     <string name="jrwi_search_clear_filters">Clear filters</string>
+    <string name="jrwi_search_transcripts">Transcripts</string>
+    <string name="jrwi_search_hint_transcripts">Search what\'s said</string>
+    <string name="jrwi_search_hint_comments">Search the comments</string>
+    <string name="jrwi_search_intro_transcripts">Find what was said in an episode, and play it from there. Words in quotation marks are found in that order only.</string>
+    <string name="jrwi_search_intro_comments">Find what was written under an episode or post. Words in quotation marks are found in that order only.</string>
+    <string name="jrwi_search_near">Nothing has every word. These have the most of them.</string>
+    <plurals name="jrwi_more_lines">
+        <item quantity="one">%d more line</item>
+        <item quantity="other">%d more lines</item>
+    </plurals>
+    <string name="jrwi_fewer_lines">Show fewer lines</string>
+    <string name="jrwi_line_not_timed">This line has no time to play from</string>
+    <string name="jrwi_comment_on">On %1$s</string>
+    <string name="jrwi_reply_to">Reply to %1$s: %2$s</string>
     <string name="jrwi_search_intro">Search the archive\'s posts by their title, text and tags, or keep them to a show, a tab or a tag.</string>
     <string name="jrwi_search_intro_no_tags">Search the archive\'s posts by their title and text, or keep them to a show or a tab. Picking a tag needs an archiver that lists its tags.</string>
     <string name="jrwi_stats_archive">JRWI archive</string>

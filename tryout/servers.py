@@ -476,7 +476,7 @@ def item(x, full=False):
         "original_url": f"https://example.org/posts/{x['id']}", "access": "Members",
         "images": [{"url": f"/files/posts/{x['id']}/{n}"} for n in x.get("images", [])],
         "documents": x.get("documents", []), "attachments": [], "links": [], "embeds": [], "problems": [],
-        "versions": [], "transcript": flag("hostile") is not None and bool(x.get("audio")), "rolled": [y["id"] for y in ITEMS if x["id"] in y.get("covers", [])],
+        "versions": [], "transcript": (flag("hostile") or flag("text")) is not None and bool(x.get("audio")), "rolled": [y["id"] for y in ITEMS if x["id"] in y.get("covers", [])],
         "covers": x.get("covers", []),
     }
     return post
@@ -554,13 +554,58 @@ def keep(x, post, position, finished, device, player):
     KEPT.append(PROGRESS[x["id"]] | {"item_id": x["id"]})
 
 
+def spoken():
+    """An episode's transcript, the same for all."""
+    lines = [{"start": n * 4.0, "end": n * 4.0 + 4, "speaker": "Marlow" if n % 2 else "Ines", "text": f"Spoken line {n}."} for n in range(15)]
+    # One long turn cut into its sentences, as the archiver has since 0.25.0
+    said = [f"Sentence {k} of the long turn goes on for quite a while, past the lamp and the harbour wall and back again. " for k in range(8)]
+    said[3] = said[3].rstrip() + "\n"
+    long = {"start": 60.0, "end": 100.0, "speaker": "Marlow", "text": "".join(said).rstrip(), "parts": [
+        {"start": 60.0 + 5 * k, "end": 65.0 + 5 * k, "from": len("".join(said[:k]))} for k in range(8)]}
+    return lines + [long, {"start": 100.0, "end": 103.0, "speaker": "Ines", "text": "And after the long turn."}]
+
+
+def written(x):
+    """A post's comments for the search in them: forty, the one about the lamp the least liked, with a reply to it."""
+    def one(name, n, text, likes, replies=()):
+        return {"id": f"{x['id']}:{n}", "post_id": x["id"], "author": {"name": name, "badges": []}, "date": iso(1 + n / 10), "body_text": text,
+                "body_html": f"<p>{text}</p>", "like_count": likes, "replies": list(replies)}
+    return [one("Marlow", n, f"Comment {n}, for the page's length.", 90 - n) for n in range(40)] + [
+        one("Ines", 40, f"Who painted the lantern in {x['title']}?", 1, [one("Marlow", 41, "The café's owner painted it.", 0)])]
+
+
+def piece(text, words):
+    """What was typed in a text, as the archiver gives it: the text and the marks, or None when a word isn't there."""
+    found = [re.search(rf"\b{re.escape(w)}", text, re.I) for w in words]
+    return {"near": False, "text": text, "marks": sorted([m.start(), m.end()] for m in found)} if words and all(found) else None
+
+
+def text_search(q, query):
+    """The search in transcripts and comments (contract v0.44), with none of its accents, phrases and nearest matches."""
+    words = re.findall(r"\w+", q("q") or "")
+    mine = [x for x in ITEMS if q("show") in (None, x["show"])]
+    lines = [(n, l, piece(l["text"], words)) for n, l in enumerate(spoken())]
+    hits = [{"line": n, "part": 0 if l.get("parts") else None, "start": l["start"], "speaker": l["speaker"]} | p for n, l, p in lines if p]
+    episodes = [{"item": item(x), "count": len(hits), "hits": hits if q("item") else hits[:3]} for x in mine
+                if hits and x.get("audio") and q("item") in (None, str(x["id"]))]
+    comments = []
+    for x in mine:
+        for top in written(x):
+            for c, answers in [(top, None)] + [(r, top) for r in top["replies"]]:
+                if (p := piece(c["body_text"], words)):
+                    to = {"id": answers["id"], "author": answers["author"], "text": answers["body_text"]} if answers else None
+                    comments.append({"comment": c | {"replies": []}, "post": item(x), "reply_to": to, "thread": top["id"]} | p)
+    total = {"transcripts": len(episodes), "comments": len(comments)}
+    return ja_paged(episodes if q("in") == "transcripts" else comments, query) | {"q": q("q"), "in": q("in"), "near": False, "total": total}
+
+
 def archiver(handler, path, query, body):
     q = lambda k: query.get(k, [None])[0]
     allowed = handler.headers.get("Authorization") == "Token jrwi-token" or q("token") == "jrwi-token"
     if path == "/api/ping":
         return handler.json({"name": "jrwi-archiver", "version": "0.22.0", "contract": "0.39", "watched_left": 5,
                              "features": ["continue", "feed", "tags", "post_progress", "watched", "up_next", "next", "transcript_parts"]
-                             + (["stream"] if flag("stream") is not None else [])
+                             + (["stream"] if flag("stream") is not None else []) + (["search_text"] if flag("text") is not None else [])
                              + (["rolled", "save_device"] if os.environ.get("ROLLED") else [])})
     if not allowed:
         return handler.json({"detail": "no token"}, 401)
@@ -615,16 +660,11 @@ def archiver(handler, path, query, body):
         return handler.json({"items": [{"item": item(find(p)), "progress": v} for p, v in sorted(PROGRESS.items(), key=lambda e: e[1]["updated_at"], reverse=True) if not v["finished"]]})
     if path == "/api/up-next":
         return handler.json({"items": []})
+    if path == "/api/search" and flag("text") is not None:
+        return handler.json(text_search(q, query))
     m = re.fullmatch(r"/api/transcript/(\d+)", path)
     if m:
-        lines = [{"start": n * 4.0, "end": n * 4.0 + 4, "speaker": "Marlow" if n % 2 else "Ines", "text": f"Spoken line {n}."} for n in range(15)]
-        # One long turn cut into its sentences, as the archiver has since 0.25.0
-        said = [f"Sentence {k} of the long turn goes on for quite a while, past the lamp and the harbour wall and back again. " for k in range(8)]
-        said[3] = said[3].rstrip() + "\n"
-        long = {"start": 60.0, "end": 100.0, "speaker": "Marlow", "text": "".join(said).rstrip(), "parts": [
-            {"start": 60.0 + 5 * k, "end": 65.0 + 5 * k, "from": len("".join(said[:k]))} for k in range(8)]}
-        lines += [long, {"start": 100.0, "end": 103.0, "speaker": "Ines", "text": "And after the long turn."}]
-        return handler.json({"post_id": int(m.group(1)), "aligned": True, "document": "t.pdf", "lines": lines})
+        return handler.json({"post_id": int(m.group(1)), "aligned": True, "document": "t.pdf", "lines": spoken()})
     m = re.fullmatch(r"/api/(items|posts)/(\d+)(?:/(\w+))?", path)
     if m:
         x = find(int(m.group(2)))
@@ -633,6 +673,8 @@ def archiver(handler, path, query, body):
         part = m.group(3)
         if part is None:
             return handler.json(item(x, True))
+        if part == "comments" and flag("text") is not None:
+            return handler.json(ja_paged(written(x), query))
         if part == "comments":
             return handler.json(ja_paged([{"id": "c1", "post_id": x["id"], "author": {"name": "Marlow", "badges": []},
                                            "date": iso(1), "body_text": "Can't wait for the next one.",
@@ -930,7 +972,7 @@ def coordinator(handler, path, query, body):
                              + (["seen_videos", "seen_unmark"] if flag("seen") is not None else [])
                              + (["channel_sizes", "youtube_channels"] if flag("sizes") is not None else [])
                              + (["search"] if flag("search") is not None else [])
-                             + (["removed_list", "removed_checked"] if flag("removed") is not None else [])
+                             + (["removed_list", "removed_checked"] + (["removed_kinds"] if flag("removed_old") is None else []) if flag("removed") is not None else [])
                              + (["continue_remove"] if flag("continue") == "remove" else [])
                              + (["client_configs"] if flag("configs") is not None else [])
                              + (["segments"] if flag("segments") is not None else [])
@@ -940,9 +982,13 @@ def coordinator(handler, path, query, body):
     if path == "/api/removed" and flag("removed") is not None:
         # The first four, a reason each; the flag is how many YouTube hasn't been asked about yet
         reasons = ("private", "removed", "members_only", "account_terminated")
-        return handler.json({"videos": [ta_video(v) | {"active": False, "unavailable": {
-            "reason": r, "words": "Made up.", "since": iso(1), "checked": iso(0)}} for v, r in zip(VIDEOS, reasons)],
-            "total": 4, "checking": int(flag("removed")), "page": 1, "page_size": 100, "more": False, "indexed": iso(0)})
+        size = int(query.get("size", ["100"])[0])
+        videos = [ta_video(v) | {"active": False, "unavailable": {
+            "reason": r, "words": "Made up.", "since": iso(1), "checked": iso(0)}} for v, r in zip(VIDEOS, reasons)]
+        counts = {} if flag("removed_old") is not None else {"counts": {
+            r: {"videos": 1, "media_size": v["media_size"], "duration": LENGTH + .5} for v, r in zip(videos, reasons)}}
+        return handler.json({"videos": videos[:size], "total": 4, "checking": int(flag("removed")), "page": 1, "page_size": size,
+                             "more": len(videos) > size, "indexed": iso(0)} | counts)
     if path.startswith("/api/client-configs") and flag("configs") is not None:
         return config_calls(handler, path, body)
     if path.startswith("/api/segments") and flag("segments") is not None:

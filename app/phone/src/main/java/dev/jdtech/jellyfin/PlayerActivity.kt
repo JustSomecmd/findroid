@@ -590,6 +590,7 @@ class PlayerActivity : BasePlayerActivity() {
             itemKind = itemKind ?: "",
             startFromBeginning = startFromBeginning,
             startPositionMs = intent.extras?.getLong("position", 0L),
+            leftAtMs = intent.getLongExtra(EXTRA_LEFT_AT, 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
         )
         audioPlayer.takeSleepForVideo()?.let(viewModel.rewind::takeOver)
@@ -686,6 +687,7 @@ class PlayerActivity : BasePlayerActivity() {
             itemKind = itemKind ?: "",
             startFromBeginning = startFromBeginning,
             startPositionMs = intent.extras?.getLong("position", 0L),
+            leftAtMs = intent.getLongExtra(EXTRA_LEFT_AT, 0L),
             taPlaylistId = intent.extras?.getString("taPlaylistId"),
         )
         audioPlayer.takeSleepForVideo()?.let(viewModel.rewind::takeOver)
@@ -1515,6 +1517,12 @@ private const val DIM_MS = 500L
 
 /** Shows the picture even when Settings stream only the sound, as asked from the audio player. */
 const val EXTRA_SHOW_VIDEO = "showVideo"
+
+/**
+ * On the player's intent, in milliseconds: where the video was left, or 0, when "position" is a
+ * moment in it that was picked.
+ */
+const val EXTRA_LEFT_AT = "leftAt"
 
 // Where Media3's bar starts and ends: half its handle, as large as that gets, in from its sides
 private val TIME_BAR_INSET = 8.dp

@@ -22,6 +22,8 @@ import dev.jdtech.jellyfin.jrwi.JrwiPostFile
 import dev.jdtech.jellyfin.jrwi.JrwiPreview
 import dev.jdtech.jellyfin.jrwi.JrwiProgressSync
 import dev.jdtech.jellyfin.jrwi.JrwiShow
+import dev.jdtech.jellyfin.jrwi.JrwiTranscriptTimes
+import dev.jdtech.jellyfin.jrwi.JrwiTranscripts
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.repository.JellyfinRepository
@@ -83,7 +85,14 @@ data class JrwiItemState(
      * The other devices with a copy of either version, as the media coordinator knows (phase 6).
      */
     val heldElsewhere: List<CoordinatorHolder> = emptyList(),
-)
+) {
+    /** Where a version of it was left, in its own timeline; null at its start or once finished. */
+    fun placeIn(audio: Boolean): Double? =
+        (if (audio) audioPosition else videoPosition).takeIf { !finished && it > 0 }
+}
+
+/** A line of a transcript and the [part] of it, by their places; see [JrwiFoundLine]. */
+data class JrwiLinePlace(val line: Int, val part: Int?)
 
 /**
  * One post's own text, pictures, files and comments. For an episode with both a video and an audio
@@ -106,16 +115,26 @@ data class JrwiItemContent(
 sealed interface JrwiItemEvent {
     /**
      * [positionSeconds] is where the archive says the episode was left, in the video. [videoId] is
-     * the TubeArchivist video of an episode on YouTube, which plays through TubeArchivist.
+     * the TubeArchivist video of an episode on YouTube, which plays through TubeArchivist. With
+     * [leftAtSeconds] it starts at a moment that was picked, and the way back to there is offered,
+     * unless it's 0 for one that hadn't started.
      */
     data class PlayVideo(
         val episodeId: java.util.UUID,
         val fromStart: Boolean,
         val positionSeconds: Double?,
         val videoId: String? = null,
+        val leftAtSeconds: Double? = null,
     ) : JrwiItemEvent
 
     data class PlayAudio(val postId: Long, val fromStart: Boolean) : JrwiItemEvent
+
+    /** From a moment picked in the transcript. [leftAtSeconds] as with [PlayVideo]. */
+    data class PlayAudioAt(
+        val postId: Long,
+        val startSeconds: Double,
+        val leftAtSeconds: Double,
+    ) : JrwiItemEvent
 
     data class Message(val message: JrwiMessage) : JrwiItemEvent
 }
@@ -140,6 +159,7 @@ constructor(
     private val taJellyfinLookup: TaJellyfinLookup,
     private val taOfflineStore: TaOfflineStore,
     private val heldElsewhere: HeldElsewhere,
+    private val transcripts: JrwiTranscripts,
 ) : ViewModel() {
     private val _state = MutableStateFlow(JrwiItemState())
     val state = _state.asStateFlow()
@@ -174,13 +194,23 @@ constructor(
     // Set when Home's hero opened the page to carry on with the audio
     private var audioOnLoad = false
 
+    // Set when a line found in the search opened the page, to play from it
+    private var lineOnLoad: JrwiLinePlace? = null
+
     /**
      * Loads the item, or loads its position again when it's in already. With [startVideo], as from
-     * the audio player, the video is picked and plays from where the episode was left.
+     * the audio player, the video is picked and plays from where the episode was left. With
+     * [startLine] the version [postId] is plays from that line of the transcript.
      */
-    fun load(postId: Long, startVideo: Boolean = false, startAudio: Boolean = false) {
+    fun load(
+        postId: Long,
+        startVideo: Boolean = false,
+        startAudio: Boolean = false,
+        startLine: JrwiLinePlace? = null,
+    ) {
         if (startVideo) videoOnLoad = true
         if (startAudio) audioOnLoad = true
+        if (startLine != null) lineOnLoad = startLine
         if (this.postId != postId) {
             this.postId = postId
             _state.value = JrwiItemState()
@@ -224,6 +254,10 @@ constructor(
                         if (!_state.value.playsAudio) choose(audio = true)
                         playAudio()
                     }
+                }
+                lineOnLoad?.let { place ->
+                    lineOnLoad = null
+                    playLine(item, place)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -682,42 +716,92 @@ constructor(
      */
     fun playVideo(fromStart: Boolean = false, freshPosition: Boolean = false) {
         val item = _state.value.item ?: return
-        val video = item.video ?: return
+        if (item.video == null) return
         viewModelScope.launch {
-            // On YouTube, it plays here too, through TubeArchivist's copy in Jellyfin
-            val youtubeId = video.youtubeId?.takeIf { video.isYoutube }
-            _state.update { it.copy(lookingUp = true) }
-            if (freshPosition) refreshProgress(item)
-            if (youtubeId != null) {
-                val episodeId = youtubeEpisodeId(item, youtubeId)
-                _state.update { it.copy(lookingUp = false) }
-                if (episodeId == null) {
-                    _events.send(JrwiItemEvent.Message(JrwiNotice.NOT_IN_JELLYFIN))
-                } else {
-                    val state = _state.value
-                    val position =
-                        state.videoPosition.takeIf { !fromStart && !state.finished && it > 0 }
-                    _events.send(JrwiItemEvent.PlayVideo(episodeId, fromStart, position, youtubeId))
-                }
-                return@launch
-            }
-            val episodeId = episodeIdOf(item)
-            _state.update { it.copy(lookingUp = false, episodeId = episodeId) }
-            if (episodeId == null) {
-                _events.send(JrwiItemEvent.Message(JrwiNotice.NOT_IN_JELLYFIN))
-            } else {
-                // The archive has the newest position, as both versions save to it while playing
-                val state = _state.value
-                val position =
-                    state.videoPosition.takeIf { !fromStart && !state.finished && it > 0 }
-                _events.send(JrwiItemEvent.PlayVideo(episodeId, fromStart, position))
-            }
+            val copy = findVideo(item, freshPosition) ?: return@launch
+            // The archive has the newest position, as both versions save to it while playing
+            val position = _state.value.placeIn(audio = false).takeIf { !fromStart }
+            _events.send(
+                JrwiItemEvent.PlayVideo(copy.episodeId, fromStart, position, copy.youtubeId)
+            )
         }
+    }
+
+    /** Jellyfin's copy of a video, and the video's ID when that's TubeArchivist's from YouTube. */
+    private class VideoCopy(val episodeId: UUID, val youtubeId: String?)
+
+    /** What to play [item]'s video from. Null, and said so, when Jellyfin doesn't have it. */
+    private suspend fun findVideo(item: JrwiItem, freshPosition: Boolean = false): VideoCopy? {
+        // On YouTube, it plays here too, through TubeArchivist's copy in Jellyfin
+        val youtubeId = item.video?.let { video -> video.youtubeId?.takeIf { video.isYoutube } }
+        _state.update { it.copy(lookingUp = true) }
+        if (freshPosition) refreshProgress(item)
+        val episodeId =
+            if (youtubeId != null) youtubeEpisodeId(item, youtubeId) else episodeIdOf(item)
+        _state.update {
+            it.copy(
+                lookingUp = false,
+                episodeId = if (youtubeId == null) episodeId else it.episodeId,
+            )
+        }
+        if (episodeId == null) {
+            _events.send(JrwiItemEvent.Message(JrwiNotice.NOT_IN_JELLYFIN))
+            return null
+        }
+        return VideoCopy(episodeId, youtubeId)
     }
 
     fun playAudio(fromStart: Boolean = false) {
         val audio = _state.value.item?.audio ?: return
         viewModelScope.launch { _events.send(JrwiItemEvent.PlayAudio(audio.postId, fromStart)) }
+    }
+
+    /**
+     * Plays the version that's picked from just before [place] in the transcript, which was found
+     * in the search. Each version has times of its own, so they're read from its own lines; the
+     * lines and parts are numbered alike in both.
+     */
+    private suspend fun playLine(item: JrwiItem, place: JrwiLinePlace) {
+        val audio = _state.value.playsAudio
+        val start = item.transcriptPost(audio)?.let { timeOf(place, it) }
+        if (start == null) {
+            _events.send(JrwiItemEvent.Message(JrwiNotice.LINE_NOT_TIMED))
+            return
+        }
+        val from = (start - BEFORE_LINE_SECONDS).coerceAtLeast(FIRST_SECONDS)
+        val leftAt = _state.value.placeIn(audio) ?: 0.0
+        if (audio) {
+            val postId = item.audio?.postId ?: return
+            _events.send(JrwiItemEvent.PlayAudioAt(postId, from, leftAt))
+        } else {
+            val copy = findVideo(item) ?: return
+            _events.send(
+                JrwiItemEvent.PlayVideo(
+                    episodeId = copy.episodeId,
+                    fromStart = false,
+                    positionSeconds = from,
+                    videoId = copy.youtubeId,
+                    leftAtSeconds = leftAt,
+                )
+            )
+        }
+    }
+
+    /** When [place] is said in the post [postId], or null when its lines aren't timed or here. */
+    private suspend fun timeOf(place: JrwiLinePlace, postId: Long): Double? {
+        val transcript =
+            try {
+                transcripts.get(postId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not read the transcript of $postId for a line of it")
+                null
+            }
+        val line =
+            transcript?.takeIf { it.aligned }?.lines?.getOrNull(place.line) ?: return null
+        return place.part?.let { JrwiTranscriptTimes.parts(line).getOrNull(it)?.start }
+            ?: line.start
     }
 
     /** Full address of a file, with the token for the browser or another app. */
@@ -776,3 +860,8 @@ internal suspend fun jrwiCachedCopy(
 
 // The most pages of comments read for one post, to sort them by likes
 private const val MAX_COMMENT_PAGES = 30
+
+// How long before a line that was found it starts, to hear what leads up to it
+private const val BEFORE_LINE_SECONDS = 3.0
+// As good as the start, which 0 isn't: the players take that for where it was left
+private const val FIRST_SECONDS = 0.001

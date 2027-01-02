@@ -6,7 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jdtech.jellyfin.coordinator.CoordinatorApi
 import dev.jdtech.jellyfin.coordinator.CoordinatorFeature
 import dev.jdtech.jellyfin.lists.CoordinatorLists
-import dev.jdtech.jellyfin.lists.RemovedVideos
+import dev.jdtech.jellyfin.lists.RemovedCount
 import dev.jdtech.jellyfin.tubearchivist.TaApi
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestChannel
 import dev.jdtech.jellyfin.tubearchivist.TaBiggestOrder
@@ -108,13 +108,7 @@ constructor(
                         }
                     }
                 val metric = async { taApi.usesMetricSizes() }
-                val removed = async {
-                    if (coordinatorApi.has(CoordinatorFeature.REMOVED_CHECKED)) {
-                        lists.removedVideos()
-                    } else {
-                        null
-                    }
-                }
+                val removed = async { lists.removedCount() }
 
                 val parts =
                     listOf(videos, watch, channels, playlists, downloads, history).awaitAll()
@@ -191,13 +185,13 @@ constructor(
             null
         }
 
-    private fun unavailableStats(removed: RemovedVideos) =
+    private fun unavailableStats(removed: RemovedCount) =
         TaUnavailableStats(
             totals =
                 TaVideoTotals(
-                    count = removed.videos.size.toLong(),
-                    mediaSize = removed.videos.sumOf { it.mediaSize ?: 0L },
-                    duration = removed.videos.sumOf { it.player?.duration?.toLong() ?: 0L },
+                    count = removed.videos.toLong(),
+                    mediaSize = removed.mediaSize,
+                    duration = removed.duration,
                 ),
             checking = removed.checking,
         )

@@ -134,7 +134,7 @@ constructor(
         job?.cancel()
         job = viewModelScope.launch {
             _state.value = TaRemovedState()
-            // The coordinator's list, whole: as Home's server side just read it, then as it is now
+            // The coordinator's list, whole: as it was last read, then as it is now
             lists.lastRemoved?.let(::take)
             lists.removedVideos()?.let { removed ->
                 take(removed)

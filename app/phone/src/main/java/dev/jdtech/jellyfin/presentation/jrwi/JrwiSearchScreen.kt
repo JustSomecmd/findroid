@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,6 +29,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -55,13 +59,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jdtech.jellyfin.JrwiItemRoute
 import dev.jdtech.jellyfin.core.R as CoreR
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiSearchPlace
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiSearchState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiSearchViewModel
+import dev.jdtech.jellyfin.jrwi.JrwiSearchOrder
 import dev.jdtech.jellyfin.presentation.components.BackButton
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.TopBarInsets
+import dev.jdtech.jellyfin.presentation.utils.openUrl
 
 /** The archive's tabs, in the site's order, with their names. */
 private val SEARCH_TABS =
@@ -75,12 +83,15 @@ private val SEARCH_TABS =
 
 /**
  * Searches the archive's posts as the web app's feed does: by title and text, kept to a show, a tab
- * or a tag, newest or oldest first. Each post is listed on its own, with its watched mark.
+ * or a tag, newest or oldest first. Each post is listed on its own, with its watched mark. What's
+ * said in the transcripts and written in the comments have lists of their own, where the archiver
+ * can search them. [onOpen] opens an episode to play from a line, or at a comment.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JrwiSearchScreen(
     onItemClick: (Long) -> Unit,
+    onOpen: (JrwiItemRoute) -> Unit,
     navigateBack: () -> Unit,
     viewModel: JrwiSearchViewModel = hiltViewModel(),
 ) {
@@ -104,6 +115,10 @@ fun JrwiSearchScreen(
                                     text =
                                         stringResource(
                                             when {
+                                                state.place == JrwiSearchPlace.TRANSCRIPTS ->
+                                                    CoreR.string.jrwi_search_hint_transcripts
+                                                state.place == JrwiSearchPlace.COMMENTS ->
+                                                    CoreR.string.jrwi_search_hint_comments
                                                 LocalOfflineMode.current ->
                                                     CoreR.string.search_hint_phone
                                                 state.tagsUnsupported ->
@@ -158,16 +173,63 @@ fun JrwiSearchScreen(
             contentWindowInsets = TopBarInsets,
         ) { innerPadding ->
             Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                if (state.hasText) {
+                    JrwiSearchPlaces(state = state, onPick = viewModel::setPlace)
+                }
                 JrwiSearchFilters(state = state, viewModel = viewModel)
-                JrwiSearchResults(state = state, viewModel = viewModel, onItemClick = onItemClick)
+                JrwiSearchResults(
+                    state = state,
+                    viewModel = viewModel,
+                    onItemClick = onItemClick,
+                    onOpen = onOpen,
+                )
             }
         }
     }
 }
 
+private val PLACE_NAMES =
+    mapOf(
+        JrwiSearchPlace.POSTS to CoreR.string.jrwi_tab_posts,
+        JrwiSearchPlace.TRANSCRIPTS to CoreR.string.jrwi_search_transcripts,
+        JrwiSearchPlace.COMMENTS to CoreR.string.jrwi_comments,
+    )
+
+/** What to look through, as a show's tabs, each with how many were found there. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JrwiSearchPlaces(state: JrwiSearchState, onPick: (JrwiSearchPlace) -> Unit) {
+    PrimaryTabRow(
+        selectedTabIndex = state.place.ordinal,
+        containerColor = JrwiColors.Header,
+        contentColor = JrwiColors.Text,
+        divider = {},
+    ) {
+        PLACE_NAMES.forEach { (place, name) ->
+            Tab(
+                selected = place == state.place,
+                onClick = { onPick(place) },
+                selectedContentColor = JrwiColors.Text,
+                unselectedContentColor = JrwiColors.Muted,
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(name), fontWeight = FontWeight.Bold, maxLines = 1)
+                        // Its height is kept while there's nothing to count
+                        Text(
+                            text = state.totals[place]?.let { "%,d".format(it) }.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
 /**
- * What the search is kept to, in a row under the bar as the web feed's tag picker: a show, a tab
- * and a tag, and newest or oldest first.
+ * What the search is kept to, in a row under the bar as the web feed's tag picker: a show, and for
+ * posts a tab and a tag; then what comes first.
  */
 @Composable
 private fun JrwiSearchFilters(state: JrwiSearchState, viewModel: JrwiSearchViewModel) {
@@ -192,38 +254,8 @@ private fun JrwiSearchFilters(state: JrwiSearchState, viewModel: JrwiSearchViewM
                     state.shows.map { it.id to it.name },
             onChoose = viewModel::setShow,
         )
-        val tabName = SEARCH_TABS.firstOrNull { it.first == state.tab }?.second
-        JrwiFilterMenu(
-            text = stringResource(tabName ?: CoreR.string.jrwi_search_all_tabs),
-            selected = state.tab != null,
-            choices =
-                listOf(null to stringResource(CoreR.string.jrwi_search_all_tabs)) +
-                    SEARCH_TABS.map { (id, name) -> id to stringResource(name) },
-            onChoose = viewModel::setTab,
-        )
-        // Only archivers that list their tags can keep posts to one
-        state.tags?.let { tags ->
-            JrwiFilterMenu(
-                text = state.tag ?: stringResource(CoreR.string.jrwi_search_all_tags),
-                selected = state.tag != null,
-                icon = CoreR.drawable.ic_tag,
-                choices =
-                    listOf(null to stringResource(CoreR.string.jrwi_search_all_tags)) +
-                        tags.map { it.name to "${it.name} (${it.count})" },
-                onChoose = viewModel::setTag,
-            )
-        }
-        JrwiFilterButton(
-            text =
-                stringResource(
-                    if (state.order == "asc") CoreR.string.jrwi_search_oldest
-                    else CoreR.string.jrwi_search_newest
-                ),
-            selected = false,
-            icon = CoreR.drawable.ic_arrow_down_up,
-            menu = false,
-            onClick = viewModel::toggleOrder,
-        )
+        if (state.place == JrwiSearchPlace.POSTS) JrwiPostFilters(state, viewModel)
+        else JrwiTextOrder(state.textOrder, viewModel::setTextOrder)
         if (state.filtered) {
             JrwiFilterButton(
                 text = stringResource(CoreR.string.jrwi_search_clear_filters),
@@ -234,6 +266,61 @@ private fun JrwiSearchFilters(state: JrwiSearchState, viewModel: JrwiSearchViewM
             )
         }
     }
+}
+
+/** A tab and a tag to keep the posts to, and newest or oldest first. */
+@Composable
+private fun JrwiPostFilters(state: JrwiSearchState, viewModel: JrwiSearchViewModel) {
+    val tabName = SEARCH_TABS.firstOrNull { it.first == state.tab }?.second
+    JrwiFilterMenu(
+        text = stringResource(tabName ?: CoreR.string.jrwi_search_all_tabs),
+        selected = state.tab != null,
+        choices =
+            listOf(null to stringResource(CoreR.string.jrwi_search_all_tabs)) +
+                SEARCH_TABS.map { (id, name) -> id to stringResource(name) },
+        onChoose = viewModel::setTab,
+    )
+    // Only archivers that list their tags can keep posts to one
+    state.tags?.let { tags ->
+        JrwiFilterMenu(
+            text = state.tag ?: stringResource(CoreR.string.jrwi_search_all_tags),
+            selected = state.tag != null,
+            icon = CoreR.drawable.ic_tag,
+            choices =
+                listOf(null to stringResource(CoreR.string.jrwi_search_all_tags)) +
+                    tags.map { it.name to "${it.name} (${it.count})" },
+            onChoose = viewModel::setTag,
+        )
+    }
+    JrwiFilterButton(
+        text =
+            stringResource(
+                if (state.order == "asc") CoreR.string.jrwi_search_oldest
+                else CoreR.string.jrwi_search_newest
+            ),
+        selected = false,
+        icon = CoreR.drawable.ic_arrow_down_up,
+        menu = false,
+        onClick = viewModel::toggleOrder,
+    )
+}
+
+/** What comes first of the transcripts and comments: what matches best, or by date. */
+@Composable
+private fun JrwiTextOrder(order: JrwiSearchOrder, onPick: (JrwiSearchOrder) -> Unit) {
+    val names =
+        mapOf(
+            JrwiSearchOrder.BEST to stringResource(CoreR.string.jrwi_search_best),
+            JrwiSearchOrder.NEWEST to stringResource(CoreR.string.jrwi_search_newest),
+            JrwiSearchOrder.OLDEST to stringResource(CoreR.string.jrwi_search_oldest),
+        )
+    JrwiFilterMenu(
+        text = names.getValue(order),
+        selected = false,
+        icon = CoreR.drawable.ic_arrow_down_up,
+        choices = names.map { (each, name) -> each.value to name },
+        onChoose = { value -> names.keys.firstOrNull { it.value == value }?.let(onPick) },
+    )
 }
 
 /** A filter that opens a menu of its choices, with null for none. */
@@ -319,57 +406,87 @@ private fun JrwiSearchResults(
     state: JrwiSearchState,
     viewModel: JrwiSearchViewModel,
     onItemClick: (Long) -> Unit,
+    onOpen: (JrwiItemRoute) -> Unit,
 ) {
-    val showNames = remember(state.shows) { state.shows.associate { it.id to it.name } }
     when {
         !state.active -> {
-            JrwiSearchNote(
-                text =
-                    stringResource(
-                        if (state.tagsUnsupported) CoreR.string.jrwi_search_intro_no_tags
-                        else CoreR.string.jrwi_search_intro
-                    )
-            )
+            JrwiSearchNote(text = stringResource(introOf(state)))
             return
         }
-        state.searched && state.results.isEmpty() && state.error == null && !state.loading -> {
+        state.searched && state.shown == 0 && state.error == null && !state.loading -> {
             JrwiSearchNote(text = stringResource(CoreR.string.ta_no_results))
             return
         }
     }
+    val context = LocalContext.current
+    val showNames = remember(state.shows) { state.shows.associate { it.id to it.name } }
+    ReadShowColors(state.shows)
+    // Each place from its top
+    val listState = remember(state.place) { LazyListState() }
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(MaterialTheme.spacings.medium),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.medium),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (state.searched && state.results.isNotEmpty()) {
+        // The row above has the counts where there's more than posts to look through
+        if (!state.hasText && state.searched && state.results.isNotEmpty()) {
             item(key = "count") {
-                Text(
-                    text =
-                        pluralStringResource(
-                            CoreR.plurals.jrwi_item_count,
-                            state.total,
-                            state.total,
-                        ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = JrwiColors.Muted,
+                MutedLine(
+                    pluralStringResource(CoreR.plurals.jrwi_item_count, state.total, state.total)
                 )
             }
+        }
+        if (state.near) {
+            item(key = "near") { MutedLine(stringResource(CoreR.string.jrwi_search_near)) }
         }
         state.error?.let { error ->
             item(key = "error") { Text(text = error, color = MaterialTheme.colorScheme.error) }
         }
-        itemsIndexed(state.results, key = { _, post -> post.id }) { index, post ->
-            LaunchedEffect(post.id) { viewModel.loadProgress(post.id) }
-            if (index >= state.results.size - LOAD_AHEAD) {
-                LaunchedEffect(state.results.size) { viewModel.loadMore() }
-            }
-            JrwiItemRow(
-                item = post,
-                onClick = { onItemClick(post.id) },
-                otherShow = showNames[post.show],
-                label = versionLabel(post),
-            )
+        when (state.place) {
+            JrwiSearchPlace.POSTS ->
+                itemsIndexed(state.results, key = { _, post -> post.id }) { index, post ->
+                    LaunchedEffect(post.id) { viewModel.loadProgress(post.id) }
+                    LoadAhead(index, state, viewModel::loadMore)
+                    JrwiItemRow(
+                        item = post,
+                        onClick = { onItemClick(post.id) },
+                        otherShow = showNames[post.show],
+                        label = versionLabel(post),
+                    )
+                }
+            JrwiSearchPlace.TRANSCRIPTS ->
+                itemsIndexed(state.episodes, key = { _, found -> found.item.id }) { index, found ->
+                    LoadAhead(index, state, viewModel::loadMore)
+                    // In the version that was played last, as it goes on elsewhere
+                    val post = found.item.progress?.postId ?: found.item.id
+                    JrwiFoundEpisodeCard(
+                        found = found,
+                        allLines = state.opened[found.item.id],
+                        showName = showNames[found.item.show],
+                        onOpen = { onItemClick(post) },
+                        onLine = { line ->
+                            // One without a time has nowhere to play from
+                            if (line.start == null) onItemClick(post)
+                            else onOpen(JrwiItemRoute(post, line = line.line, part = line.part))
+                        },
+                        onToggleLines = { viewModel.toggleLines(found.item.id) },
+                    )
+                }
+            JrwiSearchPlace.COMMENTS ->
+                itemsIndexed(state.comments, key = { _, found -> found.comment.id }) { index, found
+                    ->
+                    LoadAhead(index, state, viewModel::loadMore)
+                    JrwiFoundCommentCard(
+                        found = found,
+                        showName = showNames[found.post.show],
+                        onClick = {
+                            val post = found.comment.postId ?: found.post.id
+                            onOpen(JrwiItemRoute(post, comment = found.comment.id))
+                        },
+                        onOpenLink = { openUrl(context, it) },
+                    )
+                }
         }
         if (state.loading) {
             item(key = "loading") {
@@ -379,6 +496,29 @@ private fun JrwiSearchResults(
             }
         }
     }
+}
+
+/** What can be found, for who has typed nothing yet. */
+private fun introOf(state: JrwiSearchState): Int =
+    when (state.place) {
+        JrwiSearchPlace.POSTS ->
+            if (state.tagsUnsupported) CoreR.string.jrwi_search_intro_no_tags
+            else CoreR.string.jrwi_search_intro
+        JrwiSearchPlace.TRANSCRIPTS -> CoreR.string.jrwi_search_intro_transcripts
+        JrwiSearchPlace.COMMENTS -> CoreR.string.jrwi_search_intro_comments
+    }
+
+/** Asks for the next page as the result at [index] comes in near the end of the list. */
+@Composable
+private fun LoadAhead(index: Int, state: JrwiSearchState, loadMore: () -> Unit) {
+    if (index >= state.shown - LOAD_AHEAD) {
+        LaunchedEffect(state.shown) { loadMore() }
+    }
+}
+
+@Composable
+private fun MutedLine(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodyMedium, color = JrwiColors.Muted)
 }
 
 // How many results before the end of the list the next page is asked for

@@ -176,6 +176,7 @@ internal fun jrwiMessageText(context: Context, message: JrwiMessage): String =
         JrwiNotice.CHECK_STARTED -> context.getString(CoreR.string.jrwi_check_started)
         JrwiNotice.CHECK_RUNNING -> context.getString(CoreR.string.jrwi_check_running)
         JrwiNotice.NOT_IN_JELLYFIN -> context.getString(CoreR.string.jrwi_not_in_jellyfin)
+        JrwiNotice.LINE_NOT_TIMED -> context.getString(CoreR.string.jrwi_line_not_timed)
         JrwiNotice.STOPPING -> context.getString(CoreR.string.jrwi_stopping)
         JrwiNotice.NOTHING_RUNNING -> context.getString(CoreR.string.jrwi_nothing_running)
         JrwiNotice.REREAD_STARTED -> context.getString(CoreR.string.jrwi_reread_started)

@@ -95,6 +95,31 @@ class JrwiPhoneLibrary(
         return onePage(if (order == "asc") found.reversed() else found)
     }
 
+    /** The transcripts and comments kept with what's on the phone, to search in. */
+    suspend fun text(): JrwiPhoneText =
+        withContext(Dispatchers.IO) {
+            val items = all()
+            JrwiPhoneText(
+                transcripts =
+                    items.mapNotNull { item ->
+                        // In the main post's timeline where that's here, as the archiver gives it
+                        listOfNotNull(item.id, item.video?.postId, item.audio?.postId)
+                            .distinct()
+                            .firstNotNullOfOrNull(downloads::savedTranscript)
+                            ?.let { item to it }
+                    },
+                comments =
+                    items.flatMap { item ->
+                        listOf(false, true)
+                            .mapNotNull { video -> downloads.keptPost(item, video) }
+                            .flatMap { kept ->
+                                JrwiPhoneText.commentsOn(kept.post ?: item, kept.comments)
+                            }
+                            .distinctBy { it.comment.id }
+                    },
+            )
+        }
+
     /** The feed's page: every episode and post with the comments kept with it. */
     suspend fun feed(): JrwiPage<JrwiFeedEntry> =
         withContext(Dispatchers.IO) {

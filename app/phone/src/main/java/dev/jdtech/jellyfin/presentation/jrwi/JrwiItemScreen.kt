@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiDownloadEntry
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiItemEvent
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiItemState
 import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiItemViewModel
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiLinePlace
 import dev.jdtech.jellyfin.film.presentation.jrwi.toQueueEntry
 import dev.jdtech.jellyfin.film.presentation.tube.TaListState
 import dev.jdtech.jellyfin.jrwi.JrwiComment
@@ -108,6 +110,10 @@ fun JrwiItemScreen(
     playVideoOnOpen: Boolean = false,
     // Opened from Home's hero to carry on with the audio
     playAudioOnOpen: Boolean = false,
+    // Opened from a line found in the search, to play from there
+    playLineOnOpen: JrwiLinePlace? = null,
+    // Opened from a comment found in the search: its ID
+    commentToShow: String? = null,
     viewModel: JrwiItemViewModel = hiltViewModel(),
     audioViewModel: AudioViewModel = hiltViewModel(),
     // The video downloads through Jellyfin, as the app's other downloads
@@ -129,7 +135,7 @@ fun JrwiItemScreen(
                 is DownloaderEvent.Deleted -> viewModel.reloadEpisode()
             }
         }
-        // Opened from the audio player to watch the video, it plays once, not again on coming back
+        // What it was opened to play plays once, not again on coming back
         var autoPlayed by rememberSaveable { mutableStateOf(false) }
         // Loaded again on coming back from the player, for the new position
         LifecycleResumeEffect(postId) {
@@ -137,6 +143,7 @@ fun JrwiItemScreen(
                 postId,
                 startVideo = playVideoOnOpen && !autoPlayed,
                 startAudio = playAudioOnOpen && !autoPlayed,
+                startLine = playLineOnOpen.takeIf { !autoPlayed },
             )
             autoPlayed = true
             onPauseOrDispose {}
@@ -152,10 +159,19 @@ fun JrwiItemScreen(
                         startFromBeginning = event.fromStart,
                         positionSeconds = event.positionSeconds,
                         videoId = event.videoId,
+                        leftAtSeconds = event.leftAtSeconds,
                     )
                 // In the app's own audio player, which opens with it
                 is JrwiItemEvent.PlayAudio -> {
                     audioViewModel.player.playJrwi(event.postId, event.fromStart)
+                    onOpenAudioPlayer()
+                }
+                is JrwiItemEvent.PlayAudioAt -> {
+                    audioViewModel.player.playJrwi(
+                        event.postId,
+                        startMs = (event.startSeconds * 1000).toLong(),
+                        leftAtMs = (event.leftAtSeconds * 1000).toLong(),
+                    )
                     onOpenAudioPlayer()
                 }
                 is JrwiItemEvent.Message -> {
@@ -241,7 +257,10 @@ fun JrwiItemScreen(
             val comments = state.content.comments
             val flatComments = remember(comments.items) { comments.items.withReplies() }
             val offlineMode = LocalOfflineMode.current
+            val listState = rememberLazyListState()
+            val found = rememberFoundComment(commentToShow, comments, flatComments, listState)
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(bottom = MaterialTheme.spacings.large),
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
             ) {
@@ -325,6 +344,7 @@ fun JrwiItemScreen(
                     count = (if (item.hasBoth) post else item)?.commentCount ?: comments.total,
                     onOpen = { openUrl(context, it) },
                     onMore = viewModel::loadMoreComments,
+                    lit = found,
                 )
             }
         }
@@ -571,6 +591,8 @@ private fun LazyListScope.jrwiComments(
     count: Int?,
     onOpen: (String) -> Unit,
     onMore: () -> Unit,
+    /** The one the page was opened at. */
+    lit: FoundComment?,
 ) {
     item(key = "comments_title") {
         JrwiSectionTitle(
@@ -579,7 +601,12 @@ private fun LazyListScope.jrwiComments(
         )
     }
     items(shown, key = { "comment:" + it.comment.id }, contentType = { "comment" }) { flat ->
-        JrwiCommentRow(comment = flat.comment, depth = flat.depth, onOpen = onOpen)
+        JrwiCommentRow(
+            comment = flat.comment,
+            depth = flat.depth,
+            onOpen = onOpen,
+            modifier = lit?.takeIf { it.id == flat.comment.id }?.lit() ?: Modifier,
+        )
     }
     val error = comments.error
     when {

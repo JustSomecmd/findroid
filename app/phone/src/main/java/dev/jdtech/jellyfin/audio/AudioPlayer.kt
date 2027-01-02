@@ -695,17 +695,23 @@ constructor(
     }
 
     /**
-     * Plays the JRWI audio whose post is [postId]: from [startMs] when given, or else where it was
-     * left unless [fromStart]. The same episode only plays on, from the start or [startMs] when
-     * asked, or from where it was played elsewhere meanwhile.
+     * Plays the JRWI audio whose post is [postId]: from [startMs], a moment that was picked, or
+     * else where it was left unless [fromStart]. The same episode only plays on, from the start or
+     * [startMs] when asked, or from where it was played elsewhere meanwhile. After a moment that
+     * was picked the way back is offered, to [leftAtMs] unless that's 0, or to where it plays now.
      */
-    fun playJrwi(postId: Long, fromStart: Boolean = false, startMs: Long? = null) {
+    fun playJrwi(
+        postId: Long,
+        fromStart: Boolean = false,
+        startMs: Long? = null,
+        leftAtMs: Long = 0L,
+    ) {
         val player = exo
         val current = _state.value.jrwiItem
         if (player != null && current != null && current.audio?.postId == postId) {
             when {
                 fromStart -> player.seekTo(0)
-                startMs != null -> player.seekTo(startMs)
+                startMs != null -> wayBack.jumpTo(startMs)
             }
             if (fromStart || startMs != null || player.isPlaying) {
                 player.play()
@@ -731,7 +737,15 @@ constructor(
         }
         // At once, so it can be opened while it loads
         if (!_state.value.active) startLoading(PlayerStyle.Jrwi(show = null))
-        load { loadJrwi(postId, fromStart, startMs) }
+        load {
+            loadJrwi(postId, fromStart, startMs)
+            if (_state.value.jrwiItem?.audio?.postId == postId) offerBackTo(leftAtMs)
+        }
+    }
+
+    /** Offers to go back to where what has just started was left, unless that's 0. */
+    private fun offerBackTo(leftAtMs: Long) {
+        if (leftAtMs > 0) wayBack.offer(leftAtMs) { playFrom(leftAtMs) }
     }
 
     private suspend fun loadJrwi(
@@ -930,7 +944,8 @@ constructor(
      * Plays the sound of the Jellyfin video [itemId], a movie or an episode ([kind]): from
      * [positionMs], or else where Jellyfin has it unless [fromStart]. A TubeArchivist video played
      * from the playlist [playlistId] has the playlist's next videos follow it. [videoId], its
-     * TubeArchivist ID, is looked up when it's null.
+     * TubeArchivist ID, is looked up when it's null. With [leftAtMs] the position is a moment that
+     * was picked, with the way back as [playJrwi] offers it.
      */
     fun playVideoSound(
         itemId: UUID,
@@ -939,12 +954,14 @@ constructor(
         positionMs: Long?,
         playlistId: String?,
         fromStart: Boolean = false,
+        leftAtMs: Long? = null,
     ) {
         val player = exo
         val current = _state.value.video
         if (player != null && current != null && current.itemId == itemId) {
             when {
                 fromStart -> player.seekTo(0)
+                positionMs != null && leftAtMs != null -> wayBack.jumpTo(positionMs)
                 positionMs != null -> player.seekTo(positionMs)
             }
             player.play()
@@ -959,6 +976,7 @@ constructor(
                 playlistId = playlistId,
                 fromStart = fromStart,
             )
+            if (_state.value.video?.itemId == itemId) offerBackTo(leftAtMs ?: 0L)
         }
     }
 

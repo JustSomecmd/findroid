@@ -16,6 +16,7 @@ enum class JrwiNotice : JrwiMessage {
     CHECK_STARTED,
     CHECK_RUNNING,
     NOT_IN_JELLYFIN,
+    LINE_NOT_TIMED,
     STOPPING,
     NOTHING_RUNNING,
     REREAD_STARTED,

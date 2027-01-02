@@ -48,6 +48,9 @@ class JrwiLibrary(private val jrwiApi: JrwiApi, private val phone: JrwiPhoneLibr
             )
         }
 
+    /** The search in transcripts and comments, for one search page. */
+    fun textSearch(): JrwiTextSearch = JrwiTextSearch(jrwiApi, phone)
+
     /** The tags posts carry; see [JrwiApi.getTags]. */
     suspend fun tags(): List<JrwiTagCount> = if (offline) phone.tags() else jrwiApi.getTags()
 }

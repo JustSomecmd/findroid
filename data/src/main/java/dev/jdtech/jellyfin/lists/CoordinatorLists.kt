@@ -37,6 +37,17 @@ data class RemovedVideos(
     val checking: Int,
 )
 
+/** How much [RemovedVideos] comes to, without the videos for members only. */
+data class RemovedCount(
+    val videos: Int,
+    /** In bytes. */
+    val mediaSize: Long,
+    /** In seconds. */
+    val duration: Long,
+    /** As [RemovedVideos.checking]. */
+    val checking: Int,
+)
+
 /**
  * The lists the media coordinator keeps (phase 4): the videos that can't be watched on YouTube any
  * more, and Watch Later with its counts. Each answers null when the coordinator isn't set up,
@@ -95,7 +106,7 @@ class CoordinatorLists(
         }
     }
 
-    /** The [removedVideos] as last read, so their page opens with what the button to it counted. */
+    /** The [removedVideos] as last read, so their page opens with them while it asks again. */
     @Volatile
     var lastRemoved: RemovedVideos? = null
         private set
@@ -131,6 +142,36 @@ class CoordinatorLists(
                 )
             }
             .also { lastRemoved = it }
+
+    /**
+     * How many of them there are, for the button to them: counted by the coordinator since its
+     * 0.37.0, so only the numbers are sent. An older one gives the whole list to count. Null as
+     * [removedVideos], and when the coordinator doesn't ask YouTube itself.
+     */
+    suspend fun removedCount(): RemovedCount? {
+        if (!coordinatorApi.has(CoordinatorFeature.REMOVED_CHECKED)) return null
+        if (!coordinatorApi.has(CoordinatorFeature.REMOVED_KINDS)) {
+            return removedVideos()?.let { removed ->
+                RemovedCount(
+                    videos = removed.videos.size,
+                    mediaSize = removed.videos.sumOf { it.mediaSize ?: 0L },
+                    duration = removed.videos.sumOf { it.player?.duration?.toLong() ?: 0L },
+                    checking = removed.checking,
+                )
+            }
+        }
+        return ask("the count of removed videos") {
+            val answer = coordinatorApi.getRemoved(size = 1)
+            if (answer.indexed == null) return@ask null
+            val count = answer.unavailable
+            RemovedCount(
+                videos = count.videos,
+                mediaSize = count.mediaSize,
+                duration = count.duration.toLong(),
+                checking = answer.checking,
+            )
+        }
+    }
 
     private suspend fun <T> ask(what: String, block: suspend () -> T?): T? {
         if (!coordinatorApi.isConfigured) return null

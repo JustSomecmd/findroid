@@ -467,11 +467,16 @@ constructor(
         }
     }
 
+    /**
+     * Plays the video [itemId]: from [startPositionMs] when given, or else where it was left. With
+     * [leftAtMs] above 0 that's a moment that was picked, and the way back to there is offered.
+     */
     fun initializePlayer(
         itemId: UUID,
         itemKind: String,
         startFromBeginning: Boolean,
         startPositionMs: Long? = null,
+        leftAtMs: Long = 0L,
         taPlaylistId: String? = null,
     ) {
         // First, as this one can start something else at the end of a video
@@ -521,6 +526,8 @@ constructor(
 
             playlist.show()
             lineup.play(startItem, playbackPosition.takeIf { it > 0 } ?: startItem.playbackPosition)
+            // Once it's in, as a video that starts turns down what was offered in the last one
+            if (leftAtMs > 0) wayBack.offer(leftAtMs) { playFrom(leftAtMs) }
         }
     }
 

@@ -35,6 +35,7 @@ previews 1500 SCENES=1
 quiet 60 ROLLED=1
 refresh 60
 rules 60
+said 180
 sameorder 60
 search 60 MANY=1
 seen 60

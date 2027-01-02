@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import dev.jdtech.jellyfin.audio.AudioEpisode
+import dev.jdtech.jellyfin.film.presentation.jrwi.JrwiLinePlace
 import dev.jdtech.jellyfin.models.FindroidItem
 import dev.jdtech.jellyfin.navigation.resumedAction
 import dev.jdtech.jellyfin.presentation.audio.AudioPlayerScreen
@@ -151,6 +152,7 @@ private fun EntryProviderScope<NavKey>.jrwiEntries(navigator: Navigator) {
     entry<JrwiSearchRoute> {
         JrwiSearchScreen(
             onItemClick = resumedAction<Long> { navigator.navigate(JrwiItemRoute(it)) },
+            onOpen = resumedAction<JrwiItemRoute> { navigator.navigate(it) },
             navigateBack = dropUnlessResumed { navigator.goBack() },
         )
     }
@@ -171,6 +173,8 @@ private fun EntryProviderScope<NavKey>.jrwiEntries(navigator: Navigator) {
             navigateBack = dropUnlessResumed { navigator.goBack() },
             playVideoOnOpen = key.playVideo,
             playAudioOnOpen = key.playAudio,
+            playLineOnOpen = key.line?.let { JrwiLinePlace(it, key.part) },
+            commentToShow = key.comment,
         )
     }
 }

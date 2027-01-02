@@ -86,6 +86,7 @@ internal fun JrwiCommentRow(
     comment: JrwiComment,
     depth: Int,
     onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
     times: TimeLinks? = null,
 ) {
     val author = comment.author
@@ -93,7 +94,8 @@ internal fun JrwiCommentRow(
     Row(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
         modifier =
-            Modifier.fillMaxWidth()
+            modifier
+                .fillMaxWidth()
                 .padding(
                     start = MaterialTheme.spacings.medium + (depth.coerceAtMost(3) * 24).dp,
                     end = MaterialTheme.spacings.medium,
@@ -111,27 +113,30 @@ internal fun JrwiCommentRow(
                 gap = JRWI_COMMENT_PARAGRAPH_GAP,
                 times = times,
             )
-            comment.likeCount
-                ?.takeIf { it > 0 }
-                ?.let { likes ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            painterResource(CoreR.drawable.ic_heart),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = likes.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+            JrwiCommentLikes(comment.likeCount)
         }
+    }
+}
+
+/** How many liked a comment, unless nobody did. */
+@Composable
+internal fun JrwiCommentLikes(likes: Int?) {
+    if (likes == null || likes <= 0) return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            painterResource(CoreR.drawable.ic_heart),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = likes.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

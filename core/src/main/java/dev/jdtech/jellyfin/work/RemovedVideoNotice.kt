@@ -15,7 +15,8 @@ import dev.jdtech.jellyfin.utils.mayNotify
  * The notification that a TubeArchivist video can't be watched on YouTube any more, as the media
  * coordinator found out (`video_removed`): removed, private or for members only. One per video,
  * grouped when several come together. A tap opens the video's page. The videos told of are kept, as
- * the stream and a push can bring the same one.
+ * the stream and a push can bring the same one. A video for members only that's gone altogether
+ * later on is told of again, once.
  */
 object RemovedVideoNotice {
     /** On the app's launch intent: the YouTube ID of the video whose page to open. */
@@ -32,10 +33,11 @@ object RemovedVideoNotice {
     fun show(context: Context, video: CoordinatorRemovedVideo) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val told = prefs.getString(KEY_TOLD, null)?.split(",")?.filter { it.isNotBlank() }.orEmpty()
-        if (video.youtubeId in told) return
+        val key = video.was?.let { "${video.youtubeId}:$it" } ?: video.youtubeId
+        if (key in told) return
         prefs
             .edit()
-            .putString(KEY_TOLD, (listOf(video.youtubeId) + told).take(MAX_TOLD).joinToString(","))
+            .putString(KEY_TOLD, (listOf(key) + told).take(MAX_TOLD).joinToString(","))
             .apply()
         if (!context.mayNotify()) return
         val manager = context.getSystemService(NotificationManager::class.java)

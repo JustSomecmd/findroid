@@ -78,13 +78,17 @@ sealed interface JrwiPage : NavKey
 
 /**
  * With [playVideo], as from the audio player or Home's hero, the page plays the video once it's in;
- * with [playAudio], as from Home's hero, the audio.
+ * with [playAudio], as from Home's hero, the audio. From the search, it plays from a [line] found
+ * in the transcript, and the [part] of it, or opens at a [comment], by its ID.
  */
 @Serializable
 data class JrwiItemRoute(
     val postId: Long,
     val playVideo: Boolean = false,
     val playAudio: Boolean = false,
+    val line: Int? = null,
+    val part: Int? = null,
+    val comment: String? = null,
 ) : JrwiPage
 
 @Serializable data object JrwiSettingsRoute : JrwiPage
