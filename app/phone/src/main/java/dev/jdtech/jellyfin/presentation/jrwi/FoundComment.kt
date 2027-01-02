@@ -32,10 +32,9 @@ internal class FoundComment(val id: String) {
     }
 
     /** For its row. */
-    fun lit(): Modifier =
-        Modifier.drawBehind {
-            if (light.value > 0f) drawRect(JrwiColors.Accent, alpha = light.value)
-        }
+    fun lit(): Modifier = Modifier.drawBehind {
+        if (light.value > 0f) drawRect(JrwiColors.Accent, alpha = light.value)
+    }
 
     private companion object {
         const val LIGHT = 0.18f

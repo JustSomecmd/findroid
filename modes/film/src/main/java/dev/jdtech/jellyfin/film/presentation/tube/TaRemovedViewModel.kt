@@ -96,9 +96,7 @@ constructor(
         // Watched in the player or on a video's page
         library.followWatchedVideos(
             viewModelScope,
-            shows = { id ->
-                _state.value.run { videos + membersOnly }.any { it.youtubeId == id }
-            },
+            shows = { id -> _state.value.run { videos + membersOnly }.any { it.youtubeId == id } },
         ) { id, player ->
             _state.update {
                 it.copy(

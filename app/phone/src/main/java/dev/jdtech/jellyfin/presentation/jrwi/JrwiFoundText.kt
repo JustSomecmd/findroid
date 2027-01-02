@@ -34,6 +34,7 @@ import dev.jdtech.jellyfin.jrwi.JrwiFoundComment
 import dev.jdtech.jellyfin.jrwi.JrwiFoundEpisode
 import dev.jdtech.jellyfin.jrwi.JrwiFoundLine
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.tube.jrwiClickable
 import dev.jdtech.jellyfin.search.TextPiece
 
 /**
@@ -174,9 +175,9 @@ internal fun JrwiFoundCommentCard(
             JrwiCommentLikes(found.comment.likeCount)
             Text(
                 text =
-                    listOfNotNull(found.post.title, showName)
-                        .joinToString(" · ")
-                        .let { stringResource(CoreR.string.jrwi_comment_on, it) },
+                    listOfNotNull(found.post.title, showName).joinToString(" · ").let {
+                        stringResource(CoreR.string.jrwi_comment_on, it)
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = JrwiColors.Muted,
                 maxLines = 1,

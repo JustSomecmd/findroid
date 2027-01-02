@@ -112,8 +112,7 @@ class JrwiPhoneText(
     private fun hit(at: Line, where: TextFound, near: Boolean): JrwiFoundLine {
         val piece = where.piece()
         val parts = JrwiTranscriptTimes.parts(at.line)
-        val part =
-            parts.indexOfLast { it.from <= where.marks.first().first }.takeIf { it >= 0 }
+        val part = parts.indexOfLast { it.from <= where.marks.first().first }.takeIf { it >= 0 }
         return JrwiFoundLine(
             line = at.place,
             part = part,

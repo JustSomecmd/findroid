@@ -438,7 +438,6 @@ class PlayerActivity : BasePlayerActivity() {
                             }
 
                             if (sidePanel?.let(::canOpen) == false) closeSidePanel()
-
                         }
                     }
                 }

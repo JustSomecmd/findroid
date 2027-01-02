@@ -798,8 +798,7 @@ constructor(
                 Timber.w(e, "Could not read the transcript of $postId for a line of it")
                 null
             }
-        val line =
-            transcript?.takeIf { it.aligned }?.lines?.getOrNull(place.line) ?: return null
+        val line = transcript?.takeIf { it.aligned }?.lines?.getOrNull(place.line) ?: return null
         return place.part?.let { JrwiTranscriptTimes.parts(line).getOrNull(it)?.start }
             ?: line.start
     }
